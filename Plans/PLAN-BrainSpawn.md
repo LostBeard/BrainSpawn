@@ -276,3 +276,5 @@ feature is a **device check** (`#/device`): it tries a .NET worker, WebGPU compu
 the next visit. The AI libraries are only added once there are reports from real devices, and then loaded so that a device that cannot take them still gets the app.
 
 Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
+BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
+and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.

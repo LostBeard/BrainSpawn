@@ -2,10 +2,16 @@
 
 Run, serve, train and share AI models on your own devices. One app, in a browser tab or on the desktop.
 
-> **Status: just started.** [brain.spawndev.com](https://brain.spawndev.com) has the empty app and a [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet,
-> headset or PC can do for it. There is no chat and nothing to install yet. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
+> **Status: just started.** There is no chat yet. What exists is the app itself, in the browser and on the Windows desktop, and a
+> [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
-What it will be:
+## Get it
+
+- **In a browser:** [brain.spawndev.com](https://brain.spawndev.com). Nothing to install.
+- **Windows 10 and 11:** download `BrainSpawn-win-Setup.exe` from the newest [release](https://github.com/LostBeard/BrainSpawn/releases) and run it. It needs no administrator rights and
+  keeps itself up to date. The preview is not signed yet, so Windows warns that it does not know the program: choose *More info*, then *Run anyway*. You remove it like any other app.
+
+## What it will be
 
 - **Chat** with local models, in the browser on WebGPU or natively on CUDA and OpenCL.
 - **Assistants** with their own persona, voice, tools and memory.
@@ -35,8 +41,7 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 ## Privacy
 
-BrainSpawn sends nothing about you or your use of it anywhere. If you ask the device check to test the connection with a server's help, hub.spawndev.com sees your
-public address, as any website does. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
+BrainSpawn sends nothing about you or your use of it anywhere. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## License
 

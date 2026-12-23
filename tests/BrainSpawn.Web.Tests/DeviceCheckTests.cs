@@ -23,17 +23,12 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site, "device", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
         await app.Page.Locator("#run").ClickAsync();
         await FinishAsync(app);
-        // BrowserStack's Macs do not resolve the .local names browsers use for local addresses: there the connection needs the server, as a hive has.
-        if (BrowserStack.Wanted && (await StatesAsync(app))["webrtc"] == "Unclear")
-        {
-            await app.Page.Locator("#with-server").ClickAsync();
-            await Assertions.Expect(app.Page.Locator("[data-step=webrtc]")).ToContainTextAsync("with a connection server's help", new() { Timeout = 20_000 });
-            await FinishAsync(app);
-        }
         await app.ShotAsync($"device-done-{(phone ? "phone" : "desktop")}");
         var states = await StatesAsync(app);
         var report = await app.Page.Locator("#report").TextContentAsync();
-        Assert.True(states.Count == 7 && states.Values.All(s => s == "Passed"), report);
+        // Two peers in one page cannot meet on BrowserStack's Macs without a relay (see WebRtcAsync), so there "Unclear" is the right answer.
+        if (BrowserStack.Wanted) Assert.Equal("Unclear", states["webrtc"]);
+        Assert.True(states.Count == 7 && states.All(s => s.Value == "Passed" || (BrowserStack.Wanted && s.Key == "webrtc")), report);
         Assert.Contains("65,536 numbers computed and checked", report);
         app.AssertClean();
 
@@ -86,15 +81,13 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
     }
 
     [Fact]
-    public async Task Where_local_names_do_not_resolve_the_connection_is_called_unclear_and_no_server_is_asked()
+    public async Task Where_local_names_do_not_resolve_the_connection_is_called_unclear_and_not_a_failure()
     {
         await using var app = await AppRig.OpenAsync(site, "device");
-        // What a system that cannot resolve .local names does with them: such an address leads nowhere. The servers asked for are noted.
+        // What a system that cannot resolve .local names does with them: such an address leads nowhere.
         await app.Context.AddInitScriptAsync("""
             const add = RTCPeerConnection.prototype.addIceCandidate;
             RTCPeerConnection.prototype.addIceCandidate = function (c) { return c?.candidate?.includes('.local') ? Promise.resolve() : add.call(this, c); };
-            window.askedServers = [];
-            window.RTCPeerConnection = new Proxy(RTCPeerConnection, { construct(t, a) { askedServers.push(...(a[0]?.iceServers ?? []).map(s => [s.urls].flat()[0])); return new t(...a); } });
             """);
         await app.Page.ReloadAsync();
         await app.Page.Locator("#run").ClickAsync();
@@ -102,12 +95,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
         var states = await StatesAsync(app);
         Assert.Equal("Unclear", states["webrtc"]);
         await Assertions.Expect(app.Page.Locator("#verdict")).ToContainTextAsync("May be able to join a hive");
-        Assert.Equal(0, await app.Page.EvaluateAsync<int>("askedServers.length"));
         await app.ShotAsync("device-webrtc-unclear");
-
-        await app.Page.Locator("#with-server").ClickAsync();
-        await Assertions.Expect(app.Page.Locator("[data-step=webrtc]")).Not.ToHaveAttributeAsync("data-state", "Running", new() { Timeout = 20_000 });
-        Assert.Equal("stun:hub.spawndev.com:3478", await app.Page.EvaluateAsync<string>("askedServers[0]"));
         app.AssertClean();
     }
 

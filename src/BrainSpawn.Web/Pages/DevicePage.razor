@@ -33,7 +33,7 @@
         <div class="verdict" id="verdict">
             <div class="card"><strong>@(Works("worker") ? "Can run BrainSpawn" : "Cannot run a Brain here")</strong><span class="note">@(Works("worker") ? "The app and its background worker start." : "The background worker did not start.")</span></div>
             <div class="card"><strong>@(Works("compute") ? "Can compute on its graphics chip" : "No graphics chip for models")</strong><span class="note">@(Works("compute") ? "Small models can run here; how large depends on memory." : "It can still use another device's models.")</span></div>
-            <div class="card"><strong>@(Works("webrtc") ? "Can join a hive" : Check["webrtc"] == StepState.Unclear ? "May be able to join a hive" : "Cannot join a hive")</strong><span class="note">@(Works("webrtc") ? "Direct connections work in this browser." : Check["webrtc"] == StepState.Unclear ? "It needs a connection server's help. You can try that below." : "Device to device connections do not work in this browser.")</span></div>
+            <div class="card"><strong>@(Works("webrtc") ? "Can join a hive" : Check["webrtc"] == StepState.Unclear ? "May be able to join a hive" : "Cannot join a hive")</strong><span class="note">@(Works("webrtc") ? "Direct connections work in this browser." : Check["webrtc"] == StepState.Unclear ? "A direct connection did not work inside this page. A hive has other ways." : "Device to device connections do not work in this browser.")</span></div>
         </div>
     }
 
@@ -52,18 +52,6 @@
             </li>
         }
     </ol>
-
-    @if (!Check.Running && Check["webrtc"] == StepState.Unclear)
-    {
-        <div class="card row">
-            <div>
-                <strong>Try the connection with a server's help</strong>
-                <p class="note">Asks hub.spawndev.com, SpawnDev's own server, for this device's public address. It sees that address, as any website does, and nothing else.</p>
-            </div>
-            <button type="button" class="button" id="with-server" @onclick="Check.RunWithServerAsync">Try it</button>
-        </div>
-        <br />
-    }
 
     @if (!Check.Running && Works("compute"))
     {

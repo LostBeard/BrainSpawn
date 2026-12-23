@@ -171,16 +171,16 @@ public sealed partial class DeviceCheck
 
     /// <summary>
     /// Connects two peers inside this page and sends a message, the way hive devices will talk. Browsers hide local addresses behind .local names, and
-    /// some systems do not resolve those (measured on BrowserStack's Macs, 2026-12-23): there the peers only find each other with a server's help, which
-    /// the hive has. So no connection without a server proves nothing, and the server is only asked when the user says so.
+    /// some systems do not resolve those. Measured on BrowserStack's Macs, 2026-12-23: two peers there do not meet, also not with a STUN server (ours or
+    /// Google's, over IPv4), because their router does not lead back inside. Only a relay (TURN) joins them, which the hive has and this page does not.
+    /// So no connection here proves nothing about a hive.
     /// </summary>
-    async Task<(StepState, string)> WebRtcAsync(bool withServer)
+    async Task<(StepState, string)> WebRtcAsync()
     {
         if (_js.Get<SpawnJSObject?>("RTCPeerConnection") is null) return (StepState.Missing, "This browser has no WebRTC.");
         var watch = Stopwatch.StartNew();
-        var configuration = new RTCConfiguration { IceServers = withServer ? [new RTCIceServer { Urls = ConnectionServer }] : [] };
-        using var a = new RTCPeerConnection(configuration);
-        using var b = new RTCPeerConnection(configuration);
+        using var a = new RTCPeerConnection();
+        using var b = new RTCPeerConnection();
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         RTCDataChannel? incoming = null;
         void FromA(RTCPeerConnectionEvent e) => Relay(e, b);
@@ -202,13 +202,11 @@ public sealed partial class DeviceCheck
             await b.SetLocalDescription(answer);
             await a.SetRemoteDescription(answer);
             var text = await received.Task.WaitAsync(TimeSpan.FromSeconds(12));
-            return text == "hello" ? (StepState.Passed, $"Two peers connected {(withServer ? "with a connection server's help " : "")}and exchanged a message in {Ms(watch)}") : (StepState.Failed, $"The message arrived as '{text}'.");
+            return text == "hello" ? (StepState.Passed, $"Two peers connected and exchanged a message in {Ms(watch)}") : (StepState.Failed, $"The message arrived as '{text}'.");
         }
         catch (TimeoutException)
         {
-            return (StepState.Unclear, withServer
-                ? "Two peers in this page did not find each other, also not with a connection server. A hive can still pass their messages through its server."
-                : "Two peers in this page did not find each other without help. Some systems need a connection server for that, and a hive has one.");
+            return (StepState.Unclear, "Two peers in this page did not find each other. That happens where a system hides local addresses. A hive can pass messages through a server instead, which this check does not try.");
         }
         finally
         {

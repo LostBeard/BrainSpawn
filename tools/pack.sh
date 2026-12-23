@@ -6,6 +6,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${2:-artifacts/releases}"
 dotnet tool restore > /dev/null
-dotnet vpk pack --packId BrainSpawn --packVersion "$1" --packDir artifacts/desktop --mainExe BrainSpawn.exe \
-  --packTitle BrainSpawn --packAuthors LostBeard --icon src/BrainSpawn.Desktop/app.ico --outputDir "$out"
+dotnet vpk pack --packId BrainSpawn --packVersion "$1" --packDir artifacts/desktop --mainExe BrainSpawn.exe --runtime win-x64 --framework webview2 \
+  --packTitle BrainSpawn --packAuthors LostBeard --icon src/BrainSpawn.Desktop/app.ico --releaseNotes RELEASE-NOTES.md --outputDir "$out"
 ls -l "$out" | awk 'NR>1{print $5, $9}'

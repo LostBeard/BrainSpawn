@@ -16,7 +16,6 @@ namespace BrainSpawn.Web.Device;
 public sealed partial class DeviceCheck
 {
     const string Key = "brainspawn.devicecheck";
-    const string ConnectionServer = "stun:hub.spawndev.com:3478";
     /// <summary>The step only run on request: it may close the page.</summary>
     public const string GpuMemory = "gpumemory";
 
@@ -24,7 +23,6 @@ public sealed partial class DeviceCheck
     readonly WebWorkerService _workers;
     readonly LocalStore _store;
     CheckRecord _record;
-    bool _withServer;
 
     public DeviceCheck(SpawnJSRuntime js, WebWorkerService workers, LocalStore store)
     {
@@ -93,15 +91,6 @@ public sealed partial class DeviceCheck
 
     public Task RunGpuMemoryAsync() => RunAsync(s => s.Id == GpuMemory);
 
-    /// <summary>Tries the connection again with SpawnDev's server telling each peer its public address, as a hive does.</summary>
-    public async Task RunWithServerAsync()
-    {
-        if (Running) return;
-        _withServer = true;
-        try { await RunAsync(s => s.Id == "webrtc"); }
-        finally { _withServer = false; }
-    }
-
     async Task RunAsync(Func<CheckStep, bool> which)
     {
         if (Running) return;
@@ -138,7 +127,7 @@ public sealed partial class DeviceCheck
         "compute" => ComputeAsync(),
         "webgl" => Task.FromResult(WebGl()),
         "storage" => StorageAsync(),
-        "webrtc" => WebRtcAsync(_withServer),
+        "webrtc" => WebRtcAsync(),
         GpuMemory => GpuMemoryAsync(step),
         _ => throw new InvalidOperationException(step.Id),
     };
