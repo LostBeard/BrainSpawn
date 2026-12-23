@@ -4,8 +4,31 @@ using Microsoft.Win32;
 
 namespace BrainSpawn.Desktop.Tests;
 
+/// <summary>Opens the machine's real browser, so on someone's own PC it runs only when asked for: BRAINSPAWN_OPEN_LINKS=1.</summary>
+public sealed class OpensBrowserFactAttribute : FactAttribute
+{
+    public OpensBrowserFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("CI") is null && Environment.GetEnvironmentVariable("BRAINSPAWN_OPEN_LINKS") is null) Skip = "Opens the default browser: set BRAINSPAWN_OPEN_LINKS=1";
+    }
+}
+
 public class DesktopTests
 {
+    [OpensBrowserFact]
+    public async Task A_link_to_a_website_opens_in_the_browser_and_not_in_a_bare_window()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await Assertions.Expect(page.Locator("#windows-app")).ToHaveCountAsync(0); // it is this app
+        await page.GetByText("Read the plan").ClickAsync();
+        await DesktopRig.RetryAsync(() => rig.Log.Contains("opened github.com in the browser") ? Task.FromResult(true) : throw new InvalidOperationException(), "The link was not opened. " + rig.Log, 10);
+        await Task.Delay(1500);
+        Assert.Single(page.Context.Pages);
+        Assert.StartsWith("http://127.0.0.1", page.Url);
+    }
+
     static async Task ShotAsync(IPage page, string name)
     {
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)

@@ -57,6 +57,8 @@ public sealed class ServerRig : IAsyncDisposable
         public void Change(DesktopChange change) => State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray };
         public void CheckForUpdates() { }
         public bool RestartToUpdate() => false;
+        public List<Uri> Opened { get; } = [];
+        public void OpenLink(Uri address) => Opened.Add(address);
     }
 }
 
@@ -78,6 +80,27 @@ public class AppServerTests
         using var response = await window.SendAsync(Change(rig.Server.Address));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(rig.Host.State.CloseToTray);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/LostBeard/BrainSpawn", true)]
+    [InlineData("http://github.com/LostBeard/BrainSpawn", false)]
+    [InlineData("file:///C:/Windows/System32/calc.exe", false)]
+    [InlineData("C:\\Windows\\System32\\calc.exe", false)]
+    [InlineData("calc.exe", false)]
+    [InlineData("ms-settings:about", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public async Task Only_websites_are_opened_outside_the_window(string? url, bool opens)
+    {
+        await using var rig = await ServerRig.StartAsync();
+        using var window = await rig.WindowAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/brain/desktop/link") { Content = JsonContent.Create(new DesktopLink(url!)) };
+        request.Headers.Add("Origin", rig.Server.Address);
+        using var response = await window.SendAsync(request);
+        Assert.Equal(opens ? HttpStatusCode.Accepted : HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(opens ? [new Uri(url!)] : [], rig.Host.Opened);
     }
 
     [Fact]

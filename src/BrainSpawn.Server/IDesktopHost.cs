@@ -10,6 +10,9 @@ public sealed record UpdateState(string Status, string? Version = null, int Perc
 /// <summary>A change from the settings page. Null leaves a setting as it is.</summary>
 public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null);
 
+/// <summary>A website to open in the user's own browser.</summary>
+public sealed record DesktopLink(string Url);
+
 /// <summary>The desktop app, as the web app in its window sees it. A server without a desktop has none.</summary>
 public interface IDesktopHost
 {
@@ -18,4 +21,6 @@ public interface IDesktopHost
     void CheckForUpdates();
     /// <summary>Installs the downloaded update and starts again. False when there is none.</summary>
     bool RestartToUpdate();
+    /// <summary>Opens a website in the user's own browser. The server only passes on https addresses.</summary>
+    void OpenLink(Uri address);
 }

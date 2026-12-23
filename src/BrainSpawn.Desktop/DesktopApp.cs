@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using BrainSpawn.Desktop.Windows;
 using BrainSpawn.Server;
@@ -67,7 +68,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             .SetMinSize(380, 480)
             .Center();
         if (OperatingSystem.IsWindows()) _window.SetIconFile(IconFile);
-        // For the tests, which look into the window. WebView2 has a variable of its own for this, but it did not work on a CI machine.
+        // For the tests, which look into the window. WebView2 has a variable of its own for this, but it had no effect on GitHub's Windows machines.
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_BROWSER_ARGUMENTS") is { Length: > 0 } browser) _window.SetBrowserControlInitParameters(browser);
         _window.Load(new Uri(_server!.WindowAddress));
         _window.WaitForClose(); // serves the first window of the process; later ones are only created here
@@ -120,6 +121,12 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _restart = true;
         if (_tray is { } tray) tray.Post(Quit); else _window?.Invoke(Quit);
         return true;
+    }
+
+    public void OpenLink(Uri address)
+    {
+        Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        DesktopLog.Write($"opened {address.Host} in the browser");
     }
 
     public void Dispose()

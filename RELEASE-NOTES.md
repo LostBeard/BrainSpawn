@@ -1,8 +1,4 @@
-The first preview of BrainSpawn for Windows. **There is no chat and no AI model in it yet**: this version proves the desktop app itself.
+- Links to other websites open in your own browser. In 0.1.0 they opened in a bare window without an address bar, which stayed open after quitting.
+- A "What is new" link beside the updates in Settings.
 
-- Installs without administrator rights, and keeps itself up to date from these releases. Settings are kept.
-- Lives in the tray, and can start with Windows.
-- Light and dark, following Windows.
-- A device check that shows what this PC can do for AI models. It sends nothing anywhere.
-
-It is not signed yet, so Windows warns that it does not know the program: choose *More info*, then *Run anyway*.
+BrainSpawn is still a preview: **there is no chat and no AI model in it yet**. It is not signed yet either, so Windows warns that it does not know the installer: choose *More info*, then *Run anyway*. An installed copy updates itself without that warning.

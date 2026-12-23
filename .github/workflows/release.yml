@@ -63,6 +63,6 @@ jobs:
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          dotnet vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --publish --pre --releaseName "BrainSpawn $VERSION" --tag "$GITHUB_REF_NAME" --outputDir artifacts/releases --token "$GITHUB_TOKEN"
+          dotnet vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --publish --releaseName "BrainSpawn $VERSION" --tag "$GITHUB_REF_NAME" --outputDir artifacts/releases --token "$GITHUB_TOKEN"
         env:
           GITHUB_TOKEN: ${{ github.token }}

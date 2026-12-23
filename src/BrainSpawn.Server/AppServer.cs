@@ -87,6 +87,13 @@ public sealed class AppServer : IAsyncDisposable
             app.MapPost("/brain/desktop", (DesktopChange change) => { desktop.Change(change); return desktop.State; });
             app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
             app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());
+            app.MapPost("/brain/desktop/link", (DesktopLink link) =>
+            {
+                // Windows starts whatever it is given, programs too, so nothing but a website gets through.
+                if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps) return Results.BadRequest();
+                desktop.OpenLink(target);
+                return Results.Accepted();
+            });
         }
 
         // The page learns what serves it from its own HTML: the same files on GitHub Pages have no such line, and need no failed request to find out.

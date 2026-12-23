@@ -51,6 +51,21 @@ public class LookTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Theory]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36", true)]
+    [InlineData("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36", false)]
+    public async Task The_windows_app_is_offered_on_windows_only(string browser, bool offered)
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await app.Context.AddInitScriptAsync($"Object.defineProperty(Navigator.prototype, 'userAgent', {{ get: () => '{browser}' }});");
+        await app.Page.ReloadAsync();
+        await Assertions.Expect(app.Page.GetByText("Read the plan")).ToHaveAttributeAsync("target", "_blank"); // a website visitor's links are plain links
+        await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveCountAsync(offered ? 1 : 0);
+        if (offered) await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveAttributeAsync("href", "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe");
+        await app.ShotAsync(offered ? "home-windows" : "home-other");
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Back_returns_to_the_previous_page()
     {

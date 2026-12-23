@@ -13,7 +13,7 @@
     <div class="card list">
         <label class="switch"><span><strong>Update automatically</strong><span class="note">Looks for a new version twice a day and downloads it. It is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
         <div class="switch">
-            <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }</span>
+            <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }<WebLink Id="whats-new" Href="https://github.com/LostBeard/BrainSpawn/releases">What is new</WebLink></span>
             @if (state.Update.Status == "ready") { <button type="button" class="button primary" id="restart" @onclick="RestartAsync">Restart now</button> }
             else if (state.Installed) { <button type="button" class="button" id="check" disabled="@Busy(state)" @onclick="CheckAsync">Check now</button> }
         </div>

@@ -28,6 +28,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 h1 { font-size: 26px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
 h2 { font-size: 15px; font-weight: 600; margin: 28px 0 10px; }
 a { color: var(--link); }
+.link { padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; text-align: left; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .icon { flex: none; display: block; }
 .lead { color: var(--fg-2); font-size: 16px; max-width: 560px; }

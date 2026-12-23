@@ -8,7 +8,7 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 ## Get it
 
 - **In a browser:** [brain.spawndev.com](https://brain.spawndev.com). Nothing to install.
-- **Windows 10 and 11:** download `BrainSpawn-win-Setup.exe` from the newest [release](https://github.com/LostBeard/BrainSpawn/releases) and run it. It needs no administrator rights and
+- **Windows 10 and 11:** download [the installer](https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe) and run it. It needs no administrator rights and
   keeps itself up to date. The preview is not signed yet, so Windows warns that it does not know the program: choose *More info*, then *Run anyway*. You remove it like any other app.
 
 ## What it will be
