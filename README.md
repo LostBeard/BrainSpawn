@@ -43,6 +43,15 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 BrainSpawn sends nothing about you or your use of it anywhere. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
+## Code signing policy
+
+Releases are not signed yet. We are asking SignPath Foundation for a certificate; once it is granted, this will apply:
+free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers, reviewers and approvers: [LostBeard](https://github.com/LostBeard)
+- Only installers and programs built from this repository by its [release workflow](.github/workflows/release.yml) are signed.
+- What the program sends, and to whom: see [Privacy](#privacy).
+
 ## License
 
 [MIT](LICENSE.txt). Model weights keep their own licences.
