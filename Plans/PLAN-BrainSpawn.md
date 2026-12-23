@@ -248,7 +248,7 @@ Each ends with something installed or opened by a person, green tests, and scree
 
 | | Delivers | Done when |
 |---|---|---|
-| **M0 Shell** | Solution, theme, empty pages, tray, start with Windows, installer, self-update, web deploy, CI | An installed build updates itself from one real GitHub Release to the next with settings kept, and brain.spawndev.com serves the same UI |
+| **M0 Shell** (done 2026-12-23: v0.1.0 updated itself to v0.1.1 from GitHub) | Solution, theme, empty pages, tray, start with Windows, installer, self-update, web deploy, CI | An installed build updates itself from one real GitHub Release to the next with settings kept, and brain.spawndev.com serves the same UI |
 | **M1 Chat and models** | Find, download, manage, chat, settings, the API server | A clean PC goes from Setup.exe to a first answer without a terminal, and the Ollama CLI, an OpenAI client and Claude Code work against it |
 | **M2 Assistants** | Assistants, memory, voices, group chat, MCP client, permissions | An assistant recalls a fact in a new chat after a restart, and one without a tool cannot be talked into using it |
 | **M3 Hive** | Pairing, shared models and assistants, offloading | A real phone chats through the desktop's model, and the desktop uses a model on the phone |
