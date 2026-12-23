@@ -1,21 +1,34 @@
-<section class="planned">
-    <Icon Name="@Page.Icon" />
+@using System.Diagnostics
+@using SpawnDev.AI
+@using SpawnDev.AI.Server
+@inject AiWorkerClient Ai
+<section class="page-body">
     <h1>@Page.Title</h1>
-    <p class="lead">@Text</p>
-    <p class="note">Not built yet.</p>
+    <button type="button" class="button" id="start" @onclick="StartAsync">Start</button>
+    <button type="button" class="button" id="ask" @onclick="AskAsync">Ask</button>
+    <p id="status">@_status</p>
+    <p id="answer">@_answer</p>
 </section>
-
 @code {
-    [Parameter, EditorRequired] public AppPage Page { get; set; } = AppNav.Chat;
-
-    string Text => Page.Path switch
+    [Parameter, EditorRequired] public AppPage Page { get; set; } = AppNav.Models;
+    string _status = "", _answer = "";
+    async Task StartAsync()
     {
-        "assistants" => "Named assistants, each with a persona, a voice, tools and a memory of its own.",
-        "models" => "Find, download and manage models, with a clear answer to whether each one fits this device.",
-        "create" => "Make images, video and audio with models that run here.",
-        "train" => "Teach a model with your own examples, and keep the result only when it tests better.",
-        "library" => "Everything you have made, and the files your assistants can read.",
-        "hive" => "Join your devices together, so a phone can use the models on your PC.",
-        _ => "",
-    };
+        var watch = Stopwatch.StartNew();
+        try { var s = await Ai.InitAsync(); _status = $"started in {watch.ElapsedMilliseconds} ms: {s}"; }
+        catch (Exception ex) { _status = "failed: " + ex; }
+        StateHasChanged();
+    }
+    async Task AskAsync()
+    {
+        _answer = ""; double first = 0; var count = 0; AiChatUsage? usage = null; var watch = Stopwatch.StartNew();
+        try
+        {
+            var done = await Ai.ChatStreamAsync("smollm2:360m-instruct-q8_0", [new AiChatMessage("user", "Name three planets and say one short thing about each.")],
+                new AiGenerationOptions { MaxOutputTokens = 120 }, onDelta: d => { if (count++ == 0) first = watch.ElapsedMilliseconds; _answer += d; StateHasChanged(); }, onUsage: u => usage = u);
+            _status = $"done ({done}): first text {first} ms, {count} pieces in {watch.ElapsedMilliseconds} ms; {usage}";
+        }
+        catch (Exception ex) { _status = "failed: " + ex; }
+        StateHasChanged();
+    }
 }

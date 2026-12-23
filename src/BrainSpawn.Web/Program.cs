@@ -17,5 +17,15 @@ builder.Services.AddSingleton<ThemeService>();
 builder.Services.AddSingleton<DeviceCheck>();
 builder.Services.AddSingleton<DesktopClient>();
 
+// TRIAL: the in-browser AI server of SpawnDev.AI.
+builder.Services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(JS.AppBaseUri) });
+builder.Services.AddSingleton(sp => new SpawnDev.ILGPU.ML.Hub.HubModelSource(sp.GetRequiredService<SpawnJSRuntime>(), sp.GetRequiredService<HttpClient>()));
+builder.Services.AddSingleton<SpawnDev.ILGPU.ML.Hub.IModelSource>(sp => sp.GetRequiredService<SpawnDev.ILGPU.ML.Hub.HubModelSource>());
+SpawnDev.AI.Server.SpawnDevAiServiceCollectionExtensions.AddSpawnDevAI(builder.Services, o =>
+{
+    o.MaxSeqLen = 2048;
+    o.Models.Add(new("smollm2:360m-instruct-q8_0", "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", ApproxSizeBytes: 386_404_992, Description: "trial"));
+});
+
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 await builder.Build().RunAsync();

@@ -1,0 +1,36 @@
+# Trial branch only: how large and how slow to build is the web app with the AI engine, compiled ahead of time?
+name: Trial
+on:
+  push:
+    branches: [spike-ai-web]
+jobs:
+  aot:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: trimmed
+            flags: ''
+          - name: aot
+            flags: '-p:RunAOTCompilation=true'
+          - name: aot-stripped
+            flags: '-p:RunAOTCompilation=true -p:WasmStripILAfterAOT=true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet workload install wasm-tools
+      - name: Publish
+        run: |
+          start=$(date +%s)
+          dotnet publish src/BrainSpawn.Web -c Release --nologo -v quiet -o artifacts/web ${{ matrix.flags }}
+          echo "RESULT ${{ matrix.name }}: built in $(( $(date +%s) - start )) s, $(du -sm artifacts/web/wwwroot | cut -f1) MB, compressed $(( $(tar cf - -C artifacts/web/wwwroot . | gzip -6 | wc -c) / 1000000 )) MB"
+          ls -lS artifacts/web/wwwroot/_framework/*.wasm | head -4 | awk '{print "RESULT   " $5, $9}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.name }}
+          path: artifacts/web/wwwroot
+          retention-days: 3
