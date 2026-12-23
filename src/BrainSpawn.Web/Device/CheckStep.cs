@@ -9,6 +9,8 @@ public enum StepState
     /// <summary>The browser does not offer this. Not an error.</summary>
     Missing,
     Failed,
+    /// <summary>It did not work here, but that does not prove that it cannot.</summary>
+    Unclear,
     /// <summary>The page went away while this step ran: closed, reloaded, or killed by the browser or the system.</summary>
     Interrupted,
 }

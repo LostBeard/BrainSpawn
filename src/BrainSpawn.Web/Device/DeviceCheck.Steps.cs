@@ -169,13 +169,18 @@ public sealed partial class DeviceCheck
         }
     }
 
-    /// <summary>Connects two peers inside this page and sends a message, the way hive devices will talk.</summary>
-    async Task<(StepState, string)> WebRtcAsync()
+    /// <summary>
+    /// Connects two peers inside this page and sends a message, the way hive devices will talk. Browsers hide local addresses behind .local names, and
+    /// some systems do not resolve those (measured on BrowserStack's Macs, 2026-12-23): there the peers only find each other with a server's help, which
+    /// the hive has. So no connection without a server proves nothing, and the server is only asked when the user says so.
+    /// </summary>
+    async Task<(StepState, string)> WebRtcAsync(bool withServer)
     {
         if (_js.Get<SpawnJSObject?>("RTCPeerConnection") is null) return (StepState.Missing, "This browser has no WebRTC.");
         var watch = Stopwatch.StartNew();
-        using var a = new RTCPeerConnection();
-        using var b = new RTCPeerConnection();
+        var configuration = new RTCConfiguration { IceServers = withServer ? [new RTCIceServer { Urls = ConnectionServer }] : [] };
+        using var a = new RTCPeerConnection(configuration);
+        using var b = new RTCPeerConnection(configuration);
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         RTCDataChannel? incoming = null;
         void FromA(RTCPeerConnectionEvent e) => Relay(e, b);
@@ -196,10 +201,15 @@ public sealed partial class DeviceCheck
             var answer = await b.CreateAnswer();
             await b.SetLocalDescription(answer);
             await a.SetRemoteDescription(answer);
-            var text = await received.Task.WaitAsync(TimeSpan.FromSeconds(20));
-            return text == "hello" ? (StepState.Passed, $"Two peers connected and exchanged a message in {Ms(watch)}") : (StepState.Failed, $"The message arrived as '{text}'.");
+            var text = await received.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            return text == "hello" ? (StepState.Passed, $"Two peers connected {(withServer ? "with a connection server's help " : "")}and exchanged a message in {Ms(watch)}") : (StepState.Failed, $"The message arrived as '{text}'.");
         }
-        catch (TimeoutException) { return (StepState.Failed, "Two peers in this page did not connect within 20 seconds."); }
+        catch (TimeoutException)
+        {
+            return (StepState.Unclear, withServer
+                ? "Two peers in this page did not find each other, also not with a connection server. A hive can still pass their messages through its server."
+                : "Two peers in this page did not find each other without help. Some systems need a connection server for that, and a hive has one.");
+        }
         finally
         {
             a.OnIceCandidate -= FromA;

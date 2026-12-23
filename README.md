@@ -35,7 +35,8 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 ## Privacy
 
-BrainSpawn sends nothing about you or your use of it anywhere. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
+BrainSpawn sends nothing about you or your use of it anywhere. If you ask the device check to test the connection with a server's help, hub.spawndev.com sees your
+public address, as any website does. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## License
 

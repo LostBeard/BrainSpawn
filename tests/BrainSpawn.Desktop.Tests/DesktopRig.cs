@@ -46,7 +46,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public void SetEnvironment(ProcessStartInfo info)
     {
         info.Environment["BRAINSPAWN_DATA"] = Data;
-        info.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
+        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
     }
 
     /// <summary>The page in the window, once the app has started in it.</summary>

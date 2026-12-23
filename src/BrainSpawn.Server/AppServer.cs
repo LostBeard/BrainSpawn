@@ -31,7 +31,8 @@ public sealed class AppServer : IAsyncDisposable
     public string WindowAddress => $"{Address}/brain/open?key={_key}";
 
     /// <param name="web">The published web app (its wwwroot).</param>
-    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null)
+    /// <param name="opened">Called when a window has opened the app with the key.</param>
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
         var port = data.Settings.AppPort;
@@ -46,12 +47,12 @@ public sealed class AppServer : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
-        Map(app, web, address, key, desktop);
+        Map(app, web, address, key, desktop, opened);
         await app.StartAsync();
         return new AppServer(app, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -76,6 +77,7 @@ public sealed class AppServer : IAsyncDisposable
         {
             if (!IsKey(key)) return Results.Unauthorized();
             context.Response.Cookies.Append(Cookie, key!, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/" });
+            opened?.Invoke();
             return Results.Redirect("/");
         });
 
