@@ -89,14 +89,14 @@ public sealed class ModelsFolderTests : IDisposable
         var data = new DataFolder(Path.Combine(_place, "data"));
         var gone = Path.Combine(_place, "unplugged");
         data.Change(s => s.ModelsFolder = gone);
-        await using (var models = new ModelsHost(data, _ => { }, Device))
+        await using (var models = new ModelsHost(data, _ => { }, Device, () => []))
         {
             Assert.Equal(Path.Combine(data.Path, "models"), models.State.Folder);
             Assert.Contains(gone, models.State.Problem);
         }
         Assert.Equal(gone, data.Settings.ModelsFolder);
         Directory.CreateDirectory(gone);
-        await using var again = new ModelsHost(data, _ => { }, Device);
+        await using var again = new ModelsHost(data, _ => { }, Device, () => []);
         Assert.Equal((gone, null), (again.State.Folder, again.State.Problem));
     }
 

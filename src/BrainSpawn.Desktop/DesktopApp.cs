@@ -28,7 +28,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public DesktopState State => new(
         _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels);
 
     public void Run(bool openWindow)
     {
@@ -120,8 +120,9 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.Api = change.Api ?? s.Api;
             s.ApiPort = change.ApiPort ?? s.ApiPort;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
+            s.OtherModels = change.OtherModels ?? s.OtherModels;
         });
-        _models!.Brain.LongestChat = _data.Settings.LongestChat;
+        (_models!.Brain.LongestChat, _models.Brain.UseOthers) = (_data.Settings.LongestChat, _data.Settings.OtherModels);
         if (change.Api is not null || change.ApiPort is not null) await _api!.ApplyAsync();
     }
 

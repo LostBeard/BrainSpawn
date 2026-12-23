@@ -13,7 +13,9 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Fits">What is missing fits on the disk.</param>
 /// <param name="TooLarge">The chip has not enough memory to run it.</param>
 /// <param name="Chat">How much of a chat it sees on this chip, in tokens. 0 when nobody asked.</param>
-public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0);
+/// <param name="Owner">The other program whose file it is, "Ollama" for example. Null when BrainSpawn downloaded it or would.</param>
+/// <param name="Other">All about it when it is not one of <see cref="ModelCatalogue.All"/>.</param>
+public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]

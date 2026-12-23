@@ -113,6 +113,69 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task A_model_of_another_program_is_offered_and_chats_without_a_download()
+    {
+        const string Name = "hf.co/some-one/A-Model-with-quite-a-long-name-Instruct-GGUF:Q8_0";
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        var (model, again) = (page.Locator("#model"), page.Locator("#again"));
+        async Task Ask()
+        {
+            await page.Locator("#composer").FillAsync("Tell me about a dog");
+            await page.Locator("#composer").PressAsync("Enter");
+        }
+        await model.SelectOptionAsync("tinystories:260k");
+        await Ask();
+        await page.Locator("#agree").ClickAsync(); // the real 1 MB model, to have a file for the other program
+        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#model optgroup")).ToHaveCountAsync(0);
+
+        var file = Path.Combine(rig.HuggingFace, "models--some-one--A-Model-with-quite-a-long-name-Instruct-GGUF", "snapshots", "0a1b", "a-model-Q8_0.gguf");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.Copy(Directory.GetFiles(Path.Combine(rig.Data, "models")).Single(f => new FileInfo(f).Length > 1_000_000), file);
+        await page.EvaluateAsync("location.hash = '#/settings'"); // and back to the models a few seconds later, as someone would
+        var offer = page.Locator("#other-models");
+        await DesktopRig.RetryAsync(async () =>
+        {
+            await page.EvaluateAsync("location.hash = '#/settings'");
+            await page.EvaluateAsync("location.hash = '#/models'");
+            await Assertions.Expect(offer).ToContainTextAsync("Downloaded by Hugging Face", new() { Timeout = 1000 });
+            return true;
+        }, "The model of the other program is not offered.");
+        await offer.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-models-others");
+        var theirs = offer.Locator($"[data-model='{Name}']");
+        await Assertions.Expect(theirs.GetByRole(AriaRole.Button, new() { NameRegex = new("Delete") })).ToHaveCountAsync(0);
+        await theirs.GetByRole(AriaRole.Button, new() { Name = "Use" }).ClickAsync();
+        await Assertions.Expect(theirs).ToContainTextAsync("In use");
+
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.ReloadAsync(); // the choice is kept, although the page knows such a model only after asking the desktop
+        await Assertions.Expect(model).ToHaveValueAsync(Name);
+        await Ask();
+        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#consent")).ToHaveCountAsync(0);
+        Assert.True((await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Length > 40, "The answer is almost empty.");
+        await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("some-one/A-Model-with-quite"); // the note below it says who answered
+        await ShotAsync(page, "desktop-chat-others");
+
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        var use = page.Locator("#use-other-models");
+        await Assertions.Expect(use).ToBeCheckedAsync();
+        await use.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-settings-others");
+        await page.RunAndWaitForResponseAsync(() => use.UncheckAsync(), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToHaveAttributeAsync("data-here", "yes");
+        await Assertions.Expect(offer).ToHaveCountAsync(0);
+        await page.EvaluateAsync("location.hash = '#/'");
+        await Assertions.Expect(model).ToHaveValueAsync("qwen3:0.6b-q8_0");
+        Assert.True(File.Exists(file));
+        Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
+    }
+
+    [Fact]
     public async Task The_longest_chat_is_chosen_in_the_settings_and_kept()
     {
         await using var rig = new DesktopRig();

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using BrainSpawn.Brain;
 using BrainSpawn.Server;
+using SpawnDev.AI.Server;
 
 namespace BrainSpawn.Server.Tests;
 
@@ -28,10 +29,11 @@ public sealed class ServerRig : IAsyncDisposable
         Data = new DataFolder(DataPath);
     }
 
-    public static async Task<ServerRig> StartAsync(string? device = null)
+    /// <param name="others">The models other programs have. By default none, whatever the computer that runs the tests has.</param>
+    public static async Task<ServerRig> StartAsync(string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
         var rig = new ServerRig();
-        rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device);
+        rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device, others ?? (() => []));
         rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig.Brain);
         return rig;
     }
@@ -59,7 +61,7 @@ public sealed class ServerRig : IAsyncDisposable
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0, new("C:\\models", 0, 0, null, null));
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0, new("C:\\models", 0, 0, null, null), true);
         public Task ChangeAsync(DesktopChange change)
         {
             State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray, LongestChat = change.LongestChat ?? State.LongestChat };

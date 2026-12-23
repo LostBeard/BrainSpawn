@@ -18,6 +18,8 @@ public sealed class HostSettings
     public int LongestChat { get; set; }
     /// <summary>Where downloaded models are kept. Null: in this data folder.</summary>
     public string? ModelsFolder { get; set; }
+    /// <summary>Also use the models that Ollama, LM Studio and Hugging Face's tools have downloaded.</summary>
+    public bool OtherModels { get; set; } = true;
     /// <summary>Look for updates by itself.</summary>
     public bool AutoUpdate { get; set; } = true;
 }

@@ -101,13 +101,16 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
 - **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
+  Done (`OtherModels`, on the library's `LocalModels`): the header of each file gives the length of its chats and what they cost in memory. Search models (BERT) are left out. Still open: models cut
+  into several files, models that read pictures, and a folder of the user's own.
 - **Browser:** OPFS, streamed to the GPU without entering the .NET heap. Chrome invents its quota number, so room is checked by reserving it and giving it back.
 - **Length of a chat:** its cache is allocated when the model loads, 41 to 147 KB per token for the models offered now. In the browser 4,096 tokens; on the desktop as much as fits into 70%
   of the chip's memory (up to 32,768), or what the user chose if that fits into 85%. Measured on a 2 GB card: 8,192 tokens fit with Qwen3 0.6B, 10,240 do not. Speed does not depend on it.
 - **Folder:** in the data folder, or where the user wants them (Settings). A move copies and compares everything first and removes the originals last. A drive that is missing at the start is
   named, and the standard folder is used until it is back.
-- **Claude Code with all its tools works** (2026-12-23, Qwen3 0.6B, 16,384 tokens, Intel HD 620): a prompt of 12,320 tokens. Reading it took 14 minutes there, with tests running beside it. Nothing
-  is sent while a prompt is read, so Claude Code hung up once and asked again: the library should send Anthropic's `ping` events meanwhile.
+- **Claude Code with all its tools works** (2026-12-23, Qwen3 0.6B, 16,384 tokens, Intel HD 620): a prompt of 12,320 tokens. Reading it took 14 minutes there (15 tokens a second).
+  Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
+  about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
 - **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
 
 ## Assistants

@@ -30,7 +30,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Hub search, quantization picker, download | part: clients for Hugging Face, Ollama and our mirror; search UI no | M1 |
 | Fit estimate before loading | part: `canfit` for known models | M1 |
-| Finds models already downloaded by other apps | part: Ollama's folder yes, Hugging Face and LM Studio no | M1 |
+| Finds models already downloaded by other apps | yes: Ollama, LM Studio, Hugging Face's cache (0.2.0, desktop) | M1 |
 | Delete models, manage cache | part | M1 |
 
 ## Serve

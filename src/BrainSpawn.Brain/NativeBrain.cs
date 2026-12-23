@@ -26,6 +26,7 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Lazy<Device> _chip;
     string _folder;
     readonly Action<string> _log;
+    readonly OtherModels _others;
     Accelerator? _accelerator;
     Engine? _engine;
     int _answering;
@@ -46,6 +47,9 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set; }
 
+    /// <summary>Whether models that other programs have downloaded are used too, from where they are. Counts at once.</summary>
+    public bool UseOthers { get => _others.Wanted; set => _others.Wanted = value; }
+
     /// <summary>Where downloaded models are kept.</summary>
     public string Folder => _folder;
 
@@ -54,8 +58,10 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <param name="folder">Where downloaded models are kept.</param>
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
-    public NativeBrain(string folder, Action<string> log, string? device = null)
+    /// <param name="others">Finds the models of other programs. Null looks where Ollama, LM Studio and Hugging Face's tools keep theirs.</param>
+    public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
+        _others = new(others ?? LocalModels.FindAll, log);
         (_folder, _log, _store, _chip) = (Path.GetFullPath(folder), log, new FileModelStore(folder), new(() => ChooseChip(device)));
         Directory.CreateDirectory(_folder);
     }
@@ -82,16 +88,24 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The chip, and what is on the disk. Does not start the engine.</summary>
     public async Task<BrainState> StateAsync()
     {
-        var chip = await Task.Run(() => _chip.Value);
+        var (chip, others) = await Task.Run(() => (_chip.Value, _others.All()));
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
         return new(Describe(chip), large, [.. ModelCatalogue.All.Select(m =>
         {
             var here = files.GetValueOrDefault(KeyOf(m));
-            return new ModelState(m.Name, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat));
-        })]);
+            return !here.Complete && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
+                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
+        }), .. others.Where(o => !ModelCatalogue.All.Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner) with { Other = o.Model })]);
+
+        ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat), owner);
     }
+
+    static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+
+    ModelInfo? Find(string name) => ModelCatalogue.Find(name) ?? _others.Find(name);
 
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
@@ -163,7 +177,7 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : "The model";
-            throw new InsufficientMemoryException($"{ModelCatalogue.Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
+            throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
         }
     }
 
@@ -201,7 +215,7 @@ public sealed class NativeBrain : IAsyncDisposable
             ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
             : null);
         var residency = new ModelResidency(accelerator) { Log = _log };
-        var registry = new ModelRegistry(provider, accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => ModelCatalogue.Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
+        var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096 };
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");

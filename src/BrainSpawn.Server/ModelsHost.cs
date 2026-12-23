@@ -1,4 +1,5 @@
 using BrainSpawn.Brain;
+using SpawnDev.AI.Server;
 
 namespace BrainSpawn.Server;
 
@@ -17,11 +18,11 @@ public sealed class ModelsHost : IAsyncDisposable
     readonly Action<string> _log;
     string? _problem;
 
-    /// <param name="device">See <see cref="NativeBrain"/>.</param>
-    public ModelsHost(DataFolder data, Action<string> log, string? device = null)
+    /// <param name="device">See <see cref="NativeBrain"/>, also for <paramref name="others"/>.</param>
+    public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device) { LongestChat = data.Settings.LongestChat };
+        Brain = new NativeBrain(Folder(), log, device, others) { LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
     }
 
     public NativeBrain Brain { get; }

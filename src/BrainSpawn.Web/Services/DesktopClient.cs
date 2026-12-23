@@ -7,12 +7,12 @@ using SpawnDev.SpawnJS.JSObjects;
 namespace BrainSpawn.Web.Services;
 
 // The same shapes as BrainSpawn.Server's IDesktopHost.cs.
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models);
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels);
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem);
 public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 public sealed record DesktopLink(string Url);
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(DesktopState))]

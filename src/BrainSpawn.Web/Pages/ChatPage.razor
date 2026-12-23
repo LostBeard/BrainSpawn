@@ -69,6 +69,12 @@
                 <label class="picker"><span class="visually-hidden">Model</span>
                     <select id="model" value="@Brain.Model.Name" disabled="@Chat.Busy" @onchange="e => ChooseModel((string)e.Value!)">
                         @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
+                        @if (Brain.Others.Count > 0)
+                        {
+                            <optgroup label="From other programs">
+                                @foreach (var model in Brain.Others) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
+                            </optgroup>
+                        }
                     </select>
                 </label>
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
@@ -107,6 +113,7 @@
 
     async Task SendAsync()
     {
+        await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
         if (Chat.Busy || Brain.Missing is not null || string.IsNullOrWhiteSpace(_text)) return;
         if (!Brain.Agreed(Brain.Model)) { (_short, _asking) = (await Brain.ShortOfRoomAsync(Brain.Model), true); return; }
         var text = _text;
@@ -123,7 +130,7 @@
     void ChooseModel(string name)
     {
         _asking = false;
-        if (ModelCatalogue.Find(name) is { } model) Brain.Choose(model);
+        if (Brain.Find(name) is { } model) Brain.Choose(model);
     }
 
     async Task CopyAsync(ChatMessage message)

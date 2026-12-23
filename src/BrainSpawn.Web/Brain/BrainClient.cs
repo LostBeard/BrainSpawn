@@ -9,10 +9,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
 {
     const string ModelKey = "brainspawn.model", AgreedKey = "brainspawn.models.agreed";
     Task? _looking;
+    Dictionary<string, ModelState> _states = [];
 
     public event Action? Changed;
 
     public ModelInfo Model { get; private set; } = ModelCatalogue.Find(store.Get(ModelKey)) ?? ModelCatalogue.Default;
+
+    /// <summary>Models that other programs have downloaded to this device, and that run on it. Known after <see cref="LookAsync"/>, in the desktop app only.</summary>
+    public IReadOnlyList<ModelInfo> Others { get; private set; } = [];
+
+    public ModelInfo? Find(string? name) => ModelCatalogue.Find(name) ?? Others.FirstOrDefault(m => m.Name == name);
 
     public void Choose(ModelInfo model)
     {
@@ -39,6 +45,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         {
             var state = await engine.LookAsync();
             (Missing, Device) = (state.Missing, state.Device);
+            try { await OnDeviceAsync(); }
+            catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) Model = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
         }
         catch (Exception ex) { Missing = "The device could not be examined: " + ex.Message; }
@@ -48,11 +56,13 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
 
     /// <summary>Nothing is downloaded before the user has agreed to that model's size. This is about the agreement, not about what is on the device:
     /// if the browser clears its storage, the same model may be fetched again.</summary>
-    public bool Agreed(ModelInfo model) => (store.Get(AgreedKey) ?? "").Split('|').Contains(model.Name);
+    public bool Agreed(ModelInfo model) => _states.GetValueOrDefault(model.Name)?.Owner is not null || AgreedToDownload(model); // another program has it already
+
+    bool AgreedToDownload(ModelInfo model) => (store.Get(AgreedKey) ?? "").Split('|').Contains(model.Name);
 
     public void Agree(ModelInfo model)
     {
-        if (Agreed(model)) return;
+        if (AgreedToDownload(model)) return;
         store.Set(AgreedKey, string.Join('|', [.. (store.Get(AgreedKey) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries), model.Name]));
         _ = Room.KeepAsync();
         Changed?.Invoke();
@@ -91,7 +101,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     static string Left(double? seconds) => seconds switch { null => "", < 90 => $", about {Math.Max(1, seconds.Value):0} s left", _ => $", about {seconds / 60:0} min left" };
 
     /// <summary>What is on this device, by model name. A download that was broken off is there too: it goes on where it stopped.</summary>
-    public Task<Dictionary<string, ModelState>> OnDeviceAsync() => engine.OnDeviceAsync();
+    public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
+    {
+        _states = await engine.OnDeviceAsync();
+        Others = [.. _states.Values.Where(s => !s.TooLarge).Select(s => s.Other).OfType<ModelInfo>()];
+        // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
+        if (Find(store.Get(ModelKey)) is { } chosen) Model = chosen;
+        else if (Find(Model.Name) is null) Model = ModelCatalogue.Default;
+        Changed?.Invoke();
+        return _states;
+    }
 
     /// <summary>Removes the downloaded file, and the agreement with it: the next use asks again.</summary>
     public async Task DeleteAsync(ModelInfo model)

@@ -24,6 +24,8 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     IBrowser? _browser;
 
     public string Data => Path.Combine(_folder, "data");
+    /// <summary>Where this app looks for models that Hugging Face's tools have downloaded.</summary>
+    public string HuggingFace => Path.Combine(_folder, "hub");
     public string Log => File.Exists(Path.Combine(Data, "desktop.log")) ? File.ReadAllText(Path.Combine(Data, "desktop.log")) : "(no log)";
 
     string Executable { get; } = executable ?? Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_EXE") ?? Path.Combine(Root(), "artifacts", "desktop", "BrainSpawn.exe"));
@@ -51,6 +53,8 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public void SetEnvironment(ProcessStartInfo info)
     {
         info.Environment["BRAINSPAWN_DATA"] = Data;
+        info.Environment["HF_HUB_CACHE"] = HuggingFace; // not the ones of whoever runs the tests
+        info.Environment["OLLAMA_MODELS"] = Path.Combine(_folder, "ollama");
         info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
     }
 

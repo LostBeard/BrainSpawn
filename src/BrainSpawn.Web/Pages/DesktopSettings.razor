@@ -18,6 +18,7 @@
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
             </select>
         </div>
+        <label class="switch"><span><strong>Use models of other programs</strong><span class="note">The ones that Ollama, LM Studio and Hugging Face's tools have downloaded, from where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
         <div class="switch column" id="models-folder-row">
             <span>
                 <strong>Folder for models</strong>

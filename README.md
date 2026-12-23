@@ -15,13 +15,14 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 
 - **Chat** with local models from 0.4 to 2.5 GB: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Nothing you write leaves your device.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
+- **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
 - A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
 
 Small models make things up. Check what matters.
 
 ## What it will be
 
-- **More models**: search, and those that other programs have already downloaded.
+- **More models**: search.
 - **Assistants** with their own persona, voice, tools and memory.
 - **Create** images, video and speech.
 - **Train** LoRA adapters on your own data.
@@ -47,6 +48,10 @@ They see the models that are on your computer, and can download the others by na
 a graphics card with room for more than that: *Settings, Longest chat*. On a weak chip, reading them takes minutes. The small models offered now are no match for its tasks.
 
 Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
+
+Models that Ollama, LM Studio or Hugging Face's tools have downloaded are on the *Models* page too, and other programs can ask for them under the name shown there (those of Hugging Face
+with `hf.co/` before it, as in Ollama). BrainSpawn only reads these files. Not every kind of model runs yet: Llama and Qwen (2, 2.5 and 3) run on the fast engine, others may be slow or fail with a
+message. *Settings, Use models of other programs* turns this off.
 
 ## Build and test
 

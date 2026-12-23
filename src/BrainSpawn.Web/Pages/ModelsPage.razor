@@ -5,21 +5,15 @@
     <h1>Models</h1>
     <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, when you first use it, and only after you agree.</p>
     <div class="card list" id="models">
-        @foreach (var model in ModelCatalogue.All)
-        {
-            var state = _here.GetValueOrDefault(model.Name);
-            var file = state is { Bytes: > 0 } ? state : null;
-            <div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(file is null ? "no" : file.Complete ? "yes" : "part")">
-                <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@model.Size@(file is null ? "" : file.Complete ? ", on this device" : $", {ModelInfo.InWords(file.Bytes)} of it downloaded")@(state is { TooLarge: false, Chat: > 0 } ? $". Sees the last {state.Chat * 3 / 4 / 500 * 500:N0} words or so of a chat" : "")</span></span>
-                <span class="actions">
-                    @if (file is not null) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
-                    @if (Brain.Model == model) { <span class="tag">In use</span> }
-                    else if (state is { TooLarge: true }) { <span class="tag">Too large for this device</span> }
-                    else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Use(model)">Use</button> }
-                </span>
-            </div>
-        }
+        @foreach (var model in ModelCatalogue.All) { @Row(model) }
     </div>
+    @if (_here.Values.Select(s => s.Other).OfType<ModelInfo>().ToList() is { Count: > 0 } others)
+    {
+        <h2>From other programs</h2>
+        <div class="card list" id="other-models">
+            @foreach (var model in others) { @Row(model) }
+        </div>
+    }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </section>
 
@@ -37,6 +31,31 @@
     {
         try { _here = await Brain.OnDeviceAsync(); }
         catch (Exception ex) { _error = "This browser does not say which models are here: " + ex.Message; }
+    }
+
+    RenderFragment Row(ModelInfo model) =>
+        @<div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(Here(model) is not { } file ? "no" : file.Complete ? "yes" : "part")">
+            <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@Facts(model)</span></span>
+            <span class="actions">
+                @if (Here(model) is { Owner: null }) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
+                @if (Brain.Model == model) { <span class="tag">In use</span> }
+                else if (_here.GetValueOrDefault(model.Name) is { TooLarge: true }) { <span class="tag">Too large for this device</span> }
+                else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Use(model)">Use</button> }
+            </span>
+        </div>;
+
+    ModelState? Here(ModelInfo model) => _here.GetValueOrDefault(model.Name) is { Bytes: > 0 } state ? state : null;
+
+    string Facts(ModelInfo model)
+    {
+        var place = Here(model) switch
+        {
+            null or { Other: not null } => "",
+            { Owner: { } owner } => $", on this device: {owner} has it",
+            { Complete: true } => ", on this device",
+            var part => $", {ModelInfo.InWords(part.Bytes)} of it downloaded",
+        };
+        return model.Size + place + (_here.GetValueOrDefault(model.Name) is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {state.Chat * 3 / 4 / 500 * 500:N0} words or so of a chat" : "");
     }
 
     void Use(ModelInfo model) => Brain.Choose(model);
