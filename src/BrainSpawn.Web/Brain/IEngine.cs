@@ -1,0 +1,31 @@
+using BrainSpawn.Brain;
+using SpawnDev.AI;
+
+namespace BrainSpawn.Web.Brain;
+
+/// <summary>What runs the models: a worker of this page, or the desktop app around it.</summary>
+public interface IEngine
+{
+    /// <summary>The device and what is on its disk, without downloading or loading anything. <see cref="EngineState.Missing"/> says why it cannot run models at all.</summary>
+    Task<EngineState> LookAsync();
+
+    /// <summary>What is on the disk now, by model name. A model with nothing there may be absent.</summary>
+    Task<Dictionary<string, ModelState>> OnDeviceAsync();
+
+    /// <summary>Whether the model can come here: what is missing of it onto the disk, and all of it into memory. Null when nothing is known against it.</summary>
+    Task<Shortage?> ShortageAsync(ModelInfo model);
+
+    /// <summary>Asks the model and passes on its text as it is written. Downloads and loads it first if need be. Returns "stop", or "length" at the limit.</summary>
+    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop);
+
+    /// <summary>What it is busy with. Null when it does not say.</summary>
+    Task<AiProgress?> ProgressAsync();
+
+    Task DeleteAsync(ModelInfo model);
+}
+
+public enum Shortage { Disk, Memory }
+
+/// <param name="Device">The chip, by name, when it is known.</param>
+/// <param name="Large">It can take a model of about 2 GB.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null);

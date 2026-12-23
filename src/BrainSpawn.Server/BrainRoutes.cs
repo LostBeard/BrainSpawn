@@ -1,0 +1,95 @@
+using System.Text.Json;
+using BrainSpawn.Brain;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using SpawnDev.AI;
+
+namespace BrainSpawn.Server;
+
+/// <summary>The way from HTTP to the engine.</summary>
+static class BrainRoutes
+{
+    /// <summary>For BrainSpawn's own window: what the engine has, and everything it can do below /brain/ai.</summary>
+    public static void MapBrain(this WebApplication app, NativeBrain brain)
+    {
+        app.MapGet("/brain/models", async () => Results.Json(await brain.StateAsync(), BrainJson.Default.BrainState));
+        app.MapDelete("/brain/models", async (string name) =>
+        {
+            if (ModelCatalogue.Find(name) is not { } model) return Results.NotFound();
+            await brain.DeleteAsync(model);
+            return Results.NoContent();
+        });
+        app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
+    }
+
+    public static async Task AnswerAsync(HttpContext context, string path, Func<string, string, JsonElement?, IAiServerTransport, Task<bool>> handle)
+    {
+        JsonElement? body = null;
+        // The header says nothing: Ollama's own program announces JSON on requests without a body.
+        if (context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: true } && context.Request.ContentLength != 0)
+        {
+            try
+            {
+                using var document = await JsonDocument.ParseAsync(context.Request.Body, default, context.RequestAborted);
+                body = document.RootElement.Clone();
+            }
+            catch (JsonException) { context.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
+        }
+        var answer = new HttpAnswer(context);
+        try
+        {
+            if (!await handle(context.Request.Method, path + context.Request.QueryString, body, answer)) context.Response.StatusCode = StatusCodes.Status404NotFound;
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { } // the user pressed stop, or left
+        catch (Exception ex) { await answer.FailAsync(ex); }
+    }
+
+    /// <summary>Writes the engine's answers as HTTP. A client that reads text as it is written needs every piece at once, hence the flushing.</summary>
+    sealed class HttpAnswer(HttpContext context) : IAiServerTransport
+    {
+        static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+        AiEventStreamKind _kind;
+
+        public CancellationToken Aborted => context.RequestAborted;
+
+        public Task WriteJsonAsync(int statusCode, object payload) => WholeAsync(statusCode, "application/json", JsonSerializer.Serialize(payload, Json));
+
+        public Task WriteJsonAsync(int statusCode, object payload, IReadOnlyDictionary<string, string> headers)
+        {
+            foreach (var (name, value) in headers) context.Response.Headers[name] = value;
+            return WriteJsonAsync(statusCode, payload);
+        }
+
+        public Task WriteTextAsync(int statusCode, string text) => WholeAsync(statusCode, "text/plain", text);
+
+        Task WholeAsync(int statusCode, string type, string text)
+        {
+            (context.Response.StatusCode, context.Response.ContentType) = (statusCode, type);
+            return HttpMethods.IsHead(context.Request.Method) ? Task.CompletedTask : context.Response.WriteAsync(text, Aborted);
+        }
+
+        public Task StartEventStreamAsync(AiEventStreamKind kind)
+        {
+            _kind = kind;
+            context.Response.ContentType = kind == AiEventStreamKind.Sse ? "text/event-stream" : "application/x-ndjson";
+            context.Response.Headers.CacheControl = "no-cache";
+            return context.Response.Body.FlushAsync(Aborted);
+        }
+
+        public Task WriteEventAsync(string? eventName, object payload)
+        {
+            var json = JsonSerializer.Serialize(payload, Json);
+            return WriteRawAsync(_kind != AiEventStreamKind.Sse ? json + "\n" : (eventName is null ? "" : $"event: {eventName}\n") + $"data: {json}\n\n");
+        }
+
+        public async Task WriteRawAsync(string text)
+        {
+            await context.Response.WriteAsync(text, Aborted);
+            await context.Response.Body.FlushAsync(Aborted);
+        }
+
+        /// <summary>An error before the answer is an error status. In the middle of one it is one last line, as Ollama does it.</summary>
+        public Task FailAsync(Exception ex) => context.Response.HasStarted ? WriteEventAsync(null, new { error = ex.Message }) : WriteJsonAsync(500, new { error = ex.Message });
+    }
+}

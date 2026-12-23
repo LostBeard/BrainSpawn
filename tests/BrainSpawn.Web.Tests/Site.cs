@@ -27,15 +27,21 @@ public sealed class Site : IAsyncLifetime
     {
         Url = Environment.GetEnvironmentVariable("BRAINSPAWN_URL") is { Length: > 0 } live ? live.TrimEnd('/') + "/" : await ServeAsync();
         _playwright = await Playwright.CreateAsync();
-        Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
-        {
-            // "chromium" is the full browser. The default would be the headless shell, which has no WebGPU.
-            Channel = Environment.GetEnvironmentVariable("BROWSER_CHANNEL") ?? "chromium",
-            // SwiftShader is Chromium's software graphics chip: real WebGPU, also on a machine with none.
-            // BRAINSPAWN_GPU=real uses this machine's own chip.
-            Args = Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real" ? ["--enable-unsafe-webgpu"] : ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"],
-        });
+        Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = Channel, Args = Arguments });
     }
+
+    // "chromium" is the full browser. The default would be the headless shell, which has no WebGPU.
+    static string Channel => Environment.GetEnvironmentVariable("BROWSER_CHANNEL") ?? "chromium";
+
+    // SwiftShader is Chromium's software graphics chip: real WebGPU, also on a machine with none. BRAINSPAWN_GPU=real uses this machine's own chip.
+    static string[] Arguments => Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real" ? ["--enable-unsafe-webgpu"] : ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"];
+
+    /// <summary>
+    /// A window with its profile on the disk, as users have. The others are private windows: those keep every file in memory, so room for a model of 2 GB is only there
+    /// while the machine has that much memory left.
+    /// </summary>
+    public Task<IBrowserContext> OpenOnDiskAsync(string profile) =>
+        _playwright!.Chromium.LaunchPersistentContextAsync(profile, new BrowserTypeLaunchPersistentContextOptions { Channel = Channel, Args = Arguments });
 
     async Task<string> ServeAsync()
     {
@@ -78,6 +84,16 @@ public sealed class AppRig : IAsyncDisposable
     public required IBrowserContext Context { get; init; }
     public required string Url { get; init; }
     public IPage Page { get; private set; } = null!;
+    string? _profile;
+
+    /// <summary>With a profile on the disk (<see cref="Site.OpenOnDiskAsync"/>).</summary>
+    public static async Task<AppRig> OpenOnDiskAsync(Site site)
+    {
+        var profile = Path.Combine(Site.RepositoryRoot(), "_testresults", "profiles", Guid.NewGuid().ToString("N"));
+        var rig = new AppRig { Context = await site.OpenOnDiskAsync(profile), Url = site.Url, _profile = profile };
+        await rig.OpenPageAsync();
+        return rig;
+    }
 
     public static async Task<AppRig> OpenAsync(Site site, string route = "", ColorScheme scheme = ColorScheme.Dark, int width = 1280, int height = 860, bool phone = false, Outside? outside = null)
     {
@@ -114,7 +130,11 @@ public sealed class AppRig : IAsyncDisposable
             await Page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(folder, name + ".png") });
     }
 
-    public async ValueTask DisposeAsync() => await Context.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await Context.DisposeAsync();
+        if (_profile is not null) Directory.Delete(_profile, recursive: true);
+    }
 }
 
 /// <summary>

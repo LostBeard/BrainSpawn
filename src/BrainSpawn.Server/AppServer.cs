@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using BrainSpawn.Brain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -32,7 +33,8 @@ public sealed class AppServer : IAsyncDisposable
 
     /// <param name="web">The published web app (its wwwroot).</param>
     /// <param name="opened">Called when a window has opened the app with the key.</param>
-    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null)
+    /// <param name="brain">The engine the window uses. The caller owns it.</param>
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
         var port = data.Settings.AppPort;
@@ -47,12 +49,12 @@ public sealed class AppServer : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
-        Map(app, web, address, key, desktop, opened);
+        Map(app, web, address, key, desktop, opened, brain);
         await app.StartAsync();
         return new AppServer(app, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -81,10 +83,16 @@ public sealed class AppServer : IAsyncDisposable
             return Results.Redirect("/");
         });
 
+        if (brain is not null) app.MapBrain(brain);
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);
-            app.MapPost("/brain/desktop", (DesktopChange change) => { desktop.Change(change); return desktop.State; });
+            app.MapPost("/brain/desktop", async (DesktopChange change) =>
+            {
+                if (change.ApiPort is < 1024 or > 65535) return Results.BadRequest(); // the lower ones belong to the system
+                await desktop.ChangeAsync(change);
+                return Results.Ok(desktop.State);
+            });
             app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
             app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());
             app.MapPost("/brain/desktop/link", (DesktopLink link) =>

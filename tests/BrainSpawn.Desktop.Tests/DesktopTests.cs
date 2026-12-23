@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Playwright;
 using Microsoft.Win32;
 
@@ -53,7 +55,7 @@ public class DesktopTests
     }
 
     [Fact]
-    public async Task The_desktop_window_can_chat()
+    public async Task The_desktop_window_chats_with_the_native_engine()
     {
         await using var rig = new DesktopRig();
         rig.Start();
@@ -65,6 +67,49 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
         Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await ShotAsync(page, "desktop-chat");
+        Assert.Contains("the engine runs on ", rig.Log); // and not in a worker of the page
+        await page.EvaluateAsync("location.hash = '#/models'");
+        var toy = page.Locator("[data-model='tinystories:260k']");
+        await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes");
+        await Assertions.Expect(page.Locator(".lead")).ToContainTextAsync("These run on this device, on ");
+        await ShotAsync(page, "desktop-models");
+        await toy.GetByRole(AriaRole.Button, new() { Name = "Delete Story toy from this device" }).ClickAsync();
+        await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "no");
+    }
+
+    [Fact]
+    public async Task Other_programs_are_answered_as_the_settings_say()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync($"Ready at http://127.0.0.1:{rig.ApiPort}");
+        using var program = new HttpClient();
+        Assert.Contains("\"models\":[]", await program.GetStringAsync($"http://127.0.0.1:{rig.ApiPort}/api/tags"));
+        await page.Locator("#api-status").ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-api");
+
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var taken = ((IPEndPoint)other.LocalEndpoint).Port;
+        await page.Locator("#api-port").FillAsync(taken.ToString());
+        await page.Locator("#api-port").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#api-problem")).ToContainTextAsync($"Another program uses port {taken}.");
+        await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync("Not running");
+        await ShotAsync(page, "desktop-api-taken");
+        await page.Locator("#api-port").FillAsync("80");
+        await page.Locator("#api-port").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#api-problem")).ToHaveTextAsync("A port is a number from 1024 to 65535.");
+
+        var free = DesktopRig.FreePort();
+        await page.Locator("#api-port").FillAsync(free.ToString());
+        await page.Locator("#api-port").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync($"Ready at http://127.0.0.1:{free}");
+        Assert.Contains("0.40.25", await program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
+        await page.Locator("#api").UncheckAsync();
+        await Assertions.Expect(page.Locator("#api-status")).ToHaveCountAsync(0);
+        await Assert.ThrowsAsync<HttpRequestException>(() => program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
     }
 
     [Fact]

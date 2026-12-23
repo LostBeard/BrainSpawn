@@ -1,0 +1,98 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BrainSpawn.Brain;
+using SpawnDev.AI;
+using SpawnDev.SpawnJS;
+
+namespace BrainSpawn.Web.Brain;
+
+/// <summary>Models in the desktop app around this page, on CUDA or OpenCL. It is asked in Ollama's words, the same ones other programs use.</summary>
+public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
+{
+    readonly HttpClient _http = new() { BaseAddress = new Uri(js.AppBaseUri), Timeout = Timeout.InfiniteTimeSpan }; // the first answer waits for a download
+
+    async Task<BrainState> StateAsync() => await _http.GetFromJsonAsync("brain/models", BrainJson.Default.BrainState) ?? throw new HttpRequestException("The desktop app gave no answer.");
+
+    public async Task<EngineState> LookAsync()
+    {
+        var state = await StateAsync();
+        return new(null, state.Large, state.Device);
+    }
+
+    public async Task<Dictionary<string, ModelState>> OnDeviceAsync() => (await StateAsync()).Models.ToDictionary(m => m.Name);
+
+    public async Task<Shortage?> ShortageAsync(ModelInfo model) => (await StateAsync()).Models.FirstOrDefault(m => m.Name == model.Name) switch
+    {
+        { TooLarge: true } => Shortage.Memory,
+        { Fits: false } => Shortage.Disk,
+        _ => null,
+    };
+
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages), Encoding.UTF8, "application/json") };
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
+        while (await reader.ReadLineAsync(stop) is { } line)
+        {
+            if (line.Length == 0) continue;
+            using var frame = JsonDocument.Parse(line);
+            var root = frame.RootElement;
+            if (root.TryGetProperty("error", out var error)) throw new HttpRequestException(error.ToString());
+            if (root.TryGetProperty("message", out var message) && message.GetProperty("content").GetString() is { Length: > 0 } text) onText(text);
+            if (!root.GetProperty("done").GetBoolean()) continue;
+            onUsage(new AiChatUsage((int)Number(root, "prompt_eval_count"), (int)Number(root, "eval_count"),
+                new AiChatTimings(Number(root, "load_duration") / 1e6, Number(root, "prompt_eval_duration") / 1e6, Number(root, "eval_duration") / 1e6, Number(root, "total_duration") / 1e6)));
+            return root.TryGetProperty("done_reason", out var reason) ? reason.GetString() ?? "stop" : "stop";
+        }
+        throw new HttpRequestException(response.IsSuccessStatusCode ? "The answer broke off." : $"The desktop app answered {(int)response.StatusCode}.");
+    }
+
+    static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
+
+    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages)
+    {
+        var sampling = Sampling.For(model);
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("model", model.Name);
+            json.WriteStartArray("messages");
+            foreach (var m in messages)
+            {
+                json.WriteStartObject();
+                json.WriteString("role", m.Role);
+                json.WriteString("content", m.Content);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteStartObject("options");
+            json.WriteNumber("num_predict", sampling.MaxOutputTokens);
+            json.WriteNumber("temperature", sampling.Temperature);
+            json.WriteNumber("top_p", sampling.TopP);
+            json.WriteNumber("repeat_penalty", sampling.RepetitionPenalty);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    public async Task<AiProgress?> ProgressAsync()
+    {
+        try { return await _http.GetFromJsonAsync("brain/ai/ai/progress", EngineJson.Default.AiProgress); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException) { return null; } // no information is no failure
+    }
+
+    public async Task DeleteAsync(ModelInfo model)
+    {
+        using var response = await _http.DeleteAsync("brain/models?name=" + Uri.EscapeDataString(model.Name));
+        response.EnsureSuccessStatusCode();
+    }
+
+    public void Dispose() => _http.Dispose();
+}
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(AiProgress))]
+sealed partial class EngineJson : System.Text.Json.Serialization.JsonSerializerContext;

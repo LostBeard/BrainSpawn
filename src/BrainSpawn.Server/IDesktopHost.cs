@@ -1,14 +1,14 @@
 namespace BrainSpawn.Server;
 
 /// <summary>What the settings page shows and changes about the desktop app.</summary>
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update);
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api);
 
 /// <param name="Status">One of: idle, checking, current, downloading, ready, failed.</param>
 /// <param name="Version">The newer version, when there is one.</param>
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 
 /// <summary>A change from the settings page. Null leaves a setting as it is.</summary>
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null);
 
 /// <summary>A website to open in the user's own browser.</summary>
 public sealed record DesktopLink(string Url);
@@ -17,7 +17,7 @@ public sealed record DesktopLink(string Url);
 public interface IDesktopHost
 {
     DesktopState State { get; }
-    void Change(DesktopChange change);
+    Task ChangeAsync(DesktopChange change);
     void CheckForUpdates();
     /// <summary>Installs the downloaded update and starts again. False when there is none.</summary>
     bool RestartToUpdate();

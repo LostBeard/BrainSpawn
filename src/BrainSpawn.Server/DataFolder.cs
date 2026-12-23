@@ -10,6 +10,10 @@ public sealed class HostSettings
     public int AppPort { get; set; }
     /// <summary>Closing the window leaves BrainSpawn running in the tray.</summary>
     public bool CloseToTray { get; set; } = true;
+    /// <summary>Answer other programs on this computer, in the words of Ollama, OpenAI and Anthropic.</summary>
+    public bool Api { get; set; } = true;
+    /// <summary>The port for that. Ollama's own by default, so that programs made for Ollama find it.</summary>
+    public int ApiPort { get; set; } = ApiServer.OllamasPort;
     /// <summary>Look for updates by itself.</summary>
     public bool AutoUpdate { get; set; } = true;
 }

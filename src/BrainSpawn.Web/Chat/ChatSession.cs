@@ -1,4 +1,5 @@
 using System.Text;
+using BrainSpawn.Brain;
 using BrainSpawn.Web.Brain;
 using SpawnDev.AI;
 
@@ -111,7 +112,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         end switch { "stopped" => "stopped", "length" => "ended at the length limit", _ => null },
     }.Where(s => s is not null));
 
-    /// <summary>Until the first text arrives, says what the worker is busy with: the first question to a model downloads and loads it.</summary>
+    /// <summary>Until the first text arrives, says what the engine is busy with: the first question to a model downloads and loads it.</summary>
     async Task WatchAsync(CancellationTokenSource stop, Func<bool> started)
     {
         while (!stop.IsCancellationRequested && !started())

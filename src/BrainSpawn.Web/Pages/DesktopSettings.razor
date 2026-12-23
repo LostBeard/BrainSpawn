@@ -9,6 +9,22 @@
         <label class="switch"><span><strong>Keep running when the window is closed</strong><span class="note">BrainSpawn stays in the tray. Quit it from the tray icon's menu.</span></span><input type="checkbox" id="close-to-tray" checked="@state.CloseToTray" @onchange="e => ChangeAsync(new(CloseToTray: (bool)e.Value!))" /></label>
     </div>
 
+    <h2>Other programs</h2>
+    <div class="card list">
+        <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs that work with Ollama, OpenAI or Claude, on this computer only. Websites are refused.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>
+        @if (state.Api.On)
+        {
+            <div class="switch">
+                <span>
+                    <strong id="api-status">@(state.Api.Address is { } address ? $"Ready at {address}" : "Not running")</strong>
+                    @if ((_portError ?? state.Api.Problem) is { } problem) { <span class="note" role="alert" id="api-problem">@problem</span> }
+                    else { <span class="note">Programs made for Ollama find it by themselves on port 11434. For OpenAI's, the address ends in /v1. If a program insists on a key, type anything.</span> }
+                </span>
+                <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
+            </div>
+        }
+    </div>
+
     <h2>Updates</h2>
     <div class="card list">
         <label class="switch"><span><strong>Update automatically</strong><span class="note">Looks for a new version twice a day and downloads it. It is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
@@ -24,7 +40,7 @@
 @code {
     readonly CancellationTokenSource _stop = new();
     DesktopState? _state;
-    string? _error;
+    string? _error, _portError;
 
     static bool Busy(DesktopState state) => state.Update.Status is "checking" or "downloading";
 
@@ -56,6 +72,14 @@
     }
 
     Task ChangeAsync(DesktopChange change) => TryAsync(async () => _state = await Desktop.ChangeAsync(change));
+
+    async Task PortAsync(string? text)
+    {
+        var port = int.TryParse(text, out var number) && number is >= 1024 and <= 65535 ? number : 0;
+        _portError = port == 0 ? "A port is a number from 1024 to 65535." : null;
+        if (port != 0) await ChangeAsync(new(ApiPort: port));
+    }
+
     Task CheckAsync() => TryAsync(async () => _state = await Desktop.CheckForUpdatesAsync());
     Task RestartAsync() => TryAsync(Desktop.RestartToUpdateAsync);
 

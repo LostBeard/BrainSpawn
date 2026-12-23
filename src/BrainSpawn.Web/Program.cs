@@ -1,3 +1,4 @@
+using BrainSpawn.Brain;
 using BrainSpawn.Web;
 using BrainSpawn.Web.Brain;
 using BrainSpawn.Web.Chat;
@@ -27,6 +28,9 @@ builder.Services.AddSingleton(services => new HubModelSource(services.GetRequire
 builder.Services.AddSingleton<IModelSource>(services => services.GetRequiredService<HubModelSource>());
 builder.Services.AddSpawnDevAI(ModelCatalogue.Register);
 builder.Services.AddSingleton<DeviceFit>();
+builder.Services.AddSingleton<WorkerEngine>();
+builder.Services.AddSingleton<DesktopEngine>();
+builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<DesktopClient>().Available ? services.GetRequiredService<DesktopEngine>() : services.GetRequiredService<WorkerEngine>());
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<ChatSession>();

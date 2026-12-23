@@ -1,0 +1,156 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using ILGPU;
+using ILGPU.Runtime;
+using ILGPU.Runtime.Cuda;
+using ILGPU.Runtime.OpenCL;
+using SpawnDev.AI;
+using SpawnDev.AI.Server;
+using SpawnDev.ILGPU.ML;
+using SpawnDev.ILGPU.ML.Hub;
+
+namespace BrainSpawn.Brain;
+
+/// <summary>
+/// The engine in a program of its own, not in a browser: the models run on the graphics chip through CUDA or OpenCL, or on the processor. It
+/// answers the same Ollama, OpenAI and Anthropic requests as the one in the browser's worker. Nothing touches the chip before the first request.
+/// </summary>
+[UnsupportedOSPlatform("browser")]
+public sealed class NativeBrain : IAsyncDisposable
+{
+    const long SpareRoom = 1_000_000_000; // a system disk that is filled to the brim breaks more than BrainSpawn
+    readonly SemaphoreSlim _starting = new(1, 1);
+    readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    readonly FileModelStore _store;
+    readonly Lazy<Device> _chip;
+    readonly string _folder;
+    readonly Action<string> _log;
+    Engine? _engine;
+
+    // One for the whole process, never disposed. Looking for devices starts every driver, and on a computer with an older Intel and an older NVIDIA driver (31.0.101.2145
+    // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
+    static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
+
+    sealed record Engine(Accelerator Accelerator, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs);
+
+    /// <param name="folder">Where downloaded models are kept.</param>
+    /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
+    public NativeBrain(string folder, Action<string> log, string? device = null)
+    {
+        (_folder, _log, _store, _chip) = (Path.GetFullPath(folder), log, new FileModelStore(folder), new(() => ChooseChip(device)));
+        Directory.CreateDirectory(_folder);
+    }
+
+    static readonly AcceleratorType[] Best = [AcceleratorType.Cuda, AcceleratorType.OpenCL, AcceleratorType.Velocity];
+
+    static Device ChooseChip(string? device)
+    {
+        var context = Devices.Value;
+        AcceleratorType[] wanted = device?.ToLowerInvariant() switch { "cuda" => [AcceleratorType.Cuda], "opencl" => [AcceleratorType.OpenCL], "cpu" => [AcceleratorType.Velocity], _ => Best };
+        // Of two chips of a kind, the one with a memory of its own before the one in the processor, then the larger.
+        var found = context.Devices.Where(d => wanted.Contains(d.AcceleratorType)).OrderBy(d => Array.IndexOf(wanted, d.AcceleratorType))
+            .ThenBy(d => d.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ThenByDescending(d => d.MemorySize).FirstOrDefault();
+        return found ?? throw new InvalidOperationException($"This computer has no {device ?? "usable"} device. It has: {string.Join(", ", context.Devices.Select(Describe))}.");
+    }
+
+    static string Describe(Device d) => d.AcceleratorType switch
+    {
+        AcceleratorType.Cuda => $"{d.Name} (CUDA)",
+        AcceleratorType.OpenCL => $"{d.Name} (OpenCL)",
+        _ => "the processor",
+    };
+
+    /// <summary>The chip, and what is on the disk. Does not start the engine.</summary>
+    public async Task<BrainState> StateAsync()
+    {
+        var chip = await Task.Run(() => _chip.Value);
+        var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
+        var free = new DriveInfo(_folder).AvailableFreeSpace;
+        var memory = MemoryFor(chip);
+        var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
+        return new(Describe(chip), large, [.. ModelCatalogue.All.Select(m =>
+        {
+            var here = files.GetValueOrDefault(KeyOf(m));
+            return new ModelState(m.Name, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom, m.Memory > memory);
+        })]);
+    }
+
+    /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
+    static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
+
+    string KeyOf(ModelInfo model) => new HttpClientModelSource(_http, _store).CacheKey(model.Repo, model.File);
+
+    /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
+    public async Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        await InWordsAsync((await StartAsync()).Window.TryHandleAsync(method, path, body, answer), body);
+
+    /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
+    public async Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        await InWordsAsync((await StartAsync()).Programs.TryHandleAsync(method, path, body, answer), body);
+
+    /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
+    async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body)
+    {
+        try { return await answering; }
+        catch (Exception ex) when ((ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
+            || ex is CLException { Error: CLError.CL_OUT_OF_HOST_MEMORY or CLError.CL_MEM_OBJECT_ALLOCATION_FAILURE or CLError.CL_OUT_OF_RESOURCES or CLError.CL_INVALID_BUFFER_SIZE } or OutOfMemoryException)
+        {
+            _log($"out of memory: {ex.Message}");
+            var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : "The model";
+            throw new InsufficientMemoryException($"{ModelCatalogue.Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, or close other programs that use the graphics chip.", ex);
+        }
+    }
+
+    async Task<Engine> StartAsync()
+    {
+        if (_engine is { } running) return running;
+        await _starting.WaitAsync();
+        try { return _engine ??= await Task.Run(Start); }
+        finally { _starting.Release(); }
+    }
+
+    Engine Start()
+    {
+        var clock = Stopwatch.StartNew();
+        var chip = _chip.Value;
+        var accelerator = chip.CreateAccelerator(Devices.Value);
+        var source = new HttpClientModelSource(_http, _store);
+        var progress = new AiProgressTracker(source);
+        var provider = new HubModelProvider(source, _http, ModelCatalogue.All.Select(m => new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About)));
+        provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
+        provider.RefusePull = (model, missing, _) => Task.FromResult(new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
+            ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
+            : null);
+        var residency = new ModelResidency(accelerator) { Log = _log };
+        var registry = new ModelRegistry(provider, accelerator, ModelCatalogue.LongestChat, residency);
+        var engine = new AiChatEngine(registry) { PerfLog = _log };
+        _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
+        return new(accelerator, residency, registry,
+            Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
+            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion });
+    }
+
+    /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>
+    public const string OllamaVersion = "0.40.25";
+
+    static string Gigabytes(long bytes) => FormattableString.Invariant($"{bytes / 1e9:0.0} GB");
+
+    /// <summary>Removes a downloaded model from the chip and from the disk.</summary>
+    public async Task DeleteAsync(ModelInfo model)
+    {
+        if (_engine is { } running) await running.Registry.EvictAsync();
+        await _store.RemoveAsync(KeyOf(model));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _starting.WaitAsync();
+        if (_engine is { } running)
+        {
+            await running.Registry.DisposeAsync();
+            running.Accelerator.Dispose();
+        }
+        _http.Dispose();
+    }
+}

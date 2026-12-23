@@ -3,15 +3,18 @@
 
 <section class="page-body">
     <h1>Models</h1>
-    <p class="lead">These run on this device, in the background of this page. A model is downloaded once, when you first use it, and only after you agree.</p>
+    <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, when you first use it, and only after you agree.</p>
     <div class="card list" id="models">
         @foreach (var model in ModelCatalogue.All)
         {
-            <div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(_here.TryGetValue(model.Name, out var file) ? file.Complete ? "yes" : "part" : "no")">
-                <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@model.Size@(!_here.ContainsKey(model.Name) ? "" : file.Complete ? ", on this device" : $", {ModelInfo.InWords(file.SizeBytes)} of it downloaded")</span></span>
+            var state = _here.GetValueOrDefault(model.Name);
+            var file = state is { Bytes: > 0 } ? state : null;
+            <div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(file is null ? "no" : file.Complete ? "yes" : "part")">
+                <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@model.Size@(file is null ? "" : file.Complete ? ", on this device" : $", {ModelInfo.InWords(file.Bytes)} of it downloaded")</span></span>
                 <span class="actions">
-                    @if (_here.ContainsKey(model.Name)) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
+                    @if (file is not null) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
                     @if (Brain.Model == model) { <span class="tag">In use</span> }
+                    else if (state is { TooLarge: true }) { <span class="tag">Too large for this device</span> }
                     else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Use(model)">Use</button> }
                 </span>
             </div>
@@ -21,10 +24,14 @@
 </section>
 
 @code {
-    Dictionary<string, SpawnDev.ILGPU.ML.Hub.ModelStoreEntry> _here = [];
+    Dictionary<string, ModelState> _here = [];
     string? _error;
 
-    protected override Task OnInitializedAsync() => LookAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await Brain.LookAsync();
+        await LookAsync();
+    }
 
     async Task LookAsync()
     {

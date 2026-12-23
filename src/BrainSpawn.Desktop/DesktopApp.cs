@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using BrainSpawn.Desktop.Windows;
+using BrainSpawn.Brain;
 using BrainSpawn.Server;
 using Photino.NET;
 
@@ -18,6 +19,8 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     readonly CancellationTokenSource _stop = new();
     TrayIcon? _tray;
     AppServer? _server;
+    NativeBrain? _brain;
+    ApiHost? _api;
     PhotinoWindow? _window;
     bool _wanted, _quit, _restart;
 
@@ -25,11 +28,14 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public DesktopState State => new(
         _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State);
 
     public void Run(bool openWindow)
     {
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app")).GetAwaiter().GetResult();
+        _brain = new NativeBrain(Path.Combine(_data.Path, "models"), DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
+        _api = new ApiHost(_brain, _data, DesktopLog.Write);
+        _ = Task.Run(_api.ApplyAsync);
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _brain).GetAwaiter().GetResult();
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
         DesktopLog.Write($"started {State.Version}, installed: {State.Installed}, window: {openWindow}");
@@ -102,15 +108,18 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _window?.Close();
     }
 
-    public void Change(DesktopChange change)
+    public async Task ChangeAsync(DesktopChange change)
     {
         if (change.StartWithWindows is { } start) Autostart.Enabled = start;
-        if (change.CloseToTray is null && change.AutoUpdate is null) return;
+        if (change with { StartWithWindows = null } == new DesktopChange()) return;
         _data.Change(s =>
         {
             s.CloseToTray = change.CloseToTray ?? s.CloseToTray;
             s.AutoUpdate = change.AutoUpdate ?? s.AutoUpdate;
+            s.Api = change.Api ?? s.Api;
+            s.ApiPort = change.ApiPort ?? s.ApiPort;
         });
+        if (change.Api is not null || change.ApiPort is not null) await _api!.ApplyAsync();
     }
 
     public void CheckForUpdates() => _ = Task.Run(_updater.CheckAsync);
@@ -134,5 +143,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _stop.Cancel();
         _tray?.Dispose();
         _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _brain?.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

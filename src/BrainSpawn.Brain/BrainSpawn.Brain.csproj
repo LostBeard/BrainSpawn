@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>BrainSpawn without a screen: the models and the engine that runs them. Works in a browser and natively.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SpawnDev.AI.Server" Version="1.5.6-local.worf4" />
+  </ItemGroup>
+
+</Project>

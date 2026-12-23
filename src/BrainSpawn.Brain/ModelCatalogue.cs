@@ -1,6 +1,6 @@
 using SpawnDev.AI.Server;
 
-namespace BrainSpawn.Web.Brain;
+namespace BrainSpawn.Brain;
 
 /// <summary>A model BrainSpawn offers.</summary>
 /// <param name="Bytes">The exact size of the file it downloads.</param>
@@ -9,10 +9,13 @@ public sealed record ModelInfo(string Name, string Title, string About, long Byt
 {
     public string Size => InWords(Bytes);
 
+    /// <summary>About what it takes in memory: the file, and what it keeps of the longest chat. Measured with Qwen3 0.6B: 1.1 GB.</summary>
+    public long Memory => Bytes + Math.Min(Bytes, 450_000_000);
+
     public static string InWords(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 }
 
-/// <summary>The models to choose from. The page shows this list, and the worker serves it: both run the same program, so it is one list.</summary>
+/// <summary>The models to choose from. The page shows this list, and the engine serves it, in a worker of the page or in the desktop app.</summary>
 public static class ModelCatalogue
 {
     public static readonly IReadOnlyList<ModelInfo> All =
@@ -24,13 +27,16 @@ public static class ModelCatalogue
         new("tinystories:260k", "Story toy", "A 1 MB toy that only babbles children's stories. It shows whether chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", LongestAnswer: 120),
     ];
 
+    /// <summary>In tokens: how much of a chat a model sees, its answer included.</summary>
+    public const int LongestChat = 4096;
+
     public static ModelInfo Default => All[0];
     public static ModelInfo ForLargeDevices => All[2];
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
 
     public static void Register(AiWorkerServerOptions options)
     {
-        options.MaxSeqLen = 4096;
+        options.MaxSeqLen = LongestChat;
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About));
     }

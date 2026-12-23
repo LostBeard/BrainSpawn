@@ -16,6 +16,9 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
 {
     readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-desktop-" + Guid.NewGuid().ToString("N"));
     readonly int _debugPort = FreePort();
+
+    /// <summary>Where this app answers other programs: not on Ollama's port, which may be in use on the machine of whoever runs the tests.</summary>
+    public int ApiPort { get; } = FreePort();
     readonly List<Process> _started = [];
     IPlaywright? _playwright;
     IBrowser? _browser;
@@ -35,6 +38,8 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public Process Start(params string[] arguments)
     {
         Assert.True(File.Exists(Executable), $"No desktop app at '{Executable}'. Run tools/build-desktop.sh");
+        var settings = Path.Combine(Directory.CreateDirectory(Data).FullName, "settings.json");
+        if (!File.Exists(settings)) File.WriteAllText(settings, $"{{ \"apiPort\": {ApiPort} }}");
         var info = new ProcessStartInfo(Executable, arguments) { UseShellExecute = false };
         SetEnvironment(info);
         var process = Process.Start(info)!;
@@ -46,7 +51,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public void SetEnvironment(ProcessStartInfo info)
     {
         info.Environment["BRAINSPAWN_DATA"] = Data;
-        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}" + (Environment.GetEnvironmentVariable("CI") is null ? "" : " --enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader") /* GitHub's machines have no graphics chip */;
+        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
     }
 
     /// <summary>The page in the window, once the app has started in it.</summary>
@@ -79,7 +84,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         }
     }
 
-    static int FreePort()
+    public static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using BrainSpawn.Brain;
 using BrainSpawn.Server;
 
 namespace BrainSpawn.Server.Tests;
@@ -13,6 +14,9 @@ public sealed class ServerRig : IAsyncDisposable
     public DataFolder Data { get; }
     public AppServer Server { get; private set; } = null!;
     public Desktop Host { get; } = new();
+    public List<string> Log { get; } = [];
+    NativeBrain? _brain;
+    public NativeBrain Brain => _brain!;
     public string DataPath => Path.Combine(_folder, "data");
     string Web => Path.Combine(_folder, "web");
 
@@ -24,10 +28,11 @@ public sealed class ServerRig : IAsyncDisposable
         Data = new DataFolder(DataPath);
     }
 
-    public static async Task<ServerRig> StartAsync()
+    public static async Task<ServerRig> StartAsync(string? device = null)
     {
         var rig = new ServerRig();
-        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host);
+        rig._brain = new NativeBrain(Path.Combine(rig.DataPath, "models"), line => { lock (rig.Log) rig.Log.Add(line); }, device);
+        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig._brain);
         return rig;
     }
 
@@ -48,13 +53,18 @@ public sealed class ServerRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Server.DisposeAsync();
+        await _brain!.DisposeAsync();
         Directory.Delete(_folder, recursive: true);
     }
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"));
-        public void Change(DesktopChange change) => State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray };
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null));
+        public Task ChangeAsync(DesktopChange change)
+        {
+            State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray };
+            return Task.CompletedTask;
+        }
         public void CheckForUpdates() { }
         public bool RestartToUpdate() => false;
         public List<Uri> Opened { get; } = [];

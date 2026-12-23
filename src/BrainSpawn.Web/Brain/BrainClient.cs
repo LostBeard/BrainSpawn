@@ -1,19 +1,14 @@
-using BrainSpawn.Web.Device;
+using BrainSpawn.Brain;
 using BrainSpawn.Web.Services;
 using SpawnDev.AI;
-using SpawnDev.AI.Server;
-using SpawnDev.ILGPU.ML.Hub;
 
 namespace BrainSpawn.Web.Brain;
 
-/// <summary>
-/// The page's way to the models: which one is chosen, which downloads the user agreed to, and asking it. The models run in a worker, one for
-/// all tabs where the browser allows that, so the page stays responsive.
-/// </summary>
-public sealed class BrainClient(AiWorkerClient worker, HubModelSource source, LocalStore store, DeviceFit device)
+/// <summary>The app's way to the models: which one is chosen, which downloads the user agreed to, and asking it.</summary>
+public sealed class BrainClient(IEngine engine, LocalStore store)
 {
     const string ModelKey = "brainspawn.model", AgreedKey = "brainspawn.models.agreed";
-    const long SpareRoom = 100_000_000; // for chats, and because a browser clears everything when it runs out
+    Task? _looking;
 
     public event Action? Changed;
 
@@ -32,12 +27,21 @@ public sealed class BrainClient(AiWorkerClient worker, HubModelSource source, Lo
     /// <summary>Why no model can run here, or null. Known after <see cref="LookAsync"/>.</summary>
     public string? Missing { get; private set; }
 
+    /// <summary>The chip that runs the models, when its name is known.</summary>
+    public string? Device { get; private set; }
+
     /// <summary>Looks at the device once: can it run models, and which one suits it, unless the user has chosen one already.</summary>
-    public async Task LookAsync()
+    public Task LookAsync() => _looking ??= LookOnceAsync();
+
+    async Task LookOnceAsync()
     {
-        var fit = await device.LookAsync();
-        Missing = fit.CanCompute ? null : "This browser cannot use the graphics chip for computing (WebGPU), which the models need. A current Chrome or Edge can, on most devices.";
-        if (store.Get(ModelKey) is null && fit.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) Model = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
+        try
+        {
+            var state = await engine.LookAsync();
+            (Missing, Device) = (state.Missing, state.Device);
+            if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) Model = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
+        }
+        catch (Exception ex) { Missing = "The device could not be examined: " + ex.Message; }
         Looked = true;
         Changed?.Invoke();
     }
@@ -59,8 +63,9 @@ public sealed class BrainClient(AiWorkerClient worker, HubModelSource source, Lo
     {
         try
         {
-            var here = await FileAsync(model);
-            if (here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom))) return null;
+            var shortage = await engine.ShortageAsync(model);
+            if (shortage is null) return null;
+            if (shortage is Shortage.Memory) return $"{model.Title} is too large for the memory of {Device ?? "this device"}. Choose a smaller model.";
             return $"{model.Title} needs {model.Size}, and there is not that much left for BrainSpawn. A private window gets little room. Otherwise free some space on the disk, or choose a smaller model.";
         }
         catch (Exception ex)
@@ -70,15 +75,12 @@ public sealed class BrainClient(AiWorkerClient worker, HubModelSource source, Lo
         }
     }
 
-    async Task<ModelStoreEntry> FileAsync(ModelInfo model) => (await source.Store.ListAsync()).FirstOrDefault(e => e.Key == source.CacheKey(model.Repo, model.File));
-
-    /// <summary>Asks the model and passes on its text as it is written. Returns why it ended: "stop", or "length" at the limit.</summary>
     public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop) =>
-        worker.ChatStreamAsync(model.Name, messages, new AiGenerationOptions { MaxOutputTokens = model.LongestAnswer, Strategy = "top_p", Temperature = 0.7f, TopP = 0.9f, RepetitionPenalty = 1.05f }, onText, null, stop, onUsage);
+        engine.AskAsync(model, messages, onText, onUsage, stop);
 
-    /// <summary>What the worker is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
+    /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync() =>
-        await worker.GetProgressAsync() switch
+        await engine.ProgressAsync() switch
         {
             { Phase: "download", TotalBytes: > 0 } p => ($"Downloading {p.BytesReceived / 1e6:0} of {p.TotalBytes / 1e6:0} MB{Left(p.SecondsRemaining)}", p.Percent),
             { Phase: "download" } => ("Downloading", -1),
@@ -89,16 +91,12 @@ public sealed class BrainClient(AiWorkerClient worker, HubModelSource source, Lo
     static string Left(double? seconds) => seconds switch { null => "", < 90 => $", about {Math.Max(1, seconds.Value):0} s left", _ => $", about {seconds / 60:0} min left" };
 
     /// <summary>What is on this device, by model name. A download that was broken off is there too: it goes on where it stopped.</summary>
-    public async Task<Dictionary<string, ModelStoreEntry>> OnDeviceAsync()
-    {
-        var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
-        return ModelCatalogue.All.Where(m => files.ContainsKey(source.CacheKey(m.Repo, m.File))).ToDictionary(m => m.Name, m => files[source.CacheKey(m.Repo, m.File)]);
-    }
+    public Task<Dictionary<string, ModelState>> OnDeviceAsync() => engine.OnDeviceAsync();
 
     /// <summary>Removes the downloaded file, and the agreement with it: the next use asks again.</summary>
     public async Task DeleteAsync(ModelInfo model)
     {
-        await source.Store.RemoveAsync(source.CacheKey(model.Repo, model.File));
+        await engine.DeleteAsync(model);
         store.Set(AgreedKey, string.Join('|', (store.Get(AgreedKey) ?? "").Split('|').Where(n => n != model.Name)));
         Changed?.Invoke();
     }
