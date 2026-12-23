@@ -66,6 +66,8 @@ public sealed class ApiTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.OK, (await Send("GET", "/api/version")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"http://localhost:{api.State.Port}/api/version")).StatusCode);
         if (Socket.OSSupportsIPv6) Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"http://[::1]:{api.State.Port}/api/version")).StatusCode);
+        Assert.StartsWith("Ollama is running", await client.GetStringAsync("/"));
+        lock (rig.Log) Assert.DoesNotContain(rig.Log, line => line.StartsWith("the engine runs on", StringComparison.Ordinal)); // looking whether anyone is there wakes no graphics chip
 
         foreach (var origin in new[] { "https://example.org", "null", "http://localhost.example.org", "file://" })
         {

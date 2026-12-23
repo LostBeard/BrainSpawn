@@ -257,6 +257,33 @@ public class DesktopTests
         Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
 
+    [Fact]
+    public async Task The_chip_is_chosen_in_the_settings_and_kept()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        var chip = page.Locator("#chip");
+        await Assertions.Expect(chip).ToHaveValueAsync("");
+        await chip.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-chip");
+        await page.RunAndWaitForResponseAsync(() => chip.SelectOptionAsync("the processor"), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        Assert.Contains("the engine runs on the processor, ", rig.Log);
+        await page.ReloadAsync();
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await Assertions.Expect(chip).ToHaveValueAsync("the processor");
+        Assert.Contains("\"chip\": \"the processor\"", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
+        await page.RunAndWaitForResponseAsync(() => chip.SelectOptionAsync(""), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
+        await Assertions.Expect(chip.Locator("option").First).ToContainTextAsync("Automatic: ");
+    }
+
     /// <summary>The same as in a browser, but over the desktop app's own way to its engine.</summary>
     [Fact]
     public async Task The_chat_settings_reach_the_native_engine()

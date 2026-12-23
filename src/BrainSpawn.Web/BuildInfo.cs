@@ -14,6 +14,9 @@ static partial class BuildInfo
         typeof(SpawnDev.SpawnJS.SpawnJSRuntime).Assembly,
         typeof(SpawnDev.SpawnJS.RazorRenderer.SpawnDomRenderer).Assembly,
         typeof(SpawnDev.SpawnJS.WebWorkers.WebWorkerService).Assembly,
+        typeof(SpawnDev.AI.Server.AiApiRouter).Assembly,
+        typeof(SpawnDev.ILGPU.ML.MLContext).Assembly,
+        typeof(ILGPU.Context).Assembly,
     }.Select(a => $"{a.GetName().Name} {VersionOf(a)}"));
 
     static string VersionOf(Assembly assembly) =>

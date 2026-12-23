@@ -9,6 +9,11 @@ namespace BrainSpawn.Server;
 /// <param name="Problem">Why the last choice did not work, or why the chosen folder is not used.</param>
 public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
 
+/// <summary>What the models run on.</summary>
+/// <param name="Chosen">By the user. Null: the best there is.</param>
+/// <param name="Now">The one that is used: another than the chosen one when that is not there.</param>
+public sealed record ChipState(string? Chosen, string Now, IReadOnlyList<string> All);
+
 /// <summary>Keeps the models where the user wants them, and owns the engine that runs them.</summary>
 public sealed class ModelsHost : IAsyncDisposable
 {
@@ -22,7 +27,7 @@ public sealed class ModelsHost : IAsyncDisposable
     public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
+        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
     }
 
     public NativeBrain Brain { get; }
@@ -37,6 +42,8 @@ public sealed class ModelsHost : IAsyncDisposable
         _log(_problem);
         return standard;
     }
+
+    public ChipState Chip => new(Brain.ChosenChip, Brain.ChipInUse, Brain.Chips);
 
     public ModelsState State
     {

@@ -52,6 +52,8 @@ A phone or another computer in your network can use the models too, once you tur
 a key, which you make there and can take back: it goes where the program asks for an API key (`Authorization: Bearer` or `x-api-key`), so programs that have no place for one cannot get
 in. With a key, a device can use your models, but not download or delete any. The traffic is not encrypted, so turn this on only in a network you trust.
 
+BrainSpawn runs models on the best chip it finds: an NVIDIA one through CUDA, another graphics chip through OpenCL, or else the processor. *Settings, Runs on* chooses another.
+
 Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
 
 *Models* searches Hugging Face for more. It offers the files that BrainSpawn can read and marks one of them as a good choice. Other programs can fetch them too, by the name that

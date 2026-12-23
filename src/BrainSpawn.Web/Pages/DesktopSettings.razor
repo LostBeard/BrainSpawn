@@ -12,6 +12,17 @@
     <h2>Models</h2>
     <div class="card list">
         <div class="switch">
+            <span>
+                <strong>Runs on</strong><span class="note">The chip that runs the models. A change counts from the next answer.</span>
+                @if (state.Chip is { Chosen: { } missing } && missing != state.Chip.Now) { <span class="note" role="alert" id="chip-problem">@Named(missing) is not there now. Until it is back, models run on @Named(state.Chip.Now).</span> }
+            </span>
+            <select id="chip" class="select" aria-label="Runs on" @onchange="e => ChangeAsync(new(Chip: e.Value?.ToString()))">
+                <option value="@string.Empty" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Named(state.Chip.Now)}" : "Automatic")</option>
+                @foreach (var chip in state.Chip.All) { <option @key="chip" value="@chip" selected="@(state.Chip.Chosen == chip)">@Named(chip)</option> }
+                @if (state.Chip.Chosen is { } gone && !state.Chip.All.Contains(gone)) { <option value="@gone" selected disabled>@Named(gone)</option> }
+            </select>
+        </div>
+        <div class="switch">
             <span><strong>Longest chat</strong><span class="note">How much of a chat a model sees. More takes more graphics memory; where it does not fit, a model gets what fits, and the Models page says how much. Claude Code fills about 12,000 tokens with its own instructions alone.</span></span>
             <select id="longest-chat" class="select" aria-label="Longest chat" @onchange="e => ChangeAsync(new(LongestChat: int.Parse(e.Value!.ToString()!)))">
                 <option value="0" selected="@(state.LongestChat == 0)">Automatic</option>
@@ -158,6 +169,8 @@
         _portError = port == 0 ? "A port is a number from 1024 to 65535." : null;
         if (port != 0) await ChangeAsync(new(ApiPort: port));
     }
+
+    static string Named(string chip) => chip == "the processor" ? "the processor (slow)" : chip;
 
     Task AddKeyAsync() => TryAsync(async () =>
     {

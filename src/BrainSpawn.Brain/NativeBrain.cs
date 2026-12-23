@@ -23,7 +23,9 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly SemaphoreSlim _starting = new(1, 1);
     readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     FileModelStore _store;
-    readonly Lazy<Device> _chip;
+    readonly string? _device;
+    readonly Lock _choosing = new();
+    (string? For, Device Chip)? _chip;
     string _folder;
     readonly Action<string> _log;
     readonly OtherModels _others;
@@ -39,7 +41,7 @@ public sealed class NativeBrain : IAsyncDisposable
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -50,6 +52,15 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set; }
+
+    /// <summary>The chip that runs the models, one of <see cref="Chips"/>. Null, or one that is not there: the best there is. Counts like <see cref="LongestChat"/>.</summary>
+    public string? ChosenChip { get; set; }
+
+    /// <summary>What this computer has to run models on, the best first. Looking for it the first time starts every graphics driver.</summary>
+    public IReadOnlyList<string> Chips => [.. All().Select(Describe).Distinct()];
+
+    /// <summary>The one that is used, or will be from the next request on.</summary>
+    public string ChipInUse => Describe(Chip);
 
     /// <summary>Whether models that other programs have downloaded are used too, from where they are. Counts at once.</summary>
     public bool UseOthers { get => _others.Wanted; set => _others.Wanted = value; }
@@ -69,7 +80,7 @@ public sealed class NativeBrain : IAsyncDisposable
         _others = new(others ?? LocalModels.FindAll, log);
         _added = new(added, log);
         _downloads = new((model, report, stop) => _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop), log);
-        (_folder, _log, _store, _chip) = (Path.GetFullPath(folder), log, new FileModelStore(folder), new(() => ChooseChip(device)));
+        (_folder, _log, _store, _device) = (Path.GetFullPath(folder), log, new FileModelStore(folder), device);
         Directory.CreateDirectory(_folder);
         Open();
     }
@@ -135,14 +146,40 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly AcceleratorType[] Best = [AcceleratorType.Cuda, AcceleratorType.OpenCL, AcceleratorType.Velocity];
 
-    static Device ChooseChip(string? device)
+    /// <summary>Of two chips of a kind, the one with a memory of its own before the one in the processor, then the larger. An NVIDIA chip comes twice: CUDA is the better way to it.</summary>
+    static List<Device> All()
     {
-        var context = Devices.Value;
-        AcceleratorType[] wanted = device?.ToLowerInvariant() switch { "cuda" => [AcceleratorType.Cuda], "opencl" => [AcceleratorType.OpenCL], "cpu" => [AcceleratorType.Velocity], _ => Best };
-        // Of two chips of a kind, the one with a memory of its own before the one in the processor, then the larger.
-        var found = context.Devices.Where(d => wanted.Contains(d.AcceleratorType)).OrderBy(d => Array.IndexOf(wanted, d.AcceleratorType))
-            .ThenBy(d => d.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ThenByDescending(d => d.MemorySize).FirstOrDefault();
-        return found ?? throw new InvalidOperationException($"This computer has no {device ?? "usable"} device. It has: {string.Join(", ", context.Devices.Select(Describe))}.");
+        var found = Devices.Value.Devices.Where(d => Best.Contains(d.AcceleratorType)).OrderBy(d => Array.IndexOf(Best, d.AcceleratorType))
+            .ThenBy(d => d.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ThenByDescending(d => d.MemorySize).ToList();
+        return [.. found.Where(d => d.AcceleratorType != AcceleratorType.OpenCL || !found.Any(other => other.AcceleratorType == AcceleratorType.Cuda && IsSame(other.Name, d.Name)))];
+    }
+
+    Device Chip
+    {
+        get
+        {
+            lock (_choosing)
+            {
+                var wanted = ChosenChip;
+                if (_chip is { } known && known.For == wanted) return known.Chip;
+                var chip = ChooseChip(wanted);
+                _chip = (wanted, chip);
+                return chip;
+            }
+        }
+    }
+
+    Device ChooseChip(string? wanted)
+    {
+        if (wanted is { Length: > 0 })
+        {
+            if (All().FirstOrDefault(d => Describe(d) == wanted) is { } chosen) return chosen;
+            _log($"{wanted} is not there, so the best of the others is used");
+        }
+        if (_device is not { Length: > 0 }) return All().FirstOrDefault() ?? throw new InvalidOperationException("This computer has nothing to run models on.");
+        AcceleratorType? kind = _device.ToLowerInvariant() switch { "cuda" => AcceleratorType.Cuda, "opencl" => AcceleratorType.OpenCL, "cpu" => AcceleratorType.Velocity, _ => null };
+        return Devices.Value.Devices.Where(d => d.AcceleratorType == kind).OrderBy(d => d.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ThenByDescending(d => d.MemorySize).FirstOrDefault()
+            ?? throw new InvalidOperationException($"This computer has no {_device} device. It has: {string.Join(", ", Devices.Value.Devices.Select(Describe))}.");
     }
 
     static string Describe(Device d) => d.AcceleratorType switch
@@ -155,7 +192,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The chip, and what is on the disk. Does not start the engine.</summary>
     public async Task<BrainState> StateAsync()
     {
-        var (chip, others) = await Task.Run(() => (_chip.Value, _others.All()));
+        var (chip, others) = await Task.Run(() => (Chip, _others.All()));
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
@@ -234,8 +271,13 @@ public sealed class NativeBrain : IAsyncDisposable
         UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, answer), body));
 
     /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
-    public Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, answer), body));
+    public async Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer)
+    {
+        // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
+        if (method == "GET" && path == "/api/version") { await answer.WriteJsonAsync(200, new { version = OllamaVersion }); return true; }
+        if (method is "GET" or "HEAD" && path == "/") { await answer.WriteTextAsync(200, method == "GET" ? "Ollama is running (BrainSpawn)" : ""); return true; } // Ollama's own words, which some look for
+        return await UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, answer), body));
+    }
 
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body)
@@ -246,7 +288,7 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : "The model";
-            throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
+            throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} is too large for the memory of {Describe(Chip)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
         }
     }
 
@@ -258,7 +300,7 @@ public sealed class NativeBrain : IAsyncDisposable
         try
         {
             if (Moving is { } share) throw new IOException($"The models are being moved to another folder ({share:P0} done). Try again when that is finished.");
-            if (_engine is { } old && old.LongestChat != LongestChat && Volatile.Read(ref _answering) == 0)
+            if (_engine is { } old && Volatile.Read(ref _answering) == 0 && (old.LongestChat != LongestChat || old.Chip != Chip))
             {
                 _engine = null;
                 await old.DisposeAsync();
@@ -274,7 +316,8 @@ public sealed class NativeBrain : IAsyncDisposable
     Engine Start()
     {
         var clock = Stopwatch.StartNew();
-        var (chip, longest) = (_chip.Value, LongestChat);
+        var (chip, longest) = (Chip, LongestChat);
+        if (_accelerator is { } other && other.Device != chip) { _accelerator = null; other.Dispose(); } // no engine uses it now
         var accelerator = _accelerator ??= chip.CreateAccelerator(Devices.Value);
         var provider = _provider;
         var progress = new AiProgressTracker(_source);
@@ -284,7 +327,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096 };
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(longest, residency, registry,
+        return new(chip, longest, residency, registry,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion });
     }

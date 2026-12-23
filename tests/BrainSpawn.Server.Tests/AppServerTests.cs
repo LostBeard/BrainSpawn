@@ -61,7 +61,7 @@ public sealed class ServerRig : IAsyncDisposable
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null, false, [], []), 0, new("C:\\models", 0, 0, null, null), true);
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null, false, [], []), 0, new("C:\\models", 0, 0, null, null), true, new(null, "One", ["One", "Two"]));
         public Task ChangeAsync(DesktopChange change)
         {
             State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray, LongestChat = change.LongestChat ?? State.LongestChat };

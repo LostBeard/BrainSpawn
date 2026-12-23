@@ -95,6 +95,34 @@ public sealed class BrainTests(ITestOutputHelper output)
         Assert.Equal((2048, 2048), (await LengthAsync(), await SaidAsync()));
     }
 
+    /// <summary>
+    /// On a computer without a graphics chip only the processor is there. The way back to the first one matters: an older NVIDIA driver has stopped working before, after the
+    /// Intel one was started again and again.
+    /// </summary>
+    [Fact]
+    public async Task Every_chip_of_this_computer_answers_and_the_choice_changes_while_it_runs()
+    {
+        await using var rig = await ServerRig.StartAsync();
+        using var window = await rig.WindowAsync();
+        var chips = rig.Brain.Chips;
+        output.WriteLine(string.Join(", ", chips));
+        Assert.Equal(chips.Distinct(), chips);
+        Assert.Equal((chips[0], "the processor"), (rig.Brain.ChipInUse, chips[^1]));
+        foreach (var chip in chips.Concat(chips.Take(1)))
+        {
+            rig.Brain.ChosenChip = chip;
+            lock (rig.Log) rig.Log.Clear();
+            using (var response = await window.SendAsync(Ask(window, Toy, tokens: 20))) Assert.Contains("\"eval_count\":20", await response.Content.ReadAsStringAsync());
+            lock (rig.Log) Assert.Contains(rig.Log, line => line.StartsWith($"the engine runs on {chip}, ", StringComparison.Ordinal));
+            Assert.Equal(chip, (await window.GetFromJsonAsync("/brain/models", BrainJson.Default.BrainState))!.Device);
+        }
+
+        rig.Brain.ChosenChip = "Voodoo 3 (Glide)"; // taken out since
+        using (var response = await window.SendAsync(Ask(window, Toy, tokens: 5))) Assert.Contains("\"done\":true", await response.Content.ReadAsStringAsync());
+        Assert.Equal(chips[0], rig.Brain.ChipInUse);
+        lock (rig.Log) Assert.Contains("Voodoo 3 (Glide) is not there, so the best of the others is used", rig.Log);
+    }
+
     [Fact]
     public async Task The_engine_needs_the_key_and_knows_its_models()
     {

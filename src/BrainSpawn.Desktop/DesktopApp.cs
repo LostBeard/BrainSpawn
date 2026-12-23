@@ -26,9 +26,12 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public DesktopApp(DataFolder data, SingleInstance instance) => (_data, _instance) = (data, instance);
 
+    string Version => _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+
+    /// <summary>The first time this starts the graphics drivers, to name the chips. So it is only for the settings page.</summary>
     public DesktopState State => new(
-        _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels);
+        Version,
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip);
 
     public void Run(bool openWindow)
     {
@@ -38,7 +41,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain).GetAwaiter().GetResult();
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
-        DesktopLog.Write($"started {State.Version}, installed: {State.Installed}, window: {openWindow}");
+        DesktopLog.Write($"started {Version}, installed: {_updater.Installed}, window: {openWindow}");
 
         if (!OperatingSystem.IsWindows()) { RunWindow(); return; } // no tray icon there yet: the app is its window
 
@@ -122,8 +125,9 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.ApiNetwork = change.ApiNetwork ?? s.ApiNetwork;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
             s.OtherModels = change.OtherModels ?? s.OtherModels;
+            s.Chip = change.Chip is { } chip ? (chip.Length > 0 ? chip : null) : s.Chip;
         });
-        (_models!.Brain.LongestChat, _models.Brain.UseOthers) = (_data.Settings.LongestChat, _data.Settings.OtherModels);
+        (_models!.Brain.ChosenChip, _models.Brain.LongestChat, _models.Brain.UseOthers) = (_data.Settings.Chip, _data.Settings.LongestChat, _data.Settings.OtherModels);
         if (change.Api is not null || change.ApiPort is not null || change.ApiNetwork is not null) await _api!.ApplyAsync();
     }
 
