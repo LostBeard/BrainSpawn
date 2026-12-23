@@ -26,6 +26,7 @@ builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(JS.App
 builder.Services.AddSingleton(services => new HubModelSource(services.GetRequiredService<SpawnJSRuntime>(), services.GetRequiredService<HttpClient>()));
 builder.Services.AddSingleton<IModelSource>(services => services.GetRequiredService<HubModelSource>());
 builder.Services.AddSpawnDevAI(ModelCatalogue.Register);
+builder.Services.AddSingleton<DeviceFit>();
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<ChatSession>();

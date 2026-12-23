@@ -21,6 +21,6 @@ public interface IDesktopHost
     void CheckForUpdates();
     /// <summary>Installs the downloaded update and starts again. False when there is none.</summary>
     bool RestartToUpdate();
-    /// <summary>Opens a website in the user's own browser. The server only passes on https addresses.</summary>
+    /// <summary>Opens a website in the user's own browser. The server only passes on http and https addresses.</summary>
     void OpenLink(Uri address);
 }

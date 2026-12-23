@@ -7,7 +7,9 @@ namespace BrainSpawn.Web.Brain;
 /// <param name="LongestAnswer">In tokens, about three quarters of a word each.</param>
 public sealed record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int LongestAnswer = 1024)
 {
-    public string Size => Bytes >= 1_000_000_000 ? $"{Bytes / 1e9:0.0} GB" : Bytes >= 1_000_000 ? $"{Bytes / 1e6:0} MB" : $"{Bytes / 1e3:0} KB";
+    public string Size => InWords(Bytes);
+
+    public static string InWords(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 }
 
 /// <summary>The models to choose from. The page shows this list, and the worker serves it: both run the same program, so it is one list.</summary>
@@ -23,11 +25,13 @@ public static class ModelCatalogue
     ];
 
     public static ModelInfo Default => All[0];
+    public static ModelInfo ForLargeDevices => All[2];
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
 
     public static void Register(AiWorkerServerOptions options)
     {
         options.MaxSeqLen = 4096;
+        options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About));
     }
 }

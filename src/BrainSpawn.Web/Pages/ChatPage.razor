@@ -4,8 +4,9 @@
 @inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
-<section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")">
+<section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
+        @if (Brain.Missing is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p></div> }
         @if (Chat.Messages.Count == 0)
         {
             <div class="welcome">
@@ -48,13 +49,17 @@
         @if (_asking)
         {
             <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
-                <div>
-                    <strong id="consent-title">Download @Brain.Model.Title (@Brain.Model.Size)?</strong>
-                    <p class="note">It comes from Hugging Face once and is kept on this device. On a mobile connection this may cost you.</p>
-                </div>
+                @if (_short is null)
+                {
+                    <div>
+                        <strong id="consent-title">Download @Brain.Model.Title (@Brain.Model.Size)?</strong>
+                        <p class="note">It comes from models.spawndev.com or Hugging Face, once, and is kept on this device. On a mobile connection this may cost you.</p>
+                    </div>
+                }
+                else { <div><strong id="consent-title">Not enough room</strong><p class="note">@_short</p></div> }
                 <div class="actions">
                     <a class="button" href="#/models">Other models</a>
-                    <button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and answer</button>
+                    @if (_short is null) { <button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and answer</button> }
                 </div>
             </div>
         }
@@ -67,7 +72,7 @@
                     </select>
                 </label>
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
-                else { <button type="submit" class="round" id="send" aria-label="Send" disabled="@string.IsNullOrWhiteSpace(_text)"><Icon Name="send" /></button> }
+                else { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Missing is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make things up. Check what matters.@if (_offerWindowsApp) { <text> BrainSpawn is also a <a id="windows-app" href="@Installer">Windows app</a>, not signed yet: choose More info, then Run anyway.</text> }</p>
@@ -79,6 +84,7 @@
     SpawnDev.SpawnJS.JSObjects.Document? _document;
     ChatMessage? _copied;
     string _text = "";
+    string? _short; // what is missing on the disk
     bool _asking, _offerWindowsApp, _drawing;
 
     protected override void OnInitialized()
@@ -88,6 +94,7 @@
         Brain.Changed += OnChanged;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
         _document.OnKeyDown += KeepEnterOut;
+        _ = Brain.LookAsync();
     }
 
     /// <summary>Enter sends, so it must not also type a line break into the emptied box. Razor decides that per element and not per key.</summary>
@@ -100,8 +107,8 @@
 
     async Task SendAsync()
     {
-        if (Chat.Busy || string.IsNullOrWhiteSpace(_text)) return;
-        if (!Brain.Agreed(Brain.Model)) { _asking = true; return; }
+        if (Chat.Busy || Brain.Missing is not null || string.IsNullOrWhiteSpace(_text)) return;
+        if (!Brain.Agreed(Brain.Model)) { (_short, _asking) = (await Brain.ShortOfRoomAsync(Brain.Model), true); return; }
         var text = _text;
         (_text, _asking) = ("", false);
         await Chat.SendAsync(text);

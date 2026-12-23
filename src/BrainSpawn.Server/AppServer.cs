@@ -90,7 +90,7 @@ public sealed class AppServer : IAsyncDisposable
             app.MapPost("/brain/desktop/link", (DesktopLink link) =>
             {
                 // Windows starts whatever it is given, programs too, so nothing but a website gets through.
-                if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps) return Results.BadRequest();
+                if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var target) || (target.Scheme != Uri.UriSchemeHttps && target.Scheme != Uri.UriSchemeHttp)) return Results.BadRequest();
                 desktop.OpenLink(target);
                 return Results.Accepted();
             });

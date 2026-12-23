@@ -84,7 +84,7 @@ public class AppServerTests
 
     [Theory]
     [InlineData("https://github.com/LostBeard/BrainSpawn", true)]
-    [InlineData("http://github.com/LostBeard/BrainSpawn", false)]
+    [InlineData("http://example.org/page", true)]
     [InlineData("file:///C:/Windows/System32/calc.exe", false)]
     [InlineData("C:\\Windows\\System32\\calc.exe", false)]
     [InlineData("calc.exe", false)]

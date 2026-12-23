@@ -88,7 +88,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
                 piece => { text.Append(piece); if (_stop == stop && _id == id) { (Writing, Activity) = (text.ToString(), null); Changed?.Invoke(); } }, u => usage = u, stop.Token);
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }
-        catch (Exception ex) { if (_id == id) Error = ex.Message; }
+        catch (Exception ex)
+        {
+            var why = await brain.ShortOfRoomAsync(model) ?? ex.Message;
+            if (_id == id) Error = why;
+        }
         if (stop.IsCancellationRequested) end = "stopped";
         var mine = _id == id; // the user may have opened another chat meanwhile
         if (text.Length > 0) messages.Add(new("assistant", text.ToString().Trim(), Note(model, usage, end)));

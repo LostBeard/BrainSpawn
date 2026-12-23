@@ -22,6 +22,7 @@ sealed partial class DesktopJson : JsonSerializerContext;
 public sealed class DesktopClient : IDisposable
 {
     readonly HttpClient _http;
+    readonly Document? _document;
 
     public DesktopClient(SpawnJSRuntime js)
     {
@@ -30,6 +31,10 @@ public sealed class DesktopClient : IDisposable
         using var document = js.Get<Document>("document");
         using var meta = document.QuerySelector("meta[name=brainspawn-host]");
         Available = meta?.GetAttribute("content") == "desktop";
+        if (!Available) return;
+        _document = js.Get<Document>("document");
+        _document.OnClick += OpenOutside;
+        _document.OnAuxClick += OpenOutside; // the middle button
     }
 
     public bool Available { get; }
@@ -56,12 +61,36 @@ public sealed class DesktopClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Opens a website in the user's own browser.</summary>
-    public async Task OpenLinkAsync(string url)
+    /// <summary>
+    /// The window has no address bar and no tabs, so a link to a website, wherever it stands, opens in the user's own browser. Otherwise WebView2 would
+    /// open a bare window that even outlives BrainSpawn.
+    /// </summary>
+    void OpenOutside(PointerEvent e)
     {
-        using var response = await _http.PostAsJsonAsync("brain/desktop/link", new DesktopLink(url), DesktopJson.Default.DesktopLink);
-        response.EnsureSuccessStatusCode();
+        if ((int)e.Button == 2) return; // the menu button
+        using var target = e.TargetAs<Element>();
+        using var link = target.Closest<Element>("a[href^='http']");
+        if (link?.GetAttribute("href") is not { } url) return;
+        e.PreventDefault();
+        _ = OpenLinkAsync(url);
     }
 
-    public void Dispose() => _http.Dispose();
+    async Task OpenLinkAsync(string url)
+    {
+        try
+        {
+            using var response = await _http.PostAsJsonAsync("brain/desktop/link", new DesktopLink(url), DesktopJson.Default.DesktopLink);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (HttpRequestException ex) { Console.WriteLine($"[desktop] {url} was not opened: {ex.Message}"); }
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        if (_document is null) return;
+        _document.OnClick -= OpenOutside;
+        _document.OnAuxClick -= OpenOutside;
+        _document.Dispose();
+    }
 }

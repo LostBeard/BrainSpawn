@@ -22,9 +22,26 @@ public class DesktopTests
         rig.Start();
         var page = await rig.WindowAsync();
         await Assertions.Expect(page.Locator("#windows-app")).ToHaveCountAsync(0); // it is this app
-        await page.GetByText("Read the plan").ClickAsync();
-        await DesktopRig.RetryAsync(() => rig.Log.Contains("opened github.com in the browser") ? Task.FromResult(true) : throw new InvalidOperationException(), "The link was not opened. " + rig.Log, 10);
+        // An answer with a link, saved where the app keeps its chats.
+        await page.EvaluateAsync("""
+            async () => {
+                const chats = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await chats.getFileHandle('link.json', { create: true })).createWritable();
+                await file.write(JSON.stringify({ id: 'link', title: 'With a link', updated: '2026-01-01T00:00:00Z', messages: [{ role: 'user', text: 'Where?' }, { role: 'assistant', text: 'See [this page](https://example.org/).' }] }));
+                await file.close();
+            }
+            """);
+        await page.ReloadAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await page.GetByText("this page").ClickAsync();
+        await OpenedAsync("example.org");
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.Locator("#whats-new").ClickAsync(new() { Button = MouseButton.Middle });
+        await OpenedAsync("github.com");
         await Task.Delay(1500);
+
+        Task OpenedAsync(string host) => DesktopRig.RetryAsync(() => rig.Log.Contains($"opened {host} in the browser") ? Task.FromResult(true) : throw new InvalidOperationException(), $"The link to {host} was not opened. " + rig.Log, 10);
+
         Assert.Single(page.Context.Pages);
         Assert.StartsWith("http://127.0.0.1", page.Url);
     }
@@ -33,6 +50,21 @@ public class DesktopTests
     {
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
             await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
+    }
+
+    [Fact]
+    public async Task The_desktop_window_can_chat()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
+        await ShotAsync(page, "desktop-chat");
     }
 
     [Fact]

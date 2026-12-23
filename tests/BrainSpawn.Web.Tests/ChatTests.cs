@@ -28,12 +28,9 @@ public class ChatTests(Site site) : IClassFixture<Site>
     {
         await using var app = await OpenWithToyAsync(site, phone ? ColorScheme.Light : ColorScheme.Dark, phone);
         await app.ShotAsync($"chat-empty-{(phone ? "phone" : "desktop")}");
-        var downloads = 0;
-        app.Context.Request += (_, r) => { if (r.Url.Contains("stories260K")) downloads++; };
         await AskAsync(app, "Tell me about a dog");
         await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Download Story toy (1 MB)?");
         await app.ShotAsync($"chat-consent-{(phone ? "phone" : "desktop")}");
-        Assert.Equal(0, downloads); // nothing is fetched before the user agrees
         await app.Page.Locator("#agree").ClickAsync();
         var answer = app.Page.Locator(".message.assistant:not(.writing) .prose");
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
@@ -53,6 +50,28 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#send").ClickAsync();
         await Assertions.Expect(app.Page.Locator(".message.assistant:not(.writing) .prose")).ToHaveCountAsync(2, new() { Timeout = 90_000 });
         await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    /// <summary>
+    /// What the app promises about the internet: nothing before the user agrees, then only the agreed model, from the two places that are named.
+    /// Asking for a picture is the hard case, because SpawnDev.AI can load an image model of 681 MB for it all by itself.
+    /// </summary>
+    [Fact]
+    public async Task Only_what_the_user_agreed_to_is_downloaded()
+    {
+        using var outside = new Outside();
+        await using var app = await AppRig.OpenAsync(site, outside: outside);
+        await app.Page.Locator("#model").SelectOptionAsync(Toy);
+        await AskAsync(app, "Draw me a picture of a cat");
+        await Assertions.Expect(app.Page.Locator("#agree")).ToBeVisibleAsync();
+        await Task.Delay(3000); // time for anything that should not happen
+        Assert.Empty(outside.Received);
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        var servers = outside.Received;
+        Assert.All(servers.Keys, name => Assert.Matches(@"^(models\.spawndev\.com|huggingface\.co|.+\.hf\.co)$", name));
+        Assert.InRange(servers.Values.Sum(), 1_000_000, 3_000_000);
         app.AssertClean();
     }
 
@@ -87,6 +106,86 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.ReloadAsync();
         await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no");
+        app.AssertClean();
+    }
+
+    static async Task GiveRoomAsync(AppRig app, long bytes)
+    {
+        var browser = await app.Context.NewCDPSessionAsync(app.Page);
+        await browser.SendAsync("Storage.overrideQuotaForOrigin", new() { ["origin"] = new Uri(app.Page.Url).GetLeftPart(UriPartial.Authority), ["quotaSize"] = bytes });
+    }
+
+    [Fact]
+    public async Task A_model_that_does_not_fit_on_the_disk_is_not_offered_for_download()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await GiveRoomAsync(app, 200_000_000);
+        await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await AskAsync(app, "Hello");
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B needs 639 MB, and there is not that much left");
+        await Assertions.Expect(app.Page.Locator("#agree")).ToHaveCountAsync(0);
+        await app.ShotAsync("chat-no-room");
+        await app.Page.Locator("#model").SelectOptionAsync(Toy);
+        await app.Page.Locator("#send").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Download Story toy (1 MB)?"); // this one fits
+        await Assertions.Expect(app.Page.Locator("#agree")).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task A_disk_that_fills_up_during_a_download_is_explained_and_can_be_tried_again()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await AskAsync(app, "Tell me about a dog");
+        await Assertions.Expect(app.Page.Locator("#agree")).ToBeVisibleAsync();
+        await GiveRoomAsync(app, 300_000);
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#chat-error")).ToContainTextAsync("Story toy needs 1 MB, and there is not that much left", new() { Timeout = 60_000 });
+        await app.ShotAsync("chat-disk-full");
+        await GiveRoomAsync(app, 500_000_000);
+        await app.Page.Locator("#chat-error button").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(app.Page.Locator("#chat-error")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task Without_webgpu_the_chat_says_so_and_offers_no_download()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });");
+        await app.Page.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("WebGPU");
+        await AskAsync(app, "Hello");
+        await Assertions.Expect(app.Page.Locator("#send")).ToBeDisabledAsync();
+        await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
+        await app.ShotAsync("chat-no-gpu");
+        app.AssertClean();
+    }
+
+    /// <summary>The device's own answers are replaced, because one machine cannot be all of these. The choice made from them is the real one.</summary>
+    [Theory]
+    [InlineData("Windows NT 10.0; Win64; x64", 32, 4e9, "qwen3:1.7b-q8_0")]
+    [InlineData("Windows NT 10.0; Win64; x64", 32, 4e9, "qwen3:0.6b-q8_0", 900)] // too full for the larger one
+    [InlineData("Windows NT 10.0; Win64; x64", 8, 4e9, "qwen3:0.6b-q8_0")]
+    [InlineData("Windows NT 10.0; Win64; x64", 32, 1e9, "qwen3:0.6b-q8_0")]
+    [InlineData("Linux; Android 16; K", 16, 4e9, "qwen3:0.6b-q8_0")]
+    public async Task The_first_model_fits_the_device_and_a_choice_is_kept(string system, int memory, double buffer, string expected, int roomMB = 4000)
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await GiveRoomAsync(app, roomMB * 1_000_000L);
+        await app.Context.AddInitScriptAsync($$"""
+            Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 ({{system}})' });
+            Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => {{memory}} });
+            Object.defineProperty(GPUSupportedLimits.prototype, 'maxBufferSize', { get: () => {{buffer:0}} });
+            """);
+        await app.Page.ReloadAsync();
+        var model = app.Page.Locator("#model");
+        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes");
+        await Assertions.Expect(model).ToHaveValueAsync(expected);
+        await model.SelectOptionAsync(Toy);
+        await app.Page.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes");
+        await Assertions.Expect(model).ToHaveValueAsync(Toy);
         app.AssertClean();
     }
 

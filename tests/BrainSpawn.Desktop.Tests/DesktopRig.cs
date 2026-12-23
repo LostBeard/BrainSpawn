@@ -46,7 +46,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public void SetEnvironment(ProcessStartInfo info)
     {
         info.Environment["BRAINSPAWN_DATA"] = Data;
-        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
+        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}" + (Environment.GetEnvironmentVariable("CI") is null ? "" : " --enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader") /* GitHub's machines have no graphics chip */;
     }
 
     /// <summary>The page in the window, once the app has started in it.</summary>

@@ -79,7 +79,7 @@ public sealed class AppRig : IAsyncDisposable
     public required string Url { get; init; }
     public IPage Page { get; private set; } = null!;
 
-    public static async Task<AppRig> OpenAsync(Site site, string route = "", ColorScheme scheme = ColorScheme.Dark, int width = 1280, int height = 860, bool phone = false)
+    public static async Task<AppRig> OpenAsync(Site site, string route = "", ColorScheme scheme = ColorScheme.Dark, int width = 1280, int height = 860, bool phone = false, Outside? outside = null)
     {
         var context = await site.Browser.NewContextAsync(new BrowserNewContextOptions
         {
@@ -88,6 +88,7 @@ public sealed class AppRig : IAsyncDisposable
             IsMobile = phone,
             HasTouch = phone,
             DeviceScaleFactor = phone ? 2 : 1,
+            Proxy = outside is null ? null : new Proxy { Server = outside.Address, Bypass = "127.0.0.1" },
         });
         var rig = new AppRig { Context = context, Url = site.Url };
         await rig.OpenPageAsync(route);
