@@ -21,14 +21,21 @@ SpawnDev projects are built and maintained by the SpawnDev development team, whi
 
 ## Build and test
 
-Needs the .NET 10 SDK, the `wasm-tools` workload and Node on `PATH`.
+Needs the .NET 10 SDK, the `wasm-tools` workload, Node on `PATH`, and Git Bash for the scripts on Windows.
 
 ```
-dotnet publish src/BrainSpawn.Web -c Release -o artifacts/web
-dotnet test tests/BrainSpawn.Web.Tests -c Release
+tools/build-desktop.sh                            # the web app and the desktop app, into artifacts/
+dotnet test tests/BrainSpawn.Web.Tests -c Release      # drives the published web app in Chromium
+dotnet test tests/BrainSpawn.Server.Tests -c Release
+dotnet test tests/BrainSpawn.Desktop.Tests -c Release  # drives the real desktop window (Windows)
 ```
 
-The tests drive the published build in Chromium (`pwsh tests/BrainSpawn.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium` once).
+The web tests need their browser once: `pwsh tests/BrainSpawn.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium`.
+A tag `v1.2.3` builds the installer, tests a real install, self-update and uninstall, and publishes the release.
+
+## Privacy
+
+BrainSpawn sends nothing about you or your use of it anywhere. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## License
 

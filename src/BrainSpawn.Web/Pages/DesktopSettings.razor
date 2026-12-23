@@ -1,0 +1,69 @@
+@implements IDisposable
+@inject DesktopClient Desktop
+
+@if (_state is { } state)
+{
+    <h2>Desktop</h2>
+    <div class="card list">
+        <label class="switch"><span><strong>Start with Windows</strong><span class="note">Opens quietly in the tray when you sign in.</span></span><input type="checkbox" id="start-with-windows" checked="@state.StartWithWindows" @onchange="e => ChangeAsync(new(StartWithWindows: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Keep running when the window is closed</strong><span class="note">BrainSpawn stays in the tray. Quit it from the tray icon's menu.</span></span><input type="checkbox" id="close-to-tray" checked="@state.CloseToTray" @onchange="e => ChangeAsync(new(CloseToTray: (bool)e.Value!))" /></label>
+    </div>
+
+    <h2>Updates</h2>
+    <div class="card list">
+        <label class="switch"><span><strong>Update automatically</strong><span class="note">Looks for a new version twice a day and downloads it. It is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
+        <div class="switch">
+            <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }</span>
+            @if (state.Update.Status == "ready") { <button type="button" class="button primary" id="restart" @onclick="RestartAsync">Restart now</button> }
+            else if (state.Installed) { <button type="button" class="button" id="check" disabled="@Busy(state)" @onclick="CheckAsync">Check now</button> }
+        </div>
+    </div>
+}
+@if (_error is not null) { <p class="note" role="alert">@_error</p> }
+
+@code {
+    readonly CancellationTokenSource _stop = new();
+    DesktopState? _state;
+    string? _error;
+
+    static bool Busy(DesktopState state) => state.Update.Status is "checking" or "downloading";
+
+    static string Status(DesktopState state) => state.Update.Status switch
+    {
+        _ when !state.Installed => "This copy was not installed, so it cannot update itself",
+        "checking" => "Looking for a new version",
+        "current" => $"Version {state.Version} is the newest",
+        "downloading" => $"Downloading version {state.Update.Version}: {state.Update.Percent}%",
+        "ready" => $"Version {state.Update.Version} is ready to install",
+        "failed" => "Could not look for updates",
+        _ => $"Version {state.Version}",
+    };
+
+    protected override void OnInitialized()
+    {
+        if (Desktop.Available) _ = WatchAsync();
+    }
+
+    /// <summary>The state is asked for while this page is open: an update may arrive by itself.</summary>
+    async Task WatchAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            await TryAsync(async () => _state = await Desktop.GetAsync());
+            StateHasChanged();
+            await Task.Delay(_state is { } state && Busy(state) ? 500 : 3000);
+        }
+    }
+
+    Task ChangeAsync(DesktopChange change) => TryAsync(async () => _state = await Desktop.ChangeAsync(change));
+    Task CheckAsync() => TryAsync(async () => _state = await Desktop.CheckForUpdatesAsync());
+    Task RestartAsync() => TryAsync(Desktop.RestartToUpdateAsync);
+
+    async Task TryAsync(Func<Task> work)
+    {
+        try { await work(); _error = null; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { _error = "BrainSpawn did not answer: " + ex.Message; }
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

@@ -1,0 +1,64 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BrainSpawn.Server;
+
+/// <summary>The settings of the desktop app and server, in settings.json.</summary>
+public sealed class HostSettings
+{
+    /// <summary>The port the window uses. Kept, because the browser engine stores its own data per address: another port would lose it.</summary>
+    public int AppPort { get; set; }
+    /// <summary>Closing the window leaves BrainSpawn running in the tray.</summary>
+    public bool CloseToTray { get; set; } = true;
+    /// <summary>Look for updates by itself.</summary>
+    public bool AutoUpdate { get; set; } = true;
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(HostSettings))]
+sealed partial class SettingsJson : JsonSerializerContext;
+
+/// <summary>
+/// Where everything of the user's is kept. Never inside the install folder: an update replaces that folder and an uninstall removes it.
+/// </summary>
+public sealed class DataFolder
+{
+    readonly Lock _lock = new();
+
+    public DataFolder(string? path = null)
+    {
+        Path = System.IO.Path.GetFullPath(path ?? Environment.GetEnvironmentVariable("BRAINSPAWN_DATA")
+            ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrainSpawnData"));
+        Directory.CreateDirectory(Path);
+        Settings = Load();
+    }
+
+    public string Path { get; }
+    public HostSettings Settings { get; }
+
+    string File => System.IO.Path.Combine(Path, "settings.json");
+
+    HostSettings Load()
+    {
+        if (!System.IO.File.Exists(File)) return new();
+        try { return JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), SettingsJson.Default.HostSettings) ?? new(); }
+        catch (JsonException)
+        {
+            // A damaged file is set aside, not overwritten: it may hold something the user wants back.
+            System.IO.File.Move(File, File + ".damaged", overwrite: true);
+            return new();
+        }
+    }
+
+    /// <summary>Changes the settings and saves them, all of the file or none of it.</summary>
+    public void Change(Action<HostSettings> change)
+    {
+        lock (_lock)
+        {
+            change(Settings);
+            var temporary = File + ".tmp";
+            System.IO.File.WriteAllText(temporary, JsonSerializer.Serialize(Settings, SettingsJson.Default.HostSettings));
+            System.IO.File.Move(temporary, File, overwrite: true);
+        }
+    }
+}

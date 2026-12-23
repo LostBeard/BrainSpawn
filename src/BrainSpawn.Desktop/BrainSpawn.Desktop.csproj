@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>BrainSpawn</AssemblyName>
+    <RootNamespace>BrainSpawn.Desktop</RootNamespace>
+    <Description>BrainSpawn for the desktop.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The published web app, the same files that were tested and that the website serves: dotnet publish src/BrainSpawn.Web -o artifacts/web -->
+    <WebRoot Condition="'$(WebRoot)' == ''">$(MSBuildThisFileDirectory)../../artifacts/web/wwwroot</WebRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BrainSpawn.Server\BrainSpawn.Server.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(WebRoot)/**" LinkBase="web" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="BrainSpawnNeedsTheWebApp" BeforeTargets="PrepareForPublish" Condition="!Exists('$(WebRoot)/index.html')">
+    <Error Text="No published web app at '$(WebRoot)'. Run: dotnet publish src/BrainSpawn.Web -c Release -o artifacts/web" />
+  </Target>
+
+</Project>

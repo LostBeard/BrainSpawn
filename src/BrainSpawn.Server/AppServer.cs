@@ -1,0 +1,136 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+
+namespace BrainSpawn.Server;
+
+/// <summary>
+/// The listener for BrainSpawn's own window: the web app and /brain/*, on 127.0.0.1 only. Any web page and any program on this machine can send
+/// requests to a local port, so /brain/* needs the key that only the window was given (a cookie), the right Host (a page cannot point its own
+/// name at this port) and, for a change, the right Origin.
+/// </summary>
+public sealed class AppServer : IAsyncDisposable
+{
+    const string Cookie = "brainspawn";
+    readonly WebApplication _app;
+    readonly string _key;
+
+    AppServer(WebApplication app, string address, string key) => (_app, Address, _key) = (app, address, key);
+
+    /// <summary>"http://127.0.0.1:50123".</summary>
+    public string Address { get; }
+
+    /// <summary>The address the window opens. It holds the key, so it is never logged.</summary>
+    public string WindowAddress => $"{Address}/brain/open?key={_key}";
+
+    /// <param name="web">The published web app (its wwwroot).</param>
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null)
+    {
+        if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
+        var port = data.Settings.AppPort;
+        if (port == 0 || !IsFree(port))
+        {
+            port = FreePort();
+            data.Change(s => s.AppPort = port);
+        }
+        var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
+        var app = builder.Build();
+        var address = $"http://127.0.0.1:{port}";
+        Map(app, web, address, key, desktop);
+        await app.StartAsync();
+        return new AppServer(app, address, key);
+    }
+
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop)
+    {
+        var host = new Uri(address).Authority;
+        var keyBytes = Encoding.ASCII.GetBytes(key);
+        bool IsKey(string? value) => value is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), keyBytes);
+
+        app.Use(async (context, next) =>
+        {
+            var request = context.Request;
+            if (!string.Equals(request.Host.Value, host, StringComparison.OrdinalIgnoreCase)) { context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest; return; }
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers.XFrameOptions = "DENY";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            if (request.Path.StartsWithSegments("/brain") && request.Path != "/brain/open")
+            {
+                if (!IsKey(request.Cookies[Cookie])) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+                if (!HttpMethods.IsGet(request.Method) && request.Headers.Origin != address) { context.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
+            }
+            await next();
+        });
+
+        app.MapGet("/brain/open", (HttpContext context, string? key) =>
+        {
+            if (!IsKey(key)) return Results.Unauthorized();
+            context.Response.Cookies.Append(Cookie, key!, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/" });
+            return Results.Redirect("/");
+        });
+
+        if (desktop is not null)
+        {
+            app.MapGet("/brain/desktop", () => desktop.State);
+            app.MapPost("/brain/desktop", (DesktopChange change) => { desktop.Change(change); return desktop.State; });
+            app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
+            app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());
+        }
+
+        // The page learns what serves it from its own HTML: the same files on GitHub Pages have no such line, and need no failed request to find out.
+        var index = File.ReadAllText(Path.Combine(web, "index.html"))
+            .Replace("<head>", $"<head>\n    <meta name=\"brainspawn-host\" content=\"{(desktop is null ? "server" : "desktop")}\" />");
+        IResult Index(HttpContext context)
+        {
+            context.Response.Headers.CacheControl = "no-cache";
+            return Results.Text(index, "text/html", Encoding.UTF8);
+        }
+        app.MapGet("/", Index);
+        app.MapGet("/index.html", Index);
+
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".dat"] = "application/octet-stream";
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new PhysicalFileProvider(web),
+            ContentTypeProvider = types,
+            // An update replaces these files at the same address. Only the fingerprinted ones never change.
+            OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = c.Context.Request.Path.StartsWithSegments("/_framework") ? "max-age=31536000, immutable" : "no-cache",
+        });
+    }
+
+    static bool IsFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            listener.Start();
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
+
+    static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try { await _app.StopAsync(limit.Token); } catch (OperationCanceledException) { }
+        await _app.DisposeAsync();
+    }
+}

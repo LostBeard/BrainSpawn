@@ -15,6 +15,7 @@ builder.Services.AddSingleton<LocalStore>();
 builder.Services.AddSingleton<AppNav>();
 builder.Services.AddSingleton<ThemeService>();
 builder.Services.AddSingleton<DeviceCheck>();
+builder.Services.AddSingleton<DesktopClient>();
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 await builder.Build().RunAsync();

@@ -1,8 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/BrainSpawn.Desktop/BrainSpawn.Desktop.csproj" />
+    <Project Path="src/BrainSpawn.Server/BrainSpawn.Server.csproj" />
     <Project Path="src/BrainSpawn.Web/BrainSpawn.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/BrainSpawn.Desktop.Tests/BrainSpawn.Desktop.Tests.csproj" />
+    <Project Path="tests/BrainSpawn.Server.Tests/BrainSpawn.Server.Tests.csproj" />
     <Project Path="tests/BrainSpawn.Web.Tests/BrainSpawn.Web.Tests.csproj" />
   </Folder>
 </Solution>

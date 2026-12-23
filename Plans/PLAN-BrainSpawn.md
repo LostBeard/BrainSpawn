@@ -55,8 +55,8 @@ uses the identical routes. Photino messages would be a second path to test for t
 ## Desktop shell
 
 - **Lifetime:** the process owns the server and the tray icon; the window is a view that comes and goes. Closing it leaves the tray (setting: exit instead).
-  Our Photino library only *hides* the main window, and only on Windows, which keeps WebView2's memory allocated. **M0 proves whether a new `PhotinoWindow`
-  can be created after the last one closed; if not, hide-and-restore is the fallback.**
+  Settled in M0: Photino serves only the first window of a process, so BrainSpawn runs its own message loop. A new window then opens in about half a second,
+  and closing one frees all of WebView2's memory.
 - **Tray menu:** Open, model loaded now / unload, server on or off with its address, pause GPU work, check for updates, Quit. Photino has no tray support, so
   this is Win32 `Shell_NotifyIcon`. It belongs in our Photino library, where SpawnGen can use it too.
 - **Start with Windows:** a per-user Run entry (`--tray`), off until the user turns it on. No admin rights, no service.
@@ -77,7 +77,7 @@ uses the identical routes. Photino messages would be a second path to test for t
 
 **Signing.** An unsigned installer shows Windows' "unrecognized app" warning. Per Microsoft, signing alone does not remove it at once either: reputation builds with
 downloads. SignPath Foundation signs open-source projects for free (public repo, OSI licence, built on CI, MFA for maintainers); Azure Artifact Signing is the paid
-route. Both need an application in TJ's name.
+route. Both need an application in TJ's name. SignPath requires that the project **is already released** in the form to be signed, so an unsigned preview comes first.
 
 ## Server
 

@@ -1,0 +1,96 @@
+using System.Diagnostics;
+using Microsoft.Playwright;
+using Microsoft.Win32;
+
+namespace BrainSpawn.Desktop.Tests;
+
+public class DesktopTests
+{
+    static async Task ShotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
+    }
+
+    [Fact]
+    public async Task Closing_the_window_leaves_it_running_and_a_second_start_brings_the_window_back()
+    {
+        await using var rig = new DesktopRig();
+        var app = rig.Start();
+        var page = await rig.WindowAsync();
+        await ShotAsync(page, "desktop-window");
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Light", Exact = true }).ClickAsync();
+        var address = new Uri(page.Url).Authority;
+
+        Assert.True(app.CloseMainWindow());
+        await rig.WindowGoneAsync();
+        Assert.False(app.HasExited, rig.Log);
+
+        var second = rig.Start();
+        Assert.True(second.WaitForExit(10_000), "The second start did not end.");
+        page = await rig.WindowAsync();
+        Assert.Equal(address, new Uri(page.Url).Authority);
+        await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", "light"); // what the window stores is kept
+
+        // once more: Photino serves only the first window by itself
+        app.Refresh();
+        Assert.True(app.CloseMainWindow());
+        await rig.WindowGoneAsync();
+        rig.Start().WaitForExit(10_000);
+        await rig.WindowAsync();
+        Assert.False(app.HasExited, rig.Log);
+    }
+
+    [Fact]
+    public async Task Started_with_tray_it_has_no_window_until_asked_and_quit_ends_it()
+    {
+        await using var rig = new DesktopRig();
+        var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BrainSpawn.lnk");
+        var hadShortcut = File.Exists(shortcut);
+        var app = rig.Start("--tray");
+        await DesktopRig.RetryAsync(() => rig.Log.Contains("window: False") ? Task.FromResult(true) : throw new InvalidOperationException(rig.Log), "It did not start.");
+        await Task.Delay(1500);
+        app.Refresh();
+        Assert.False(app.HasExited, rig.Log);
+        Assert.Equal(0, app.MainWindowHandle);
+        rig.Start().WaitForExit(10_000);
+        await rig.WindowAsync();
+        rig.Start("--quit").WaitForExit(10_000);
+        Assert.True(app.WaitForExit(15_000), "Quit did not end it. " + rig.Log);
+        Assert.Equal(0, app.ExitCode);
+        Assert.DoesNotContain("fatal", rig.Log);
+        Assert.Contains("tray icon shown: True", rig.Log);
+        Assert.Equal(hadShortcut, File.Exists(shortcut)); // only the installer adds one
+    }
+
+    [Fact]
+    public async Task Settings_change_what_the_app_does()
+    {
+        const string key = @"Software\Microsoft\Windows\CurrentVersion\Run", name = "BrainSpawn";
+        using var run = Registry.CurrentUser.CreateSubKey(key);
+        var before = run.GetValue(name); // this user's own entry, put back at the end
+        try
+        {
+            run.DeleteValue(name, throwOnMissingValue: false);
+            await using var rig = new DesktopRig();
+            var app = rig.Start();
+            var page = await rig.WindowAsync();
+            await page.EvaluateAsync("location.hash = '#/settings'");
+            await page.Locator("#start-with-windows").CheckAsync();
+            await DesktopRig.RetryAsync(() => run.GetValue(name) is string command && command.EndsWith("BrainSpawn.exe\" --tray", StringComparison.OrdinalIgnoreCase)
+                ? Task.FromResult(true) : throw new InvalidOperationException(), "No start entry was written.", 5);
+            await ShotAsync(page, "desktop-settings");
+            await page.Locator("#start-with-windows").UncheckAsync();
+            await DesktopRig.RetryAsync(() => run.GetValue(name) is null ? Task.FromResult(true) : throw new InvalidOperationException(), "The start entry stayed.", 5);
+
+            await Assertions.Expect(page.Locator("#update-status")).ToContainTextAsync("cannot update itself");
+            await page.Locator("#close-to-tray").UncheckAsync();
+            await DesktopRig.RetryAsync(() => File.ReadAllText(Path.Combine(rig.Data, "settings.json")).Contains("\"closeToTray\": false")
+                ? Task.FromResult(true) : throw new InvalidOperationException(), "The setting was not saved.", 5);
+            Assert.True(app.CloseMainWindow());
+            Assert.True(app.WaitForExit(15_000), "It stayed although it should end with its window. " + rig.Log);
+        }
+        finally { if (before is null) run.DeleteValue(name, throwOnMissingValue: false); else run.SetValue(name, before); }
+    }
+}

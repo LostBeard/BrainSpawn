@@ -1,0 +1,129 @@
+using System.Reflection;
+using BrainSpawn.Desktop.Windows;
+using BrainSpawn.Server;
+using Photino.NET;
+
+namespace BrainSpawn.Desktop;
+
+/// <summary>
+/// The running desktop app: the server, the tray icon and at most one window. The window is only a view: closing it frees all of its memory,
+/// and the server and the tray icon stay until Quit (or end with it, when the user turned "keep running" off).
+/// </summary>
+sealed class DesktopApp : IDesktopHost, IDisposable
+{
+    readonly DataFolder _data;
+    readonly SingleInstance _instance;
+    readonly Updater _updater = new();
+    readonly CancellationTokenSource _stop = new();
+    TrayIcon? _tray;
+    AppServer? _server;
+    PhotinoWindow? _window;
+    bool _wanted, _quit, _restart;
+
+    public DesktopApp(DataFolder data, SingleInstance instance) => (_data, _instance) = (data, instance);
+
+    public DesktopState State => new(
+        _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State);
+
+    public void Run(bool openWindow)
+    {
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this).GetAwaiter().GetResult();
+        if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
+        _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
+        DesktopLog.Write($"started {State.Version}, installed: {State.Installed}, window: {openWindow}");
+
+        if (!OperatingSystem.IsWindows()) { RunWindow(); return; } // no tray icon there yet: the app is its window
+
+        _tray = new TrayIcon(IconFile, "BrainSpawn", Open, Menu);
+        DesktopLog.Write($"tray icon shown: {_tray.Visible}");
+        _instance.Listen(show: () => _tray.Post(Open), quit: () => _tray.Post(Quit));
+        _wanted = openWindow;
+        while (!_quit)
+        {
+            if (_wanted)
+            {
+                _wanted = false;
+                RunWindow();
+                if (!_data.Settings.CloseToTray) break;
+            }
+            else MessageLoop.RunUntil(() => _wanted || _quit);
+        }
+        DesktopLog.Write("ended" + (_restart ? " to install an update" : ""));
+    }
+
+    static string IconFile => Path.Combine(AppContext.BaseDirectory, "app.ico");
+
+    /// <summary>Shows a window and serves it until it is closed.</summary>
+    void RunWindow()
+    {
+        _window = new PhotinoWindow()
+            .SetLogVerbosity(0)
+            .SetTitle("BrainSpawn")
+            .SetNotificationsEnabled(false) // Photino would add a Start menu shortcut of its own for them
+            .SetTemporaryFilesPath(Path.Combine(_data.Path, "webview"))
+            .SetUseOsDefaultSize(false)
+            .SetSize(1280, 860)
+            .SetMinSize(380, 480)
+            .Center();
+        if (OperatingSystem.IsWindows()) _window.SetIconFile(IconFile);
+        _window.Load(new Uri(_server!.WindowAddress));
+        _window.WaitForClose(); // serves the first window of the process; later ones are only created here
+        if (OperatingSystem.IsWindows())
+        {
+            var handle = _window.WindowHandle;
+            MessageLoop.RunUntil(() => !MessageLoop.Exists(handle));
+        }
+        _window = null;
+    }
+
+    void Open()
+    {
+        if (_window is not { } window) { _wanted = true; return; }
+        if (window.Minimized) window.SetMinimized(false);
+        window.SetTopMost(true).SetTopMost(false); // to the front, also from behind other programs
+    }
+
+    IReadOnlyList<TrayItem> Menu() =>
+    [
+        new("Open BrainSpawn", Open),
+        new(""),
+        _updater.State.Status == "ready" ? new($"Restart to update to {_updater.State.Version}", () => RestartToUpdate()) : new("Check for updates", _updater.Installed ? CheckForUpdates : null),
+        new(""),
+        new("Quit", Quit),
+    ];
+
+    void Quit()
+    {
+        _quit = true;
+        _window?.Close();
+    }
+
+    public void Change(DesktopChange change)
+    {
+        if (change.StartWithWindows is { } start) Autostart.Enabled = start;
+        if (change.CloseToTray is null && change.AutoUpdate is null) return;
+        _data.Change(s =>
+        {
+            s.CloseToTray = change.CloseToTray ?? s.CloseToTray;
+            s.AutoUpdate = change.AutoUpdate ?? s.AutoUpdate;
+        });
+    }
+
+    public void CheckForUpdates() => _ = Task.Run(_updater.CheckAsync);
+
+    public bool RestartToUpdate()
+    {
+        if (_updater.State.Status != "ready" || !_updater.InstallAfterExit([])) return false;
+        _restart = true;
+        if (_tray is { } tray) tray.Post(Quit); else _window?.Invoke(Quit);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _tray?.Dispose();
+        _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+}

@@ -1,0 +1,101 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Microsoft.Playwright;
+
+// One desktop app at a time: they share this user's Start with Windows entry and the screen.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace BrainSpawn.Desktop.Tests;
+
+/// <summary>
+/// The real program (BRAINSPAWN_EXE, default artifacts/desktop/BrainSpawn.exe) with a data folder of its own. The tests look into its window
+/// through WebView2's debugging port.
+/// </summary>
+public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
+{
+    readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-desktop-" + Guid.NewGuid().ToString("N"));
+    readonly int _debugPort = FreePort();
+    readonly List<Process> _started = [];
+    IPlaywright? _playwright;
+    IBrowser? _browser;
+
+    public string Data => Path.Combine(_folder, "data");
+    public string Log => File.Exists(Path.Combine(Data, "desktop.log")) ? File.ReadAllText(Path.Combine(Data, "desktop.log")) : "(no log)";
+
+    string Executable { get; } = executable ?? Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_EXE") ?? Path.Combine(Root(), "artifacts", "desktop", "BrainSpawn.exe"));
+
+    static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "BrainSpawn.slnx"))) folder = folder.Parent;
+        return folder?.FullName ?? throw new InvalidOperationException("BrainSpawn.slnx was not found above the test's folder.");
+    }
+
+    public Process Start(params string[] arguments)
+    {
+        Assert.True(File.Exists(Executable), $"No desktop app at '{Executable}'. Run tools/build-desktop.sh");
+        var info = new ProcessStartInfo(Executable, arguments) { UseShellExecute = false };
+        SetEnvironment(info);
+        var process = Process.Start(info)!;
+        _started.Add(process);
+        return process;
+    }
+
+    /// <summary>What a BrainSpawn started by the test needs, also when an installer or an update starts it.</summary>
+    public void SetEnvironment(ProcessStartInfo info)
+    {
+        info.Environment["BRAINSPAWN_DATA"] = Data;
+        info.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
+    }
+
+    /// <summary>The page in the window, once the app has started in it.</summary>
+    public async Task<IPage> WindowAsync()
+    {
+        _playwright ??= await Playwright.CreateAsync();
+        if (_browser is not null) await _browser.DisposeAsync();
+        _browser = await RetryAsync(() => _playwright.Chromium.ConnectOverCDPAsync($"http://127.0.0.1:{_debugPort}"), "WebView2 did not open: " + Log);
+        var page = await RetryAsync(() => Task.FromResult(_browser.Contexts.SelectMany(c => c.Pages).First(p => p.Url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal))), "The window shows no page: " + Log);
+        await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+        return page;
+    }
+
+    public async Task WindowGoneAsync() => await RetryAsync(async () =>
+    {
+        using var client = new TcpClient();
+        try { await client.ConnectAsync(IPAddress.Loopback, _debugPort); }
+        catch (SocketException) { return true; }
+        throw new InvalidOperationException("WebView2 still answers.");
+    }, "The window did not close.");
+
+    public static async Task<T> RetryAsync<T>(Func<Task<T>> work, string otherwise, int seconds = 30)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try { return await work(); }
+            catch (Exception ex) when (watch.Elapsed.TotalSeconds < seconds && ex is not OutOfMemoryException) { await Task.Delay(250); }
+            catch (Exception ex) { throw new InvalidOperationException(otherwise, ex); }
+        }
+    }
+
+    static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_browser is not null) await _browser.DisposeAsync();
+        _playwright?.Dispose();
+        if (_started.Any(p => !p.HasExited))
+        {
+            Start("--quit").WaitForExit(10_000);
+            foreach (var process in _started.Where(p => !p.WaitForExit(10_000))) process.Kill(entireProcessTree: true); // only ones this test started
+        }
+        foreach (var process in _started) process.Dispose();
+        await RetryAsync(() => { if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); return Task.FromResult(true); }, "The test's data folder stays in use: " + _folder);
+    }
+}

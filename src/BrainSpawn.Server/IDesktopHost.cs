@@ -1,0 +1,21 @@
+namespace BrainSpawn.Server;
+
+/// <summary>What the settings page shows and changes about the desktop app.</summary>
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update);
+
+/// <param name="Status">One of: idle, checking, current, downloading, ready, failed.</param>
+/// <param name="Version">The newer version, when there is one.</param>
+public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
+
+/// <summary>A change from the settings page. Null leaves a setting as it is.</summary>
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null);
+
+/// <summary>The desktop app, as the web app in its window sees it. A server without a desktop has none.</summary>
+public interface IDesktopHost
+{
+    DesktopState State { get; }
+    void Change(DesktopChange change);
+    void CheckForUpdates();
+    /// <summary>Installs the downloaded update and starts again. False when there is none.</summary>
+    bool RestartToUpdate();
+}

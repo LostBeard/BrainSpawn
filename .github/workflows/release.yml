@@ -1,0 +1,68 @@
+# A tag like v0.1.0 makes the Windows installer and publishes it as a GitHub release, where installed copies find their update.
+# Nothing is published unless the tests pass, a real install and self-update among them.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:   # everything except publishing
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install the WebAssembly build tools
+        run: dotnet workload install wasm-tools
+      - name: Version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || version="0.1.0-ci.$GITHUB_RUN_NUMBER"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build an older version to update from
+        run: |
+          tools/build-desktop.sh 0.0.1
+          tools/pack.sh 0.0.1 artifacts/update-test
+      - name: Build this version
+        run: tools/build-desktop.sh "$VERSION"
+      - name: Test the server
+        run: dotnet test tests/BrainSpawn.Server.Tests -c Release --nologo
+      - name: Test the desktop app
+        run: |
+          mkdir -p shots
+          dotnet test tests/BrainSpawn.Desktop.Tests -c Release --nologo --filter "FullyQualifiedName~DesktopTests" --logger "console;verbosity=normal"
+        env:
+          BRAINSPAWN_SHOTS: ${{ github.workspace }}/shots
+      - name: Get the last release, for a small update package
+        run: |
+          dotnet tool restore
+          dotnet vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --pre --outputDir artifacts/releases --token "$GITHUB_TOKEN" || echo "No earlier release."
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Pack
+        run: tools/pack.sh "$VERSION"
+      - name: Test installing, updating and uninstalling
+        run: tools/test-update.sh 0.0.1 "$VERSION"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            shots
+            artifacts/releases/*Setup.exe
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          dotnet vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --publish --pre --releaseName "BrainSpawn $VERSION" --tag "$GITHUB_REF_NAME" --outputDir artifacts/releases --token "$GITHUB_TOKEN"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
