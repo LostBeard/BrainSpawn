@@ -19,7 +19,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     readonly CancellationTokenSource _stop = new();
     TrayIcon? _tray;
     AppServer? _server;
-    NativeBrain? _brain;
+    ModelsHost? _models;
     ApiHost? _api;
     PhotinoWindow? _window;
     bool _wanted, _quit, _restart;
@@ -28,14 +28,14 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public DesktopState State => new(
         _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State);
 
     public void Run(bool openWindow)
     {
-        _brain = new NativeBrain(Path.Combine(_data.Path, "models"), DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = _data.Settings.LongestChat };
-        _api = new ApiHost(_brain, _data, DesktopLog.Write);
+        _models = new ModelsHost(_data, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
+        _api = new ApiHost(_models.Brain, _data, DesktopLog.Write);
         _ = Task.Run(_api.ApplyAsync);
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _brain).GetAwaiter().GetResult();
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain).GetAwaiter().GetResult();
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
         DesktopLog.Write($"started {State.Version}, installed: {State.Installed}, window: {openWindow}");
@@ -111,7 +111,8 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     public async Task ChangeAsync(DesktopChange change)
     {
         if (change.StartWithWindows is { } start) Autostart.Enabled = start;
-        if (change with { StartWithWindows = null } == new DesktopChange()) return;
+        if (change.ModelsFolder is { } folder) await _models!.MoveAsync(folder);
+        if (change with { StartWithWindows = null, ModelsFolder = null } == new DesktopChange()) return;
         _data.Change(s =>
         {
             s.CloseToTray = change.CloseToTray ?? s.CloseToTray;
@@ -120,8 +121,17 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.ApiPort = change.ApiPort ?? s.ApiPort;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
         });
-        _brain!.LongestChat = _data.Settings.LongestChat;
+        _models!.Brain.LongestChat = _data.Settings.LongestChat;
         if (change.Api is not null || change.ApiPort is not null) await _api!.ApplyAsync();
+    }
+
+    public void BrowseForModels()
+    {
+        if (_window is not { } window) return;
+        window.Invoke(() =>
+        {
+            if (window.ShowOpenFolder("Where should BrainSpawn keep its models?", _models!.Brain.Folder) is [{ Length: > 0 } folder, ..]) _ = _models.MoveAsync(folder);
+        });
     }
 
     public void CheckForUpdates() => _ = Task.Run(_updater.CheckAsync);
@@ -146,6 +156,6 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _tray?.Dispose();
         _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        _brain?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _models?.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

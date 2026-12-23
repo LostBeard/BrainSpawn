@@ -4,6 +4,7 @@ BrainSpawn can chat now.
 - **Other programs can use the desktop's models**: those made for Ollama, OpenAI or Claude, on the same computer, at `http://127.0.0.1:11434`. Settings has a switch and the port. If Ollama is running there, BrainSpawn says so and you can choose another port.
 - **Models** page: what fits your device, what is downloaded, delete.
 - **Longest chat** in Settings: how much of a chat a model sees, by itself as much as your graphics card has room for.
+- **Folder for models** in Settings: keep them on another drive. The ones you have are moved there.
 
 The models offered now have 0.4 to 2.5 GB. Small models make things up, so check what matters.
 

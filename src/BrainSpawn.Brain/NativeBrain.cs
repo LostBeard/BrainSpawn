@@ -22,9 +22,9 @@ public sealed class NativeBrain : IAsyncDisposable
     const long SpareRoom = 1_000_000_000; // a system disk that is filled to the brim breaks more than BrainSpawn
     readonly SemaphoreSlim _starting = new(1, 1);
     readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    readonly FileModelStore _store;
+    FileModelStore _store;
     readonly Lazy<Device> _chip;
-    readonly string _folder;
+    string _folder;
     readonly Action<string> _log;
     Accelerator? _accelerator;
     Engine? _engine;
@@ -45,6 +45,12 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set; }
+
+    /// <summary>Where downloaded models are kept.</summary>
+    public string Folder => _folder;
+
+    /// <summary>While the models are moved to another folder, the share that is done, 0 to 1. Otherwise null.</summary>
+    public double? Moving { get; private set; }
 
     /// <param name="folder">Where downloaded models are kept.</param>
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
@@ -104,6 +110,42 @@ public sealed class NativeBrain : IAsyncDisposable
 
     string KeyOf(ModelInfo model) => new HttpClientModelSource(_http, _store).CacheKey(model.Repo, model.File);
 
+    /// <summary>
+    /// Moves the downloaded models to another folder and keeps them there from now on. Throws an <see cref="IOException"/> with a sentence for the user when that is not
+    /// possible; then everything is as it was.
+    /// </summary>
+    /// <param name="keep">Remembers the folder for the next start. Called when everything has arrived there, before anything is removed here.</param>
+    public async Task MoveAsync(string chosen, Action<string> keep, CancellationToken stop = default)
+    {
+        await _starting.WaitAsync(stop);
+        try
+        {
+            if (Moving is not null) throw new IOException("The models are being moved already.");
+            if (Volatile.Read(ref _answering) > 0) throw new IOException("A model is answering or being downloaded right now. Try again when that is done.");
+            if (_engine is { } old)
+            {
+                _engine = null;
+                await old.DisposeAsync(); // it holds the files open
+            }
+            Moving = 0;
+        }
+        finally { _starting.Release(); }
+        try
+        {
+            var (from, to) = (_folder, ModelsFolder.Prepare(chosen));
+            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return;
+            var files = Directory.GetFiles(from);
+            await ModelsFolder.CopyAsync(from, to, SpareRoom, share => Moving = share, stop);
+            keep(to);
+            (_folder, _store) = (to, new FileModelStore(to));
+            _log($"moved {files.Length} files from {from} to {to}");
+            foreach (var file in files)
+                try { File.Delete(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log($"could not remove {file}: {ex.Message}"); }
+        }
+        finally { Moving = null; }
+    }
+
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
         UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, answer), body));
@@ -132,6 +174,7 @@ public sealed class NativeBrain : IAsyncDisposable
         await _starting.WaitAsync();
         try
         {
+            if (Moving is { } share) throw new IOException($"The models are being moved to another folder ({share:P0} done). Try again when that is finished.");
             if (_engine is { } old && old.LongestChat != LongestChat && Volatile.Read(ref _answering) == 0)
             {
                 _engine = null;
@@ -175,6 +218,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Removes a downloaded model from the chip and from the disk.</summary>
     public async Task DeleteAsync(ModelInfo model)
     {
+        if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
         if (_engine is { } running) await running.Registry.EvictAsync();
         await _store.RemoveAsync(KeyOf(model));
     }

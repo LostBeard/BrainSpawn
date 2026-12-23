@@ -94,6 +94,7 @@ public sealed class AppServer : IAsyncDisposable
                 await desktop.ChangeAsync(change);
                 return Results.Ok(desktop.State);
             });
+            app.MapPost("/brain/desktop/models/browse", () => { desktop.BrowseForModels(); return Results.Accepted(); });
             app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
             app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());
             app.MapPost("/brain/desktop/link", (DesktopLink link) =>

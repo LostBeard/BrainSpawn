@@ -126,12 +126,62 @@ public class DesktopTests
         await Assertions.Expect(choice).ToHaveValueAsync("0");
         await choice.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-longest-chat");
-        await choice.SelectOptionAsync("8192");
+        await page.RunAndWaitForResponseAsync(() => choice.SelectOptionAsync("8192"), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal)); // a reload would break the request off
         await Assertions.Expect(page.Locator("[role=alert]")).ToHaveCountAsync(0);
         await page.ReloadAsync(); // asks the desktop again
         await Assertions.Expect(choice).ToHaveValueAsync("8192");
         Assert.Contains("\"longestChat\": 8192", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
+
+    [Fact]
+    public async Task The_models_are_moved_to_a_folder_typed_in_the_settings()
+    {
+        await using var rig = new DesktopRig();
+        var old = Path.Combine(rig.Data, "models", "a-model");
+        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+        await File.WriteAllBytesAsync(old, new byte[30_000_000]);
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        var (folder, row) = (page.Locator("#models-folder"), page.Locator("#models-folder-row"));
+        await Assertions.Expect(folder).ToHaveValueAsync(Path.GetDirectoryName(old)!);
+        await Assertions.Expect(row).ToContainTextAsync("30 MB of models");
+
+        await folder.FillAsync("models");
+        await folder.PressAsync("Tab");
+        await Assertions.Expect(page.Locator("#models-problem")).ToContainTextAsync("whole path");
+        await row.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-models-folder-problem");
+
+        var chosen = Path.Combine(rig.Data, "elsewhere");
+        await folder.FillAsync(chosen);
+        await folder.PressAsync("Tab");
+        await Assertions.Expect(page.Locator("#models-problem")).ToHaveCountAsync(0);
+        await Assertions.Expect(row).ToContainTextAsync("30 MB of models", new() { Timeout = 20_000 });
+        await Assertions.Expect(folder).ToHaveValueAsync(chosen);
+        Assert.Equal(30_000_000, new FileInfo(Path.Combine(chosen, "a-model")).Length);
+        Assert.False(File.Exists(old));
+        await ShotAsync(page, "desktop-models-folder");
+
+        await page.Locator("#browse-models").ClickAsync();
+        nint dialog = 0;
+        for (var i = 0; i < 100 && dialog == 0; i++) { await Task.Delay(100); dialog = FindWindow("#32770", "Where should BrainSpawn keep its models?"); }
+        Assert.NotEqual(0, dialog); // Windows' own window for choosing a folder
+        await Task.Delay(500);
+        PostMessage(dialog, 0x0010, 0, 0); // closed without a choice
+        for (var i = 0; i < 100 && IsWindow(dialog); i++) await Task.Delay(100);
+        Assert.False(IsWindow(dialog));
+        await page.ReloadAsync();
+        await Assertions.Expect(folder).ToHaveValueAsync(chosen);
+        await Assertions.Expect(page.Locator("#models-problem")).ToHaveCountAsync(0);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern nint FindWindow(string kind, string title);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    static extern bool PostMessage(nint window, uint message, nint w, nint l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsWindow(nint window);
 
     [Fact]
     public async Task Closing_the_window_leaves_it_running_and_a_second_start_brings_the_window_back()

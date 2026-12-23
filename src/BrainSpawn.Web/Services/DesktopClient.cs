@@ -7,11 +7,12 @@ using SpawnDev.SpawnJS.JSObjects;
 namespace BrainSpawn.Web.Services;
 
 // The same shapes as BrainSpawn.Server's IDesktopHost.cs.
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat);
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models);
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem);
+public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 public sealed record DesktopLink(string Url);
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(DesktopState))]
@@ -54,6 +55,12 @@ public sealed class DesktopClient : IDisposable
         using var response = await _http.PostAsync("brain/desktop/check", null);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync(DesktopJson.Default.DesktopState);
+    }
+
+    public async Task BrowseForModelsAsync()
+    {
+        using var response = await _http.PostAsync("brain/desktop/models/browse", null);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task RestartToUpdateAsync()

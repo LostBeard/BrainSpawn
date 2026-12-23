@@ -15,8 +15,8 @@ public sealed class ServerRig : IAsyncDisposable
     public AppServer Server { get; private set; } = null!;
     public Desktop Host { get; } = new();
     public List<string> Log { get; } = [];
-    NativeBrain? _brain;
-    public NativeBrain Brain => _brain!;
+    public ModelsHost Models { get; private set; } = null!;
+    public NativeBrain Brain => Models.Brain;
     public string DataPath => Path.Combine(_folder, "data");
     string Web => Path.Combine(_folder, "web");
 
@@ -31,8 +31,8 @@ public sealed class ServerRig : IAsyncDisposable
     public static async Task<ServerRig> StartAsync(string? device = null)
     {
         var rig = new ServerRig();
-        rig._brain = new NativeBrain(Path.Combine(rig.DataPath, "models"), line => { lock (rig.Log) rig.Log.Add(line); }, device);
-        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig._brain);
+        rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device);
+        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig.Brain);
         return rig;
     }
 
@@ -53,19 +53,20 @@ public sealed class ServerRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Server.DisposeAsync();
-        await _brain!.DisposeAsync();
+        await Models.DisposeAsync();
         Directory.Delete(_folder, recursive: true);
     }
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0);
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0, new("C:\\models", 0, 0, null, null));
         public Task ChangeAsync(DesktopChange change)
         {
             State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray, LongestChat = change.LongestChat ?? State.LongestChat };
             return Task.CompletedTask;
         }
         public void CheckForUpdates() { }
+        public void BrowseForModels() { }
         public bool RestartToUpdate() => false;
         public List<Uri> Opened { get; } = [];
         public void OpenLink(Uri address) => Opened.Add(address);

@@ -1,0 +1,72 @@
+using BrainSpawn.Brain;
+
+namespace BrainSpawn.Server;
+
+/// <summary>What the settings page shows about the folder with the models.</summary>
+/// <param name="Free">Bytes that are free on its drive.</param>
+/// <param name="Moving">While they are moved to another folder: how much is done, in percent.</param>
+/// <param name="Problem">Why the last choice did not work, or why the chosen folder is not used.</param>
+public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
+
+/// <summary>Keeps the models where the user wants them, and owns the engine that runs them.</summary>
+public sealed class ModelsHost : IAsyncDisposable
+{
+    readonly CancellationTokenSource _stop = new();
+    Task _move = Task.CompletedTask;
+    readonly DataFolder _data;
+    readonly Action<string> _log;
+    string? _problem;
+
+    /// <param name="device">See <see cref="NativeBrain"/>.</param>
+    public ModelsHost(DataFolder data, Action<string> log, string? device = null)
+    {
+        (_data, _log) = (data, log);
+        Brain = new NativeBrain(Folder(), log, device) { LongestChat = data.Settings.LongestChat };
+    }
+
+    public NativeBrain Brain { get; }
+
+    /// <summary>A drive that is not connected must not keep BrainSpawn from starting. The choice stays saved, so the folder is used again when it is back.</summary>
+    string Folder()
+    {
+        var standard = Path.Combine(_data.Path, "models");
+        if (_data.Settings.ModelsFolder is not { Length: > 0 } chosen) return standard;
+        if (Directory.Exists(chosen)) return chosen;
+        _problem = $"{chosen} is not there. Connect its drive and restart BrainSpawn, or choose another folder. Until then models are kept in {standard}.";
+        _log(_problem);
+        return standard;
+    }
+
+    public ModelsState State
+    {
+        get
+        {
+            var folder = new DirectoryInfo(Brain.Folder);
+            var (bytes, free) = (0L, 0L);
+            try { (bytes, free) = (folder.EnumerateFiles().Sum(f => f.Length), new DriveInfo(folder.FullName).AvailableFreeSpace); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem ??= ex.Message; } // the drive was taken out while we run
+            return new(folder.FullName, bytes, free, Brain.Moving is { } share ? (int)(share * 100) : null, _problem);
+        }
+    }
+
+    /// <summary>Starts moving the models to another folder. Comes back at once when it takes long; <see cref="State"/> says how far it is and what went wrong.</summary>
+    public Task MoveAsync(string folder)
+    {
+        if (Brain.Moving is not null) return Task.CompletedTask;
+        _problem = null;
+        _move = Task.Run(async () =>
+        {
+            try { await Brain.MoveAsync(folder, to => _data.Change(s => s.ModelsFolder = to), _stop.Token); }
+            catch (OperationCanceledException) { _log("moving the models was broken off: they stay where they were"); }
+            catch (Exception ex) { _log($"the models were not moved: {_problem = ex.Message}"); }
+        });
+        return Task.WhenAny(_move, Task.Delay(400));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        await _move;
+        await Brain.DisposeAsync();
+    }
+}

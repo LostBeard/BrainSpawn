@@ -44,7 +44,9 @@ another port or turn this off. Only programs on the same computer can reach it, 
 | Claude Code | `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`, any text as `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL`, for example `qwen3:4b-q4_k_m` |
 
 They see the models that are on your computer, and can download the others by name (`ollama pull qwen3:0.6b-q8_0`). Claude Code's own instructions fill about 12,000 tokens, so it needs
-a graphics card with room for more than that: *Settings, Longest chat*. The small models offered now are no match for its tasks.
+a graphics card with room for more than that: *Settings, Longest chat*. On a weak chip, reading them takes minutes. The small models offered now are no match for its tasks.
+
+Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
 
 ## Build and test
 

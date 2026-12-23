@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -153,11 +154,12 @@ public sealed class ApiTests(ITestOutputHelper output)
         })!;
         async Task<string> RunAsync(string arguments)
         {
+            var clock = Stopwatch.StartNew();
             using var process = Ollama(arguments);
             process.StandardInput.Close();
             var (text, errors) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
             await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
-            output.WriteLine($"ollama {arguments} -> {process.ExitCode}: {await text}");
+            output.WriteLine($"ollama {arguments} -> {process.ExitCode} after {clock.ElapsedMilliseconds} ms: {await text}");
             Assert.True(process.ExitCode == 0, await errors);
             return await text;
         }
@@ -180,7 +182,30 @@ public sealed class ApiTests(ITestOutputHelper output)
         }
         await using var api = await StartAsync(rig, port);
         Assert.DoesNotContain(Toy, await RunAsync("list"));
-        Assert.True((await RunAsync($"run {Toy} \"Tell me about a dog\"")).Length > 40);
+        // It downloads the model and answers. The toy seldom stops by itself, so the user does: Ctrl+C when there is enough to read.
+        using (var process = Ollama($"run {Toy} \"Tell me about a dog\""))
+        {
+            process.StandardInput.Close();
+            _ = process.StandardError.ReadToEndAsync();
+            var (text, piece) = ("", new char[16]);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while (text.Length <= 40)
+            {
+                var read = await process.StandardOutput.ReadAsync(piece, limit.Token);
+                Assert.True(read > 0, $"It ended after \"{text}\".");
+                text += new string(piece, 0, read);
+            }
+            process.Kill(entireProcessTree: true);
+            output.WriteLine($"ollama run: {text}");
+        }
+        // Nobody waits for the rest (up to 2,000 tokens, most of a minute here), so the next question has its turn at once.
+        using (var next = new HttpClient())
+        {
+            var clock = Stopwatch.StartNew();
+            using var answer = await next.PostAsJsonAsync($"http://127.0.0.1:{port}/api/generate", new { model = Toy, prompt = "A cat", stream = false, options = new { num_predict = 5 } });
+            output.WriteLine($"the next answer took {clock.ElapsedMilliseconds} ms");
+            Assert.True(answer.IsSuccessStatusCode && clock.Elapsed < TimeSpan.FromSeconds(10), $"{answer.StatusCode} after {clock.Elapsed}: the model went on writing for nobody.");
+        }
         Assert.Contains("ago", await RunAsync("list"));
         Assert.Contains("Forever", await RunAsync("ps"));
         Assert.Contains("deleted", await RunAsync($"rm {Toy}"));

@@ -16,6 +16,8 @@ public sealed class HostSettings
     public int ApiPort { get; set; } = ApiServer.OllamasPort;
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the graphics chip has room for.</summary>
     public int LongestChat { get; set; }
+    /// <summary>Where downloaded models are kept. Null: in this data folder.</summary>
+    public string? ModelsFolder { get; set; }
     /// <summary>Look for updates by itself.</summary>
     public bool AutoUpdate { get; set; } = true;
 }
