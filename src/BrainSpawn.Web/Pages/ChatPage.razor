@@ -67,9 +67,11 @@
                 </div>
             </div>
         }
+        @if (_settings) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
+                <button type="button" class="icon-button" id="chat-settings-button" aria-label="Chat settings" title="Chat settings" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button>
                 <label class="picker"><span class="visually-hidden">Model</span>
                     <select id="model" value="@Brain.Model.Name" disabled="@Chat.Busy" @onchange="e => ChooseModel((string)e.Value!)">
                         @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
@@ -96,7 +98,7 @@
     ChatMessage? _copied;
     string _text = "";
     string? _short; // what is missing on the disk
-    bool _asking, _offerWindowsApp, _drawing;
+    bool _asking, _settings, _offerWindowsApp, _drawing;
 
     protected override void OnInitialized()
     {

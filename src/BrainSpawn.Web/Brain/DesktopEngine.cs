@@ -29,9 +29,9 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         _ => null,
     };
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages), Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages, options), Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         while (await reader.ReadLineAsync(stop) is { } line)
@@ -51,9 +51,8 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
 
     static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 
-    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages)
+    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options)
     {
-        var sampling = Sampling.For(model);
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
         {
@@ -69,10 +68,10 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             }
             json.WriteEndArray();
             json.WriteStartObject("options");
-            json.WriteNumber("num_predict", sampling.MaxOutputTokens);
-            json.WriteNumber("temperature", sampling.Temperature);
-            json.WriteNumber("top_p", sampling.TopP);
-            json.WriteNumber("repeat_penalty", sampling.RepetitionPenalty);
+            json.WriteNumber("num_predict", options.MaxOutputTokens);
+            json.WriteNumber("temperature", options.Temperature);
+            json.WriteNumber("top_p", options.TopP);
+            json.WriteNumber("repeat_penalty", options.RepetitionPenalty);
             json.WriteEndObject();
             json.WriteEndObject();
         }

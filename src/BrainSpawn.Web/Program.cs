@@ -34,6 +34,7 @@ builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<D
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
+builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");

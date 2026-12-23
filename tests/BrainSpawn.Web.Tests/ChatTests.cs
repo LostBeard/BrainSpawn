@@ -112,6 +112,72 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>When a model always takes the likeliest word, it says the same again. So a change in the answer shows that a setting has reached it.</summary>
+    [Fact]
+    public async Task The_chat_settings_reach_the_model_and_are_kept()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, again) = (app.Page, app.Page.Locator("#again"));
+        async Task<string> AgainAsync()
+        {
+            await again.ClickAsync();
+            await Assertions.Expect(again).ToHaveCountAsync(0);
+            await Assertions.Expect(again).ToBeVisibleAsync(Slow);
+            return await page.Locator(".message.assistant .prose").InnerTextAsync();
+        }
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await Assertions.Expect(page.Locator("#chat-defaults")).ToBeDisabledAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await Assertions.Expect(page.Locator("#chat-settings")).ToContainTextAsync("always the likeliest (0)");
+        await app.ShotAsync("chat-settings");
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(again).ToBeVisibleAsync(Slow);
+        var plain = await page.Locator(".message.assistant .prose").InnerTextAsync();
+        Assert.Equal(plain, await AgainAsync());
+
+        await page.Locator("#instructions").FillAsync("The dog is called Max. Max likes the sea.");
+        var instructed = await AgainAsync();
+        Assert.NotEqual(plain, instructed);
+        await page.ReloadAsync();
+        await page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
+        Assert.Equal(instructed, await AgainAsync());
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await Assertions.Expect(page.Locator("#instructions")).ToHaveValueAsync("The dog is called Max. Max likes the sea.");
+        await Assertions.Expect(page.Locator("#temperature")).ToHaveValueAsync("0");
+
+        await page.Locator("#instructions").FillAsync("");
+        await page.Locator("#longest-answer").SelectOptionAsync("512"); // the toy's own limit is 120
+        var longer = await AgainAsync();
+        Assert.True(longer.Length > plain.Length * 2 && longer.StartsWith(plain[..^5], StringComparison.Ordinal), $"Not a longer version of the same answer: {plain} --- {longer}");
+        await page.Locator("#chat-defaults").ClickAsync();
+        await Assertions.Expect(page.Locator("#temperature")).ToHaveValueAsync("0.7");
+        await Assertions.Expect(page.Locator("#longest-answer")).ToHaveValueAsync("0");
+        Assert.NotEqual(plain, await AgainAsync());
+        app.AssertClean();
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"temperature\":99,\"topP\":-1,\"longestAnswer\":-5,\"instructions\":null}")]
+    public async Task Damaged_chat_settings_do_not_stop_the_chat(string saved)
+    {
+        await using var app = await AppRig.OpenAsync(site, "", ColorScheme.Light, 390, 780, true);
+        await app.Page.EvaluateAsync("saved => localStorage.setItem('brainspawn.chat.settings', saved)", saved);
+        await app.Page.ReloadAsync();
+        await app.Page.Locator("#chat-settings-button").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#temperature")).ToHaveValueAsync(saved[0] == '{' ? "1.5" : "0.7"); // the slider ends there
+        await Assertions.Expect(app.Page.Locator("#instructions")).ToHaveValueAsync("");
+        await app.Page.Locator("#temperature").FillAsync("1");
+        await app.Page.Locator("#chat-settings summary").ClickAsync();
+        await app.ShotAsync("chat-settings-phone");
+        await app.Page.Locator("#chat-defaults").ClickAsync();
+        await app.Page.Locator("#chat-settings").GetByRole(AriaRole.Button, new() { Name = "Close the chat settings" }).ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#chat-settings")).ToHaveCountAsync(0);
+        Assert.Null(await app.Page.EvaluateAsync<string?>("localStorage.getItem('brainspawn.chat.settings')"));
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

@@ -6,7 +6,7 @@ using SpawnDev.AI;
 namespace BrainSpawn.Web.Chat;
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store)
+public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings)
 {
     List<ChatMessage> _messages = [];
     CancellationTokenSource? _stop;
@@ -88,7 +88,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         var watching = WatchAsync(stop, () => text.Length > 0);
         try
         {
-            end = await brain.AskAsync(model, [.. messages.Select(m => new AiChatMessage(m.Role, m.Text))],
+            end = await brain.AskAsync(model, settings.Told(messages), settings.For(model),
                 piece => { text.Append(piece); if (_stop == stop && _id == id) { (Writing, Activity) = (text.ToString(), null); Changed?.Invoke(); } }, u => usage = u, stop.Token);
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }

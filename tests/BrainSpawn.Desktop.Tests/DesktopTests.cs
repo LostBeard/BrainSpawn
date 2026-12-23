@@ -257,6 +257,36 @@ public class DesktopTests
         Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
 
+    /// <summary>The same as in a browser, but over the desktop app's own way to its engine.</summary>
+    [Fact]
+    public async Task The_chat_settings_reach_the_native_engine()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        var again = page.Locator("#again");
+        async Task<string> AnswerAsync(ILocator button)
+        {
+            await button.ClickAsync();
+            await Assertions.Expect(again).ToHaveCountAsync(0);
+            await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 90_000 });
+            return await page.Locator(".message.assistant .prose").InnerTextAsync();
+        }
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        var plain = await AnswerAsync(page.Locator("#agree"));
+        Assert.Equal(plain, await AnswerAsync(again));
+        await page.Locator("#instructions").FillAsync("The dog is called Max. Max likes the sea.");
+        Assert.NotEqual(plain, await AnswerAsync(again));
+        await page.Locator("#instructions").FillAsync("");
+        Assert.Equal(plain, await AnswerAsync(again));
+        await page.Locator("#longest-answer").SelectOptionAsync("512");
+        Assert.True((await AnswerAsync(again)).Length > plain.Length * 2);
+    }
+
     [Fact]
     public async Task The_longest_chat_is_chosen_in_the_settings_and_kept()
     {

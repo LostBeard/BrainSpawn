@@ -59,10 +59,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
     {
         await IntroduceAsync(model);
-        return await worker.ChatStreamAsync(model.Name, messages, Sampling.For(model), onText, null, stop, onUsage);
+        return await worker.ChatStreamAsync(model.Name, messages, options, onText, null, stop, onUsage);
     }
 
     /// <summary>The worker knows our own models from its start. Of the added ones it has to be told, and again after it has been restarted.</summary>
@@ -125,9 +125,3 @@ sealed record PullJson(string Model);
 [System.Text.Json.Serialization.JsonSerializable(typeof(HubModelJson))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(PullJson))]
 sealed partial class WorkerJson : System.Text.Json.Serialization.JsonSerializerContext;
-
-/// <summary>How freely a model picks its words.</summary>
-static class Sampling
-{
-    public static AiGenerationOptions For(ModelInfo model) => new() { MaxOutputTokens = model.LongestAnswer, Strategy = "top_p", Temperature = 0.7f, TopP = 0.9f, RepetitionPenalty = 1.05f };
-}

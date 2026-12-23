@@ -98,8 +98,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         }
     }
 
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop) =>
-        engine.AskAsync(model, messages, onText, onUsage, stop);
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop) =>
+        engine.AskAsync(model, messages, options, onText, onUsage, stop);
 
     /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync() =>

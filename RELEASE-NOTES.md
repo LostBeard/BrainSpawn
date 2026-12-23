@@ -4,6 +4,7 @@ More models, on more devices.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 - **Your other devices** can use the models of the desktop app: turn it on in *Settings, Other programs*, and make a key for each device. It is off until you do. The traffic is not encrypted, so use it only in a network you trust.
+- **Chat settings**, beside the choice of model: instructions for the model, how freely it picks its words, and how long an answer may get.
 - **A question without an answer** says why, and can be asked again.
 
 Llama and Qwen (2, 2.5 and 3) run on the fast engine. Other kinds are marked: they may be slow, or not work. Models that need a Hugging Face account cannot be downloaded yet.
