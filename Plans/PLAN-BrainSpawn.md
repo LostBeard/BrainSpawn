@@ -1,0 +1,269 @@
+# Plan: BrainSpawn
+
+Run, serve, train and share AI models on your own devices. A desktop app and a web app with one UI, on SpawnDev.ILGPU.ML and SpawnDev.AI:
+no Python, no llama.cpp, no native inference binaries.
+
+Status: PLAN, 2026-12-23 (Worf). No code yet. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
+
+## What makes it different
+
+Unsloth Desktop, LM Studio, Jan and Ollama all wrap native engines, so they stop at the machine they are installed on. Ours is C# down to the
+kernels, so the same engine runs in a browser tab, in a phone's browser and natively on CUDA / OpenCL. Three things follow, and they are the
+reasons to choose BrainSpawn:
+
+1. **Nothing to install to try it.** brain.spawndev.com is the whole app, running on the visitor's GPU.
+2. **The hive.** Every device you own joins by QR code. A phone can use the desktop's models, and lend its own GPU back.
+3. **Assistants that are yours, and learn.** Persona, voice, memory and tools, stored on your devices. With your consent an assistant also trains its own adapter from how you
+   use it, on your GPU, and only keeps a version that tests better. Vertex has shown this loop works.
+
+## Projects
+
+```
+SpawnDev.SpawnJS -> SpawnDev.ILGPU -> SpawnDev.ILGPU.ML -> SpawnDev.AI(.Server) -> BrainSpawn.Brain -> BrainSpawn.Web
+                     SpawnDev.Swarm -> SpawnDev.Hive -> SpawnDev.AI.Hive ---^              \-> BrainSpawn.Server -> BrainSpawn.Desktop
+```
+
+BrainSpawn.Server also serves BrainSpawn.Web's published files.
+
+| Project | What it is | Must not contain |
+|---|---|---|
+| `src/BrainSpawn.Brain` | Headless library (net10.0, browser-safe). Composes SpawnDev.AI's engines and router; adds the model manager, jobs (training, image, video, audio), assistants, MCP connections, settings, and `BrainClient`, the typed client every UI uses. | ASP.NET, Photino, any UI |
+| `src/BrainSpawn.Web` | Blazor WebAssembly app: the only UI. Rendered by SpawnDev.SpawnJS.RazorRenderer with no Blazor JS runtime, as SpawnGen's Studio and the SpawnDev.AI demo are, so the same build boots in a worker. | Engine code |
+| `src/BrainSpawn.Server` | Native host for a Brain: Kestrel, both listeners, keys, stdio MCP servers. Runs by itself on a PC with no screen (Linux included), and is what the API tests start. | Window or tray code |
+| `src/BrainSpawn.Desktop` | The app people install: Server in the process, plus a Photino window, tray icon, start with Windows and self-update. `--tray` starts with no window. | UI other than the tray menu |
+| `tests/*` | PlaywrightMultiTest (desktop and browser lanes), plus desktop shell and update tests. | Mocks |
+
+Anything another app could use goes into the library that owns it (Rule 2), not into BrainSpawn. See "Library work".
+
+### How the Web app reaches a Brain
+
+In a browser the Web app runs a Brain in its own workers; in the desktop app it uses the native Brain in the desktop process.
+
+There is one protocol and one UI. `BrainClient` speaks routes, and a route does not know what carries it. All three carriers exist in SpawnDev.AI today:
+
+| Where the UI runs | Brain | Carrier |
+|---|---|---|
+| Any browser (brain.spawndev.com) | In a worker of the page: SharedWorker, one Brain for all tabs; a dedicated worker where a browser has none | MessagePort (`AiWorkerClient`) |
+| Desktop window | Native, in the desktop process | HTTP on loopback |
+| Any member of a hive | Another device's Brain | A Swarm session over WebRTC (`HiveAiClient`) |
+
+At start the Web app asks its own origin for `/brain/info`. An answer means it was served by the desktop app; none means it starts its own worker.
+
+**Why HTTP for the desktop, and not Photino message calls:** SpawnGen ships this shape, streaming and binary bodies work as they are, and a phone or second PC
+uses the identical routes. Photino messages would be a second path to test for the same result.
+
+## Desktop shell
+
+- **Lifetime:** the process owns the server and the tray icon; the window is a view that comes and goes. Closing it leaves the tray (setting: exit instead).
+  Our Photino library only *hides* the main window, and only on Windows, which keeps WebView2's memory allocated. **M0 proves whether a new `PhotinoWindow`
+  can be created after the last one closed; if not, hide-and-restore is the fallback.**
+- **Tray menu:** Open, model loaded now / unload, server on or off with its address, pause GPU work, check for updates, Quit. Photino has no tray support, so
+  this is Win32 `Shell_NotifyIcon`. It belongs in our Photino library, where SpawnGen can use it too.
+- **Start with Windows:** a per-user Run entry (`--tray`), off until the user turns it on. No admin rights, no service.
+- **One instance:** a second start shows the first one's window.
+
+### Install and self-update
+
+[Velopack](https://docs.velopack.io) (MIT, .NET-native) makes the installer and the updates from one command: `Setup.exe` installs per user under
+`%LocalAppData%\BrainSpawn` without admin rights, delta packages keep updates small, and it reads GitHub Releases directly, so there is no update server to run.
+
+- A tag builds, tests, packs and publishes a GitHub Release. Installed apps find it.
+- The app checks after start and daily, downloads in the background, and applies on restart. **Never while a job runs:** training or a video render finishes first.
+- Settings: automatic, ask first, or off; stable or preview channel.
+- **User data lives outside the install folder.** Velopack replaces that whole folder on install and removes it on uninstall, so models, chats and memories go in
+  `%LocalAppData%\BrainSpawnData` (movable: models are large).
+- Later: a winget entry, and the same pipeline for Linux and macOS.
+- **The first public build must already be able to update itself**, or everyone who installs it is stranded. That is why updating is in M0.
+
+**Signing.** An unsigned installer shows Windows' "unrecognized app" warning. Per Microsoft, signing alone does not remove it at once either: reputation builds with
+downloads. SignPath Foundation signs open-source projects for free (public repo, OSI licence, built on CI, MFA for maintainers); Azure Artifact Signing is the paid
+route. Both need an application in TJ's name.
+
+## Server
+
+Two listeners, so that nothing meant for the UI is ever reachable from outside:
+
+| Listener | Serves | Who can reach it |
+|---|---|---|
+| App | the Web app, `/brain/*` (settings, jobs, assistants, files) | Loopback only, random port, session token |
+| API | Ollama, OpenAI and Anthropic routes, `/mcp` | Loopback on 11434 by default; the local network only when switched on |
+
+- If Ollama already holds 11434, say so and offer another port. Never fail silently.
+- API keys: optional on loopback, **required** on the network. Stored hashed, shown once, revocable.
+- Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.
+
+## Models
+
+- **Find:** Hugging Face search, the Ollama registry and models.spawndev.com, with a curated front page of models *we have verified*. Unverified architectures are marked,
+  not hidden.
+- **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
+- **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
+- **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
+- **Browser:** OPFS, streamed to the GPU without entering the .NET heap, with quota shown.
+
+## Assistants
+
+An assistant is a named agent: persona, model and sampling, voice, avatar, allowed tools and MCP servers, its own chats and its own memory. "Default" is one too.
+
+What exists in SpawnDev.AI, and what becomes of it:
+
+| Today | In BrainSpawn |
+|---|---|
+| `SavedCharacter` / `CharacterLibrary` (demo) | The assistant record. The demo code is the design reference; the reusable part moves down into SpawnDev.AI with Data's agreement. |
+| `AiMemoryStore`: facts, episodes, lessons, `Scope`, `ForgetScope`, supersede, consolidate | One scope per assistant plus one shared "about me" scope that an assistant may read only if allowed |
+| `CharacterLibrary.ToolsFor`: a tool the model never receives is one it cannot call | The permission rule for all tools, MCP included |
+| `AgentRoom`: several agents, a scene, a cap on turns | Group chats |
+| Voices, cloning, VAD, turn detection, streaming STT | Talk to an assistant, hands-free |
+
+Memory is visible: a page lists what an assistant remembers and where it learned it; every entry can be edited, pinned or deleted, and learning can be paused.
+
+**Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
+are the export format, so moving an assistant between devices is a copy.
+
+## Tools and MCP
+
+- **MCP client** (new): Streamable HTTP everywhere; stdio servers on the desktop only, since a browser cannot start a process. A web page can also only reach servers that allow
+  cross-origin calls. The UI says so per server, and a hive member can use the desktop's connections instead.
+- **MCP server** (exists): `/mcp` offers our tools, images included, to other agents.
+- **Permissions:** ask / ask only for risky / automatic / full access, per assistant. Reading, writing, network and running code are separate grants.
+- Text that arrives through a tool is data. It cannot grant itself a permission.
+
+## Generation
+
+Images, video, audio and 3D are jobs in one queue: progress, live preview, cancel, and a gallery that keeps prompt, seed and model with each result. They run on
+SpawnDev.ILGPU.ML's pipelines, so BrainSpawn adds no model code. SpawnGen stays the node editor; "Open in SpawnGen" is the way to go further.
+
+Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so it is never the default; SD-Turbo's and FLUX.2 klein's terms are checked at M3 before one is chosen.
+
+## Training
+
+`GgufLoraTrainer` already fine-tunes llama3.1:8b on a 12 GB card, checked against PyTorch. BrainSpawn adds what surrounds it: choose a model, bring data (JSONL, CSV, chat formats, or
+your own chats), preview the exact tokens and which are learned, start, watch loss and memory, stop and save, resume, compare base and tuned side by side, and use the adapter in chat or
+export it as PEFT.
+
+Said plainly in the UI: LoRA only, and only the llama family is proven today. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not exist
+in our libraries yet. Training takes the whole card (about 11 GB of 12 for llama3.1:8b), so the server says it is busy, or the hive serves chat meanwhile.
+
+### Assistants that learn
+
+From Vertex (`Docs/Training.md`, `Brain/TrainingLog.cs`, `Vertex.Tests/Training`), our Minecraft companion, which has run every step below on an RTX 2060 12 GB except the
+nightly automation. Its live adapter took strict tool choice from 59/100 (plain model, tool names only) to 100/100 and honesty on unseen events from 17/20 to 20/20, with a prompt about
+half the size of the full tool list's.
+
+| Tier | What it holds | Vertex | BrainSpawn |
+|---|---|---|---|
+| In the moment | What just failed or was corrected in this chat | `DangerLearner` | Chat context |
+| Memory | Facts, episodes, lessons, searched by meaning | `VertexMemory` over `AiMemoryStore` | M2 |
+| Adapter | How to behave: which tool, what form, what tone | v2.2, live | M5, started by the user |
+| Nightly | The day's examples trained in, tested before use | Planned there, not built | After M5, off by default |
+
+What Vertex learned the hard way, taken over as rules:
+
+1. **Record exactly what the model saw.** Its log keeps the engine's own prompt and reply token ids (`AiChatEngine.PassObserver`). A template that differs between training and use is the
+   commonest way for an adapter to do nothing.
+2. **The model never judges itself.** In Minecraft the game is the judge. Here it is a tool that succeeded or failed, a reply the user edited, or a thumb up or down. No signal, no example.
+3. **Never train on its own output by accident.** Every line names the adapter that wrote it.
+4. **Hold out whole sessions, and test on things not in the data.** v2.1 scored 25/25 on held-out lines that were nearly the same as its training lines, and had learned a garbled sentence.
+5. **A gate before the swap.** A new adapter replaces the old one only if it beats both it and the base model on a fixed check. The old one is kept for one-click return.
+6. **Keep the old data in the mix**, or each run forgets the one before.
+7. **One lane for the GPU, and a tool called inside a reply already holds it.** Asking for it again waits forever; it happened.
+
+**Privacy.** An adapter is a copy of what it was trained on, so:
+
+- Learning from chats is off until switched on, per assistant, and the examples can be read and deleted before a run.
+- Deleting a chat or memory that was trained on marks the adapter out of date and offers to rebuild it without that data. Deleting only the text would not make the assistant forget it.
+- Exporting or sharing an assistant leaves its adapter and memory out unless the user adds them.
+
+## Hive
+
+Built on SpawnDev.Hive / Swarm, as SpawnGen's is: pair by QR code and a 6-digit check, owner-signed membership, end-to-end WebRTC, hub.spawndev.com to introduce devices.
+
+"Once a phone joins a desktop hive, it can then use models that device supports" has two readings. **Both are planned:**
+
+1. **The phone uses the desktop.** Its model picker lists the hive's models, assistants included. This also replaces what Unsloth needs a Cloudflare tunnel or an unencrypted LAN port for.
+2. **The desktop uses the phone.** The phone holds a model that fits it (speech, embeddings, a small LLM), which leaves the desktop's memory for the large one.
+
+Models are placed whole, never split across devices (SpawnDev.Hive's decision).
+
+**Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
+run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
+
+## UI
+
+The layout people know from this kind of app, in our own design:
+
+- **Sidebar:** New chat, Assistants, Models, Create (images, video, audio), Train, Library, Hive; then Projects and recent chats; profile and Settings at the bottom. Collapses; a drawer on phones.
+- **Chat:** composer with a `+` menu, permission and tool switches, model and thinking picker, microphone; context meter; collapsible thinking and tool calls; branches, edit, retry.
+- **Models:** Discover / On device, a list and a detail pane, one row per quantization with its fit.
+- **Settings:** General, Appearance, Models and storage, Server and API keys, Assistants and memory, Tools and MCP, Hive, Updates, About (build, versions, "copy build info").
+- **Command palette:** Ctrl+K.
+
+**Themes:** follow the system, dark when the system does not say, or a fixed choice. The theme is set before first paint, so there is no flash. Every colour is a variable with a light
+and a dark value, and contrast is tested in both.
+
+## Clean-room rule
+
+Unsloth's app code is **AGPL-3.0**; BrainSpawn is MIT. SpawnGen's `docs/CLEANROOM.md` rules apply:
+
+- **Allowed:** using the app, its public documentation, changelog and screenshots; specifications; permissively licensed code with its notice kept.
+- **Not allowed:** reading or copying its source, CSS, text, icons, mascot or colours.
+
+This plan was written from public documentation only.
+
+## Hosting
+
+- **brain.spawndev.com on GitHub Pages**, deployed by a workflow as SpawnGen's is. `*.spawndev.com` is a wildcard to the main site today, so `brain` needs one explicit CNAME to
+  `lostbeard.github.io`. An own domain also lets the app live at `/`.
+- Pages refuses files over 100 MB and cannot set headers. SpawnGen's `gzboot.sh` solves the first; the service worker our ML demo uses solves the second (multi-threaded Wasm needs it, WebGPU does not).
+- Models never come from Pages: Hugging Face and models.spawndev.com, as now.
+- If Pages becomes the limit, R2 with a small Worker is the next step; nothing in the app depends on the host.
+- Published AOT: in the browser an interpreted build is far slower. The SpawnDev.AI stack has never been verified trimmed or AOT, so M0 tests it.
+
+## Library work
+
+Found by reading the code at today's master. Each goes to the library's owner; BrainSpawn does not work around it.
+
+**SpawnDev.AI (Data)**
+
+| Need | Today |
+|---|---|
+| Ollama: `/api/pull`, `/api/delete`, `/api/ps`, `/api/copy`, `/api/embed`, `/api/embeddings` | Missing. `OllamaModelInstaller` can already do the pull. |
+| OpenAI: `/v1/embeddings`, `/v1/responses`, `/v1/completions`, `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing |
+| Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
+| MCP client | Missing (server only) |
+| Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
+| `SpawnDev.AI.Hive` as a NuGet package | Not packaged, so no app outside that repo can use it |
+| Assistant and voice library types | In the demo project |
+| Training log and GPU lane | `TrainingLog` and `GpuLane` are in Vertex. Both apps need them, so the general part belongs here. |
+
+**SpawnDev.ILGPU.ML (Tuvok):** Qwen4 (in progress, with Lore); training for the qwen and gemma families; a GGUF writer and adapter merge (none exists); a memory estimate from a GGUF header alone, before download.
+
+**SpawnDev.Hive (Seven):** the phone milestone.
+
+**Photino library:** tray icon and window re-creation. The SpawnJS port sits in `L:\Projects\SpawnDev.SpawnJS.Photino` and is in neither git nor NuGet. It needs a repo before anything can depend on it.
+
+## Milestones
+
+Each ends with something installed or opened by a person, green tests, and screenshots of every page looked at in light, dark, desktop and phone sizes.
+
+| | Delivers | Done when |
+|---|---|---|
+| **M0 Shell** | Solution, theme, empty pages, tray, start with Windows, installer, self-update, web deploy, CI | An installed build updates itself from one real GitHub Release to the next with settings kept, and brain.spawndev.com serves the same UI |
+| **M1 Chat and models** | Find, download, manage, chat, settings, the API server | A clean PC goes from Setup.exe to a first answer without a terminal, and the Ollama CLI, an OpenAI client and Claude Code work against it |
+| **M2 Assistants** | Assistants, memory, voices, group chat, MCP client, permissions | An assistant recalls a fact in a new chat after a restart, and one without a tool cannot be talked into using it |
+| **M3 Create** | Images, video, audio, gallery, queue | Each kind runs on the desktop and in Chrome from an empty cache |
+| **M4 Hive** | Pairing, shared models and assistants, offloading | A real phone chats through the desktop's model, and the desktop uses a model on the phone |
+| **M5 Train** | Data, LoRA training, monitor, compare, export; assistants that learn from chosen chats, with the gate | A tuned adapter beats its base model on held-out examples, made entirely in the UI; an assistant's worse adapter is refused |
+| **M6 Further** | Projects with documents, compare view, outside providers, web search, scheduled tasks, code sandbox | Chosen from PARITY.md once M1 to M5 are in use |
+
+M4 may move ahead of M3: it depends on SpawnDev.AI.Hive being packaged and is the feature nobody else has.
+
+## Decisions for TJ
+
+Project names and structure were left to Worf (TJ, 2026-12-23). Still TJ's:
+
+1. **DNS:** may `brain.spawndev.com` get a CNAME to `lostbeard.github.io`?
+2. **Signing:** apply to SignPath Foundation (free), pay for Azure Artifact Signing, or ship unsigned at first?
+3. **Order:** Hive before Create?
+
+Taken as the default unless TJ says otherwise: Windows x64 first, with Linux and macOS kept compiling in CI and released later, because the tray and start-up are per-platform work.

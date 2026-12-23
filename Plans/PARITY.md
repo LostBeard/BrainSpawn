@@ -1,0 +1,103 @@
+# Feature comparison with Unsloth Desktop
+
+Unsloth's side: its public documentation and changelog up to v0.1.938-beta (2026-12-19). Our side: the source of SpawnDev.AI, SpawnDev.ILGPU.ML, SpawnDev.Hive and
+SpawnGen on 2026-12-23.
+
+**Engine today:** `yes` = in a released library. `part` = works with the stated limit. `no` = has to be written. **When** is the milestone in [PLAN-BrainSpawn.md](PLAN-BrainSpawn.md);
+`-` = not planned.
+
+## Run and chat
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| Chat with local GGUF models | yes: qwen2, qwen3 and llama on the fast decoder; gemma4, lfm2, mistral and others on the general engine | M1 |
+| Qwen4 35B-A3B on a 12 GB card, experts in system RAM | in progress in SpawnDev.ILGPU.ML (Tuvok, Lore): graph, weights and an expert cache on the GPU | M1 if released by then |
+| Other very large MoE models (DeepSeek V4.1 and up), offload to SSD | no; Qwen4's expert cache is the groundwork | later |
+| Safetensors and MLX language models | part: Qwen3 safetensors only; MLX no | - |
+| Thinking shown and switchable, effort levels | part: reasoning is suppressed and filtered today, not shown | M1 |
+| Automatic sampling defaults per model, presets | yes: the model's own parameters on the Ollama routes | M1 |
+| Pictures, audio, PDF and DOCX in chat | part: ML has Gemma 4 with pictures and audio, the chat API is text only; document reading no | M1 pictures, M6 documents |
+| Several models loaded at once | yes: `ModelResidency` | M1 |
+| Repair of malformed tool calls | part: several call formats parsed | M2 |
+| Compare models side by side | yes | M5 |
+| Automatic context compaction | no | M2 |
+| Prompt queue, branches, edit, retry, export | no (UI) | M1 |
+| Command palette, shortcuts | no (UI) | M1 |
+
+## Models
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| Hub search, quantization picker, download | part: clients for Hugging Face, Ollama and our mirror; search UI no | M1 |
+| Fit estimate before loading | part: `canfit` for known models | M1 |
+| Finds models already downloaded by other apps | part: Ollama's folder yes, Hugging Face and LM Studio no | M1 |
+| Delete models, manage cache | part | M1 |
+
+## Serve
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| OpenAI chat completions, Anthropic messages | yes | M1 |
+| OpenAI responses, embeddings, audio | no | M1 |
+| **Ollama-compatible server** | part: chat, generate, tags, show; pull, delete, ps and embed missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
+| API keys, network access switch | no | M1 |
+| Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M4 |
+| One command to start Claude Code or Codex on a local model | no | M6 |
+| Live monitor: tokens/s, GPU, memory, requests | part: timings and hive telemetry | M1 |
+
+## Assistants, memory, tools
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| Assistants with templates and preferred models | part: characters in the SpawnDev.AI demo | M2 |
+| Characters with voice and speaking style, group chats | yes: demo | M2 |
+| Memory, personal and per project | yes: `AiMemoryStore` with scopes; UI no | M2 |
+| MCP servers as tools | no client | M2 |
+| Permissions: ask, risky only, automatic, full | part: allowed tools per character | M2 |
+| Skills | no | M6 |
+| Web search, deep research | no | M6 |
+| Code execution in a sandbox | no | M6 |
+| Browser use, computer use | no | - |
+| Connected apps (26 services) | through MCP | M2 |
+| Scheduled tasks | no | M6 |
+| Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
+| Projects with linked folders, document search | part: embeddings and memory search | M6 |
+
+## Create
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M3 |
+| Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M3 |
+| Speech, voice cloning, transcription | yes: Kokoro, ZipVoice, Whisper, Parakeet, Nemotron streaming | M3 |
+| Music, stem separation | no | - |
+| Gallery / library, queue | no (UI) | M3 |
+| Translate page | no | - |
+| *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M3 |
+
+## Train
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| LoRA on GGUF language models | yes: llama family proven, others untested | M5 |
+| QLoRA, full fine-tuning, GRPO, QAT | no | - |
+| Vision, audio, embedding, diffusion training | no | - |
+| Data recipes (documents to datasets) | no | later |
+| Token preview before training | part: the trainer takes explicit labels | M5 |
+| Live loss charts, stop and save, resume, history | part: steps and saving; UI no | M5 |
+| Export: PEFT / merged safetensors / GGUF | part: PEFT only | M5 |
+| *(ours)* An assistant that trains its own adapter from use, tested before it goes live | part: proven by hand in Vertex | M5 |
+
+## App
+
+| Unsloth Desktop | Engine today | When |
+|---|---|---|
+| Windows, macOS, Linux | engine yes; shell Windows first | M0 |
+| Self-update | no | M0 |
+| Light and dark themes | no (UI) | M0 |
+| Themes, wallpapers, seasonal looks | no | M6 |
+| Several languages | no | M6 |
+| Several user accounts | no | - |
+| *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
+| *(ours)* **Devices pool their GPUs** | yes: Hive | M4 |
+| *(ours)* Tray icon, start with Windows | no | M0 |
