@@ -1,0 +1,21 @@
+<section class="planned">
+    <Icon Name="@Page.Icon" />
+    <h1>@Page.Title</h1>
+    <p class="lead">@Text</p>
+    <p class="note">Not built yet.</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AppPage Page { get; set; } = AppNav.Chat;
+
+    string Text => Page.Path switch
+    {
+        "assistants" => "Named assistants, each with a persona, a voice, tools and a memory of its own.",
+        "models" => "Find, download and manage models, with a clear answer to whether each one fits this device.",
+        "create" => "Make images, video and audio with models that run here.",
+        "train" => "Teach a model with your own examples, and keep the result only when it tests better.",
+        "library" => "Everything you have made, and the files your assistants can read.",
+        "hive" => "Join your devices together, so a phone can use the models on your PC.",
+        _ => "",
+    };
+}

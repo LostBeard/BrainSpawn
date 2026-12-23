@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BrainSpawn</title>
+    <meta name="description" content="Run, serve and train AI models on your own devices." />
+    <base href="/" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <!-- A fixed theme choice, applied before the first paint. Without one the stylesheet follows the system. -->
+    <script>try { const t = localStorage.getItem("brainspawn.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { }</script>
+    <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+    <div id="app">
+        <div class="boot">
+            <img src="favicon.svg" alt="" width="56" height="56" />
+            <p>Starting BrainSpawn</p>
+            <!-- Shown by the stylesheet alone after a while, because this must also work where .NET never starts. -->
+            <p class="boot-slow">This is taking long. If nothing happens, this browser may be too old or low on memory: update it, close other tabs and reload.</p>
+        </div>
+    </div>
+    <script src="main.classic.js"></script>
+</body>
+</html>

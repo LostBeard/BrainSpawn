@@ -1,0 +1,116 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Playwright;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>
+/// Serves a published release build, or drives the live site: BRAINSPAWN_URL is an address to test, BRAINSPAWN_SITE a published wwwroot
+/// (default: artifacts/web/wwwroot at the repository root). BROWSER_CHANNEL=chrome uses the installed Chrome.
+/// </summary>
+public sealed class Site : IAsyncLifetime
+{
+    WebApplication? _app;
+    IPlaywright? _playwright;
+
+    public IBrowser Browser { get; private set; } = null!;
+    public string Url { get; private set; } = "";
+
+    public async Task InitializeAsync()
+    {
+        Url = Environment.GetEnvironmentVariable("BRAINSPAWN_URL") is { Length: > 0 } live ? live.TrimEnd('/') + "/" : await ServeAsync();
+        _playwright = await Playwright.CreateAsync();
+        Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+        {
+            // "chromium" is the full browser. The default would be the headless shell, which has no WebGPU.
+            Channel = Environment.GetEnvironmentVariable("BROWSER_CHANNEL") ?? "chromium",
+            // SwiftShader is Chromium's software graphics chip: real WebGPU, also on a machine with none.
+            // BRAINSPAWN_GPU=real uses this machine's own chip.
+            Args = Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real" ? ["--enable-unsafe-webgpu"] : ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"],
+        });
+    }
+
+    async Task<string> ServeAsync()
+    {
+        var root = Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_SITE") ?? Path.Combine(RepositoryRoot(), "artifacts", "web", "wwwroot"));
+        if (!File.Exists(Path.Combine(root, "index.html")))
+            throw new InvalidOperationException($"No published site at '{root}'. Run: dotnet publish src/BrainSpawn.Web -c Release -o artifacts/web");
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = builder.Build();
+        var files = new PhysicalFileProvider(root);
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".dat"] = "application/octet-stream";
+        _app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+        _app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types });
+        await _app.StartAsync();
+        return _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().TrimEnd('/') + "/";
+    }
+
+    public static string RepositoryRoot()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "BrainSpawn.slnx"))) folder = folder.Parent;
+        return folder?.FullName ?? throw new InvalidOperationException("BrainSpawn.slnx was not found above the test's folder.");
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Browser is not null) await Browser.DisposeAsync();
+        _playwright?.Dispose();
+        if (_app is not null) await _app.DisposeAsync();
+    }
+}
+
+/// <summary>One browser profile with one page of the app, and everything it complained about.</summary>
+public sealed class AppRig : IAsyncDisposable
+{
+    readonly List<string> _problems = [];
+
+    public required IBrowserContext Context { get; init; }
+    public required string Url { get; init; }
+    public IPage Page { get; private set; } = null!;
+
+    public static async Task<AppRig> OpenAsync(Site site, string route = "", ColorScheme scheme = ColorScheme.Dark, int width = 1280, int height = 860, bool phone = false)
+    {
+        var context = await site.Browser.NewContextAsync(new BrowserNewContextOptions
+        {
+            ColorScheme = scheme,
+            ViewportSize = new ViewportSize { Width = width, Height = height },
+            IsMobile = phone,
+            HasTouch = phone,
+            DeviceScaleFactor = phone ? 2 : 1,
+        });
+        var rig = new AppRig { Context = context, Url = site.Url };
+        await rig.OpenPageAsync(route);
+        return rig;
+    }
+
+    public async Task OpenPageAsync(string route = "")
+    {
+        Page = await Context.NewPageAsync();
+        Page.Console += (_, m) => { if (m.Type is "error" or "warning") _problems.Add($"{m.Type}: {m.Text}"); };
+        Page.PageError += (_, e) => _problems.Add("page error: " + e);
+        Page.Response += (_, r) => { if (r.Status >= 400) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
+        await Page.GotoAsync(Url + (route.Length > 0 ? "#/" + route : ""));
+        await Page.Locator(".shell").WaitForAsync(new LocatorWaitForOptions { Timeout = 60_000 });
+    }
+
+    public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));
+
+    /// <summary>Saves a picture when BRAINSPAWN_SHOTS names a folder.</summary>
+    public async Task ShotAsync(string name)
+    {
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
+            await Page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(folder, name + ".png") });
+    }
+
+    public async ValueTask DisposeAsync() => await Context.DisposeAsync();
+}

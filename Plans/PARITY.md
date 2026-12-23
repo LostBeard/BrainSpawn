@@ -41,7 +41,7 @@ SpawnGen on 2026-12-23.
 | OpenAI responses, embeddings, audio | no | M1 |
 | **Ollama-compatible server** | part: chat, generate, tags, show; pull, delete, ps and embed missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | no | M1 |
-| Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M4 |
+| Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M3 |
 | One command to start Claude Code or Codex on a local model | no | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | part: timings and hive telemetry | M1 |
 
@@ -67,13 +67,13 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M3 |
-| Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M3 |
-| Speech, voice cloning, transcription | yes: Kokoro, ZipVoice, Whisper, Parakeet, Nemotron streaming | M3 |
+| Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M4 |
+| Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M4 |
+| Speech, voice cloning, transcription | yes: Kokoro, ZipVoice, Whisper, Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
-| Gallery / library, queue | no (UI) | M3 |
+| Gallery / library, queue | no (UI) | M4 |
 | Translate page | no | - |
-| *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M3 |
+| *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M4 |
 
 ## Train
 
@@ -99,5 +99,5 @@ SpawnGen on 2026-12-23.
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
-| *(ours)* **Devices pool their GPUs** | yes: Hive | M4 |
+| *(ours)* **Devices pool their GPUs** | yes: Hive | M3 |
 | *(ours)* Tray icon, start with Windows | no | M0 |

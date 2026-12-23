@@ -1,0 +1,46 @@
+@implements IDisposable
+@inject AppNav Nav
+@inject LocalStore Store
+
+<div class="@ShellClass">
+    <Sidebar OnNavigate="CloseDrawer" />
+    <div class="scrim" @onclick="CloseDrawer"></div>
+    <div class="content">
+        <header class="topbar">
+            <button type="button" class="icon-button only-small" aria-label="Open the menu" aria-controls="sidebar" aria-expanded="@(_drawer ? "true" : "false")" @onclick="() => _drawer = true"><Icon Name="menu" /></button>
+            <button type="button" class="icon-button only-large" aria-label="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" aria-controls="sidebar" @onclick="ToggleCollapsed"><Icon Name="panel" /></button>
+            <span class="topbar-title">@(Nav.Current == AppNav.Chat ? "BrainSpawn" : Nav.Current.Title)</span>
+        </header>
+        <main>
+            @if (Nav.Current == AppNav.Chat) { <HomePage /> }
+            else if (Nav.Current == AppNav.Device) { <DevicePage /> }
+            else if (Nav.Current == AppNav.Settings) { <SettingsPage /> }
+            else { <PlannedPage Page="Nav.Current" /> }
+        </main>
+    </div>
+</div>
+
+@code {
+    const string CollapsedKey = "brainspawn.sidebar";
+    bool _drawer;
+    bool _collapsed;
+
+    string ShellClass => "shell" + (_drawer ? " drawer-open" : "") + (_collapsed ? " collapsed" : "");
+
+    protected override void OnInitialized()
+    {
+        _collapsed = Store.Get(CollapsedKey) == "collapsed";
+        Nav.Changed += OnChanged;
+    }
+
+    void CloseDrawer() => _drawer = false;
+
+    void ToggleCollapsed()
+    {
+        _collapsed = !_collapsed;
+        Store.Set(CollapsedKey, _collapsed ? "collapsed" : null);
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Nav.Changed -= OnChanged;
+}

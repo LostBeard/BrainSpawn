@@ -1,0 +1,34 @@
+@implements IDisposable
+@inject AppNav Nav
+
+<aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <a class="brand" href="#/" @onclick="OnNavigate">
+        <img src="favicon.svg" alt="" width="28" height="28" />
+        <span>BrainSpawn</span>
+        <span class="tag">preview</span>
+    </a>
+    <nav aria-label="Main">
+        @foreach (var entry in AppNav.Main)
+        {
+            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="OnNavigate"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+        }
+    </nav>
+    <nav class="bottom" aria-label="App">
+        @foreach (var entry in new[] { AppNav.Device, AppNav.Settings })
+        {
+            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="OnNavigate"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+        }
+    </nav>
+</aside>
+
+@code {
+    /// <summary>A link was followed: the drawer on a small screen closes.</summary>
+    [Parameter] public EventCallback OnNavigate { get; set; }
+
+    string Class(AppPage page) => Nav.Current == page ? "item active" : "item";
+    string? Current(AppPage page) => Nav.Current == page ? "page" : null;
+
+    protected override void OnInitialized() => Nav.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Nav.Changed -= OnChanged;
+}

@@ -251,19 +251,28 @@ Each ends with something installed or opened by a person, green tests, and scree
 | **M0 Shell** | Solution, theme, empty pages, tray, start with Windows, installer, self-update, web deploy, CI | An installed build updates itself from one real GitHub Release to the next with settings kept, and brain.spawndev.com serves the same UI |
 | **M1 Chat and models** | Find, download, manage, chat, settings, the API server | A clean PC goes from Setup.exe to a first answer without a terminal, and the Ollama CLI, an OpenAI client and Claude Code work against it |
 | **M2 Assistants** | Assistants, memory, voices, group chat, MCP client, permissions | An assistant recalls a fact in a new chat after a restart, and one without a tool cannot be talked into using it |
-| **M3 Create** | Images, video, audio, gallery, queue | Each kind runs on the desktop and in Chrome from an empty cache |
-| **M4 Hive** | Pairing, shared models and assistants, offloading | A real phone chats through the desktop's model, and the desktop uses a model on the phone |
+| **M3 Hive** | Pairing, shared models and assistants, offloading | A real phone chats through the desktop's model, and the desktop uses a model on the phone |
+| **M4 Create** | Images, video, audio, gallery, queue | Each kind runs on the desktop and in Chrome from an empty cache |
 | **M5 Train** | Data, LoRA training, monitor, compare, export; assistants that learn from chosen chats, with the gate | A tuned adapter beats its base model on held-out examples, made entirely in the UI; an assistant's worse adapter is refused |
 | **M6 Further** | Projects with documents, compare view, outside providers, web search, scheduled tasks, code sandbox | Chosen from PARITY.md once M1 to M5 are in use |
 
-M4 may move ahead of M3: it depends on SpawnDev.AI.Hive being packaged and is the feature nobody else has.
+The hive comes before Create (TJ, 2026-12-23): it is what nobody else has. It needs SpawnDev.AI.Hive as a package.
 
-## Decisions for TJ
+## Decisions
 
-Project names and structure were left to Worf (TJ, 2026-12-23). Still TJ's:
-
-1. **DNS:** may `brain.spawndev.com` get a CNAME to `lostbeard.github.io`?
-2. **Signing:** apply to SignPath Foundation (free), pay for Azure Artifact Signing, or ship unsigned at first?
-3. **Order:** Hive before Create?
+| | Decided by TJ, 2026-12-23 |
+|---|---|
+| Names and structure | Left to Worf |
+| `brain.spawndev.com` | CNAME to `lostbeard.github.io`, in place |
+| Signing | Try SignPath Foundation (free for open source). Builds are unsigned until it is granted. |
+| Order | Hive (M3) before Create (M4) |
 
 Taken as the default unless TJ says otherwise: Windows x64 first, with Linux and macOS kept compiling in CI and released later, because the tray and start-up are per-platform work.
+
+## Phones and headsets
+
+No hive member has run on a phone yet, and SpawnGen crashed on TJ's Android 10 phone (cause not known; its web runtime is about 91 MB). So the web app starts small, and its first
+feature is a **device check** (`#/device`): it tries a .NET worker, WebGPU compute, storage and WebRTC, and saves each step before it starts. A step that kills the page is named on
+the next visit. The AI libraries are only added once there are reports from real devices, and then loaded so that a device that cannot take them still gets the app.
+
+Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.

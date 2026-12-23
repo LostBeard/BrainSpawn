@@ -1,0 +1,20 @@
+using BrainSpawn.Web;
+using BrainSpawn.Web.Device;
+using BrainSpawn.Web.Services;
+using Microsoft.Extensions.DependencyInjection;
+using SpawnDev.SpawnJS;
+using SpawnDev.SpawnJS.RazorRenderer;
+using SpawnDev.SpawnJS.WebWorkers;
+
+// The same program runs in the page and in every worker; root components only render in the page.
+var builder = SpawnJSAppBuilder.CreateDefault(args, out var JS);
+builder.RootComponents.Add<App>("#app");
+builder.Services.AddRazorRenderer();
+builder.Services.AddWebWorkerService();
+builder.Services.AddSingleton<LocalStore>();
+builder.Services.AddSingleton<AppNav>();
+builder.Services.AddSingleton<ThemeService>();
+builder.Services.AddSingleton<DeviceCheck>();
+
+if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
+await builder.Build().RunAsync();

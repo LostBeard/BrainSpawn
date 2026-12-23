@@ -1,0 +1,134 @@
+@implements IDisposable
+@inject DeviceCheck Check
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body">
+    <h1>Device check</h1>
+    <p class="lead">Shows what this device can do for BrainSpawn by trying it. Nothing is sent anywhere: you decide whether to share the report.</p>
+
+    @if (Check.Interrupted is { } stopped && !Check.Running)
+    {
+        <div class="card" role="alert" id="interrupted">
+            <strong>The page closed during "@stopped.Title"</strong>
+            <p class="note">@(stopped.Detail.Length > 0 ? stopped.Detail + ". " : "")If you did not close or reload it yourself, the browser or the device stopped it there, most likely for lack of memory. That is a useful result: please include it in the report.</p>
+        </div>
+        <br />
+    }
+
+    <div class="actions">
+        @if (Check.Unfinished && Check.Interrupted is not null)
+        {
+            <button type="button" class="button primary" id="rest" disabled="@Check.Running" @onclick="Check.RunRestAsync">Continue with the rest</button>
+        }
+        <button type="button" class="@(Check.Started ? "button" : "button primary")" id="run" disabled="@Check.Running" @onclick="Check.RunAllAsync">@(Check.Running ? "Checking..." : Check.Started ? "Check again" : "Check this device")</button>
+        @if (Check.Started && !Check.Running)
+        {
+            <button type="button" class="button" id="copy" @onclick="CopyAsync">@_copy</button>
+            @if (_canShare) { <button type="button" class="button" id="share" @onclick="ShareAsync">Share report</button> }
+        }
+    </div>
+
+    @if (Check.Started && !Check.Running && !Check.Unfinished)
+    {
+        <div class="verdict" id="verdict">
+            <div class="card"><strong>@(Works("worker") ? "Can run BrainSpawn" : "Cannot run a Brain here")</strong><span class="note">@(Works("worker") ? "The app and its background worker start." : "The background worker did not start.")</span></div>
+            <div class="card"><strong>@(Works("compute") ? "Can compute on its graphics chip" : "No graphics chip for models")</strong><span class="note">@(Works("compute") ? "Small models can run here; how large depends on memory." : "It can still use another device's models.")</span></div>
+            <div class="card"><strong>@(Works("webrtc") ? "Can join a hive" : "Cannot join a hive")</strong><span class="note">@(Works("webrtc") ? "Direct connections work in this browser." : "Device to device connections do not work in this browser.")</span></div>
+        </div>
+    }
+
+    <ol class="steps">
+        @foreach (var step in Check.Steps.Where(s => s.Id != DeviceCheck.GpuMemory || s.State != StepState.Waiting))
+        {
+            <li @key="step.Id" data-step="@step.Id" data-state="@step.State">
+                <span class="@MarkClass(step.State)">
+                    @if (step.State == StepState.Running) { <span class="spinner"></span> }
+                    else if (step.State != StepState.Waiting) { <Icon Name="@MarkIcon(step.State)" /> }
+                </span>
+                <div class="body">
+                    <div>@step.Title <span class="note">@StateText(step.State)</span></div>
+                    @if (step.Detail.Length > 0) { <div class="detail">@step.Detail</div> }
+                </div>
+            </li>
+        }
+    </ol>
+
+    @if (!Check.Running && Works("compute"))
+    {
+        <div class="card row">
+            <div>
+                <strong>Find the graphics memory limit</strong>
+                <p class="note">Fills graphics memory step by step, up to 4 GB. It may close this page or slow the device for a moment. The result is kept if that happens.</p>
+            </div>
+            <button type="button" class="button" id="gpumemory" @onclick="Check.RunGpuMemoryAsync">Find the limit</button>
+        </div>
+    }
+
+    @if (Check.Started && !Check.Running)
+    {
+        <details>
+            <summary>Report as text</summary>
+            <pre id="report">@Check.Report()</pre>
+        </details>
+    }
+</section>
+
+@code {
+    const string CopyText = "Copy report";
+    string _copy = CopyText;
+    bool _canShare;
+
+    bool Works(string id) => Check[id] == StepState.Passed;
+
+    protected override void OnInitialized()
+    {
+        _canShare = JS.Get<SpawnDev.SpawnJS.SpawnJSObject?>("navigator.share") is not null;
+        Check.Changed += OnChanged;
+    }
+
+    async Task CopyAsync()
+    {
+        try
+        {
+            using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+            using var clipboard = navigator.Clipboard;
+            await clipboard.WriteText(Check.Report());
+            _copy = "Copied";
+        }
+        catch (Exception) { _copy = "Open the text below and copy it"; }
+        StateHasChanged();
+        await Task.Delay(2500);
+        _copy = CopyText;
+    }
+
+    async Task ShareAsync()
+    {
+        try
+        {
+            using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+            await navigator.Share(new SpawnDev.SpawnJS.JSObjects.ShareOptions { Title = "BrainSpawn device check", Text = Check.Report() });
+        }
+        catch (Exception) { } // closing the share sheet without choosing is reported as an error
+    }
+
+    static string MarkClass(StepState state) => "mark" + state switch
+    {
+        StepState.Passed => " good",
+        StepState.Failed => " bad",
+        StepState.Interrupted => " warn",
+        _ => "",
+    };
+
+    static string MarkIcon(StepState state) => state switch { StepState.Passed => "check", StepState.Failed => "cross", StepState.Interrupted => "warn", _ => "minus" };
+
+    static string StateText(StepState state) => state switch
+    {
+        StepState.Missing => "not available",
+        StepState.Failed => "failed",
+        StepState.Interrupted => "the page closed here",
+        _ => "",
+    };
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Check.Changed -= OnChanged;
+}

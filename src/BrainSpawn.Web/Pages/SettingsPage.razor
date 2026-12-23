@@ -1,0 +1,29 @@
+@inject ThemeService Theme
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body">
+    <h1>Settings</h1>
+
+    <h2 id="theme-label">Appearance</h2>
+    <div class="card row">
+        <div>
+            <strong>Theme</strong>
+            <p class="note">System follows this device, and is dark when the device does not say.</p>
+        </div>
+        <div class="segments" role="group" aria-labelledby="theme-label">
+            @foreach (var choice in Enum.GetValues<ThemeChoice>())
+            {
+                <button type="button" @key="choice" aria-pressed="@(Theme.Choice == choice ? "true" : "false")" @onclick="() => Theme.Set(choice)">@choice</button>
+            }
+        </div>
+    </div>
+
+    <h2>About</h2>
+    <div class="card">
+        <dl>
+            <dt>Version</dt><dd id="build">@BuildInfo.Summary</dd>
+            <dt>Libraries</dt><dd>@BuildInfo.Libraries</dd>
+            <dt>Source</dt><dd><a href="https://github.com/LostBeard/BrainSpawn" target="_blank" rel="noopener">github.com/LostBeard/BrainSpawn</a> (MIT)</dd>
+        </dl>
+    </div>
+</section>
