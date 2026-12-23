@@ -8,7 +8,10 @@ public sealed record DesktopState(string Version, bool Installed, bool StartWith
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 
 /// <summary>A change from the settings page. Null leaves a setting as it is.</summary>
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null, bool? ApiNetwork = null);
+
+/// <summary>A new key for a device, and what the user calls it. The answer has the key itself, this one time.</summary>
+public sealed record NewKey(string? Name, string? Key = null);
 
 /// <summary>A website to open in the user's own browser.</summary>
 public sealed record DesktopLink(string Url);
@@ -18,6 +21,9 @@ public interface IDesktopHost
 {
     DesktopState State { get; }
     Task ChangeAsync(DesktopChange change);
+    /// <summary>Makes a key for another device and returns it.</summary>
+    string AddKey(string? name);
+    bool RemoveKey(string start);
     void CheckForUpdates();
     /// <summary>Shows the system's window for choosing a folder, and moves the models to the chosen one.</summary>
     void BrowseForModels();

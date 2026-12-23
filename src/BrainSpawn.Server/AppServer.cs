@@ -94,6 +94,8 @@ public sealed class AppServer : IAsyncDisposable
                 await desktop.ChangeAsync(change);
                 return Results.Ok(desktop.State);
             });
+            app.MapPost("/brain/desktop/keys", (NewKey wanted) => new NewKey(wanted.Name, desktop.AddKey(wanted.Name)));
+            app.MapDelete("/brain/desktop/keys", (string start) => desktop.RemoveKey(start) ? Results.NoContent() : Results.NotFound());
             app.MapPost("/brain/desktop/models/browse", () => { desktop.BrowseForModels(); return Results.Accepted(); });
             app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
             app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());

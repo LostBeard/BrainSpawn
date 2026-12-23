@@ -35,7 +35,7 @@
 
     <h2>Other programs</h2>
     <div class="card list">
-        <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs that work with Ollama, OpenAI or Claude, on this computer only. Websites are refused.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs on this computer that work with Ollama, OpenAI or Claude. Websites are refused.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>
         @if (state.Api.On)
         {
             <div class="switch">
@@ -46,6 +46,47 @@
                 </span>
                 <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
             </div>
+            <label class="switch"><span><strong>Also for other devices in your network</strong><span class="note">Each needs a key. With it, a device can chat with your models, but not download or delete any. What it sends is not encrypted, so only in a network you trust.</span></span><input type="checkbox" id="api-network" checked="@state.Api.Network" @onchange="e => ChangeAsync(new(ApiNetwork: (bool)e.Value!))" /></label>
+            @if (state.Api.Network)
+            {
+                @if (state.Api.Address is not null)
+                {
+                    <div class="switch">
+                        <span>
+                            <strong id="network-addresses">@(state.Api.Addresses.Count > 0 ? $"They find it at {string.Join(" or ", state.Api.Addresses)}" : "This computer is in no network")</strong>
+                            <span class="note">Windows may ask whether BrainSpawn may be reached. Allow it for private networks.</span>
+                        </span>
+                    </div>
+                }
+                @foreach (var key in state.Api.Keys)
+                {
+                    <div class="switch" @key="key.Start" data-key="@key.Start">
+                        <span><strong>@key.Name</strong><span class="note">@(key.Start)..., made on @key.Added.ToLocalTime().ToString("d")</span></span>
+                        <button type="button" class="button" aria-label="@($"Remove the key {key.Name}")" @onclick="() => RemoveKeyAsync(key)">Remove</button>
+                    </div>
+                }
+                @if (_newKey is { } made)
+                {
+                    <div class="switch column" id="new-key">
+                        <span><strong>The new key</strong><span class="note">Copy it now and give it to the device. It is not shown again.</span></span>
+                        <span class="field wide">
+                            <input type="text" readonly aria-label="The new key" value="@made" />
+                            <button type="button" class="button" id="copy-key" @onclick="() => CopyAsync(made)">@(_copied ? "Copied" : "Copy")</button>
+                            <button type="button" class="button" id="key-done" @onclick="() => _newKey = null">Done</button>
+                        </span>
+                    </div>
+                }
+                else
+                {
+                    <form class="switch column" @onsubmit="AddKeyAsync" @onsubmit:preventDefault>
+                        <span><strong>@(state.Api.Keys.Count == 0 ? "No device can get in yet" : "Another device")</strong><span class="note">Make a key for each, so that you can take one back without the others.</span></span>
+                        <span class="field wide">
+                            <input type="text" id="key-name" placeholder="Its name, for example Phone" aria-label="Name of the device" maxlength="40" autocomplete="off" @bind="_keyName" @bind:event="oninput" />
+                            <button type="submit" class="button" id="make-key" disabled="@string.IsNullOrWhiteSpace(_keyName)">Make a key</button>
+                        </span>
+                    </form>
+                }
+            }
         }
     </div>
 
@@ -65,7 +106,9 @@
     readonly CancellationTokenSource _stop = new();
     DesktopState? _state;
     int _changes;
-    string? _error, _portError;
+    string? _error, _portError, _newKey;
+    string _keyName = "";
+    bool _copied;
 
     Task FolderAsync(string? folder) => string.IsNullOrWhiteSpace(folder) ? Task.CompletedTask : ChangeAsync(new(ModelsFolder: folder));
 
@@ -114,6 +157,28 @@
         var port = int.TryParse(text, out var number) && number is >= 1024 and <= 65535 ? number : 0;
         _portError = port == 0 ? "A port is a number from 1024 to 65535." : null;
         if (port != 0) await ChangeAsync(new(ApiPort: port));
+    }
+
+    Task AddKeyAsync() => TryAsync(async () =>
+    {
+        (_newKey, _copied) = (await Desktop.AddKeyAsync(_keyName), false);
+        _keyName = "";
+        _state = await Desktop.GetAsync();
+    });
+
+    Task RemoveKeyAsync(ApiKeyState key) => TryAsync(async () =>
+    {
+        await Desktop.RemoveKeyAsync(key.Start);
+        if (_newKey?.StartsWith(key.Start, StringComparison.Ordinal) == true) _newKey = null;
+        _state = await Desktop.GetAsync();
+    });
+
+    async Task CopyAsync(string text)
+    {
+        using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+        using var clipboard = navigator.Clipboard;
+        await clipboard.WriteText(text);
+        _copied = true;
     }
 
     Task CheckAsync() => TryAsync(async () => _state = await Desktop.CheckForUpdatesAsync());

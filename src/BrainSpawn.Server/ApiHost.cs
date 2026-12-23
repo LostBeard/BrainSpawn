@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using BrainSpawn.Brain;
 
 namespace BrainSpawn.Server;
@@ -7,7 +9,12 @@ namespace BrainSpawn.Server;
 /// <param name="On">The user wants it.</param>
 /// <param name="Address">Where it answers now, "http://127.0.0.1:11434". Null when it does not.</param>
 /// <param name="Problem">Why it does not, although the user wants it.</param>
-public sealed record ApiState(bool On, int Port, string? Address, string? Problem);
+/// <param name="Network">The user wants other devices to be answered too.</param>
+/// <param name="Addresses">Where those find it now. Empty when they do not.</param>
+public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, IReadOnlyList<string> Addresses, IReadOnlyList<ApiKeyState> Keys);
+
+/// <summary>A key as the settings page shows it.</summary>
+public sealed record ApiKeyState(string Start, string Name, DateTime Added);
 
 /// <summary>Keeps the <see cref="ApiServer"/> as the settings want it. While its port is taken, by Ollama for example, it says so and tries again by itself.</summary>
 public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> log) : IAsyncDisposable
@@ -17,13 +24,27 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
     readonly CancellationTokenSource _stop = new();
     ApiServer? _server;
     int _port;
+    bool _network;
     string? _problem;
     Task? _watching;
 
     /// <summary>How long it waits before it tries a taken port again.</summary>
     public TimeSpan Again { get; init; } = TimeSpan.FromSeconds(15);
 
-    public ApiState State => new(data.Settings.Api, data.Settings.ApiPort, _server?.Address, _problem);
+    /// <summary>The address to listen on for the network. By default all there are. BRAINSPAWN_NETWORK chooses one, for a computer that is in several networks.</summary>
+    static IPAddress NetworkAddress => IPAddress.TryParse(Environment.GetEnvironmentVariable("BRAINSPAWN_NETWORK"), out var chosen) ? chosen : IPAddress.Any;
+
+    public ApiKeys Keys { get; } = new(data);
+
+    public ApiState State => new(data.Settings.Api, data.Settings.ApiPort, _server?.Address, _problem, data.Settings.ApiNetwork,
+        _server is not null && _network ? [.. Addresses().Select(a => $"http://{a}:{_port}")] : [], [.. Keys.All.Select(k => new ApiKeyState(k.Start, k.Name, k.Added))]);
+
+    /// <summary>Those of the networks that lead somewhere: a virtual one without a gateway is of no use to a phone.</summary>
+    static IEnumerable<IPAddress> Addresses() => !IPAddress.Any.Equals(NetworkAddress) ? [NetworkAddress]
+        : NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+            .Select(n => n.GetIPProperties()).Where(p => p.GatewayAddresses.Any(g => !g.Address.Equals(IPAddress.Any)))
+            .SelectMany(p => p.UnicastAddresses).Select(a => a.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
 
     /// <summary>Starts, stops or moves the server, whatever the settings say now.</summary>
     public async Task ApplyAsync()
@@ -31,8 +52,8 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         await _changing.WaitAsync();
         try
         {
-            var (on, port) = (data.Settings.Api, data.Settings.ApiPort);
-            if (_server is not null && (!on || port != _port))
+            var (on, port, network) = (data.Settings.Api, data.Settings.ApiPort, data.Settings.ApiNetwork);
+            if (_server is not null && (!on || port != _port || network != _network))
             {
                 await _server.DisposeAsync();
                 _server = null;
@@ -41,7 +62,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
             if (!on) _problem = null;
             else if (_server is null)
             {
-                var problem = await StartAsync(port);
+                var problem = await StartAsync(port, network);
                 if (problem != _problem) log(problem ?? $"other programs are answered at {_server!.Address}");
                 else if (problem is null) log($"other programs are answered at {_server!.Address}");
                 _problem = problem;
@@ -51,11 +72,16 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         _watching ??= WatchAsync();
     }
 
-    async Task<string?> StartAsync(int port)
+    async Task<string?> StartAsync(int port, bool network)
     {
         // Asked first: Windows lets two programs share a port when one of them listens on every address and the other on this one alone.
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
-        try { _server = await ApiServer.StartAsync(brain, port); _port = port; return null; }
+        try
+        {
+            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.Knows);
+            (_port, _network) = (port, network);
+            return null;
+        }
         catch (IOException) { return await WhoseAsync(port); }
         catch (Exception ex) { return $"Port {port} cannot be used: {ex.Message}"; }
     }

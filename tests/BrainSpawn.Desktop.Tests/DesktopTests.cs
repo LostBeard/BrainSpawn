@@ -48,6 +48,14 @@ public class DesktopTests
         Assert.StartsWith("http://127.0.0.1", page.Url);
     }
 
+    /// <summary>Waits for a good piece of an answer and stops it there: a toy that finds no end writes thousands of words.</summary>
+    static async Task AnswerAsync(IPage page)
+    {
+        await Assertions.Expect(page.Locator(".message.assistant .prose").Last).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\S.{40,}", System.Text.RegularExpressions.RegexOptions.Singleline), new() { Timeout = 60_000 });
+        await page.EvaluateAsync("document.querySelector('#stop')?.click()"); // it may just have ended by itself
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
     static async Task ShotAsync(IPage page, string name)
     {
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
@@ -107,6 +115,43 @@ public class DesktopTests
         await page.Locator("#api-port").PressAsync("Enter");
         await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync($"Ready at http://127.0.0.1:{free}");
         Assert.Contains("0.40.25", await program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
+
+        // Other devices: off until the user turns it on, and then with a key only.
+        await Assertions.Expect(page.Locator("#api-network")).Not.ToBeCheckedAsync();
+        await page.Locator("#api-network").CheckAsync();
+        await Assertions.Expect(page.Locator("#network-addresses")).ToHaveTextAsync($"They find it at http://127.0.0.2:{free}");
+        await page.Locator("#key-name").FillAsync("Phone");
+        await page.Locator("#key-name").ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-network");
+        await page.Locator("#key-name").PressAsync("Enter");
+        var made = page.Locator("#new-key input");
+        await made.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-network-key");
+        var key = await made.InputValueAsync();
+        Assert.StartsWith("bs-", key);
+        using var phone = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectCallback = async (context, stop) =>
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                socket.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+                await socket.ConnectAsync(context.DnsEndPoint, stop);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
+        });
+        async Task<HttpStatusCode> KnockAsync() => (await phone.GetAsync($"http://127.0.0.2:{free}/api/tags")).StatusCode;
+        Assert.Equal(HttpStatusCode.Unauthorized, await KnockAsync());
+        phone.DefaultRequestHeaders.Authorization = new("Bearer", key);
+        Assert.Equal(HttpStatusCode.OK, await KnockAsync());
+        await page.Locator("#key-done").ClickAsync();
+        await Assertions.Expect(made).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator($"[data-key='{key[..9]}']")).ToContainTextAsync("Phone");
+        Assert.DoesNotContain(key[10..], await page.ContentAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove the key Phone" }).ClickAsync();
+        await Assertions.Expect(page.Locator("[data-key]")).ToHaveCountAsync(0);
+        Assert.Equal(HttpStatusCode.Unauthorized, await KnockAsync());
+
         await page.Locator("#api").UncheckAsync();
         await Assertions.Expect(page.Locator("#api-status")).ToHaveCountAsync(0);
         await Assert.ThrowsAsync<HttpRequestException>(() => program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
@@ -145,8 +190,7 @@ public class DesktopTests
         await page.EvaluateAsync("location.hash = '#/'");
         await page.Locator("#composer").FillAsync("Once upon a time");
         await page.Locator("#composer").PressAsync("Enter");
-        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 60_000 });
-        Assert.True((await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Length > 40, "The answer is almost empty.");
+        await AnswerAsync(page);
         await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("TinyStories-656K Q8_0");
         await ShotAsync(page, "desktop-models-chat-added");
     }
@@ -193,9 +237,8 @@ public class DesktopTests
         await page.ReloadAsync(); // the choice is kept, although the page knows such a model only after asking the desktop
         await Assertions.Expect(model).ToHaveValueAsync(Name);
         await Ask();
-        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await AnswerAsync(page);
         await Assertions.Expect(page.Locator("#consent")).ToHaveCountAsync(0);
-        Assert.True((await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("some-one/A-Model-with-quite"); // the note below it says who answered
         await ShotAsync(page, "desktop-chat-others");
 

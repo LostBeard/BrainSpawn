@@ -8,16 +8,19 @@ namespace BrainSpawn.Web.Services;
 
 // The same shapes as BrainSpawn.Server's IDesktopHost.cs.
 public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels);
-public sealed record ApiState(bool On, int Port, string? Address, string? Problem);
+public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, List<string> Addresses, List<ApiKeyState> Keys);
+public sealed record ApiKeyState(string Start, string Name, DateTime Added);
+public sealed record NewKey(string? Name, string? Key = null);
 public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 public sealed record DesktopLink(string Url);
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null, bool? ApiNetwork = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(DesktopState))]
 [JsonSerializable(typeof(DesktopChange))]
 [JsonSerializable(typeof(DesktopLink))]
+[JsonSerializable(typeof(NewKey))]
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
@@ -48,6 +51,20 @@ public sealed class DesktopClient : IDisposable
         using var response = await _http.PostAsJsonAsync("brain/desktop", change, DesktopJson.Default.DesktopChange);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync(DesktopJson.Default.DesktopState);
+    }
+
+    /// <summary>Makes a key for another device. It is not told again.</summary>
+    public async Task<string?> AddKeyAsync(string name)
+    {
+        using var response = await _http.PostAsJsonAsync("brain/desktop/keys", new NewKey(name), DesktopJson.Default.NewKey);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync(DesktopJson.Default.NewKey))?.Key;
+    }
+
+    public async Task RemoveKeyAsync(string start)
+    {
+        using var response = await _http.DeleteAsync("brain/desktop/keys?start=" + Uri.EscapeDataString(start));
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<DesktopState?> CheckForUpdatesAsync()

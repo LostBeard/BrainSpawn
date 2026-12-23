@@ -61,12 +61,14 @@ public sealed class ServerRig : IAsyncDisposable
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0, new("C:\\models", 0, 0, null, null), true);
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null, false, [], []), 0, new("C:\\models", 0, 0, null, null), true);
         public Task ChangeAsync(DesktopChange change)
         {
             State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray, LongestChat = change.LongestChat ?? State.LongestChat };
             return Task.CompletedTask;
         }
+        public string AddKey(string? name) => "bs-key-for-" + name;
+        public bool RemoveKey(string start) => start == "bs-known";
         public void CheckForUpdates() { }
         public void BrowseForModels() { }
         public bool RestartToUpdate() => false;
@@ -103,6 +105,31 @@ public class AppServerTests
         Assert.Equal((HttpStatusCode.OK, 8192), (await LongestAsync(8192), rig.Host.State.LongestChat));
         Assert.Equal((HttpStatusCode.BadRequest, 8192), (await LongestAsync(5_000_000), rig.Host.State.LongestChat)); // no computer has room for that
         Assert.Equal((HttpStatusCode.OK, 0), (await LongestAsync(0), rig.Host.State.LongestChat));
+    }
+
+    /// <summary>Whoever could make a key could let anybody in, so only the window can.</summary>
+    [Fact]
+    public async Task Only_the_window_makes_and_removes_keys_for_other_devices()
+    {
+        await using var rig = await ServerRig.StartAsync();
+        using var window = await rig.WindowAsync();
+        using var other = new HttpClient { BaseAddress = new Uri(rig.Server.Address) };
+        async Task<HttpResponseMessage> SendAsync(HttpClient from, HttpMethod method, string path, string? origin)
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = method == HttpMethod.Post ? JsonContent.Create(new NewKey("Phone")) : null };
+            if (origin is not null) request.Headers.Add("Origin", origin);
+            return await from.SendAsync(request);
+        }
+        foreach (var (method, path) in new[] { (HttpMethod.Post, "/brain/desktop/keys"), (HttpMethod.Delete, "/brain/desktop/keys?start=bs-known") })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(other, method, path, rig.Server.Address)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(window, method, path, "https://example.org")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(window, method, path, null)).StatusCode);
+        }
+        using var made = await SendAsync(window, HttpMethod.Post, "/brain/desktop/keys", rig.Server.Address);
+        Assert.Equal("bs-key-for-Phone", (await made.Content.ReadFromJsonAsync<NewKey>())!.Key);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(window, HttpMethod.Delete, "/brain/desktop/keys?start=bs-known", rig.Server.Address)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(window, HttpMethod.Delete, "/brain/desktop/keys?start=bs-other", rig.Server.Address)).StatusCode);
     }
 
     [Theory]

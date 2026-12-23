@@ -43,6 +43,10 @@
         {
             <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="Chat.AgainAsync">Try again</button></div>
         }
+        else if (Chat.Unanswered is { } reason)
+        {
+            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="Chat.AgainAsync">Try again</button></div>
+        }
     </div>
 
     <div class="dock">

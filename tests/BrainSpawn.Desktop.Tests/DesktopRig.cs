@@ -26,7 +26,16 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     public string Data => Path.Combine(_folder, "data");
     /// <summary>Where this app looks for models that Hugging Face's tools have downloaded.</summary>
     public string HuggingFace => Path.Combine(_folder, "hub");
-    public string Log => File.Exists(Path.Combine(Data, "desktop.log")) ? File.ReadAllText(Path.Combine(Data, "desktop.log")) : "(no log)";
+    public string Log
+    {
+        get
+        {
+            var file = Path.Combine(Data, "desktop.log");
+            if (!File.Exists(file)) return "(no log)";
+            using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); // the app may be writing to it
+            return reader.ReadToEnd();
+        }
+    }
 
     string Executable { get; } = executable ?? Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_EXE") ?? Path.Combine(Root(), "artifacts", "desktop", "BrainSpawn.exe"));
 
@@ -55,6 +64,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         info.Environment["BRAINSPAWN_DATA"] = Data;
         info.Environment["HF_HUB_CACHE"] = HuggingFace; // not the ones of whoever runs the tests
         info.Environment["OLLAMA_MODELS"] = Path.Combine(_folder, "ollama");
+        info.Environment["BRAINSPAWN_NETWORK"] = "127.0.0.2"; // where "other devices" are answered, when a test turns that on. No firewall asks about this address.
         info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
     }
 
@@ -105,6 +115,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
             foreach (var process in _started.Where(p => !p.WaitForExit(10_000))) process.Kill(entireProcessTree: true); // only ones this test started
         }
         foreach (var process in _started) process.Dispose();
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) File.WriteAllText(Path.Combine(shots, Path.GetFileName(_folder) + ".log"), Log); // beside the pictures: what the app said
         await RetryAsync(() => { if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); return Task.FromResult(true); }, "The test's data folder stays in use: " + _folder);
     }
 }

@@ -1,3 +1,4 @@
+using System.Net;
 using BrainSpawn.Brain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -7,9 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace BrainSpawn.Server;
 
 /// <summary>
-/// The listener for other programs on this machine: the Ollama, OpenAI and Anthropic protocols on 127.0.0.1, by default on Ollama's own port, so that
-/// a program made for Ollama finds it without being told. Nothing of BrainSpawn's own (/brain) is here. A program needs no key, as with Ollama, but a
-/// website does not get in: a browser says which site a request comes from.
+/// The listener for other programs: the Ollama, OpenAI and Anthropic protocols on 127.0.0.1, by default on Ollama's own port, so that a program made for
+/// Ollama finds it without being told. Nothing of BrainSpawn's own (/brain) is here. A program on this machine needs no key, as with Ollama, but a
+/// website does not get in: a browser says which site a request comes from. Where the user wants it, other devices are answered too. They need a key,
+/// and can use the models but not change them.
 /// </summary>
 public sealed class ApiServer : IAsyncDisposable
 {
@@ -22,6 +24,9 @@ public sealed class ApiServer : IAsyncDisposable
         "/v1/models", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens",
     ];
 
+    /// <summary>What is not for other devices.</summary>
+    static readonly string[] Changes = ["/api/pull", "/api/delete"];
+
     readonly WebApplication _app;
 
     ApiServer(WebApplication app, string address) => (_app, Address) = (app, address);
@@ -30,19 +35,32 @@ public sealed class ApiServer : IAsyncDisposable
     public string Address { get; }
 
     /// <summary>Throws an <see cref="IOException"/> when the port is taken, for example by Ollama itself.</summary>
-    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort)
+    /// <param name="network">Also listen here: <see cref="IPAddress.Any"/> for every network there is, or the address of one. Null: only this machine is answered.</param>
+    /// <param name="isKey">Whether another device may come in with this key. Null: none may.</param>
+    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, bool>? isKey = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.WebHost.ConfigureKestrel(k =>
         {
-            k.ListenLocalhost(port); // 127.0.0.1 and ::1, because "localhost" is the second one to some programs
+            if (IPAddress.Any.Equals(network)) k.ListenAnyIP(port);
+            else
+            {
+                k.ListenLocalhost(port); // 127.0.0.1 and ::1, because "localhost" is the second one to some programs
+                if (network is not null) k.Listen(network, port);
+            }
             k.Limits.MaxRequestBodySize = 256 << 20; // long chats and pictures
         });
         var app = builder.Build();
         app.Run(async context =>
         {
             var request = context.Request;
+            var path = request.Path.Value!.Length > 1 ? request.Path.Value.TrimEnd('/') : "/";
+            if (!IsThisMachine(context.Connection.RemoteIpAddress))
+            {
+                if (await IsLetInAsync(context, path, isKey)) await BrainRoutes.AnswerAsync(context, path, brain.HandleProgramAsync);
+                return;
+            }
             // A page can point its own name at 127.0.0.1, so the name counts, not only where the request arrives.
             if (request.Host.Host is not ("127.0.0.1" or "localhost" or "[::1]")) { context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest; return; }
             if (request.Headers.Origin is [{ Length: > 0 } origin, ..])
@@ -50,20 +68,63 @@ public sealed class ApiServer : IAsyncDisposable
                 if (!IsLocal(origin)) { context.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
                 var headers = context.Response.Headers;
                 (headers.AccessControlAllowOrigin, headers.Vary) = (origin, "Origin");
-                if (HttpMethods.IsOptions(request.Method)) // the browser asks before it lets a page send JSON
-                {
-                    (headers.AccessControlAllowMethods, headers.AccessControlAllowHeaders) = ("GET, POST, DELETE", request.Headers.AccessControlRequestHeaders);
-                    context.Response.StatusCode = StatusCodes.Status204NoContent;
-                    return;
-                }
+                if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return; }
             }
-            var path = request.Path.Value!.Length > 1 ? request.Path.Value.TrimEnd('/') : "/";
             if (!Routes.Contains(path)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             await BrainRoutes.AnswerAsync(context, path, brain.HandleProgramAsync);
         });
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
         return new ApiServer(app, $"http://127.0.0.1:{port}");
+    }
+
+    /// <summary>Exactly the addresses that "this machine" has for itself. Whoever comes from another one is another device.</summary>
+    static bool IsThisMachine(IPAddress? remote) =>
+        (remote is { IsIPv4MappedToIPv6: true } ? remote.MapToIPv4() : remote) is { } from && (from.Equals(IPAddress.Loopback) || from.Equals(IPAddress.IPv6Loopback));
+
+    /// <summary>The browser asks before it lets a page send JSON or a key.</summary>
+    static void AnswerPreflight(HttpContext context)
+    {
+        var headers = context.Response.Headers;
+        (headers.AccessControlAllowMethods, headers.AccessControlAllowHeaders) = ("GET, POST, DELETE", context.Request.Headers.AccessControlRequestHeaders);
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    /// <summary>Another device: the key decides, and nothing is answered without one. A page may ask from anywhere, because it can only have the key from the user.</summary>
+    static async Task<bool> IsLetInAsync(HttpContext context, string path, Func<string?, bool>? isKey)
+    {
+        var (request, headers) = (context.Request, context.Response.Headers);
+        if (request.Headers.Origin is [{ Length: > 0 } origin, ..])
+        {
+            (headers.AccessControlAllowOrigin, headers.Vary) = (origin, "Origin");
+            if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return false; }
+        }
+        const string Bearer = "Bearer ";
+        var key = request.Headers.Authorization is [{ } given, ..] && given.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase) ? given[Bearer.Length..].Trim() : request.Headers["x-api-key"].ToString();
+        if (isKey?.Invoke(key) != true)
+        {
+            headers.WWWAuthenticate = "Bearer";
+            await RefuseAsync(context, path, StatusCodes.Status401Unauthorized, "authentication_error", "This device needs a key. Make one in BrainSpawn, on the computer with the models: Settings, Other programs.");
+            return false;
+        }
+        if (Changes.Contains(path))
+        {
+            await RefuseAsync(context, path, StatusCodes.Status403Forbidden, "permission_error", "A key lets a device use the models, not download or delete them. Do that in BrainSpawn itself.");
+            return false;
+        }
+        if (Routes.Contains(path)) return true;
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return false;
+    }
+
+    /// <summary>In the form that a program of this protocol shows to its user.</summary>
+    static Task RefuseAsync(HttpContext context, string path, int status, string type, string sentence)
+    {
+        context.Response.StatusCode = status;
+        object body = path.StartsWith("/v1/messages", StringComparison.Ordinal) ? new { type = "error", error = new { type, message = sentence } }
+            : path.StartsWith("/v1/", StringComparison.Ordinal) ? new { error = new { message = sentence, type } }
+            : new { error = sentence };
+        return context.Response.WriteAsJsonAsync(body, context.RequestAborted);
     }
 
     /// <summary>Pages served from this machine may ask, as with Ollama. Pages from the internet, and files opened in a browser ("null"), may not.</summary>

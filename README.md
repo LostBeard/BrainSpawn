@@ -37,7 +37,7 @@ SpawnDev projects are built and maintained by the SpawnDev development team, whi
 ## Use it from other programs
 
 The desktop app answers on `http://127.0.0.1:11434`, the address programs made for Ollama look for. If Ollama itself is running, BrainSpawn says so in its settings, where you can choose
-another port or turn this off. Only programs on the same computer can reach it, and requests from websites are refused.
+another port or turn this off. As installed, only programs on the same computer can reach it, and requests from websites are refused.
 
 | Program | Setting |
 |---|---|
@@ -47,6 +47,10 @@ another port or turn this off. Only programs on the same computer can reach it, 
 
 They see the models that are on your computer, and can download the others by name (`ollama pull qwen3:0.6b-q8_0`). Claude Code's own instructions fill about 12,000 tokens, so it needs
 a graphics card with room for more than that: *Settings, Longest chat*. On a weak chip, reading them takes minutes. The small models offered now are no match for its tasks.
+
+A phone or another computer in your network can use the models too, once you turn on *Settings, Also for other devices in your network*. The settings show the address. Each device needs
+a key, which you make there and can take back: it goes where the program asks for an API key (`Authorization: Bearer` or `x-api-key`), so programs that have no place for one cannot get
+in. With a key, a device can use your models, but not download or delete any. The traffic is not encrypted, so turn this on only in a network you trust.
 
 Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
 

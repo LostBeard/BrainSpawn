@@ -23,6 +23,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
     public string? Error { get; private set; }
+    /// <summary>Why the last question has no answer, when nothing failed. Null when it has one, or is being answered. A saved chat may end so too.</summary>
+    public string? Unanswered => Busy || Error is not null || _messages.Count == 0 || _messages[^1].Role != "user" ? null : _noAnswer ?? "This question was not answered.";
+    string? _noAnswer;
 
     static string NewId() => Guid.NewGuid().ToString("N");
 
@@ -36,7 +39,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
     public void New()
     {
         Stop();
-        (_id, Error) = (NewId(), null);
+        (_id, Error, _noAnswer) = (NewId(), null, null);
         _messages = []; // an answer still ending keeps the old list, and saves it
         Changed?.Invoke();
     }
@@ -80,7 +83,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         using var stop = _stop = new CancellationTokenSource();
         var (id, messages, model, text, end) = (_id, _messages, brain.Model, new StringBuilder(), "");
         AiChatUsage? usage = null;
-        (Error, Writing, Activity) = (null, "", ("Starting", -1));
+        (Error, _noAnswer, Writing, Activity) = (null, null, "", ("Starting", -1));
         Changed?.Invoke();
         var watching = WatchAsync(stop, () => text.Length > 0);
         try
@@ -96,7 +99,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         }
         if (stop.IsCancellationRequested) end = "stopped";
         var mine = _id == id; // the user may have opened another chat meanwhile
-        if (text.Length > 0) messages.Add(new("assistant", text.ToString().Trim(), Note(model, usage, end)));
+        if (text.ToString().Trim() is { Length: > 0 } answer) messages.Add(new("assistant", answer, Note(model, usage, end)));
+        else if (mine) _noAnswer = end switch
+        {
+            "stopped" => "You stopped it before the first word.",
+            "length" => $"{model.Title} reached the length limit before it wrote anything.",
+            _ => $"{model.Title} ended its answer before the first word. Small models do that at times.",
+        };
         if (_stop == stop) _stop = null;
         stop.Cancel(); // ends the watching too
         await watching;

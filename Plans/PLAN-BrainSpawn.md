@@ -89,7 +89,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 | API | Ollama, OpenAI and Anthropic routes, `/mcp` | Loopback on 11434 by default; the local network only when switched on |
 
 - If Ollama already holds 11434, say so and offer another port. Never fail silently.
-- API keys: optional on loopback, **required** on the network. Stored hashed, shown once, revocable.
+- API keys: not needed on loopback, **required** on the network. Stored hashed, shown once, revocable. With one, a device can use the models, but not download or delete them.
+- Tests are "another device" from 127.0.0.2: for the server not this machine, and no firewall asks about it. One opt-in test (`BRAINSPAWN_TEST_NETWORK=1`) uses the real network.
 - Other programs use only what is on the disk, as with Ollama: a download happens when one asks for it ("pull"), never as a side effect of a question.
 - Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had.
 - Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.

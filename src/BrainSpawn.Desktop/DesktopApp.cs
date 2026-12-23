@@ -119,12 +119,16 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.AutoUpdate = change.AutoUpdate ?? s.AutoUpdate;
             s.Api = change.Api ?? s.Api;
             s.ApiPort = change.ApiPort ?? s.ApiPort;
+            s.ApiNetwork = change.ApiNetwork ?? s.ApiNetwork;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
             s.OtherModels = change.OtherModels ?? s.OtherModels;
         });
         (_models!.Brain.LongestChat, _models.Brain.UseOthers) = (_data.Settings.LongestChat, _data.Settings.OtherModels);
-        if (change.Api is not null || change.ApiPort is not null) await _api!.ApplyAsync();
+        if (change.Api is not null || change.ApiPort is not null || change.ApiNetwork is not null) await _api!.ApplyAsync();
     }
+
+    public string AddKey(string? name) => _api!.Keys.Add(name);
+    public bool RemoveKey(string start) => _api!.Keys.Remove(start);
 
     public void BrowseForModels()
     {

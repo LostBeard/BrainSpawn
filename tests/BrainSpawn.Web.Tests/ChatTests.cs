@@ -89,6 +89,29 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>Otherwise the question stands there alone, and the only way on is to type it again.</summary>
+    [Fact]
+    public async Task A_question_without_an_answer_can_be_asked_again_also_after_a_reload()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await AskAsync(app, "Tell me about a dog");
+        await app.Page.Locator("#agree").ClickAsync();
+        await app.Page.Locator("#stop").ClickAsync(); // while it downloads and loads
+        var unanswered = app.Page.Locator("#unanswered");
+        await Assertions.Expect(unanswered).ToContainTextAsync("You stopped it before the first word.", new() { Timeout = 30_000 });
+        await app.ShotAsync("chat-unanswered");
+
+        await app.Page.ReloadAsync();
+        await app.Page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
+        await Assertions.Expect(unanswered).ToContainTextAsync("This question was not answered.");
+        await unanswered.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
+        await Assertions.Expect(unanswered).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(app.Page.Locator(".bubble")).ToHaveCountAsync(1);
+        await Assertions.Expect(unanswered).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

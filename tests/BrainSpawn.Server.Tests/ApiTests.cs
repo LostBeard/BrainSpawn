@@ -138,7 +138,7 @@ public sealed class ApiTests(ITestOutputHelper output)
 
         rig.Data.Change(s => s.Api = false);
         await api.ApplyAsync();
-        Assert.Equal(new ApiState(false, port, null, null), api.State);
+        Assert.Equivalent(new ApiState(false, port, null, null, false, [], []), api.State, strict: true);
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetStringAsync($"http://127.0.0.1:{port}/api/version"));
     }
 
