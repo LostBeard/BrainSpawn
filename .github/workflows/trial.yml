@@ -9,12 +9,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: trimmed
-            flags: ''
-          - name: aot
-            flags: '-p:RunAOTCompilation=true'
-          - name: aot-stripped
-            flags: '-p:RunAOTCompilation=true -p:WasmStripILAfterAOT=true'
+          - name: aot-il-kept
+            flags: '-p:RunAOTCompilation=true -p:WasmStripILAfterAOT=false'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
