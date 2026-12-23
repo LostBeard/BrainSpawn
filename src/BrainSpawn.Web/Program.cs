@@ -1,7 +1,11 @@
 using BrainSpawn.Web;
+using BrainSpawn.Web.Brain;
+using BrainSpawn.Web.Chat;
 using BrainSpawn.Web.Device;
 using BrainSpawn.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
+using SpawnDev.AI.Server;
+using SpawnDev.ILGPU.ML.Hub;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.RazorRenderer;
 using SpawnDev.SpawnJS.WebWorkers;
@@ -16,6 +20,15 @@ builder.Services.AddSingleton<AppNav>();
 builder.Services.AddSingleton<ThemeService>();
 builder.Services.AddSingleton<DeviceCheck>();
 builder.Services.AddSingleton<DesktopClient>();
+
+// The models: loaded and run by the worker's copy of these services, asked by the page's.
+builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(JS.AppBaseUri) });
+builder.Services.AddSingleton(services => new HubModelSource(services.GetRequiredService<SpawnJSRuntime>(), services.GetRequiredService<HttpClient>()));
+builder.Services.AddSingleton<IModelSource>(services => services.GetRequiredService<HubModelSource>());
+builder.Services.AddSpawnDevAI(ModelCatalogue.Register);
+builder.Services.AddSingleton<BrainClient>();
+builder.Services.AddSingleton<ChatStore>();
+builder.Services.AddSingleton<ChatSession>();
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 await builder.Build().RunAsync();

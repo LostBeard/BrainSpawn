@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject AppNav Nav
+@inject ChatSession Chat
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a class="brand" href="#/" @onclick="OnNavigate">
@@ -10,9 +11,22 @@
     <nav aria-label="Main">
         @foreach (var entry in AppNav.Main)
         {
-            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="OnNavigate"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
         }
     </nav>
+    @if (Chat.Saved.Count > 0)
+    {
+        <nav class="chats" aria-label="Chats">
+            <h2>Chats</h2>
+            @foreach (var chat in Chat.Saved)
+            {
+                <div class="@(Nav.Current == AppNav.Chat && Chat.Id == chat.Id ? "item active" : "item")" @key="chat.Id">
+                    <a href="#/" @onclick="() => OpenAsync(chat)">@chat.Title</a>
+                    <button type="button" class="icon-button" aria-label="@($"Delete the chat {chat.Title}")" @onclick="() => Chat.DeleteAsync(chat)"><Icon Name="trash" /></button>
+                </div>
+            }
+        </nav>
+    }
     <nav class="bottom" aria-label="App">
         @foreach (var entry in new[] { AppNav.Device, AppNav.Settings })
         {
@@ -28,7 +42,29 @@
     string Class(AppPage page) => Nav.Current == page ? "item active" : "item";
     string? Current(AppPage page) => Nav.Current == page ? "page" : null;
 
-    protected override void OnInitialized() => Nav.Changed += OnChanged;
+    Task FollowAsync(AppPage page)
+    {
+        if (page == AppNav.Chat && Nav.Current == AppNav.Chat) Chat.New(); // from another page it leads back to the open chat
+        return OnNavigate.InvokeAsync();
+    }
+
+    Task OpenAsync(SavedChat chat)
+    {
+        Chat.Open(chat);
+        return OnNavigate.InvokeAsync();
+    }
+
+    protected override void OnInitialized()
+    {
+        Nav.Changed += OnChanged;
+        Chat.Changed += OnChanged;
+        _ = Chat.LoadAsync();
+    }
+
     void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Nav.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Nav.Changed -= OnChanged;
+        Chat.Changed -= OnChanged;
+    }
 }

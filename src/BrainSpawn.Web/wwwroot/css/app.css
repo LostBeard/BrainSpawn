@@ -117,3 +117,52 @@ pre { margin: 10px 0 0; padding: 14px; background: var(--card); border: 1px soli
 .switch input:checked::after { transform: translateX(18px); background: #fff; }
 label.switch { cursor: pointer; }
 .switch .button { flex: none; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chats { min-height: 0; }
+.chats h2 { margin: 6px 10px 4px; color: var(--fg-2); font-size: 13px; font-weight: 550; }
+.chats .item { min-height: 36px; padding-right: 0; }
+.chats .item a { flex: 1; min-width: 0; padding: 8px 0; overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.chats .icon-button { width: 36px; height: 36px; color: var(--fg-2); opacity: 0; }
+.chats .item:hover .icon-button, .chats .icon-button:focus-visible { opacity: 1; }
+@media (hover: none) { .chats .icon-button { opacity: 1; } }
+
+.chat { height: 100%; display: flex; flex-direction: column; }
+.transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px 24px; }
+.transcript > * { max-width: 760px; margin: 0 auto 20px; }
+.chat.empty { justify-content: center; }
+.chat.empty .transcript { flex: none; }
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.message.user { display: flex; justify-content: flex-end; }
+.bubble { max-width: 85%; padding: 10px 16px; border-radius: 18px; background: var(--active); white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose { overflow-wrap: anywhere; line-height: 1.6; }
+.prose > * + * { margin-top: 12px; }
+.prose h1, .prose h2, .prose h3, .prose h4 { font-size: 17px; }
+.prose ul, .prose ol { padding-left: 24px; }
+.prose li + li { margin-top: 4px; }
+.prose code { padding: 1px 5px; border-radius: 5px; background: var(--card); font: 13px ui-monospace, Consolas, monospace; }
+.prose pre { overflow-x: auto; white-space: pre; user-select: auto; }
+.prose pre code { padding: 0; background: none; }
+.prose table { display: block; overflow-x: auto; border-collapse: collapse; }
+.prose th, .prose td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
+.prose blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--fg-2); }
+.under { display: flex; align-items: center; gap: 2px; margin: 6px 0 0 -10px; color: var(--fg-2); }
+.under .icon-button { width: 36px; height: 36px; color: var(--fg-2); }
+.under .note { margin-left: 8px; }
+.activity { display: flex; align-items: center; gap: 12px; color: var(--fg-2); }
+progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accent); }
+
+.dock { flex: none; width: 100%; max-width: 800px; margin: 0 auto; padding: 0 20px 10px; }
+.dock > .card { margin-bottom: 10px; }
+.composer { padding: 6px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
+.composer:focus-within { border-color: var(--link); }
+.composer textarea { display: block; width: 100%; max-height: 220px; padding: 10px 14px 4px; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; resize: none; field-sizing: content; }
+.composer textarea::placeholder { color: var(--fg-2); opacity: 1; }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 6px; }
+.picker { min-width: 0; }
+.picker select { max-width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
+.picker select:hover:not(:disabled) { background: var(--hover); }
+.round { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+.round:disabled { background: var(--hover); color: var(--fg-2); cursor: default; }
+.fine { margin-top: 8px; font-size: 12.5px; text-align: center; }
+.switch .actions { flex: none; align-items: center; justify-content: flex-end; }

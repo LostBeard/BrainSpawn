@@ -59,7 +59,7 @@ public class LookTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site);
         await app.Context.AddInitScriptAsync($"Object.defineProperty(Navigator.prototype, 'userAgent', {{ get: () => '{browser}' }});");
         await app.Page.ReloadAsync();
-        await Assertions.Expect(app.Page.GetByText("Read the plan")).ToHaveAttributeAsync("target", "_blank"); // a website visitor's links are plain links
+        await Assertions.Expect(app.Page.Locator("#composer")).ToBeVisibleAsync();
         await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveCountAsync(offered ? 1 : 0);
         if (offered) await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveAttributeAsync("href", "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe");
         await app.ShotAsync(offered ? "home-windows" : "home-other");
