@@ -26,13 +26,25 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Lazy<Device> _chip;
     readonly string _folder;
     readonly Action<string> _log;
+    Accelerator? _accelerator;
     Engine? _engine;
+    int _answering;
 
     // One for the whole process, never disposed. Looking for devices starts every driver, and on a computer with an older Intel and an older NVIDIA driver (31.0.101.2145
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(Accelerator Accelerator, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs);
+    sealed record Engine(int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await Registry.DisposeAsync();
+            await Residency.DisposeAsync();
+        }
+    }
+
+    /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
+    public int LongestChat { get; set; }
 
     /// <param name="folder">Where downloaded models are kept.</param>
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
@@ -67,27 +79,38 @@ public sealed class NativeBrain : IAsyncDisposable
         var chip = await Task.Run(() => _chip.Value);
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
-        var memory = MemoryFor(chip);
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
         return new(Describe(chip), large, [.. ModelCatalogue.All.Select(m =>
         {
             var here = files.GetValueOrDefault(KeyOf(m));
-            return new ModelState(m.Name, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom, m.Memory > memory);
+            return new ModelState(m.Name, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat));
         })]);
     }
 
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
 
+    /// <summary>
+    /// How much of a chat a model gets to see: as much as was chosen, or what fits. By itself it leaves a good part of a chip to the screen and to other programs, and does not
+    /// take gigabytes of ordinary memory.
+    /// </summary>
+    static int ChatFor(ModelInfo model, Device chip, int chosen)
+    {
+        var processor = chip.AcceleratorType == AcceleratorType.Velocity;
+        return chosen > 0 ? model.ChatWithin(MemoryFor(chip), chosen)
+            : processor ? model.ChatWithin(MemoryFor(chip), 8192)
+            : model.ChatWithin((long)(chip.MemorySize * 0.7), ModelCatalogue.ChatLengths[^1]);
+    }
+
     string KeyOf(ModelInfo model) => new HttpClientModelSource(_http, _store).CacheKey(model.Repo, model.File);
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
-    public async Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        await InWordsAsync((await StartAsync()).Window.TryHandleAsync(method, path, body, answer), body);
+    public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, answer), body));
 
     /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
-    public async Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        await InWordsAsync((await StartAsync()).Programs.TryHandleAsync(method, path, body, answer), body);
+    public Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, answer), body));
 
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body)
@@ -98,23 +121,35 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : "The model";
-            throw new InsufficientMemoryException($"{ModelCatalogue.Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, or close other programs that use the graphics chip.", ex);
+            throw new InsufficientMemoryException($"{ModelCatalogue.Find(name)?.Title ?? name} is too large for the memory of {Describe(_chip.Value)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
         }
     }
 
-    async Task<Engine> StartAsync()
+    /// <summary>Starts the engine for the first request, and again when the settings have changed and nobody is waiting for an answer of the old one.</summary>
+    async Task<bool> UseAsync(Func<Engine, Task<bool>> use)
     {
-        if (_engine is { } running) return running;
+        Engine engine;
         await _starting.WaitAsync();
-        try { return _engine ??= await Task.Run(Start); }
+        try
+        {
+            if (_engine is { } old && old.LongestChat != LongestChat && Volatile.Read(ref _answering) == 0)
+            {
+                _engine = null;
+                await old.DisposeAsync();
+            }
+            engine = _engine ??= await Task.Run(Start);
+            Interlocked.Increment(ref _answering);
+        }
         finally { _starting.Release(); }
+        try { return await use(engine); }
+        finally { Interlocked.Decrement(ref _answering); }
     }
 
     Engine Start()
     {
         var clock = Stopwatch.StartNew();
-        var chip = _chip.Value;
-        var accelerator = chip.CreateAccelerator(Devices.Value);
+        var (chip, longest) = (_chip.Value, LongestChat);
+        var accelerator = _accelerator ??= chip.CreateAccelerator(Devices.Value);
         var source = new HttpClientModelSource(_http, _store);
         var progress = new AiProgressTracker(source);
         var provider = new HubModelProvider(source, _http, ModelCatalogue.All.Select(m => new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About)));
@@ -123,10 +158,11 @@ public sealed class NativeBrain : IAsyncDisposable
             ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
             : null);
         var residency = new ModelResidency(accelerator) { Log = _log };
-        var registry = new ModelRegistry(provider, accelerator, ModelCatalogue.LongestChat, residency);
-        var engine = new AiChatEngine(registry) { PerfLog = _log };
+        var registry = new ModelRegistry(provider, accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => ModelCatalogue.Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
+        // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
+        var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096 };
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(accelerator, residency, registry,
+        return new(longest, residency, registry,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion });
     }
@@ -146,11 +182,8 @@ public sealed class NativeBrain : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _starting.WaitAsync();
-        if (_engine is { } running)
-        {
-            await running.Registry.DisposeAsync();
-            running.Accelerator.Dispose();
-        }
+        if (_engine is { } running) await running.DisposeAsync();
+        _accelerator?.Dispose();
         _http.Dispose();
     }
 }

@@ -9,6 +9,17 @@
         <label class="switch"><span><strong>Keep running when the window is closed</strong><span class="note">BrainSpawn stays in the tray. Quit it from the tray icon's menu.</span></span><input type="checkbox" id="close-to-tray" checked="@state.CloseToTray" @onchange="e => ChangeAsync(new(CloseToTray: (bool)e.Value!))" /></label>
     </div>
 
+    <h2>Models</h2>
+    <div class="card list">
+        <div class="switch">
+            <span><strong>Longest chat</strong><span class="note">How much of a chat a model sees. More takes more graphics memory; where it does not fit, a model gets what fits, and the Models page says how much. Claude Code fills about 12,000 tokens with its own instructions alone.</span></span>
+            <select id="longest-chat" class="select" aria-label="Longest chat" @onchange="e => ChangeAsync(new(LongestChat: int.Parse(e.Value!.ToString()!)))">
+                <option value="0" selected="@(state.LongestChat == 0)">Automatic</option>
+                @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
+            </select>
+        </div>
+    </div>
+
     <h2>Other programs</h2>
     <div class="card list">
         <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs that work with Ollama, OpenAI or Claude, on this computer only. Websites are refused.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>

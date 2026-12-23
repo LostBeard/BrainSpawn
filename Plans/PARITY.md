@@ -39,7 +39,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | OpenAI chat completions, Anthropic messages | yes | M1 |
 | OpenAI responses, embeddings, audio | no | M1 |
-| **Ollama-compatible server** | part: chat, generate, tags, show; pull, delete, ps and embed missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
+| **Ollama-compatible server** | part: chat, generate, tags, show, pull, delete, ps; embed missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | no | M1 |
 | Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M3 |
 | One command to start Claude Code or Codex on a local model | no | M6 |

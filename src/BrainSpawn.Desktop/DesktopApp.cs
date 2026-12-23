@@ -28,11 +28,11 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public DesktopState State => new(
         _updater.Version ?? Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0],
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat);
 
     public void Run(bool openWindow)
     {
-        _brain = new NativeBrain(Path.Combine(_data.Path, "models"), DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
+        _brain = new NativeBrain(Path.Combine(_data.Path, "models"), DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = _data.Settings.LongestChat };
         _api = new ApiHost(_brain, _data, DesktopLog.Write);
         _ = Task.Run(_api.ApplyAsync);
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _brain).GetAwaiter().GetResult();
@@ -118,7 +118,9 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.AutoUpdate = change.AutoUpdate ?? s.AutoUpdate;
             s.Api = change.Api ?? s.Api;
             s.ApiPort = change.ApiPort ?? s.ApiPort;
+            s.LongestChat = change.LongestChat ?? s.LongestChat;
         });
+        _brain!.LongestChat = _data.Settings.LongestChat;
         if (change.Api is not null || change.ApiPort is not null) await _api!.ApplyAsync();
     }
 

@@ -14,6 +14,8 @@ public sealed class HostSettings
     public bool Api { get; set; } = true;
     /// <summary>The port for that. Ollama's own by default, so that programs made for Ollama find it.</summary>
     public int ApiPort { get; set; } = ApiServer.OllamasPort;
+    /// <summary>The most a model gets to see of a chat, in tokens. 0: what the graphics chip has room for.</summary>
+    public int LongestChat { get; set; }
     /// <summary>Look for updates by itself.</summary>
     public bool AutoUpdate { get; set; } = true;
 }

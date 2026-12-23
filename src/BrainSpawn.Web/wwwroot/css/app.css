@@ -164,6 +164,8 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .picker { min-width: 0; }
 .picker select { max-width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
 .picker select:hover:not(:disabled) { background: var(--hover); }
+.select { flex: none; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+.select:hover { background: var(--hover); }
 .round { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
 .round:disabled { background: var(--hover); color: var(--fg-2); cursor: default; }
 .fine { margin-top: 8px; font-size: 12.5px; text-align: center; }

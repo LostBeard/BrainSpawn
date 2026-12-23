@@ -47,7 +47,7 @@ There is one protocol and one UI. `BrainClient` speaks routes, and a route does 
 | Desktop window | Native, in the desktop process | HTTP on loopback |
 | Any member of a hive | Another device's Brain | A Swarm session over WebRTC (`HiveAiClient`) |
 
-At start the Web app asks its own origin for `/brain/info`. An answer means it was served by the desktop app; none means it starts its own worker.
+The desktop app writes a line into the page it serves (`meta name="brainspawn-host"`), so the page knows without asking. Without it the page starts its own worker.
 
 **Why HTTP for the desktop, and not Photino message calls:** SpawnGen ships this shape, streaming and binary bodies work as they are, and a phone or second PC
 uses the identical routes. Photino messages would be a second path to test for the same result.
@@ -90,6 +90,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 
 - If Ollama already holds 11434, say so and offer another port. Never fail silently.
 - API keys: optional on loopback, **required** on the network. Stored hashed, shown once, revocable.
+- Other programs use only what is on the disk, as with Ollama: a download happens when one asks for it ("pull"), never as a side effect of a question.
+- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had.
 - Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.
 
 ## Models
@@ -99,7 +101,10 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
 - **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
-- **Browser:** OPFS, streamed to the GPU without entering the .NET heap, with quota shown.
+- **Browser:** OPFS, streamed to the GPU without entering the .NET heap. Chrome invents its quota number, so room is checked by reserving it and giving it back.
+- **Length of a chat:** its cache is allocated when the model loads, 41 to 147 KB per token for the models offered now. In the browser 4,096 tokens; on the desktop as much as fits into 70%
+  of the chip's memory (up to 32,768), or what the user chose if that fits into 85%. Measured on a 2 GB card: 8,192 tokens fit with Qwen3 0.6B, 10,240 do not. Speed does not depend on it.
+- **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
 
 ## Assistants
 
@@ -217,7 +222,7 @@ This plan was written from public documentation only.
 - Pages refuses files over 100 MB and cannot set headers. SpawnGen's `gzboot.sh` solves the first; the service worker our ML demo uses solves the second (multi-threaded Wasm needs it, WebGPU does not).
 - Models never come from Pages: Hugging Face and models.spawndev.com, as now.
 - If Pages becomes the limit, R2 with a small Worker is the next step; nothing in the app depends on the host.
-- Published AOT: in the browser an interpreted build is far slower. The SpawnDev.AI stack has never been verified trimmed or AOT, so M0 tests it.
+- Published trimmed, not AOT: the heavy work runs in WebGPU shaders, and AOT makes the files much larger. With the AI libraries the site has about 25 MB of files.
 
 ## Library work
 
@@ -227,7 +232,8 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 
 | Need | Today |
 |---|---|
-| Ollama: `/api/pull`, `/api/delete`, `/api/ps`, `/api/copy`, `/api/embed`, `/api/embeddings` | Missing. `OllamaModelInstaller` can already do the pull. |
+| Ollama: `/api/copy`, `/api/embed`, `/api/embeddings` | Missing. `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
+| One tool result that is longer than the context | The decoder cuts the beginning of the prompt, system prompt included. The result should be shortened instead. |
 | OpenAI: `/v1/embeddings`, `/v1/responses`, `/v1/completions`, `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing |
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |

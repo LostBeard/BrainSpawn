@@ -113,6 +113,27 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task The_longest_chat_is_chosen_in_the_settings_and_kept()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync("Sees the last 1,500 words or so of a chat");
+        await ShotAsync(page, "desktop-models-chat");
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        var choice = page.Locator("#longest-chat");
+        await Assertions.Expect(choice).ToHaveValueAsync("0");
+        await choice.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-longest-chat");
+        await choice.SelectOptionAsync("8192");
+        await Assertions.Expect(page.Locator("[role=alert]")).ToHaveCountAsync(0);
+        await page.ReloadAsync(); // asks the desktop again
+        await Assertions.Expect(choice).ToHaveValueAsync("8192");
+        Assert.Contains("\"longestChat\": 8192", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
+    }
+
+    [Fact]
     public async Task Closing_the_window_leaves_it_running_and_a_second_start_brings_the_window_back()
     {
         await using var rig = new DesktopRig();

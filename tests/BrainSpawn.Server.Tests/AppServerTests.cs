@@ -59,10 +59,10 @@ public sealed class ServerRig : IAsyncDisposable
 
     public sealed class Desktop : IDesktopHost
     {
-        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null));
+        public DesktopState State { get; private set; } = new("1.0.0", true, false, true, true, new("idle"), new(true, 11434, null, null), 0);
         public Task ChangeAsync(DesktopChange change)
         {
-            State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray };
+            State = State with { CloseToTray = change.CloseToTray ?? State.CloseToTray, LongestChat = change.LongestChat ?? State.LongestChat };
             return Task.CompletedTask;
         }
         public void CheckForUpdates() { }
@@ -90,6 +90,16 @@ public class AppServerTests
         using var response = await window.SendAsync(Change(rig.Server.Address));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(rig.Host.State.CloseToTray);
+
+        async Task<HttpStatusCode> LongestAsync(int tokens)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/brain/desktop") { Content = JsonContent.Create(new DesktopChange(LongestChat: tokens)), Headers = { { "Origin", rig.Server.Address } } };
+            using var answer = await window.SendAsync(request);
+            return answer.StatusCode;
+        }
+        Assert.Equal((HttpStatusCode.OK, 8192), (await LongestAsync(8192), rig.Host.State.LongestChat));
+        Assert.Equal((HttpStatusCode.BadRequest, 8192), (await LongestAsync(5_000_000), rig.Host.State.LongestChat)); // no computer has room for that
+        Assert.Equal((HttpStatusCode.OK, 0), (await LongestAsync(0), rig.Host.State.LongestChat));
     }
 
     [Theory]

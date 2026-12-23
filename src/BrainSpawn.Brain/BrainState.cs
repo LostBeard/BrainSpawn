@@ -12,7 +12,8 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Complete">All of it is, and it is ready to use.</param>
 /// <param name="Fits">What is missing fits on the disk.</param>
 /// <param name="TooLarge">The chip has not enough memory to run it.</param>
-public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false);
+/// <param name="Chat">How much of a chat it sees on this chip, in tokens. 0 when nobody asked.</param>
+public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]

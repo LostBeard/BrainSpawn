@@ -57,6 +57,44 @@ public sealed class BrainTests(ITestOutputHelper output)
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.DataPath, "*", SearchOption.AllDirectories), f => new FileInfo(f).Length > 100_000);
     }
 
+    /// <summary>The first two rows are measured: on a GeForce 940MX (2 GB) Qwen3 0.6B ran with 8,192 tokens, and with 10,240 there was no memory left.</summary>
+    [Theory]
+    [InlineData("qwen3:0.6b-q8_0", 1.825, 32768, 8192)]
+    [InlineData("qwen3:0.6b-q8_0", 1.5, 32768, 4096)]
+    [InlineData("qwen3:0.6b-q8_0", 5.6, 32768, 32768)]
+    [InlineData("qwen3:0.6b-q8_0", 5.6, 8192, 8192)]
+    [InlineData("qwen3:4b-q4_k_m", 5.6, 32768, 16384)]
+    [InlineData("smollm2:360m-instruct-q8_0", 5.6, 32768, 8192)] // it was made for no more
+    [InlineData("qwen3:4b-q4_k_m", 1.5, 32768, 4096)]            // too large for the chip in any case
+    [InlineData(Toy, 5.6, 32768, 2048)]
+    [InlineData(Toy, 5.6, 512, 512)]
+    public void A_chat_gets_as_long_as_the_memory_allows(string model, double gigabytes, int most, int expected) =>
+        Assert.Equal(expected, ModelCatalogue.Find(model)!.ChatWithin((long)(gigabytes * 1e9), most));
+
+    [Fact]
+    public async Task Another_longest_chat_counts_from_the_next_answer_and_breaks_none()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        async Task<int> LengthAsync() => (await window.GetFromJsonAsync<JsonElement>("/brain/ai/api/ps")).GetProperty("models")[0].GetProperty("context_length").GetInt32();
+        async Task<int> SaidAsync() => (await window.GetFromJsonAsync("/brain/models", BrainJson.Default.BrainState))!.Models.Single(m => m.Name == Toy).Chat;
+
+        using var response = await window.SendAsync(Ask(window, Toy, tokens: 300), HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        Assert.NotNull(await reader.ReadLineAsync());
+        rig.Brain.LongestChat = 512; // in the middle of an answer
+        Assert.Equal(2048, await LengthAsync());
+        var last = "";
+        while (await reader.ReadLineAsync() is { } line) last = line;
+        Assert.Contains("\"done\":true", last);
+
+        using (var next = await window.SendAsync(Ask(window, Toy, tokens: 5))) Assert.Contains("\"done\":true", await next.Content.ReadAsStringAsync());
+        Assert.Equal((512, 512), (await LengthAsync(), await SaidAsync()));
+        rig.Brain.LongestChat = 0;
+        using (var again = await window.SendAsync(Ask(window, Toy, tokens: 5))) Assert.Contains("\"done\":true", await again.Content.ReadAsStringAsync());
+        Assert.Equal((2048, 2048), (await LengthAsync(), await SaidAsync()));
+    }
+
     [Fact]
     public async Task The_engine_needs_the_key_and_knows_its_models()
     {

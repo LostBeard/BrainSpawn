@@ -10,7 +10,7 @@
             var state = _here.GetValueOrDefault(model.Name);
             var file = state is { Bytes: > 0 } ? state : null;
             <div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(file is null ? "no" : file.Complete ? "yes" : "part")">
-                <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@model.Size@(file is null ? "" : file.Complete ? ", on this device" : $", {ModelInfo.InWords(file.Bytes)} of it downloaded")</span></span>
+                <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@model.Size@(file is null ? "" : file.Complete ? ", on this device" : $", {ModelInfo.InWords(file.Bytes)} of it downloaded")@(state is { TooLarge: false, Chat: > 0 } ? $". Sees the last {state.Chat * 3 / 4 / 500 * 500:N0} words or so of a chat" : "")</span></span>
                 <span class="actions">
                     @if (file is not null) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
                     @if (Brain.Model == model) { <span class="tag">In use</span> }

@@ -2,8 +2,8 @@
 
 Run, serve, train and share AI models on your own devices. One app, in a browser tab or on the desktop.
 
-> **Status: just started.** There is no chat yet. What exists is the app itself, in the browser and on the Windows desktop, and a
-> [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
+> **Status: early preview.** You can chat with a few small models, in the browser or on the Windows desktop, and other programs can use the desktop's models. Assistants, the hive,
+> pictures and training are not there yet. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
 ## Get it
 
@@ -11,11 +11,18 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **Windows 10 and 11:** download [the installer](https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe) and run it. It needs no administrator rights and
   keeps itself up to date. The preview is not signed yet, so Windows warns that it does not know the program: choose *More info*, then *Run anyway*. You remove it like any other app.
 
+## What it does now
+
+- **Chat** with local models from 0.4 to 2.5 GB: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Nothing you write leaves your device.
+- **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
+- A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
+
+Small models make things up. Check what matters.
+
 ## What it will be
 
-- **Chat** with local models, in the browser on WebGPU or natively on CUDA and OpenCL.
+- **More models**: search, and those that other programs have already downloaded.
 - **Assistants** with their own persona, voice, tools and memory.
-- **An AI server** other apps can use: Ollama, OpenAI and Anthropic compatible, plus MCP.
 - **Create** images, video and speech.
 - **Train** LoRA adapters on your own data.
 - **A hive**: your PC, laptop and phone share their models with each other.
@@ -24,6 +31,20 @@ Built in C# on [SpawnDev.AI](https://github.com/LostBeard/SpawnDev.AI), [SpawnDe
 [SpawnDev.Hive](https://github.com/LostBeard/SpawnDev.Hive). No Python and no native inference binaries.
 
 SpawnDev projects are built and maintained by the SpawnDev development team, which uses AI agents in its daily work.
+
+## Use it from other programs
+
+The desktop app answers on `http://127.0.0.1:11434`, the address programs made for Ollama look for. If Ollama itself is running, BrainSpawn says so in its settings, where you can choose
+another port or turn this off. Only programs on the same computer can reach it, and requests from websites are refused.
+
+| Program | Setting |
+|---|---|
+| Made for Ollama, and `ollama` itself (`OLLAMA_HOST`) | `http://127.0.0.1:11434` |
+| Made for OpenAI | base address `http://127.0.0.1:11434/v1`, any text as the key |
+| Claude Code | `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`, any text as `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL`, for example `qwen3:4b-q4_k_m` |
+
+They see the models that are on your computer, and can download the others by name (`ollama pull qwen3:0.6b-q8_0`). Claude Code's own instructions fill about 12,000 tokens, so it needs
+a graphics card with room for more than that: *Settings, Longest chat*. The small models offered now are no match for its tasks.
 
 ## Build and test
 
@@ -41,7 +62,10 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 ## Privacy
 
-BrainSpawn sends nothing about you or your use of it anywhere. The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
+BrainSpawn sends nothing about you or your use of it anywhere: chats and models stay on your device. It connects to the internet for two things:
+
+- Downloading a model, after you agree or when a program you use asks for it: from models.spawndev.com, or from Hugging Face when it is not there. As with any download, they see your address.
+- The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## Code signing policy
 

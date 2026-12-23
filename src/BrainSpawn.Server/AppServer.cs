@@ -90,6 +90,7 @@ public sealed class AppServer : IAsyncDisposable
             app.MapPost("/brain/desktop", async (DesktopChange change) =>
             {
                 if (change.ApiPort is < 1024 or > 65535) return Results.BadRequest(); // the lower ones belong to the system
+                if (change.LongestChat is { } chat and not 0 && !ModelCatalogue.ChatLengths.Contains(chat)) return Results.BadRequest();
                 await desktop.ChangeAsync(change);
                 return Results.Ok(desktop.State);
             });
