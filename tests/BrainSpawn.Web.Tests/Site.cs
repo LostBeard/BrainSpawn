@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -26,7 +27,7 @@ public sealed class Site : IAsyncLifetime
     {
         Url = Environment.GetEnvironmentVariable("BRAINSPAWN_URL") is { Length: > 0 } live ? live.TrimEnd('/') + "/" : await ServeAsync();
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+        Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
         {
             // "chromium" is the full browser. The default would be the headless shell, which has no WebGPU.
             Channel = Environment.GetEnvironmentVariable("BROWSER_CHANNEL") ?? "chromium",
@@ -113,4 +114,37 @@ public sealed class AppRig : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await Context.DisposeAsync();
+}
+
+/// <summary>
+/// A real Mac on BrowserStack (Apple Silicon, so real WebGPU) instead of the browser here: BRAINSPAWN_REMOTE=mac, with BRAINSPAWN_URL set to a
+/// public address. The credentials are BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY, and never appear in an error message.
+/// </summary>
+static class BrowserStack
+{
+    public static bool Wanted => Environment.GetEnvironmentVariable("BRAINSPAWN_REMOTE") == "mac";
+
+    public static async Task<IBrowser> ConnectAsync(IPlaywright playwright)
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BRAINSPAWN_URL"))) throw new InvalidOperationException("BRAINSPAWN_REMOTE needs BRAINSPAWN_URL: the Mac cannot reach this machine.");
+        var (user, key) = (Credential("BROWSERSTACK_USERNAME"), Credential("BROWSERSTACK_ACCESS_KEY"));
+        var caps = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["browser"] = "chrome", ["browser_version"] = "latest", ["os"] = "OS X", ["os_version"] = "Golden Gate",
+            ["name"] = "BrainSpawn.Web.Tests", ["build"] = "BrainSpawn",
+            ["browserstack.username"] = user, ["browserstack.accessKey"] = key, ["browserstack.idleTimeout"] = "300",
+        });
+        try
+        {
+            return await playwright.Chromium.ConnectAsync("wss://cdp.browserstack.com/playwright?caps=" + Uri.EscapeDataString(caps), new() { Timeout = 180_000 });
+        }
+        catch (PlaywrightException ex)
+        {
+            var message = ex.Message;
+            foreach (var secret in new[] { user, key }) message = message.Replace(secret, "***").Replace(Uri.EscapeDataString(secret), "***");
+            throw new InvalidOperationException("BrowserStack: " + message); // without the original, which holds the address with the key
+        }
+    }
+
+    static string Credential(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : throw new InvalidOperationException(name + " is not set.");
 }
