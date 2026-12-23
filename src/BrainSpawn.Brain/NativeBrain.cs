@@ -27,6 +27,10 @@ public sealed class NativeBrain : IAsyncDisposable
     string _folder;
     readonly Action<string> _log;
     readonly OtherModels _others;
+    readonly AddedModels _added;
+    readonly Downloads _downloads;
+    HttpClientModelSource _source = null!;
+    HubModelProvider _provider = null!;
     Accelerator? _accelerator;
     Engine? _engine;
     int _answering;
@@ -59,12 +63,75 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="folder">Where downloaded models are kept.</param>
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
     /// <param name="others">Finds the models of other programs. Null looks where Ollama, LM Studio and Hugging Face's tools keep theirs.</param>
-    public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
+    /// <param name="added">The file that remembers which models the user has added. Null: they are forgotten at the end.</param>
+    public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null)
     {
         _others = new(others ?? LocalModels.FindAll, log);
+        _added = new(added, log);
+        _downloads = new((model, report, stop) => _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop), log);
         (_folder, _log, _store, _chip) = (Path.GetFullPath(folder), log, new FileModelStore(folder), new(() => ChooseChip(device)));
         Directory.CreateDirectory(_folder);
+        Open();
     }
+
+    static HubModelOption Option(ModelInfo m) => new(m.Name, m.Repo, m.File, m.Bytes, m.About);
+
+    /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
+    void Open()
+    {
+        _source = new(_http, _store);
+        _provider = new(_source, _http, ModelCatalogue.All.Concat(_added.All).Select(Option))
+        {
+            HuggingFace = new(_http),
+            OnFound = found => _added.Put(ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
+            OnDeleted = name => { if (_added.Find(name) is not null) { _added.Remove(name); _provider.Remove(name); } }, // by another program: our own way is DeleteAsync
+            RefusePull = (model, missing, _) => Task.FromResult(new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
+                ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
+                : null),
+        };
+    }
+
+    /// <summary>Remembers a model from Hugging Face. It is not downloaded yet.</summary>
+    public void Add(ModelInfo model)
+    {
+        if (!model.Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) || model.Repo.Split('/') is not [{ Length: > 0 }, { Length: > 0 }] || !model.File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || model.Bytes <= 0)
+            throw new ArgumentException("This is not a model of Hugging Face.");
+        _added.Put(model);
+        _provider.Add(Option(model));
+    }
+
+    /// <summary>Downloads one of our models or an added one, after those that were asked for before. <see cref="StateAsync"/> says how far it is.</summary>
+    public async Task<bool> DownloadAsync(string name)
+    {
+        if (Ours(name) is not { } model) return false;
+        await _starting.WaitAsync(); // a move looks for downloads and begins under this lock
+        try
+        {
+            if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
+            _downloads.Start(model);
+        }
+        finally { _starting.Release(); }
+        return true;
+    }
+
+    public Task StopDownloadAsync(string name) => _downloads.StopAsync(name);
+
+    /// <summary>A model that was pulled by another program came without its facts. They are in the file.</summary>
+    ModelInfo? Added(string name)
+    {
+        if (_added.Find(name) is not { CachePerToken: 0 } model || !File.Exists(Path.Combine(_folder, KeyOf(model)))) return _added.Find(name);
+        try
+        {
+            using var file = new FileStream(Path.Combine(_folder, KeyOf(model)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var header = SpawnDev.ILGPU.ML.GGUF.GGUFParser.ParseHeader(file);
+            model = model with { CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = (int)Math.Clamp(header.ContextLength, 1, int.MaxValue) };
+            _added.Put(model);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { } // not all of its start is here yet
+        return model;
+    }
+
+    ModelInfo? Ours(string name) => ModelCatalogue.Find(name) ?? Added(name);
 
     static readonly AcceleratorType[] Best = [AcceleratorType.Cuda, AcceleratorType.OpenCL, AcceleratorType.Velocity];
 
@@ -92,20 +159,20 @@ public sealed class NativeBrain : IAsyncDisposable
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
-        return new(Describe(chip), large, [.. ModelCatalogue.All.Select(m =>
+        return new(Describe(chip), large, [.. ModelCatalogue.All.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
         {
             var here = files.GetValueOrDefault(KeyOf(m));
             return !here.Complete && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
                 : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
-        }), .. others.Where(o => !ModelCatalogue.All.Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner) with { Other = o.Model })]);
+        }), .. others.Where(o => !ModelCatalogue.All.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat), owner);
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Find(m.Name) is null ? m : null, _downloads.Of(m.Name));
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
-    ModelInfo? Find(string name) => ModelCatalogue.Find(name) ?? _others.Find(name);
+    ModelInfo? Find(string name) => Ours(name) ?? _others.Find(name);
 
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
@@ -116,13 +183,14 @@ public sealed class NativeBrain : IAsyncDisposable
     /// </summary>
     static int ChatFor(ModelInfo model, Device chip, int chosen)
     {
+        if (model.CachePerToken == 0) return Math.Min(ModelCatalogue.ShortestChat, model.LongestChat); // what a longer one costs is not known yet
         var processor = chip.AcceleratorType == AcceleratorType.Velocity;
         return chosen > 0 ? model.ChatWithin(MemoryFor(chip), chosen)
             : processor ? model.ChatWithin(MemoryFor(chip), 8192)
             : model.ChatWithin((long)(chip.MemorySize * 0.7), ModelCatalogue.ChatLengths[^1]);
     }
 
-    string KeyOf(ModelInfo model) => new HttpClientModelSource(_http, _store).CacheKey(model.Repo, model.File);
+    string KeyOf(ModelInfo model) => _source.CacheKey(model.Repo, model.File);
 
     /// <summary>
     /// Moves the downloaded models to another folder and keeps them there from now on. Throws an <see cref="IOException"/> with a sentence for the user when that is not
@@ -135,7 +203,7 @@ public sealed class NativeBrain : IAsyncDisposable
         try
         {
             if (Moving is not null) throw new IOException("The models are being moved already.");
-            if (Volatile.Read(ref _answering) > 0) throw new IOException("A model is answering or being downloaded right now. Try again when that is done.");
+            if (_downloads.Busy || Volatile.Read(ref _answering) > 0) throw new IOException("A model is answering or being downloaded right now. Try again when that is done.");
             if (_engine is { } old)
             {
                 _engine = null;
@@ -152,6 +220,7 @@ public sealed class NativeBrain : IAsyncDisposable
             await ModelsFolder.CopyAsync(from, to, SpareRoom, share => Moving = share, stop);
             keep(to);
             (_folder, _store) = (to, new FileModelStore(to));
+            Open();
             _log($"moved {files.Length} files from {from} to {to}");
             foreach (var file in files)
                 try { File.Delete(file); }
@@ -207,13 +276,9 @@ public sealed class NativeBrain : IAsyncDisposable
         var clock = Stopwatch.StartNew();
         var (chip, longest) = (_chip.Value, LongestChat);
         var accelerator = _accelerator ??= chip.CreateAccelerator(Devices.Value);
-        var source = new HttpClientModelSource(_http, _store);
-        var progress = new AiProgressTracker(source);
-        var provider = new HubModelProvider(source, _http, ModelCatalogue.All.Select(m => new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About)));
+        var provider = _provider;
+        var progress = new AiProgressTracker(_source);
         provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
-        provider.RefusePull = (model, missing, _) => Task.FromResult(new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
-            ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
-            : null);
         var residency = new ModelResidency(accelerator) { Log = _log };
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
@@ -229,16 +294,25 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static string Gigabytes(long bytes) => FormattableString.Invariant($"{bytes / 1e9:0.0} GB");
 
-    /// <summary>Removes a downloaded model from the chip and from the disk.</summary>
-    public async Task DeleteAsync(ModelInfo model)
+    /// <summary>Removes a downloaded model from the chip and from the disk, and an added one from the list. False when it is not ours.</summary>
+    public async Task<bool> DeleteAsync(string name)
     {
+        if (Ours(name) is not { } model) return false;
         if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
+        await _downloads.StopAsync(model.Name);
         if (_engine is { } running) await running.Registry.EvictAsync();
         await _store.RemoveAsync(KeyOf(model));
+        if (ModelCatalogue.Find(model.Name) is null)
+        {
+            _added.Remove(model.Name);
+            _provider.Remove(model.Name);
+        }
+        return true;
     }
 
     public async ValueTask DisposeAsync()
     {
+        await _downloads.StopAllAsync();
         await _starting.WaitAsync();
         if (_engine is { } running) await running.DisposeAsync();
         _accelerator?.Dispose();

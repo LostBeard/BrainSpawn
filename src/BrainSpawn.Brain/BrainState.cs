@@ -6,7 +6,7 @@ namespace BrainSpawn.Brain;
 /// <summary>What a native engine has to work with: its chip, and what is on its disk.</summary>
 /// <param name="Device">The chip that runs the models, "NVIDIA GeForce RTX 4070 (CUDA)".</param>
 /// <param name="Large">There is room in memory for a model of about 2 GB.</param>
-public sealed record BrainState(string Device, bool Large, List<ModelState> Models);
+public sealed record BrainState(string Device, bool Large, List<ModelState> Models, long Memory = 0);
 
 /// <param name="Bytes">How much of the model is on the disk.</param>
 /// <param name="Complete">All of it is, and it is ready to use.</param>
@@ -15,8 +15,10 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Chat">How much of a chat it sees on this chip, in tokens. 0 when nobody asked.</param>
 /// <param name="Owner">The other program whose file it is, "Ollama" for example. Null when BrainSpawn downloaded it or would.</param>
 /// <param name="Other">All about it when it is not one of <see cref="ModelCatalogue.All"/>.</param>
-public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null);
+/// <param name="Download">While it is being downloaded, and after that has failed.</param>
+public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, DownloadState? Download = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
+[JsonSerializable(typeof(List<ModelInfo>))]
 public sealed partial class BrainJson : JsonSerializerContext;

@@ -1,0 +1,82 @@
+@using SpawnDev.AI.Server
+@implements IDisposable
+@inject BrainClient Brain
+@inject HubSearch Search
+
+<h2 id="results-title">Results for "@Search.Searched"</h2>
+@if (Search.Busy) { <p class="note" role="status">Searching</p> }
+else if (Search.Error is { } error) { <p class="note" role="alert" id="search-error">@error</p> }
+else if (Search.Found.Count == 0) { <p class="note" role="status">Nothing was found@(Search.LeftOut > 0 ? " that can chat" : "").</p> }
+else
+{
+    <div class="card list" id="results">
+        @foreach (var repo in Search.Found)
+        {
+            <div class="result" @key="repo.Id" data-repo="@repo.Id">
+                <div class="switch">
+                    <span>
+                        <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]</strong>
+                        <span class="note">@Facts(repo)</span>
+                        @if (!HubSearch.IsKnown(repo)) { <span class="note">BrainSpawn has not been tried with this kind (@repo.Architecture). It may be slow, or not work.</span> }
+                    </span>
+                    <span class="actions">
+                        @if (repo.Gated) { <a class="button" href="@($"https://huggingface.co/{repo.Id}")" target="_blank" rel="noopener">Needs an account</a> }
+                        else { <button type="button" class="button" aria-expanded="@(_open == repo.Id ? "true" : "false")" @onclick="() => OpenAsync(repo.Id)">@(_open == repo.Id ? "Close" : "Choose")</button> }
+                    </span>
+                </div>
+                @if (_open == repo.Id)
+                {
+                    <div class="files">
+                        @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+                        else if (_files is not { } files) { <p class="note" role="status">Looking at its files</p> }
+                        else
+                        {
+                            var best = Search.Best(files.Models);
+                            @foreach (var model in files.Models.OrderByDescending(m => m == best)) { <ModelRow @key="model.Name" Model="model" Short="true" Tip="@(model == best ? "Good choice" : null)" /> }
+                            @if (files.Models.Count == 0) { <p class="note">None of its files can be read by BrainSpawn yet.</p> }
+                            else if (files.Unreadable > 0) { <p class="note">@files.Unreadable more @(files.Unreadable == 1 ? "file has a format" : "files have formats") that BrainSpawn cannot read yet.</p> }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+    @if (Search.LeftOut > 0) { <p class="note">@Search.LeftOut more @(Search.LeftOut == 1 ? "does" : "do") something else than chat.</p> }
+}
+
+@code {
+    string? _open, _error;
+    (IReadOnlyList<ModelInfo> Models, int Unreadable)? _files;
+
+    protected override void OnInitialized()
+    {
+        Search.Changed += StateHasChanged;
+        Brain.Changed += StateHasChanged; // the progress of a download in one of the rows
+    }
+
+    public void Dispose()
+    {
+        Search.Changed -= StateHasChanged;
+        Brain.Changed -= StateHasChanged;
+    }
+
+    async Task OpenAsync(string repo)
+    {
+        (_open, _error, _files) = (_open == repo ? null : repo, null, null);
+        if (_open is null) return;
+        try
+        {
+            var files = await Search.FilesAsync(repo);
+            if (_open == repo) _files = files;
+        }
+        catch (Exception ex) { if (_open == repo) _error = ex.Message; }
+    }
+
+    static string Facts(HubRepo repo) => string.Join(" · ", new[]
+    {
+        "by " + repo.Id[..repo.Id.IndexOf('/')],
+        repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
+        repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
+        $"{repo.Downloads:N0} downloads a month",
+    }.OfType<string>());
+}

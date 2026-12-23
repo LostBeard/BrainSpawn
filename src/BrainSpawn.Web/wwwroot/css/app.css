@@ -173,3 +173,14 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .round:disabled { background: var(--hover); color: var(--fg-2); cursor: default; }
 .fine { margin-top: 8px; font-size: 12.5px; text-align: center; }
 .switch .actions { flex: none; align-items: center; justify-content: flex-end; }
+.switch > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.switch strong .tag { margin-left: 8px; }
+.switch progress { appearance: none; display: block; width: 100%; height: 6px; margin: 8px 0 4px; border: 0; border-radius: 99px; background: var(--line); overflow: hidden; }
+.switch progress::-webkit-progress-bar { background: var(--line); }
+.switch progress::-webkit-progress-value { background: var(--accent); }
+.switch progress::-moz-progress-bar { background: var(--accent); }
+.search { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.search input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--fg); font: inherit; }
+.result + .result { border-top: 1px solid var(--line); }
+.files { margin: 0 0 14px 16px; padding-left: 16px; border-left: 2px solid var(--line); }
+.files > .note { padding: 8px 0; }

@@ -15,10 +15,23 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
 
     public ModelInfo Model { get; private set; } = ModelCatalogue.Find(store.Get(ModelKey)) ?? ModelCatalogue.Default;
 
-    /// <summary>Models that other programs have downloaded to this device, and that run on it. Known after <see cref="LookAsync"/>, in the desktop app only.</summary>
-    public IReadOnlyList<ModelInfo> Others { get; private set; } = [];
+    /// <summary>Models from Hugging Face that the user has added. Known after <see cref="LookAsync"/>, as the next ones.</summary>
+    public IReadOnlyList<ModelInfo> Added { get; private set; } = [];
 
-    public ModelInfo? Find(string? name) => ModelCatalogue.Find(name) ?? Others.FirstOrDefault(m => m.Name == name);
+    /// <summary>Models that other programs have downloaded to this device. In the desktop app only.</summary>
+    public IReadOnlyList<ModelInfo> FromOthers { get; private set; } = [];
+
+    /// <summary>What a model may take, in bytes, or 0 when nobody knows.</summary>
+    public long Memory { get; private set; }
+
+    public ModelInfo? Find(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).FirstOrDefault(m => m.Name == name);
+
+    public ModelState? StateOf(ModelInfo model) => _states.GetValueOrDefault(model.Name);
+
+    public bool TooLarge(ModelInfo model) => StateOf(model)?.TooLarge ?? (Memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > Memory);
+
+    /// <summary>Whether a model is being downloaded, or waits for that.</summary>
+    public bool Downloading => _states.Values.Any(s => s.Download is { Error: null });
 
     public void Choose(ModelInfo model)
     {
@@ -44,7 +57,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         try
         {
             var state = await engine.LookAsync();
-            (Missing, Device) = (state.Missing, state.Device);
+            (Missing, Device, Memory) = (state.Missing, state.Device, state.Memory);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) Model = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -98,13 +111,14 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
             _ => null,
         };
 
-    static string Left(double? seconds) => seconds switch { null => "", < 90 => $", about {Math.Max(1, seconds.Value):0} s left", _ => $", about {seconds / 60:0} min left" };
+    public static string Left(double? seconds) => seconds switch { null => "", < 90 => $", about {Math.Max(1, seconds.Value):0} s left", _ => $", about {seconds / 60:0} min left" };
 
     /// <summary>What is on this device, by model name. A download that was broken off is there too: it goes on where it stopped.</summary>
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         _states = await engine.OnDeviceAsync();
-        Others = [.. _states.Values.Where(s => !s.TooLarge).Select(s => s.Other).OfType<ModelInfo>()];
+        Added = [.. _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>()];
+        FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
         if (Find(store.Get(ModelKey)) is { } chosen) Model = chosen;
         else if (Find(Model.Name) is null) Model = ModelCatalogue.Default;
@@ -112,11 +126,27 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         return _states;
     }
 
+    /// <summary>Starts the download the user has just asked for, of one of our models or of another one from Hugging Face. Throws an <see cref="IOException"/> with a sentence when it cannot.</summary>
+    public async Task DownloadAsync(ModelInfo model)
+    {
+        if (ModelCatalogue.Find(model.Name) is null) await engine.AddAsync(model);
+        if (await ShortOfRoomAsync(model) is { } shortage) { await OnDeviceAsync(); throw new IOException(shortage); }
+        Agree(model);
+        await engine.DownloadAsync(model);
+        await OnDeviceAsync();
+    }
+
+    public async Task StopDownloadAsync(ModelInfo model)
+    {
+        await engine.StopDownloadAsync(model);
+        await OnDeviceAsync();
+    }
+
     /// <summary>Removes the downloaded file, and the agreement with it: the next use asks again.</summary>
     public async Task DeleteAsync(ModelInfo model)
     {
         await engine.DeleteAsync(model);
         store.Set(AgreedKey, string.Join('|', (store.Get(AgreedKey) ?? "").Split('|').Where(n => n != model.Name)));
-        Changed?.Invoke();
+        await OnDeviceAsync();
     }
 }

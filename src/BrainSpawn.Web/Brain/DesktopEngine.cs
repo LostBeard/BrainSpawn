@@ -17,7 +17,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     public async Task<EngineState> LookAsync()
     {
         var state = await StateAsync();
-        return new(null, state.Large, state.Device);
+        return new(null, state.Large, state.Device, state.Memory);
     }
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync() => (await StateAsync()).Models.ToDictionary(m => m.Name);
@@ -85,10 +85,15 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         catch (Exception ex) when (ex is HttpRequestException or JsonException) { return null; } // no information is no failure
     }
 
-    public async Task DeleteAsync(ModelInfo model)
+    public Task AddAsync(ModelInfo model) => TellAsync(_http.PostAsJsonAsync("brain/models", model, BrainJson.Default.ModelInfo));
+    public Task DownloadAsync(ModelInfo model) => TellAsync(_http.PostAsync("brain/models/download?name=" + Uri.EscapeDataString(model.Name), null));
+    public Task StopDownloadAsync(ModelInfo model) => TellAsync(_http.DeleteAsync("brain/models/download?name=" + Uri.EscapeDataString(model.Name)));
+    public Task DeleteAsync(ModelInfo model) => TellAsync(_http.DeleteAsync("brain/models?name=" + Uri.EscapeDataString(model.Name)));
+
+    static async Task TellAsync(Task<HttpResponseMessage> request)
     {
-        using var response = await _http.DeleteAsync("brain/models?name=" + Uri.EscapeDataString(model.Name));
-        response.EnsureSuccessStatusCode();
+        using var response = await request;
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync() is { Length: > 0 } sentence ? sentence : $"The app answered {(int)response.StatusCode}.");
     }
 
     public void Dispose() => _http.Dispose();

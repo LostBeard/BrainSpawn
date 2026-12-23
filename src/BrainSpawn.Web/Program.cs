@@ -32,6 +32,7 @@ builder.Services.AddSingleton<WorkerEngine>();
 builder.Services.AddSingleton<DesktopEngine>();
 builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<DesktopClient>().Available ? services.GetRequiredService<DesktopEngine>() : services.GetRequiredService<WorkerEngine>());
 builder.Services.AddSingleton<BrainClient>();
+builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<ChatSession>();
 

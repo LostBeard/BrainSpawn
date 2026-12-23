@@ -14,12 +14,20 @@ static class BrainRoutes
     public static void MapBrain(this WebApplication app, NativeBrain brain)
     {
         app.MapGet("/brain/models", async () => Results.Json(await brain.StateAsync(), BrainJson.Default.BrainState));
-        app.MapDelete("/brain/models", async (string name) =>
+        // What cannot be done just now is said in a sentence for the page.
+        static async Task<IResult> TryAsync(Task<bool> work, IResult done)
         {
-            if (ModelCatalogue.Find(name) is not { } model) return Results.NotFound();
-            await brain.DeleteAsync(model);
-            return Results.NoContent();
+            try { return await work ? done : Results.NotFound(); }
+            catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
+        }
+        app.MapDelete("/brain/models", (string name) => TryAsync(brain.DeleteAsync(name), Results.NoContent()));
+        app.MapPost("/brain/models", (ModelInfo model) =>
+        {
+            try { brain.Add(model); return Results.NoContent(); }
+            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
         });
+        app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
+        app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
     }
 

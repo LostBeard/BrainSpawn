@@ -98,8 +98,11 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 
 - **Find:** Hugging Face search, the Ollama registry and models.spawndev.com, with a curated front page of models *we have verified*. Unverified architectures are marked,
   not hidden.
+  Done for Hugging Face (`HubSearch`, on the library's `HuggingFaceModels`): results that do not chat and files in formats the engine cannot read are left out and counted. The library is asked which
+  formats those are (`FusedDequantMatMul.Accepts`), because each version reads more: 5.8.62 refuses Q5_K, and with it Q4_K_S. Still open: models behind an account, the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
+  Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.
 - **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
   Done (`OtherModels`, on the library's `LocalModels`): the header of each file gives the length of its chats and what they cost in memory. Search models (BERT) are left out. Still open: models cut
   into several files, models that read pictures, and a folder of the user's own.

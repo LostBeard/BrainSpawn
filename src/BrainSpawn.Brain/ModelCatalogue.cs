@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using SpawnDev.AI.Server;
+using SpawnDev.ILGPU.ML.GGUF;
 
 namespace BrainSpawn.Brain;
 
@@ -7,7 +9,7 @@ namespace BrainSpawn.Brain;
 /// <param name="CachePerToken">What it keeps in memory of each token of a chat, in bytes: layers x key/value heads x (key + value length) x 2, from the file's header.</param>
 /// <param name="LongestChat">In tokens, about three quarters of a word each: the longest chat it was made for, its answer included.</param>
 /// <param name="LongestAnswer">In tokens.</param>
-public sealed record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048)
+public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048)
 {
     public string Size => InWords(Bytes);
 
@@ -20,6 +22,21 @@ public sealed record ModelInfo(string Name, string Title, string About, long Byt
         most = Math.Min(most, LongestChat);
         return ModelCatalogue.ChatLengths.Where(l => l < most).Append(most).OrderDescending().FirstOrDefault(l => MemoryWith(l) <= memory, Math.Min(most, ModelCatalogue.ShortestChat));
     }
+
+    /// <summary>A file on Hugging Face.</summary>
+    /// <param name="start">What its first kilobytes say. Without that the cost of a chat is not known (0), and it gets a short one until the file is here.</param>
+    public static ModelInfo From(HubFile file, GGUFModel? start)
+    {
+        var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
+        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
+            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat);
+    }
+
+    [GeneratedRegex("[-_.]gguf$", RegexOptions.IgnoreCase)]
+    private static partial Regex Gguf();
+
+    /// <summary>About how many words fit into a chat of so many tokens.</summary>
+    public static string Words(long tokens) => (tokens * 3 / 4) is var words && words >= 1000 ? $"{words / 500 * 500:N0}" : $"{words / 10 * 10}";
 
     public static string InWords(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 }

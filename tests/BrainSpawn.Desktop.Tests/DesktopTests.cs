@@ -112,6 +112,45 @@ public class DesktopTests
         await Assert.ThrowsAsync<HttpRequestException>(() => program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
     }
 
+    /// <summary>The search asks the real Hugging Face, and the model comes from there. It is less than 1 MB.</summary>
+    [Fact]
+    public async Task A_model_from_a_search_is_downloaded_in_the_background_and_chats()
+    {
+        const string Repo = "mradermacher/TinyStories-656K-GGUF", Name = $"hf.co/{Repo}:Q8_0";
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        ILocator Row(string title) => page.Locator("#models .switch", new() { HasText = title });
+        var first = Row("SmolLM2 360M");
+        await first.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+        await Assertions.Expect(first.GetByRole(AriaRole.Status)).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^[1-9]\d* of 386 MB"), new() { Timeout = 30_000 });
+        await ShotAsync(page, "desktop-models-downloading");
+        await page.ReloadAsync(); // the app downloads, not the page. On a very fast line it is done by now.
+        await Assertions.Expect(first).ToHaveAttributeAsync("data-here", new System.Text.RegularExpressions.Regex("part|yes"), new() { Timeout = 30_000 });
+        var stop = first.GetByRole(AriaRole.Button, new() { Name = "Stop" });
+        Assert.True(await stop.CountAsync() == 1 || await first.GetAttributeAsync("data-here") == "yes", "The download ended with the page.");
+        if (await stop.CountAsync() == 1) await stop.ClickAsync();
+
+        await page.Locator("#search").FillAsync("TinyStories-656K");
+        await page.Locator("#search").PressAsync("Enter");
+        var found = page.Locator($"[data-repo='{Repo}']");
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync(new() { Timeout = 30_000 });
+        await found.Locator($"[data-model='{Name}']").GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync(new() { Timeout = 30_000 });
+        await page.Locator("#search-close").ClickAsync();
+        var added = page.Locator($"#added-models [data-model='{Name}']");
+        await Assertions.Expect(added).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
+        await Assertions.Expect(added).ToContainTextAsync("Sees the last 380 words or so of a chat");
+        await added.GetByRole(AriaRole.Button, new() { Name = "Use" }).ClickAsync();
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#composer").FillAsync("Once upon a time");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        Assert.True((await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Length > 40, "The answer is almost empty.");
+        await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("TinyStories-656K Q8_0");
+        await ShotAsync(page, "desktop-models-chat-added");
+    }
+
     [Fact]
     public async Task A_model_of_another_program_is_offered_and_chats_without_a_download()
     {

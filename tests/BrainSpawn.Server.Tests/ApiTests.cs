@@ -25,7 +25,7 @@ public sealed class ApiTests(ITestOutputHelper output)
     const string Toy = "tinystories:260k";
     static readonly string? Device = Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } name ? name : null;
 
-    static int FreePort()
+    internal static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -34,7 +34,7 @@ public sealed class ApiTests(ITestOutputHelper output)
 
     static StringContent Json(object value) => new(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
 
-    static async Task<ApiHost> StartAsync(ServerRig rig, int port)
+    internal static async Task<ApiHost> StartAsync(ServerRig rig, int port)
     {
         rig.Data.Change(s => s.ApiPort = port);
         var api = new ApiHost(rig.Brain, rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }) { Again = TimeSpan.FromMilliseconds(300) };

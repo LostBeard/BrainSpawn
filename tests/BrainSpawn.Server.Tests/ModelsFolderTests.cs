@@ -126,6 +126,11 @@ public sealed class ModelsFolderTests : IDisposable
         var move = rig.Brain.MoveAsync(_place, _ => { halfway.SetResult(); goOn.Task.Wait(); });
         await halfway.Task;
         Assert.Contains("being moved", await AskAsync(window, HttpStatusCode.InternalServerError));
+        foreach (var (method, path) in new[] { (HttpMethod.Post, "/brain/models/download?name="), (HttpMethod.Delete, "/brain/models?name=") })
+        {
+            using var refused = await window.SendAsync(new HttpRequestMessage(method, path + Toy) { Headers = { { "Origin", rig.Server.Address } } });
+            Assert.Equal((HttpStatusCode.Conflict, "The models are being moved to another folder. Try again when that is finished."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        }
         goOn.SetResult();
         await move;
         Assert.Contains("done", await AskAsync(window));

@@ -22,7 +22,7 @@ public sealed class ModelsHost : IAsyncDisposable
     public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device, others) { LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
+        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
     }
 
     public NativeBrain Brain { get; }

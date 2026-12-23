@@ -1,12 +1,9 @@
-BrainSpawn can chat now.
+More models.
 
-- **Chat** with small models that run on your own device. A model is downloaded once, after you agree. In the browser it runs on WebGPU, in the desktop app on CUDA, OpenCL or the processor.
-- **Other programs can use the desktop's models**: those made for Ollama, OpenAI or Claude, on the same computer, at `http://127.0.0.1:11434`. Settings has a switch and the port. If Ollama is running there, BrainSpawn says so and you can choose another port.
-- **Models** page: what fits your device, what is downloaded, delete.
-- **Models you already have**: those that Ollama, LM Studio or Hugging Face's tools have downloaded are on the Models page as well, and are used where they are. BrainSpawn never changes or deletes them.
-- **Longest chat** in Settings: how much of a chat a model sees, by itself as much as your graphics card has room for.
-- **Folder for models** in Settings: keep them on another drive. The ones you have are moved there.
+- **Search Hugging Face** on the Models page. BrainSpawn shows what each model is, which of its files your device can run, and marks one as a good choice. What it cannot read, it leaves out and says so.
+- **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
+- **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 
-The models offered now have 0.4 to 2.5 GB. Small models make things up, so check what matters.
+Llama and Qwen (2, 2.5 and 3) run on the fast engine. Other kinds are marked: they may be slow, or not work. Models that need a Hugging Face account cannot be downloaded yet.
 
 BrainSpawn is still a preview, and not signed yet, so Windows warns that it does not know the installer: choose *More info*, then *Run anyway*. An installed copy updates itself without that warning.

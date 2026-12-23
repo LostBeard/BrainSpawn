@@ -69,10 +69,11 @@
                 <label class="picker"><span class="visually-hidden">Model</span>
                     <select id="model" value="@Brain.Model.Name" disabled="@Chat.Busy" @onchange="e => ChooseModel((string)e.Value!)">
                         @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
-                        @if (Brain.Others.Count > 0)
+                        @foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
                         {
-                            <optgroup label="From other programs">
-                                @foreach (var model in Brain.Others) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
+                            if (models.All(Brain.TooLarge)) { continue; }
+                            <optgroup label="@label">
+                                @foreach (var model in models.Where(m => !Brain.TooLarge(m))) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
                             </optgroup>
                         }
                     </select>

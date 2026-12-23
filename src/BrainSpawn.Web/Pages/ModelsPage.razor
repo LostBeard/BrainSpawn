@@ -1,69 +1,71 @@
+@implements IDisposable
 @inject BrainClient Brain
-@inject ChatSession Chat
+@inject HubSearch Search
 
 <section class="page-body">
     <h1>Models</h1>
-    <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, when you first use it, and only after you agree.</p>
-    <div class="card list" id="models">
-        @foreach (var model in ModelCatalogue.All) { @Row(model) }
-    </div>
-    @if (_here.Values.Select(s => s.Other).OfType<ModelInfo>().ToList() is { Count: > 0 } others)
+    <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, and only after you agree.</p>
+    <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
+        <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
+        <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>
+        @if (Search.Searched is not null) { <button type="button" class="button" id="search-close" @onclick="Search.Close">Back to my models</button> }
+    </form>
+    @if (Search.Searched is not null) { <HubResults @key="Search.Searched" /> }
+    else
     {
-        <h2>From other programs</h2>
-        <div class="card list" id="other-models">
-            @foreach (var model in others) { @Row(model) }
+        @if (Brain.Added.Count > 0)
+        {
+            <h2>Added by you</h2>
+            <div class="card list" id="added-models">
+                @foreach (var model in Brain.Added) { <ModelRow @key="model.Name" Model="model" /> }
+            </div>
+            <h2>Suggested</h2>
+        }
+        <div class="card list" id="models">
+            @foreach (var model in ModelCatalogue.All) { <ModelRow @key="model.Name" Model="model" /> }
         </div>
+        @if (Brain.FromOthers.Count > 0)
+        {
+            <h2>From other programs</h2>
+            <div class="card list" id="other-models">
+                @foreach (var model in Brain.FromOthers) { <ModelRow @key="model.Name" Model="model" /> }
+            </div>
+        }
     }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </section>
 
 @code {
-    Dictionary<string, ModelState> _here = [];
+    readonly CancellationTokenSource _stop = new();
     string? _error;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
+    {
+        Brain.Changed += StateHasChanged;
+        Search.Changed += StateHasChanged;
+        _ = WatchAsync();
+    }
+
+    /// <summary>Downloads go on by themselves, so their progress is asked for while this page is open. Another tab or another program may add models too, so it looks again now and then.</summary>
+    async Task WatchAsync()
     {
         await Brain.LookAsync();
-        await LookAsync();
-    }
-
-    async Task LookAsync()
-    {
-        try { _here = await Brain.OnDeviceAsync(); }
-        catch (Exception ex) { _error = "This browser does not say which models are here: " + ex.Message; }
-    }
-
-    RenderFragment Row(ModelInfo model) =>
-        @<div class="switch" @key="model.Name" data-model="@model.Name" data-here="@(Here(model) is not { } file ? "no" : file.Complete ? "yes" : "part")">
-            <span><strong>@model.Title</strong><span class="note">@model.About</span><span class="note">@Facts(model)</span></span>
-            <span class="actions">
-                @if (Here(model) is { Owner: null }) { <button type="button" class="icon-button" aria-label="@($"Delete {model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DeleteAsync(model)"><Icon Name="trash" /></button> }
-                @if (Brain.Model == model) { <span class="tag">In use</span> }
-                else if (_here.GetValueOrDefault(model.Name) is { TooLarge: true }) { <span class="tag">Too large for this device</span> }
-                else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Use(model)">Use</button> }
-            </span>
-        </div>;
-
-    ModelState? Here(ModelInfo model) => _here.GetValueOrDefault(model.Name) is { Bytes: > 0 } state ? state : null;
-
-    string Facts(ModelInfo model)
-    {
-        var place = Here(model) switch
+        while (!_stop.IsCancellationRequested)
         {
-            null or { Other: not null } => "",
-            { Owner: { } owner } => $", on this device: {owner} has it",
-            { Complete: true } => ", on this device",
-            var part => $", {ModelInfo.InWords(part.Bytes)} of it downloaded",
-        };
-        return model.Size + place + (_here.GetValueOrDefault(model.Name) is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {state.Chat * 3 / 4 / 500 * 500:N0} words or so of a chat" : "");
+            try { await Brain.OnDeviceAsync(); _error = null; }
+            catch (Exception ex) { _error = "It is not known which models are here: " + ex.Message; StateHasChanged(); }
+            for (var i = 0; i < 6 && !_stop.IsCancellationRequested; i++)
+            {
+                await Task.Delay(500);
+                if (Brain.Downloading) break;
+            }
+        }
     }
 
-    void Use(ModelInfo model) => Brain.Choose(model);
-
-    async Task DeleteAsync(ModelInfo model)
+    public void Dispose()
     {
-        try { await Brain.DeleteAsync(model); _error = null; }
-        catch (Exception ex) { _error = $"{model.Title} could not be deleted: {ex.Message}"; }
-        await LookAsync();
+        _stop.Cancel();
+        Brain.Changed -= StateHasChanged;
+        Search.Changed -= StateHasChanged;
     }
 }

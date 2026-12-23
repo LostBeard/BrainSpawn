@@ -21,6 +21,16 @@ public interface IEngine
     /// <summary>What it is busy with. Null when it does not say.</summary>
     Task<AiProgress?> ProgressAsync();
 
+    /// <summary>Remembers a model that is not one of ours.</summary>
+    Task AddAsync(ModelInfo model);
+
+    /// <summary>Starts a download, or puts it behind the ones before it. <see cref="OnDeviceAsync"/> tells how far it is.</summary>
+    Task DownloadAsync(ModelInfo model);
+
+    /// <summary>What is here stays, and the next start goes on from there.</summary>
+    Task StopDownloadAsync(ModelInfo model);
+
+    /// <summary>Removes the file, and forgets a model that was added.</summary>
     Task DeleteAsync(ModelInfo model);
 }
 
@@ -28,4 +38,5 @@ public enum Shortage { Disk, Memory }
 
 /// <param name="Device">The chip, by name, when it is known.</param>
 /// <param name="Large">It can take a model of about 2 GB.</param>
-public sealed record EngineState(string? Missing, bool Large, string? Device = null);
+/// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0);

@@ -15,6 +15,7 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 
 - **Chat** with local models from 0.4 to 2.5 GB: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Nothing you write leaves your device.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
+- **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
 - A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
 
@@ -49,6 +50,9 @@ a graphics card with room for more than that: *Settings, Longest chat*. On a wea
 
 Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
 
+*Models* searches Hugging Face for more. It offers the files that BrainSpawn can read and marks one of them as a good choice. Other programs can fetch them too, by the name that
+Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`. Models that need a Hugging Face account cannot be downloaded yet.
+
 Models that Ollama, LM Studio or Hugging Face's tools have downloaded are on the *Models* page too, and other programs can ask for them under the name shown there (those of Hugging Face
 with `hf.co/` before it, as in Ollama). BrainSpawn only reads these files. Not every kind of model runs yet: Llama and Qwen (2, 2.5 and 3) run on the fast engine, others may be slow or fail with a
 message. *Settings, Use models of other programs* turns this off.
@@ -69,9 +73,10 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 ## Privacy
 
-BrainSpawn sends nothing about you or your use of it anywhere: chats and models stay on your device. It connects to the internet for two things:
+BrainSpawn sends nothing about you or your use of it anywhere: chats and models stay on your device. It connects to the internet for three things:
 
 - Downloading a model, after you agree or when a program you use asks for it: from models.spawndev.com, or from Hugging Face when it is not there. As with any download, they see your address.
+- Searching for models, when you press *Search*: the words you typed go to Hugging Face, and so does the choice of a model whose files you want to see.
 - The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## Code signing policy

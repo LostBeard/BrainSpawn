@@ -1,0 +1,72 @@
+@inject BrainClient Brain
+@inject ChatSession Chat
+
+<div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0 } ? "no" : State.Complete ? "yes" : "part")">
+    <span>
+        <strong>@(Short ? Quantization : Model.Title)@if (Tip is not null) { <span class="tag">@Tip</span> }</strong>
+        @if (!Short) { <span class="note">@Model.About</span> }
+        <span class="note">@Facts</span>
+        @if (Running is { } load)
+        {
+            @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Bytes * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
+            <span class="note" role="status">@Progress(load)</span>
+        }
+        @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
+    </span>
+    <span class="actions">
+        @if (Running is not null) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.StopDownloadAsync(Model))">Stop</button> }
+        else
+        {
+            @if (State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
+            @if (Brain.TooLarge(Model)) { <span class="tag">Too large for this device</span> }
+            else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.DownloadAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
+            else if (Brain.Model.Name == Model.Name) { <span class="tag">In use</span> }
+            else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Model)">Use</button> }
+        }
+    </span>
+</div>
+
+@code {
+    string? _error;
+
+    [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
+
+    /// <summary>One of several files of the same model: only what tells them apart is shown.</summary>
+    [Parameter] public bool Short { get; set; }
+    [Parameter] public string? Tip { get; set; }
+
+    ModelState? State => Brain.StateOf(Model);
+    DownloadState? Running => State?.Download is { Error: null } load ? load : null;
+    string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
+
+    string Facts
+    {
+        get
+        {
+            var place = State switch
+            {
+                null or { Bytes: 0 } or { Owner: not null, Other: not null } => "",
+                { Owner: { } owner } => $", on this device: {owner} has it",
+                { Complete: true } => ", on this device",
+                { Download: null } part => $", {ModelInfo.InWords(part.Bytes)} of it downloaded",
+                _ => "",
+            };
+            var chat = State is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
+            // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
+            return Model.Size + place + chat + (Brain.Memory == 0 && Model.Bytes > 2_600_000_000 ? ". Larger than anything tried in a browser so far" : "");
+        }
+    }
+
+    static string Progress(DownloadState load) => load switch
+    {
+        { Waiting: true } => "Waits for the one before it",
+        { Bytes: 0 } => "Starting",
+        _ => $"{load.Bytes / 1e6:N0} of {load.Total / 1e6:N0} MB{BrainClient.Left(load.SecondsLeft)}",
+    };
+
+    async Task DoAsync(Func<Task> work)
+    {
+        try { await work(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

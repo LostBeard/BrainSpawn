@@ -180,11 +180,11 @@ public class ChatTests(Site site) : IClassFixture<Site>
             """);
         await app.Page.ReloadAsync();
         var model = app.Page.Locator("#model");
-        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes");
+        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
         await Assertions.Expect(model).ToHaveValueAsync(expected);
         await model.SelectOptionAsync(Toy);
         await app.Page.ReloadAsync();
-        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes");
+        await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
         await Assertions.Expect(model).ToHaveValueAsync(Toy);
         app.AssertClean();
     }

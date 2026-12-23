@@ -28,7 +28,7 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Hub search, quantization picker, download | part: clients for Hugging Face, Ollama and our mirror; search UI no | M1 |
+| Hub search, quantization picker, download | yes: Hugging Face (after 0.2.0); models behind an account no | M1 |
 | Fit estimate before loading | part: `canfit` for known models | M1 |
 | Finds models already downloaded by other apps | yes: Ollama, LM Studio, Hugging Face's cache (0.2.0, desktop) | M1 |
 | Delete models, manage cache | part | M1 |
