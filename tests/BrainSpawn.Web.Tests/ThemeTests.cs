@@ -31,7 +31,7 @@ public class ThemeTests(Site site) : IClassFixture<Site>
 
         // Without the app's script only index.html and the stylesheet are left: what is painted while .NET loads.
         await app.Page.RouteAsync("**/main.classic.js", r => r.AbortAsync());
-        await app.ReloadAsync();
+        await app.Page.ReloadAsync();
         await Assertions.Expect(app.Page.Locator(".boot")).ToBeVisibleAsync();
         await Body(app).ToHaveCSSAsync("background-color", expected);
         await app.Page.UnrouteAsync("**/main.classic.js");
