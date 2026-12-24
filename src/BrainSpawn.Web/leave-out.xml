@@ -1,0 +1,7 @@
+<linker>
+  <!-- A song and a test picture that SIPSorcery carries for its examples: 3.7 MB. -->
+  <assembly fullname="SIPSorcery">
+    <resource name="SIPSorcery.media.Macroform_-_Simplicity.raw" action="remove" />
+    <resource name="SIPSorcery.media.testpattern.i420" action="remove" />
+  </assembly>
+</linker>

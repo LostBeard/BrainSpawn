@@ -1,0 +1,110 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using BrainSpawn.Brain;
+
+namespace BrainSpawn.Hive;
+
+/// <summary>All that a page needs to show the hive.</summary>
+/// <param name="In">This device is in a hive.</param>
+/// <param name="Owner">It may add and remove devices.</param>
+/// <param name="Lends">The others may use its models.</param>
+/// <param name="Elsewhere">Another tab of this browser has the hive open. Only one can.</param>
+/// <param name="Said">The last thing that happened, in a sentence, until something else is done.</param>
+/// <param name="Wrong">It was not what the user wanted.</param>
+/// <param name="Name">What this device could be called.</param>
+/// <param name="Version">Another number after every change.</param>
+public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice> Devices, HiveInvite? Invite = null, HiveJoining? Joining = null, bool Elsewhere = false, string? Said = null, bool Wrong = false, string Name = "", int Version = 0);
+
+/// <param name="Id">Its public key, in hexadecimal digits.</param>
+/// <param name="Me">It is this device.</param>
+/// <param name="Here">There is a connection to it now.</param>
+/// <param name="Relayed">The connection goes through the hub, because the two found no direct way. It is encrypted from end to end all the same.</param>
+/// <param name="Offer">What it said last, now or before it went away.</param>
+public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, bool Here, bool Relayed = false, DeviceOffer? Offer = null);
+
+/// <summary>What a device says of itself to the others.</summary>
+/// <param name="Chip">What its models run on.</param>
+/// <param name="Lends">The others may use its models. If not, it names none.</param>
+/// <param name="Models">Those for chats that are complete on it and that it can run.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models);
+
+/// <summary>An invitation that waits for a device.</summary>
+/// <param name="Link">Opens the web app, which then asks whether to join.</param>
+/// <param name="Name">The device that has come with it, as soon as one has.</param>
+/// <param name="Code">Six digits, which that device shows too.</param>
+public sealed record HiveInvite(string Link, DateTimeOffset Until, string? Name = null, string? Code = null);
+
+/// <summary>This device is on its way into a hive.</summary>
+/// <param name="Code">Six digits, as soon as the other device was found. It shows them too.</param>
+public sealed record HiveJoining(string? Code = null);
+
+/// <summary>What a device needs to be in its hive again after a restart. Its key is not in here: the system or the browser keeps that.</summary>
+/// <param name="Root">The key of the device that began the hive.</param>
+/// <param name="Registry">Who belongs to it, signed by an owner.</param>
+/// <param name="Tracker">The hub that introduces the devices to each other.</param>
+/// <param name="Trust">What is known of changes of the owner.</param>
+/// <param name="Offers">What the others said last, by their id.</param>
+public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null);
+
+/// <summary>What the page wants of the hive, on its way to the desktop app.</summary>
+public sealed record HiveWish(string? Name = null, string? Link = null, string? Id = null, bool Yes = false);
+
+/// <summary>The hive, as the pages use it. What becomes of a wish is in <see cref="State"/>; one that cannot be tried at all is an <see cref="IOException"/> with a sentence.</summary>
+public interface IHive
+{
+    HiveState State { get; }
+
+    /// <summary>Done as soon as it is known whether this device is in a hive, and who else is.</summary>
+    Task Known { get; }
+
+    /// <summary>Raised after every change, on any thread.</summary>
+    event Action? Changed;
+
+    /// <summary>Goes back into the hive this device belongs to. In a browser, this tab does so in the place of the one that was in it.</summary>
+    Task ConnectAsync();
+
+    /// <summary>Begins a hive. This device is its owner.</summary>
+    /// <param name="name">What the others call this device.</param>
+    Task BeginAsync(string name);
+
+    /// <summary>Invites one device. <see cref="HiveState.Invite"/> has the link, and later the code to compare.</summary>
+    Task InviteAsync();
+
+    /// <summary>The user has compared the codes.</summary>
+    Task AnswerAsync(bool same);
+    Task StopInvitingAsync();
+
+    /// <summary>Follows an invitation. Comes back at once; <see cref="HiveState.Joining"/> has the code to compare, and <see cref="HiveState.In"/> says when it is done.</summary>
+    /// <param name="name">What the others will call this device.</param>
+    Task JoinAsync(string link, string name);
+    Task StopJoiningAsync();
+
+    /// <summary>Forgets the hive. The others keep theirs, and an owner can remove this device from the list.</summary>
+    Task LeaveAsync();
+
+    /// <summary>Takes a device off the list. It learns that at once, or when it comes back.</summary>
+    Task RemoveAsync(string id);
+
+    /// <summary>Whether the others may use this device's models.</summary>
+    Task LendAsync(bool lends);
+
+    /// <summary>Asks another device, in Ollama's words.</summary>
+    /// <param name="onLine">Gets the answer, line by line, as Ollama writes it. What went wrong there is a line with an "error" in it.</param>
+    /// <exception cref="IOException">With a sentence: it is not here, or it has gone meanwhile.</exception>
+    Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop);
+}
+
+/// <summary>Where the <see cref="HiveRecord"/> is kept.</summary>
+public interface IHiveRecords
+{
+    /// <summary>Null when this device is in no hive.</summary>
+    Task<HiveRecord?> ReadAsync();
+    /// <summary>Null: it has left.</summary>
+    Task WriteAsync(HiveRecord? record);
+}
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(HiveState))]
+[JsonSerializable(typeof(HiveRecord))]
+[JsonSerializable(typeof(HiveWish))]
+public sealed partial class HiveJson : JsonSerializerContext;

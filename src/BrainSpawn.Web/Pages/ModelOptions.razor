@@ -11,6 +11,13 @@
     </optgroup>
 }
 
+@if (Brain.OnOthers.Count > 0)
+{
+    <optgroup label="On your other devices">
+        @foreach (var model in Brain.OnOthers) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title@(Brain.IsHere(model) ? "" : ", not connected")</option> }
+    </optgroup>
+}
+
 @code {
     [Parameter] public string? Chosen { get; set; }
 

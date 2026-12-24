@@ -1,0 +1,136 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using BrainSpawn.Hive;
+using BrainSpawn.TestTools;
+using Microsoft.Playwright;
+using SpawnDev.SpawnJS.Cryptography;
+using SpawnDev.Swarm.Identity;
+
+namespace BrainSpawn.Server.Tests;
+
+/// <summary>
+/// The desktop app's server and the page in its window (artifacts/web, see tools/build-desktop.sh), and a browser beside them as the phone. Both in Chromium, with real models: Qwen3
+/// here and the story toy there. Only the program around them is missing: Windows' firewall would ask whoever sits at the PC about that one.
+/// </summary>
+public sealed class HiveWindowTests
+{
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
+
+    static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder!.FullName, "BrainSpawn.slnx"))) folder = folder.Parent;
+        return folder.FullName;
+    }
+
+    static async Task ShotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
+    }
+
+    static async Task AskAsync(IPage page, string model, string text)
+    {
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#model").SelectOptionAsync(new SelectOptionValue { Label = model });
+        await page.Locator("#composer").FillAsync(text);
+        await page.Locator("#composer").PressAsync("Enter");
+    }
+
+    [ModelsFact]
+    public async Task A_phone_and_the_desktop_app_use_each_others_models()
+    {
+        var web = Path.Combine(Root(), "artifacts", "web", "wwwroot");
+        Assert.True(File.Exists(Path.Combine(web, "index.html")), "No web app in artifacts/web. Run tools/build-desktop.sh");
+        var folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
+        var data = new DataFolder(Path.Combine(folder, "data"));
+        File.WriteAllText(Path.Combine(data.Path, "settings.json"), $$"""{ "modelsFolder": "{{ModelsFactAttribute.Folder!.Replace('\\', '/')}}" }""");
+        data = new DataFolder(data.Path);
+        var log = new List<string>();
+        void Write(string line) { lock (log) log.Add(line); }
+        await using var hub = await LocalHub.StartAsync(web);
+        var models = new ModelsHost(data, Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } chip ? chip : null, () => []);
+        var hive = HiveHost.Create(data, models.Brain, Write, hub.Address);
+        var server = await AppServer.StartAsync(web, data, new ServerRig.Desktop(), brain: models.Brain, hive: hive);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium", Args = ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] });
+        Assertions.SetDefaultExpectTimeout(20_000);
+        var said = new List<string>();
+        try
+        {
+            async Task<IPage> OpenAsync(string name, string address, BrowserNewContextOptions options)
+            {
+                var context = await browser.NewContextAsync(options);
+                await context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+                var page = await context.NewPageAsync();
+                page.Console += (_, m) => { lock (said) said.Add($"{name}: {m.Type}: {m.Text}"); };
+                page.PageError += (_, e) => { lock (said) said.Add($"{name}: error: {e}"); };
+                await page.GotoAsync(address);
+                await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+                return page;
+            }
+            var window = await OpenAsync("window", server.WindowAddress, new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = 1280, Height = 860 } });
+            var phone = await OpenAsync("phone", hub.Site, new() { ColorScheme = ColorScheme.Light, ViewportSize = new() { Width = 360, Height = 740 }, IsMobile = true, HasTouch = true, DeviceScaleFactor = 2 });
+
+            // In: the window begins a hive under the computer's name and lets the phone in.
+            await window.EvaluateAsync("location.hash = '#/hive'");
+            await Assertions.Expect(window.Locator("#begin #my-name")).ToHaveValueAsync(Environment.MachineName);
+            await window.Locator("#begin-go").ClickAsync();
+            await window.Locator("#invite").ClickAsync();
+            await window.Locator("#copy-link").ClickAsync();
+            await Assertions.Expect(window.Locator("#copy-link")).ToHaveTextAsync("Copied");
+            var link = await window.EvaluateAsync<string>("navigator.clipboard.readText()");
+            await phone.EvaluateAsync("hash => location.hash = hash", link[link.IndexOf('#')..]);
+            await phone.Locator("#join #my-name").FillAsync("The phone");
+            await phone.Locator("#join-go").ClickAsync();
+            await Assertions.Expect(phone.Locator("#join-code")).ToHaveTextAsync(new Regex("^[0-9]{3} [0-9]{3}$"), new() { Timeout = 60_000 });
+            await Assertions.Expect(window.Locator("#invite-code")).ToHaveTextAsync(await phone.Locator("#join-code").InnerTextAsync());
+            await window.Locator("#same").ClickAsync();
+            await Assertions.Expect(phone.Locator($"#devices [data-device='{Environment.MachineName}']")).ToContainTextAsync("models", new() { Timeout = 60_000 });
+            await ShotAsync(phone, "hive-real-phone");
+
+            // The phone asks a model of this computer.
+            var asked = $"Qwen3 0.6B on {Environment.MachineName}";
+            await AskAsync(phone, asked, "What is the capital of France? Answer with one word.");
+            await Assertions.Expect(phone.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(phone.Locator(".message.assistant .prose")).ToContainTextAsync("Paris");
+            await Assertions.Expect(phone.Locator(".message.assistant")).ToContainTextAsync(asked);
+            await ShotAsync(phone, "hive-real-answer-phone");
+            var request = Assert.Single((await models.Brain.ActivityAsync()).Requests);
+            Assert.Equal(("The phone", "/api/chat", "qwen3:0.6b-q8_0", "done"), (request.From, request.Route, request.Model, request.State));
+
+            // And the other way round, as soon as the phone has a model.
+            await AskAsync(phone, "Story toy", "Tell me about a dog");
+            await phone.Locator("#agree").ClickAsync();
+            await Assertions.Expect(phone.Locator(".message.assistant .prose")).ToHaveCountAsync(2, new() { Timeout = 90_000 });
+            await Assertions.Expect(phone.Locator("#again")).ToBeVisibleAsync(Slow);
+            await AskAsync(window, "Story toy on The phone", "Tell me about a bird");
+            await Assertions.Expect(window.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(window.Locator(".message.assistant")).ToContainTextAsync("Story toy on The phone");
+            await ShotAsync(window, "hive-real-answer-window");
+            Assert.Single((await models.Brain.ActivityAsync()).Requests); // it was not answered here
+            await window.EvaluateAsync("location.hash = '#/activity'");
+            await Assertions.Expect(window.Locator("main")).ToContainTextAsync("The phone");
+            await ShotAsync(window, "hive-real-activity-window");
+            Assert.DoesNotContain(said, line => line.Contains(": error: "));
+
+            // The page always waits for news of the hive. The app does not wait for that when it ends.
+            var clock = Stopwatch.StartNew();
+            await server.DisposeAsync();
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5);
+        }
+        catch (Exception ex)
+        {
+            string story;
+            lock (said) lock (log) story = $"{string.Join('\n', said.TakeLast(40))}\n--- app\n{string.Join('\n', log.TakeLast(30))}";
+            throw new Exception($"{ex.Message}\n---\n{story}", ex);
+        }
+        finally
+        {
+            await server.DisposeAsync();
+            await hive.DisposeAsync();
+            await models.DisposeAsync();
+            await SwarmKey.DeleteAsync(new DotNetCrypto(), HiveHost.KeyFor(data.Path));
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}

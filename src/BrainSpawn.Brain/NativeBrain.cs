@@ -87,7 +87,11 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         _others = new(others ?? LocalModels.FindAll, log);
         _added = new(added, log);
-        _downloads = new((model, report, stop) => _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop), log);
+        _downloads = new(async (model, report, stop) =>
+        {
+            await _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
+            ModelsChanged?.Invoke();
+        }, log);
         (_folder, _log, _store, _device) = (Path.GetFullPath(folder), log, new FileModelStore(folder), device);
         Directory.CreateDirectory(_folder);
         Open();
@@ -111,6 +115,9 @@ public sealed class NativeBrain : IAsyncDisposable
                 : null),
         };
     }
+
+    /// <summary>One of our downloads is complete, or a model was deleted. What other programs do is not seen here.</summary>
+    public event Action? ModelsChanged;
 
     /// <summary>Remembers a model from Hugging Face. It is not downloaded yet.</summary>
     public void Add(ModelInfo model)
@@ -434,6 +441,7 @@ public sealed class NativeBrain : IAsyncDisposable
             _added.Remove(model.Name);
             _provider.Remove(model.Name);
         }
+        ModelsChanged?.Invoke();
         return true;
     }
 

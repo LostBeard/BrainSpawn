@@ -1,0 +1,485 @@
+using System.Text.Json;
+using SpawnDev.AI;
+using SpawnDev.AI.Hive;
+using SpawnDev.AI.Server;
+using SpawnDev.Hive.Membership;
+using SpawnDev.RTC;
+using SpawnDev.SpawnJS.Cryptography;
+using SpawnDev.Swarm.Identity;
+using SpawnDev.Swarm.Pairing;
+using SpawnDev.Swarm.Registry;
+using SpawnDev.Swarm.Transport;
+
+namespace BrainSpawn.Hive;
+
+/// <summary>
+/// This device's place in the hive. The devices of one user find each other through a hub and then talk directly, encrypted from end to end. Every one has a key that never leaves
+/// it. The device that began the hive signs the list of those that belong to it, and nobody else gets a connection.
+/// </summary>
+/// <param name="lender">The models of this device.</param>
+/// <param name="key">The name under which the system or the browser keeps this device's key.</param>
+/// <param name="name">What this device could be called.</param>
+/// <param name="hub">Where a hive that begins here meets. Null: <see cref="Hub"/>.</param>
+public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILender lender, string key, string name, Action<string> log, string? hub = null) : IHive, IAsyncDisposable
+{
+    public const string Hub = "wss://hub.spawndev.com:44365/announce";
+    const string HubFindsAddresses = "stun:hub.spawndev.com:3478";
+    static readonly TimeSpan InviteLasts = TimeSpan.FromMinutes(10);
+    const int FindingTakes = 15_000; // milliseconds after the start in which a device that is not here may just not have been found yet
+
+    /// <summary>Another device with a connection to this one.</summary>
+    sealed class Neighbour(string id, SwarmSession session)
+    {
+        public string Id => id;
+        public SwarmSession Session => session;
+        public HiveAiClient Client { get; set; } = null!;
+        public bool Relayed { get; set; }
+    }
+
+    readonly SemaphoreSlim _turn = new(1), _writing = new(1), _looking = new(1);
+    readonly Lock _lock = new();
+    readonly Dictionary<string, Neighbour> _near = [];
+    TaskCompletionSource _offerChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    (TaskCompletionSource Since, long At, DeviceOffer Offer)? _offer;
+    SwarmKey? _key;
+    HiveRecord? _record;
+    HiveMember? _member;
+    CancellationTokenSource? _inviting, _joining;
+    TaskCompletionSource<bool>? _same;
+    HiveInvite? _invite;
+    HiveJoining? _join;
+    string? _said;
+    bool _wrong;
+    int _version = Random.Shared.Next(1 << 30); // after a restart too it is another one
+    long _entered;
+
+    public event Action? Changed;
+
+    readonly TaskCompletionSource _known = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Known => _known.Task;
+
+    public HiveState State
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var list = List();
+                return new(_record is not null, Owns(list), _record?.Lends ?? true, _record is null || list is null ? [] : [.. list.Members.Where(m => !list.IsRevoked(m.DevicePublicKey)).Select(m =>
+                {
+                    var (id, near) = (Id(m.DevicePublicKey), _near.GetValueOrDefault(Id(m.DevicePublicKey)));
+                    return new HiveDevice(id, m.Label, list.IsActiveOwner(m.DevicePublicKey), IsMe(m.DevicePublicKey), near is not null || IsMe(m.DevicePublicKey), near?.Relayed ?? false, _record.Offers?.GetValueOrDefault(id));
+                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version);
+            }
+        }
+    }
+
+    /// <summary>Who belongs to the hive. Before the hub has answered: as it was saved. To be called with the lock.</summary>
+    SwarmRegistry? List() => _member?.Registry ?? (_record is { } record ? SwarmRegistry.FromWire(record.Registry) : null);
+
+    static string Id(byte[] key) => Convert.ToHexString(key).ToLowerInvariant();
+    bool IsMe(byte[] other) => _key is { } mine && mine.PublicKey.AsSpan().SequenceEqual(other);
+    bool Owns(SwarmRegistry? list) => _key is { } mine && list?.IsActiveOwner(mine.PublicKey) == true;
+
+    void Change(string? said = null, bool wrong = false, Action? change = null)
+    {
+        lock (_lock)
+        {
+            change?.Invoke();
+            (_said, _wrong) = (said, wrong);
+            _version++;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>A change that is no news: what was said last stays on the page.</summary>
+    void Quietly(Action change)
+    {
+        lock (_lock) { change(); _version++; }
+        Changed?.Invoke();
+    }
+
+    RTCPeerConnectionConfig Connections(string tracker) => new() { IceServers = tracker == Hub ? [new RTCIceServerConfig { Urls = [HubFindsAddresses] }] : [] };
+
+    // ------------------------------------------------------------------ in and out
+
+    /// <summary>Goes back into the hive this device belongs to, if there is one.</summary>
+    /// <param name="connect">False only looks: who belongs to it is known then, and nobody is connected.</param>
+    public async Task StartAsync(bool connect = true)
+    {
+        await _turn.WaitAsync();
+        try
+        {
+            if (_member is not null) return;
+            var record = await records.ReadAsync();
+            if (record is not null) await KeyAsync(); // to know which of the devices this one is
+            Quietly(() => _record = record);
+            _known.TrySetResult();
+            if (record is not null && connect) await EnterAsync(record);
+        }
+        finally
+        {
+            _turn.Release();
+            _known.TrySetResult();
+        }
+    }
+
+    Task IHive.ConnectAsync() => StartAsync();
+
+    /// <summary>Goes out of touch without leaving, so that another tab can take over.</summary>
+    public async Task StopAsync()
+    {
+        await StopInvitingAsync();
+        await StopJoiningAsync();
+        await _turn.WaitAsync();
+        try { await CloseAsync(); }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Waits until something is different from that version, but not for ever.</summary>
+    public async Task<HiveState> AfterAsync(int version, TimeSpan most, CancellationToken stop)
+    {
+        var change = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged() => change.TrySetResult();
+        Changed += OnChanged;
+        try
+        {
+            if (State is { } now && now.Version != version) return now;
+            await Task.WhenAny(change.Task, Task.Delay(most, stop));
+            return State;
+        }
+        finally { Changed -= OnChanged; }
+    }
+
+    public async Task BeginAsync(string name)
+    {
+        await _turn.WaitAsync();
+        try
+        {
+            if (_record is not null) throw new IOException("This device is in a hive already.");
+            var mine = await KeyAsync();
+            var (id, now) = (await SwarmKey.HiveIdAsync(crypto, mine.PublicKey), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            // A number that is higher than that of any list this device may have signed for an earlier hive, which has the same id.
+            var list = await SwarmRegistry.CreateSignedAsync(mine, id, (ulong)now, [new(mine.PublicKey, SwarmRole.Coordinator, 10, Named(name), now)], [new(mine.PublicKey, Named(name), now)], []);
+            var record = new HiveRecord(id, mine.PublicKey, list.ToWire(), hub ?? Hub);
+            await records.WriteAsync(record);
+            await EnterAsync(record);
+        }
+        finally { _turn.Release(); }
+    }
+
+    static string Named(string name) => name.Trim() is { Length: > 0 } given ? given[..Math.Min(given.Length, 40)] : "A device";
+
+    async Task<SwarmKey> KeyAsync() => _key ??= await SwarmKey.LoadOrCreateAsync(crypto, key);
+
+    async Task EnterAsync(HiveRecord record)
+    {
+        var mine = await KeyAsync();
+        if (!SwarmRegistry.FromWire(record.Registry).HasRole(mine.PublicKey, SwarmRole.Worker)) // the browser has thrown the key away, or a new system has an old folder
+        {
+            await records.WriteAsync(null);
+            Change("This device has lost its key for the hive. Remove it there, and invite it again.", wrong: true);
+            return;
+        }
+        Change(change: () => (_record, _entered) = (record, Environment.TickCount64));
+        var member = await HiveMember.StartAsync(crypto, new HiveMembership(mine, record.Root, record.HiveId, record.Registry, record.Tracker) { TrustState = record.Trust }, null, new HiveMemberOptions
+        {
+            KeepRegistry = list => KeepAsync(r => r with { Registry = list }),
+            KeepTrustState = trust => KeepAsync(r => r with { Trust = trust }),
+            OnSession = Meet,
+            RtcConfig = Connections(record.Tracker),
+            UseTrackerTurn = true,
+            OnTurnWarning = line => log("hive: " + line),
+        });
+        member.SessionsChanged += _ => Quietly(() => { });
+        member.RemovedFromHive += () => _ = RemovedAsync(member);
+        member.HandshakeFailed += result => log($"hive: a device was turned away ({result.Failure}: {result.Detail})");
+        member.KeepRegistryFailed += ex => log($"hive: the list of devices could not be saved: {ex.Message}");
+        Quietly(() => _member = member);
+        log($"hive: in, {member.Registry?.Members.Count} devices belong to it");
+    }
+
+    /// <summary>Changes what is kept for the next start, one change at a time.</summary>
+    async Task KeepAsync(Func<HiveRecord, HiveRecord> change)
+    {
+        await _writing.WaitAsync();
+        try
+        {
+            HiveRecord record;
+            lock (_lock)
+            {
+                if (_record is null) return; // it has left meanwhile
+                record = _record = change(_record);
+            }
+            await records.WriteAsync(record);
+        }
+        finally { _writing.Release(); }
+        Quietly(() => { });
+    }
+
+    async Task CloseAsync()
+    {
+        HiveMember? member;
+        lock (_lock) { (member, _member) = (_member, null); _near.Clear(); }
+        if (member is not null) await member.DisposeAsync(); // says goodbye
+        Quietly(() => { });
+    }
+
+    public async Task LeaveAsync()
+    {
+        await StopInvitingAsync();
+        await _turn.WaitAsync();
+        try { await ForgetAsync("This device has left the hive."); }
+        finally { _turn.Release(); }
+    }
+
+    async Task ForgetAsync(string said, bool wrong = false)
+    {
+        await CloseAsync();
+        await _writing.WaitAsync();
+        try
+        {
+            await records.WriteAsync(null);
+            Change(said, wrong, () => _record = null);
+        }
+        finally { _writing.Release(); }
+    }
+
+    async Task RemovedAsync(HiveMember member)
+    {
+        await _turn.WaitAsync();
+        try { if (_member == member) await ForgetAsync("This device was removed from the hive.", wrong: true); }
+        finally { _turn.Release(); }
+    }
+
+    // ------------------------------------------------------------------ more devices, and fewer
+
+    public async Task InviteAsync()
+    {
+        await StopInvitingAsync();
+        HiveMember member;
+        HiveRecord record;
+        await _turn.WaitAsync(); // it may be on its way in: then there is nobody yet who could invite
+        try { (member, record) = Mine(); }
+        finally { _turn.Release(); }
+        var mine = await KeyAsync();
+        var list = await new HiveMembership(mine, record.Root, record.HiveId, member.Registry!.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto);
+        var host = new PairingHost(crypto, mine, list);
+        var invite = host.CreateInvite(InviteLasts, record.Tracker, SwarmRole.Coordinator); // no second owner: a new device would refuse the list it signs (Swarm 0.3.16)
+        var stop = _inviting = new CancellationTokenSource();
+        Change(change: () => _invite = new(Invitation.Link(invite), DateTimeOffset.FromUnixTimeMilliseconds(invite.ExpiresAtUnixMs)));
+        _ = ListenAsync();
+
+        async Task ListenAsync()
+        {
+            PairingResult result;
+            try { result = await host.ListenAsync(invite, CompareAsync, Connections(record.Tracker), cancellationToken: stop.Token, useTrackerTurn: true); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) { result = new(PairingOutcome.ChannelClosed, ex.Message, null, null); }
+            if (stop.IsCancellationRequested) return;
+            log($"hive: the invitation ended with {result.Outcome} ({result.Detail})");
+            var name = _invite?.Name ?? "The device";
+            if (result.Succeeded) await member.AcceptRegistryAsync(list.Current!.ToWire());
+            Change(Sentence(result.Outcome, name), !result.Succeeded, () => _invite = null);
+        }
+
+        async Task<bool> CompareAsync(PairingPrompt prompt)
+        {
+            var answer = _same = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Quietly(() => _invite = _invite! with { Name = Named(prompt.Label), Code = prompt.ShortCode });
+            return await answer.Task.WaitAsync(stop.Token);
+        }
+
+        static string Sentence(PairingOutcome outcome, string name) => outcome switch
+        {
+            PairingOutcome.Enrolled => $"{name} belongs to the hive now.",
+            PairingOutcome.Declined => $"{name} was not let in.",
+            PairingOutcome.Timeout or PairingOutcome.TokenExpired => "The invitation has run out. Nothing has changed.",
+            PairingOutcome.ChannelClosed or PairingOutcome.PeerRejected => $"{name} has gone. Nothing has changed.",
+            _ => $"That did not work ({outcome}). Nothing has changed.",
+        };
+    }
+
+    public Task AnswerAsync(bool same)
+    {
+        _same?.TrySetResult(same);
+        return Task.CompletedTask;
+    }
+
+    public Task StopInvitingAsync()
+    {
+        if (_inviting is { } inviting)
+        {
+            _inviting = null;
+            inviting.Cancel();
+            if (_invite is not null) Change(change: () => _invite = null);
+        }
+        return Task.CompletedTask;
+    }
+
+    public async Task JoinAsync(string link, string name)
+    {
+        var invite = Invitation.Read(link) ?? throw new IOException("This is no invitation. Copy the whole link that the other device shows.");
+        if (_record is not null) throw new IOException("This device is in a hive already. It has to leave that one first.");
+        if (_joining is not null) return;
+        var stop = _joining = new CancellationTokenSource();
+        var mine = await KeyAsync();
+        Change(change: () => _join = new());
+        _ = EnterByInviteAsync();
+
+        async Task EnterByInviteAsync()
+        {
+            var (said, wrong) = ((string?)null, true);
+            try
+            {
+                var (result, list) = await PairingGuest.JoinViaTrackerAsync(crypto, invite, mine, Named(name), code => Quietly(() => _join = new(code)), Connections(invite.TrackerUrl!), cancellationToken: stop.Token, useTrackerTurn: true);
+                log($"hive: joining ended with {result.Outcome} ({result.Detail})");
+                if (result.Succeeded && list?.Current is { } current)
+                {
+                    await _turn.WaitAsync();
+                    try
+                    {
+                        var record = new HiveRecord(list.HiveId, list.PinnedRoot, current.ToWire(), invite.TrackerUrl!, list.ExportTrustState());
+                        await records.WriteAsync(record);
+                        await EnterAsync(record);
+                    }
+                    finally { _turn.Release(); }
+                    (said, wrong) = ("This device belongs to the hive now.", false);
+                }
+                else said = result.Outcome switch
+                {
+                    PairingOutcome.TokenExpired => "The invitation has run out. Ask for a new one.",
+                    PairingOutcome.TokenUsed or PairingOutcome.BadTokenProof => "This invitation was used before. Ask for a new one.",
+                    PairingOutcome.Timeout => "The other device was not found, or nobody has compared the code there. Is the invitation still on its screen?",
+                    PairingOutcome.PeerRejected or PairingOutcome.Declined => "The other device has refused. Nothing has changed.",
+                    PairingOutcome.ChannelClosed => "The other device has gone. Nothing has changed.",
+                    _ => $"That did not work ({result.Outcome}). Nothing has changed.",
+                };
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { wrong = false; }
+            catch (Exception ex) { log($"hive: joining failed: {ex}"); said = "That did not work: " + ex.Message; }
+            _joining = null;
+            Change(said, wrong, () => _join = null);
+        }
+    }
+
+    public Task StopJoiningAsync()
+    {
+        _joining?.Cancel();
+        return Task.CompletedTask;
+    }
+
+    public async Task RemoveAsync(string id)
+    {
+        await StopInvitingAsync(); // it would go on from the list as it was
+        await _turn.WaitAsync();
+        try
+        {
+            var (member, record) = Mine();
+            var (list, mine) = (member.Registry!, await KeyAsync());
+            if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
+            if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
+            var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)], list.Revocations);
+            if (await member.AcceptRegistryAsync(next.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"The list of devices could not be changed ({decision}).");
+            await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
+            Change($"{gone.Label} does not belong to the hive any more.");
+        }
+        finally { _turn.Release(); }
+    }
+
+    (HiveMember, HiveRecord) Mine()
+    {
+        lock (_lock)
+        {
+            if (_member is not { } member || _record is not { } record) throw new IOException("This device is in no hive.");
+            if (!Owns(member.Registry)) throw new IOException("Only an owner of the hive can do that.");
+            return (member, record);
+        }
+    }
+
+    // ------------------------------------------------------------------ models
+
+    public async Task LendAsync(bool lends)
+    {
+        await KeepAsync(r => r with { Lends = lends });
+        OfferChanged();
+    }
+
+    /// <summary>A model has come or gone here. Whoever does not say so is noticed all the same, a little later.</summary>
+    public void OfferChanged() => Interlocked.Exchange(ref _offerChanged, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+
+    /// <summary>One look serves all the others that ask in the same moment: it goes through folders.</summary>
+    async Task<DeviceOffer> OfferAsync()
+    {
+        var since = Volatile.Read(ref _offerChanged);
+        await _looking.WaitAsync();
+        try
+        {
+            if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > 5000) _offer = known = (since, Environment.TickCount64, await lender.OfferAsync());
+            return State.Lends ? known.Offer : new(known.Offer.Chip, false, []);
+        }
+        finally { _looking.Release(); }
+    }
+
+    /// <summary>A device that belongs to the hive is connected.</summary>
+    void Meet(SwarmSession session)
+    {
+        var one = new Neighbour(Id(session.PeerDevicePublicKey), session);
+        var name = NameOf(one.Id);
+        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, OfferAsync, () => Volatile.Read(ref _offerChanged).Task)).Client!;
+        Quietly(() => _near[one.Id] = one);
+        log($"hive: {name} is here");
+        _ = session.Closed.ContinueWith(reason =>
+        {
+            Quietly(() => { if (_near.GetValueOrDefault(one.Id) == one) _near.Remove(one.Id); });
+            log($"hive: {name} has gone ({reason.Result})");
+        }, TaskScheduler.Default);
+        _ = ListenAsync(one, name);
+    }
+
+    string NameOf(string id)
+    {
+        lock (_lock) return List()?.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id)?.Label ?? "A device";
+    }
+
+    /// <summary>Hears what the other one offers, for as long as it is here.</summary>
+    async Task ListenAsync(Neighbour one, string name)
+    {
+        await Task.Yield(); // the session starts after Meet
+        try
+        {
+            if (await one.Session.GetSelectedRouteAsync() is { IsRelayed: true }) Quietly(() => one.Relayed = true);
+            await one.Client.SendAsync("GET", Counter.Offer, null, frame =>
+            {
+                if (frame is not { T: "event", Data: { } data } || JsonSerializer.Deserialize(data, HiveJson.Default.DeviceOffer) is not { } offer) return;
+                _ = KeepAsync(r => r with { Offers = new(r.Offers ?? []) { [one.Id] = offer } });
+            });
+        }
+        catch (HiveChannelClosedException) { }
+        catch (Exception ex) { log($"hive: what {name} offers is unknown: {ex.Message}"); }
+    }
+
+    public async Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop)
+    {
+        var name = NameOf(device);
+        Neighbour? one;
+        while (true)
+        {
+            var version = _version;
+            lock (_lock) one = _near.GetValueOrDefault(device);
+            var left = _entered + FindingTakes - Environment.TickCount64;
+            if (one is not null || left <= 0 || _record is null) break;
+            await AfterAsync(version, TimeSpan.FromMilliseconds(left), stop);
+            stop.ThrowIfCancellationRequested();
+        }
+        if (one is null) throw new IOException($"{name} is not connected. Open BrainSpawn there, or choose another model.");
+        try { await one.Client.SendAsync(method, path, body, frame => { if (HiveLines.From(frame) is { } line) onLine(line); }, stop); }
+        catch (HiveChannelClosedException ex)
+        {
+            log($"hive: {name} went away during {path}: {ex.Message}");
+            throw new IOException($"{name} has gone, so the answer broke off.");
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await StopAsync();
+}

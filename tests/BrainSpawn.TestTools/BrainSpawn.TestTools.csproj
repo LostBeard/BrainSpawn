@@ -11,8 +11,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- For the test projects: starts this program. -->
+    <!-- For the test projects: one starts this program, the other is a hub for a hive. -->
     <Compile Remove="ToolsRig.cs" />
+    <Compile Remove="LocalHub.cs" />
   </ItemGroup>
 
 </Project>

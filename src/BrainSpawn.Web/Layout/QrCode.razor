@@ -1,0 +1,30 @@
+@using SpawnDev.ILGPU.QR
+@* Black on white whatever the colors of the app are: a camera needs that. *@
+<svg class="qr" viewBox="@($"0 0 {_size} {_size}")" shape-rendering="crispEdges" role="img" aria-label="@Label"><rect width="@_size" height="@_size" fill="#fff" /><path fill="#000" d="@_path" /></svg>
+
+@code {
+    const int Quiet = 4; // the white around it that belongs to the code
+    string? _drawn;
+    string _path = "";
+    int _size;
+
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "QR code";
+
+    protected override void OnParametersSet()
+    {
+        if (Text == _drawn) return;
+        _drawn = Text;
+        var dark = QRCode.EncodeMatrix(Text, QRTables.ECLevel.M);
+        var (count, path) = (dark.GetLength(0), new System.Text.StringBuilder());
+        _size = count + 2 * Quiet;
+        for (var y = 0; y < count; y++)
+            for (var x = 0; x < count; x++)
+            {
+                var start = x;
+                while (x < count && dark[y, x]) x++;
+                if (x > start) path.Append($"M{start + Quiet} {y + Quiet}h{x - start}v1h-{x - start}z");
+            }
+        _path = path.ToString();
+    }
+}

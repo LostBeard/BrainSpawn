@@ -1,0 +1,136 @@
+using System.Text.Json;
+using BrainSpawn.Brain;
+using BrainSpawn.Hive;
+using BrainSpawn.Web.Services;
+using SpawnDev.AI;
+using SpawnDev.AI.Server;
+using SpawnDev.Hive.Membership;
+using SpawnDev.SpawnJS;
+using SpawnDev.SpawnJS.Cryptography;
+
+namespace BrainSpawn.Web.Brain;
+
+/// <summary>
+/// The hive, when this browser is the device in it. A browser lets only a page talk to other devices, not its workers, so one tab does it for all of them, and it is there only while
+/// that tab is open. Another tab that needs the hive takes over.
+/// </summary>
+public sealed class PageHive : IHive
+{
+    const string RecordKey = "brainspawn.hive", HubKey = "brainspawn.hive.hub"; // the second one is for the tests
+    static readonly TimeSpan TakingOver = TimeSpan.FromSeconds(8);
+
+    readonly HiveTabLeadership _tabs;
+    readonly HiveHome _home;
+
+    public PageHive(SpawnJSRuntime js, WorkerEngine engine, AiWorkerClient worker, LocalStore store)
+    {
+        _tabs = new("brainspawn-hive", js);
+        _home = new(new BrowserWASMCrypto(js), new StoredHive(store), new PageLender(engine, worker), "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), line => Console.WriteLine("[brain] " + line), store.Get(HubKey));
+        if (!js.IsWindow) return;
+        _home.Changed += () => Changed?.Invoke();
+        engine.ModelsChanged += _home.OfferChanged;
+        _tabs.Releasing += _home.StopAsync;
+        _tabs.Changed += () => _ = LookAsync();
+        _tabs.Start();
+        _ = LookAsync();
+    }
+
+    public HiveState State => _home.State is { In: true } now && !_tabs.IsLeader ? now with { Elsewhere = true } : _home.State;
+
+    public Task Known => _home.Known;
+    public event Action? Changed;
+
+    /// <summary>The leading tab goes in. The others only look who belongs to it.</summary>
+    async Task LookAsync()
+    {
+        try { await _home.StartAsync(connect: _tabs.IsLeader); }
+        catch (Exception ex) { Console.WriteLine($"[brain] hive: not in it: {ex}"); }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Makes this the tab that is in the hive.</summary>
+    async Task LeadAsync()
+    {
+        if (!_tabs.IsLeader)
+        {
+            var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnChanged() { if (_tabs.IsLeader) mine.TrySetResult(); }
+            _tabs.Changed += OnChanged;
+            try
+            {
+                _tabs.AskToLead();
+                await Task.WhenAny(mine.Task, Task.Delay(TakingOver));
+            }
+            finally { _tabs.Changed -= OnChanged; }
+            if (!_tabs.IsLeader) throw new IOException("Another tab of this browser has the hive open and does not let go. Close it, and try again.");
+        }
+        await _home.StartAsync();
+    }
+
+    async Task LeadingAsync(Func<Task> work)
+    {
+        await LeadAsync();
+        await work();
+    }
+
+    public Task ConnectAsync() => LeadAsync();
+    public Task BeginAsync(string name) => LeadingAsync(() => _home.BeginAsync(name));
+    public Task InviteAsync() => LeadingAsync(_home.InviteAsync);
+    public Task AnswerAsync(bool same) => _home.AnswerAsync(same);
+    public Task StopInvitingAsync() => _home.StopInvitingAsync();
+    public Task JoinAsync(string link, string name) => LeadingAsync(() => _home.JoinAsync(link, name));
+    public Task StopJoiningAsync() => _home.StopJoiningAsync();
+    public Task LeaveAsync() => LeadingAsync(_home.LeaveAsync);
+    public Task RemoveAsync(string id) => LeadingAsync(() => _home.RemoveAsync(id));
+    public Task LendAsync(bool lends) => LeadingAsync(() => _home.LendAsync(lends));
+    public Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop) => LeadingAsync(() => _home.AskAsync(device, method, path, body, onLine, stop));
+
+    /// <summary>What this browser needs to be in its hive again. Nothing of it is secret: the key is in the browser's own store and cannot be read.</summary>
+    sealed class StoredHive(LocalStore store) : IHiveRecords
+    {
+        public Task<HiveRecord?> ReadAsync()
+        {
+            try { return Task.FromResult(store.Get(RecordKey) is { } saved ? JsonSerializer.Deserialize(saved, HiveJson.Default.HiveRecord) : null); }
+            catch (JsonException ex) { Console.WriteLine($"[brain] hive: what was saved is damaged: {ex.Message}"); return Task.FromResult<HiveRecord?>(null); }
+        }
+
+        public Task WriteAsync(HiveRecord? record)
+        {
+            if (!store.Set(RecordKey, record is null ? null : JsonSerializer.Serialize(record, HiveJson.Default.HiveRecord))) throw new IOException("This browser does not let BrainSpawn save anything, so it cannot belong to a hive. A private window may be the reason.");
+            return Task.CompletedTask;
+        }
+    }
+}
+
+/// <summary>What this browser lends to the hive.</summary>
+sealed class PageLender(WorkerEngine engine, AiWorkerClient worker) : ILender
+{
+    public async Task<DeviceOffer> OfferAsync()
+    {
+        if (await engine.LookAsync() is { Missing: not null }) return new(null, true, []);
+        var here = await engine.OnDeviceAsync();
+        return new(null, true, [.. ModelCatalogue.All.Concat(here.Values.Select(s => s.Other).OfType<ModelInfo>()).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true })
+            .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })]);
+    }
+
+    public async Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
+    {
+        if (body is not null)
+        {
+            using var json = JsonDocument.Parse(body);
+            var name = json.RootElement.GetProperty("model").GetString()!;
+            if ((ModelCatalogue.Find(name) ?? (await engine.OnDeviceAsync()).GetValueOrDefault(name)?.Other) is { } model) await engine.IntroduceAsync(model);
+        }
+        await worker.SendAsync(method, path, body, onFrame, stop);
+    }
+}
+
+/// <summary>What the others see of a browser: "Chrome on Android".</summary>
+public static class BrowserName
+{
+    static readonly (string Sign, string Name)[] Browsers = [("OculusBrowser", "Quest Browser"), ("SamsungBrowser", "Samsung Internet"), ("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")];
+    static readonly (string Sign, string Name)[] Systems = [("Quest", "Quest"), ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("CrOS", "a Chromebook"), ("Mac OS X", "a Mac"), ("Linux", "Linux")];
+
+    public static string Of(string agent) =>
+        $"{Browsers.FirstOrDefault(b => agent.Contains(b.Sign)).Name ?? "Browser"}{(Systems.FirstOrDefault(s => agent.Contains(s.Sign)).Name is { } system ? " on " + system : "")}";
+}

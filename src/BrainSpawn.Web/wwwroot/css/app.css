@@ -328,3 +328,10 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .colors input:focus-visible + .avatar { outline: 2px solid var(--link); outline-offset: 5px; }
 .form label.tick { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; }
 .tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.invite { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.invite > div { flex: 1 1 260px; }
+.invite .actions { margin-top: 14px; }
+.qr { flex: none; display: block; width: min(300px, 100%); height: auto; border-radius: 10px; }
+.code { margin: 14px 0; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+#joining .actions { margin-top: 14px; }
+#hive > * + * { margin-top: 14px; }

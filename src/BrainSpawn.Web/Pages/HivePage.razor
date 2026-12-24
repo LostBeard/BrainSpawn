@@ -1,0 +1,199 @@
+@implements IDisposable
+@inject IHive Hive
+@inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="hive" data-known="@(_known ? "yes" : "no")">
+    <h1>@(Invited ? "Join a hive" : "Hive")</h1>
+    @if (_problem is not null) { <div class="card" role="alert" id="hive-problem"><strong>That did not work</strong><p class="note">@_problem</p></div> }
+    else if (Now.Said is { } said) { <div class="card" role="@(Now.Wrong ? "alert" : "status")" id="hive-said">@said</div> }
+
+    @if (!_known) { <p class="note" role="status">One moment</p> }
+    else if (Now.Joining is { } joining)
+    {
+        <div class="card" id="joining">
+            @if (joining.Code is { } code)
+            {
+                <strong>Does the other device show the same number?</strong>
+                <p class="code" id="join-code">@Spaced(code)</p>
+                <p class="note">Then say so there. If it shows another one, somebody is in between: refuse.</p>
+            }
+            else { <div class="activity"><span class="spinner"></span><span>Looking for the device that has invited this one</span></div> }
+            <div class="actions"><button type="button" class="button" id="stop-joining" @onclick="() => TryAsync(Hive.StopJoiningAsync)">Cancel</button></div>
+        </div>
+    }
+    else if (Invited && !Now.In)
+    {
+        <form class="card form" id="join" @onsubmit="JoinAsync" @onsubmit:preventDefault>
+            <p>A device invites this one into its hive. The devices of a hive can use each other's models. Join only if you have just asked for this on a device of your own.</p>
+            <label class="field wide"><span>This device is called</span><input id="my-name" maxlength="40" autocomplete="off" @bind="_name" @bind:event="oninput" /></label>
+            <div class="actions">
+                <button type="submit" class="button primary" id="join-go" disabled="@string.IsNullOrWhiteSpace(_name)">Join</button>
+                <a class="button" href="#/hive">Not now</a>
+            </div>
+        </form>
+    }
+    else if (!Now.In)
+    {
+        <p class="lead">Put your devices together, and each can use the models of the others: a phone those of your PC, for example. They talk directly to each other, encrypted from end to end. A hub only introduces them.</p>
+        <form class="card form" id="begin" @onsubmit="BeginAsync" @onsubmit:preventDefault>
+            <strong>Begin a hive</strong>
+            <p class="note">Best on a computer that is often on. It can invite the others then.</p>
+            <label class="field wide"><span>This device is called</span><input id="my-name" maxlength="40" autocomplete="off" @bind="_name" @bind:event="oninput" /></label>
+            <div class="actions"><button type="submit" class="button primary" id="begin-go" disabled="@(_busy || string.IsNullOrWhiteSpace(_name))">Begin</button></div>
+        </form>
+        <form class="card form" id="follow" @onsubmit="Follow" @onsubmit:preventDefault>
+            <strong>Join one</strong>
+            <p class="note">A phone only needs its camera: point it at the code that the other device shows. Otherwise paste the link from there.</p>
+            <label class="field wide"><span class="visually-hidden">Invitation</span><input id="link" placeholder="https://brain.spawndev.com/#/join/..." autocomplete="off" spellcheck="false" @bind="_link" @bind:event="oninput" /></label>
+            <div class="actions"><button type="submit" class="button" id="follow-go" disabled="@string.IsNullOrWhiteSpace(_link)">Go on</button></div>
+        </form>
+    }
+    else
+    {
+        @if (Invited) { <p class="note" id="in-already">This device is in a hive already. To follow the invitation, it has to leave this one first.</p> }
+        @if (Now.Elsewhere)
+        {
+            <div class="card row" id="elsewhere"><div><strong>The hive is open in another tab</strong><p class="note">Only one tab of a browser can be connected.</p></div><button type="button" class="button" id="take-over" @onclick="() => TryAsync(Hive.ConnectAsync)">Use it here</button></div>
+        }
+        @if (Now.Invite is { Code: { } number } visitor)
+        {
+            <div class="card" id="visitor" role="alertdialog" aria-labelledby="visitor-title">
+                <strong id="visitor-title">@visitor.Name wants to join. Does it show this number?</strong>
+                <p class="code" id="invite-code">@Spaced(number)</p>
+                <div class="actions">
+                    <button type="button" class="button primary" id="same" @onclick="() => TryAsync(() => Hive.AnswerAsync(true))">Yes, let it in</button>
+                    <button type="button" class="button" id="different" @onclick="() => TryAsync(() => Hive.AnswerAsync(false))">No</button>
+                </div>
+            </div>
+        }
+        else if (Now.Invite is { } invite)
+        {
+            <div class="card" id="invitation">
+                <div class="invite">
+                    <QrCode Text="@invite.Link" Label="The invitation as a QR code" />
+                    <div>
+                        <strong>Point the camera of the other device at this</strong>
+                        <p class="note">It opens BrainSpawn there and asks whether to join. On a device without a camera, open the link, or paste it on its Hive page.</p>
+                        <p class="note">For one device, until @invite.Until.ToLocalTime().ToString("t").</p>
+                        <div class="actions">
+                            <button type="button" class="button" id="copy-link" @onclick="() => CopyAsync(invite.Link)">@(_copied ? "Copied" : "Copy the link")</button>
+                            <button type="button" class="button" id="stop-inviting" @onclick="() => TryAsync(Hive.StopInvitingAsync)">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        <div class="card list" id="devices">
+            @foreach (var device in Now.Devices)
+            {
+                <div class="switch" @key="device.Id" data-device="@device.Name" data-here="@(device.Here ? "yes" : "no")">
+                    <span>
+                        <strong>@device.Name@if (device.Me) { <span class="tag">This device</span> }@if (device.Owner) { <span class="tag">Owner</span> }</strong>
+                        @if (!device.Me) { <span class="note">@Facts(device)</span> }
+                    </span>
+                    @if (_removing == device.Id)
+                    {
+                        <span class="actions" role="alertdialog" aria-label="@($"Remove {device.Name}?")">
+                            <button type="button" class="button" @onclick="() => _removing = null">Keep</button>
+                            <button type="button" class="button primary" id="remove-agree" @onclick="() => TryAsync(() => Hive.RemoveAsync(device.Id))">Remove</button>
+                        </span>
+                    }
+                    else if (Now.Owner && !device.Me && !Now.Elsewhere) { <button type="button" class="icon-button" aria-label="@($"Remove {device.Name} from the hive")" title="Remove" @onclick="() => _removing = device.Id"><Icon Name="trash" /></button> }
+                </div>
+            }
+        </div>
+        @if (Now is { Owner: true, Invite: null })
+        {
+            <div class="card form">
+                <div class="actions"><button type="button" class="button primary" id="invite" disabled="@_busy" @onclick="() => TryAsync(Hive.InviteAsync)">Add a device</button></div>
+            </div>
+        }
+        <div class="card list">
+            <label class="switch">
+                <span><strong>Lend this device's models</strong><span class="note">The other devices of the hive may use them. They cannot change anything here, and use no tools, files or notes of yours.</span></span>
+                <input type="checkbox" id="lend" checked="@Now.Lends" @onchange="e => TryAsync(() => Hive.LendAsync(e.Value is true))" />
+            </label>
+        </div>
+        @if (_leaving)
+        {
+            <div class="card" id="leaving" role="alertdialog" aria-labelledby="leaving-title">
+                <strong id="leaving-title">Leave the hive?</strong>
+                <p class="note">@(Now is { Owner: true } && Now.Devices.Count > 1 ? "This device is its owner. The others stay together, but nobody can add or remove devices any more." : "To come back, it needs a new invitation.")</p>
+                <div class="actions"><button type="button" class="button" @onclick="() => _leaving = false">Stay</button><button type="button" class="button primary" id="leave-agree" @onclick="() => TryAsync(Hive.LeaveAsync)">Leave</button></div>
+            </div>
+        }
+        else { <div class="actions"><button type="button" class="button" id="leave" @onclick="() => _leaving = true">Leave the hive</button></div> }
+    }
+</section>
+
+@code {
+    string _name = "", _link = "";
+    string? _problem, _removing;
+    bool _known, _leaving, _copied, _busy;
+
+    /// <summary>What this page was opened with. Null: with none.</summary>
+    [Parameter] public string? Invitation { get; set; }
+
+    bool Invited => Invitation is not null;
+    HiveState Now => Hive.State;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Hive.Changed += OnChanged;
+        await Hive.Known;
+        (_known, _name) = (true, _name.Length > 0 ? _name : Now.Name);
+    }
+
+    void OnChanged() => InvokeAsync(() =>
+    {
+        if (Invited && Now is { In: true, Joining: null, Wrong: false, Said: not null }) Nav.Go(AppNav.Hive); // the invitation is used up
+        StateHasChanged();
+    });
+
+    /// <summary>Six digits are easier to compare in two halves.</summary>
+    static string Spaced(string code) => code.Length == 6 ? $"{code[..3]} {code[3..]}" : code;
+
+    static string Facts(HiveDevice device)
+    {
+        var models = device.Offer switch
+        {
+            null => "",
+            { Lends: false } => ". It lends no models at the moment",
+            { Models.Count: 0 } => ". It has no models yet",
+            { Models: [var one], Chip: var chip } => $". 1 model{On(chip)}",
+            { Models: var many, Chip: var chip } => $". {many.Count} models{On(chip)}",
+        };
+        return (device.Here ? device.Relayed ? "Connected through the hub, because there is no direct way" : "Connected" : "Not connected") + models;
+        static string On(string? chip) => chip is null ? "" : $", on {chip}";
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _busy = true;
+        try { await work(); _problem = null; }
+        catch (Exception ex) { _problem = ex.Message; }
+        (_busy, _removing, _leaving, _copied) = (false, null, false, false);
+        StateHasChanged();
+    }
+
+    Task BeginAsync() => TryAsync(() => Hive.BeginAsync(_name));
+    Task JoinAsync() => TryAsync(() => Hive.JoinAsync(Invitation!, _name));
+
+    void Follow()
+    {
+        if (BrainSpawn.Hive.Invitation.Read(_link) is null) { _problem = "This is no invitation. Copy the whole link that the other device shows."; return; }
+        _problem = null;
+        Nav.Go(AppNav.Join, _link.Trim()[(_link.Trim().LastIndexOf('/') + 1)..]);
+    }
+
+    async Task CopyAsync(string link)
+    {
+        using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+        using var clipboard = navigator.Clipboard;
+        await clipboard.WriteText(link);
+        _copied = true;
+    }
+
+    public void Dispose() => Hive.Changed -= OnChanged;
+}

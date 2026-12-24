@@ -95,7 +95,7 @@
         foreach (var one in Assistants.All) yield return new($"Chat with {one.Name}", "person", () => GoAsync(AppNav.Chat, () => Chat.Begin(one)), one.About.Length > 0 ? one.About : null);
         if (Assistants.All.Count > 1) yield return new("New group chat", "person", () => { Nav.Go(AppNav.Assistants, "group"); return Task.CompletedTask; });
         if (!Chat.Busy)
-            foreach (var model in ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => m != Brain.Model && Brain.StateOf(m) is { Complete: true } && !Brain.TooLarge(m)))
+            foreach (var model in ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => Brain.StateOf(m) is { Complete: true } && !Brain.TooLarge(m)).Concat(Brain.OnOthers.Where(Brain.IsHere)).Where(m => m != Brain.Model))
                 yield return new($"Use {model.Title}", "models", () => GoAsync(AppNav.Chat, () => Brain.Choose(model)));
         foreach (var (choice, name) in new[] { (ThemeChoice.Dark, "Dark colors"), (ThemeChoice.Light, "Light colors"), (ThemeChoice.System, "Colors like the system") })
             if (Theme.Choice != choice) yield return new(name, "sliders", () => { Theme.Set(choice); return Task.CompletedTask; });

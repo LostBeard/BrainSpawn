@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
+    <ProjectReference Include="..\BrainSpawn.Hive\BrainSpawn.Hive.csproj" />
   </ItemGroup>
 
   <ItemGroup>

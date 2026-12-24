@@ -13,6 +13,7 @@
     @if (Search.Searched is not null) { <HubResults @key="Search.Searched" /> }
     else
     {
+        @if (Brain.Missing is not null) { @OnOthers } @* the only ones that can answer *@
         @if (Brain.Added.Count > 0)
         {
             <h2>Added by you</h2>
@@ -21,6 +22,7 @@
             </div>
             <h2>Suggested</h2>
         }
+        else if (Brain is { Missing: not null, OnOthers.Count: > 0 }) { <h2>For this device</h2> }
         <div class="card list" id="models">
             @foreach (var model in ModelCatalogue.All) { <ModelRow @key="model.Name" Model="model" /> }
         </div>
@@ -38,11 +40,28 @@
                 @foreach (var model in Brain.FromOthers) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
+        @if (Brain.Missing is null) { @OnOthers }
     }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </section>
 
 @code {
+    RenderFragment OnOthers => Brain.OnOthers.Count == 0 ? @<text></text> : @<text>
+        <h2>On your other devices</h2>
+        <div class="card list" id="hive-models">
+            @foreach (var model in Brain.OnOthers)
+            {
+                <div class="switch" @key="model.Name" data-model="@model.Name">
+                    <span><strong>@model.Title</strong><span class="note">@model.Size@(Brain.IsHere(model) ? "" : ". That device is not connected")</span></span>
+                    <span class="actions">
+                        @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
+                        else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
+                    </span>
+                </div>
+            }
+        </div>
+    </text>;
+
     readonly CancellationTokenSource _stop = new();
     string? _error;
 

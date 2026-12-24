@@ -1,0 +1,79 @@
+using System.Text;
+using System.Text.Json;
+using SpawnDev.AI;
+
+namespace BrainSpawn.Web.Brain;
+
+/// <summary>A chat in the words of Ollama's /api/chat, for engines that are not in this page: the desktop app's, and those of the other devices of the hive.</summary>
+static class OllamaWords
+{
+    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("model", model);
+            json.WriteBoolean("think", think);
+            json.WriteStartArray("messages");
+            foreach (var m in messages)
+            {
+                json.WriteStartObject();
+                json.WriteString("role", m.Role);
+                json.WriteString("content", m.Content);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            if (tools is { Count: > 0 })
+            {
+                json.WriteStartArray("tools");
+                foreach (var tool in tools) json.WriteRawValue(tool);
+                json.WriteEndArray();
+            }
+            json.WriteStartObject("options");
+            json.WriteNumber("num_predict", options.MaxOutputTokens);
+            json.WriteNumber("temperature", options.Temperature);
+            json.WriteNumber("top_p", options.TopP);
+            json.WriteNumber("repeat_penalty", options.RepetitionPenalty);
+            if (options.Stops is { Length: > 0 } stops)
+            {
+                json.WriteStartArray("stop");
+                foreach (var text in stops) json.WriteStringValue(text);
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>Takes an answer apart, line by line.</summary>
+    public sealed class Answer(Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall)
+    {
+        /// <summary>"stop", or "length" at the limit. Null before the end.</summary>
+        public string? Reason { get; private set; }
+
+        /// <summary>True for the last line.</summary>
+        public bool Read(string line)
+        {
+            if (line.Length == 0) return false;
+            using var frame = JsonDocument.Parse(line);
+            var root = frame.RootElement;
+            if (root.TryGetProperty("error", out var error)) throw new HttpRequestException(error.ToString());
+            if (root.TryGetProperty("message", out var message))
+            {
+                if (message.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought) onThought?.Invoke(thought);
+                if (message.GetProperty("content").GetString() is { Length: > 0 } text) onText(text);
+                if (message.TryGetProperty("tool_calls", out var calls))
+                    foreach (var call in calls.EnumerateArray()) onCall?.Invoke(new(call.GetProperty("function").GetProperty("name").GetString()!, call.GetProperty("function").GetProperty("arguments").GetRawText()));
+            }
+            if (!root.GetProperty("done").GetBoolean()) return false;
+            onUsage(new AiChatUsage((int)Number(root, "prompt_eval_count"), (int)Number(root, "eval_count"),
+                new AiChatTimings(Number(root, "load_duration") / 1e6, Number(root, "prompt_eval_duration") / 1e6, Number(root, "eval_duration") / 1e6, Number(root, "total_duration") / 1e6)));
+            Reason = root.TryGetProperty("done_reason", out var reason) ? reason.GetString() ?? "stop" : "stop";
+            return true;
+        }
+
+        static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
+    }
+}

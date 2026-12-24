@@ -20,13 +20,15 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Train = new("train", "Train", "flask");
     public static readonly AppPage Library = new("library", "Library", "library");
     public static readonly AppPage Hive = new("hive", "Hive", "hive");
+    /// <summary>Where an invitation leads. What follows is the invitation.</summary>
+    public static readonly AppPage Join = new("join", "Join a hive", "hive");
     public static readonly AppPage Device = new("device", "Device check", "device");
     public static readonly AppPage Activity = new("activity", "Activity", "pulse");
     public static readonly AppPage Tools = new("tools", "Tools", "plug");
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
     public static readonly IReadOnlyList<AppPage> Main = [Chat, Assistants, Models, Create, Train, Library, Hive];
-    static readonly IReadOnlyList<AppPage> All = [.. Main, Tools, Activity, Device, Settings];
+    static readonly IReadOnlyList<AppPage> All = [.. Main, Join, Tools, Activity, Device, Settings];
 
     /// <summary>What a page cannot know in a browser, it does not offer there.</summary>
     public static IReadOnlyList<AppPage> Bottom(bool desktop) => desktop ? [Activity, Device, Settings] : [Device, Settings];

@@ -1,4 +1,5 @@
 using BrainSpawn.Brain;
+using BrainSpawn.Hive;
 using BrainSpawn.Web;
 using BrainSpawn.Web.Brain;
 using BrainSpawn.Web.Chat;
@@ -32,6 +33,7 @@ builder.Services.AddSingleton<DeviceFit>();
 builder.Services.AddSingleton<WorkerEngine>();
 builder.Services.AddSingleton<DesktopEngine>();
 builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<DesktopClient>().Available ? services.GetRequiredService<DesktopEngine>() : services.GetRequiredService<WorkerEngine>());
+builder.Services.AddSingleton<IHive>(services => services.GetRequiredService<DesktopClient>().Available ? ActivatorUtilities.CreateInstance<DesktopHive>(services) : ActivatorUtilities.CreateInstance<PageHive>(services));
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();

@@ -285,7 +285,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         string Own() => group is null ? text.ToString().Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
         (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, ("Starting", -1), []);
         Changed?.Invoke();
-        var watching = WatchAsync(stop, () => text.Length > 0 || thought.Length > 0, one.Token);
+        var watching = WatchAsync(model, stop, () => text.Length > 0 || thought.Length > 0, one.Token);
         void Show(Action change) { if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
         void OnThought(string piece)
         {
@@ -510,11 +510,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     }.Where(s => s is not null));
 
     /// <summary>Until the first text arrives, says what the engine is busy with: the first question to a model downloads and loads it.</summary>
-    async Task WatchAsync(CancellationTokenSource stop, Func<bool> started, CancellationToken over)
+    async Task WatchAsync(ModelInfo model, CancellationTokenSource stop, Func<bool> started, CancellationToken over)
     {
         while (!over.IsCancellationRequested && !started())
         {
-            var progress = await brain.ProgressAsync();
+            var progress = await brain.ProgressAsync(model);
             if (over.IsCancellationRequested || _stop != stop || started()) return;
             Activity = progress ?? ("Reading", -1);
             Changed?.Invoke();

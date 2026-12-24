@@ -21,6 +21,9 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     Downloads Downloads => _downloads ??= new(FetchAsync, line => Console.WriteLine("[models] " + line));
 
+    /// <summary>One of our downloads is complete, or a model was deleted.</summary>
+    public event Action? ModelsChanged;
+
     /// <summary>The models the user has added. Always as they are saved, because another tab may have added one.</summary>
     List<ModelInfo> Added
     {
@@ -67,7 +70,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     }
 
     /// <summary>The worker knows our own models from its start. Of the added ones it has to be told, and again after it has been restarted.</summary>
-    async Task IntroduceAsync(ModelInfo model)
+    public async Task IntroduceAsync(ModelInfo model)
     {
         if (ModelCatalogue.Known(model.Name) is not null) return;
         await worker.SendAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About), WorkerJson.Default.HubModelJson), Check);
@@ -91,6 +94,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             else if (json.RootElement.TryGetProperty("completed", out var completed)) report(completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
         }, stop);
         if (error is not null) throw new IOException(error);
+        ModelsChanged?.Invoke();
     }
 
     public Task AddAsync(ModelInfo model)
@@ -114,6 +118,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await Downloads.StopAsync(model.Name);
         foreach (var file in model.Files) await source.Store.RemoveAsync(source.CacheKey(model.Repo, file));
         if (Added.Any(m => m.Name == model.Name)) Added = [.. Added.Where(m => m.Name != model.Name)];
+        ModelsChanged?.Invoke();
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();

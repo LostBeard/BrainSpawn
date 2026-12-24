@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/BrainSpawn.Brain/BrainSpawn.Brain.csproj" />
     <Project Path="src/BrainSpawn.Desktop/BrainSpawn.Desktop.csproj" />
+    <Project Path="src/BrainSpawn.Hive/BrainSpawn.Hive.csproj" />
     <Project Path="src/BrainSpawn.Server/BrainSpawn.Server.csproj" />
     <Project Path="src/BrainSpawn.Web/BrainSpawn.Web.csproj" />
   </Folder>

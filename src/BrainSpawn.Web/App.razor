@@ -20,6 +20,7 @@
             @if (Nav.Current == AppNav.Chat) { <ChatPage /> }
             else if (Nav.Current == AppNav.Assistants) { <AssistantsPage Argument="@Nav.Argument" /> }
             else if (Nav.Current == AppNav.Models) { <ModelsPage /> }
+            else if (Nav.Current == AppNav.Hive || Nav.Current == AppNav.Join) { <HivePage Invitation="@(Nav.Current == AppNav.Join ? Nav.Argument : null)" /> }
             else if (Nav.Current == AppNav.Device) { <DevicePage /> }
             else if (Nav.Current == AppNav.Activity) { <ActivityPage /> }
             else if (Nav.Current == AppNav.Tools) { <ToolsPage /> }

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The hive: the user's devices find each other and use each other's models. Works in a browser and natively.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
+    <PackageReference Include="SpawnDev.AI.Hive" Version="1.5.6-local.worf20" />
+    <PackageReference Include="SpawnDev.Hive" Version="0.3.10" />
+    <PackageReference Include="SpawnDev.Swarm" Version="0.3.16" />
+    <PackageReference Include="SpawnDev.RTC" Version="2.5.20" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,259 @@
+using System.Text.RegularExpressions;
+using BrainSpawn.TestTools;
+using Microsoft.Playwright;
+using SpawnDev.ILGPU.QR;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>Two browsers become a hive, over a real connection. Only the hub that introduces them is our own. What the devices may ask of each other is tested without a browser, in the server's HiveTests.</summary>
+public sealed class HiveTests(Site site) : IClassFixture<Site>
+{
+    const string Toy = "tinystories:260k";
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
+
+    static async Task<AppRig> OpenAsync(Site site, LocalHub hub, bool phone = false, bool chip = true)
+    {
+        var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        await app.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+        if (!chip) await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });");
+        await app.Page.EvaluateAsync("address => localStorage.setItem('brainspawn.hive.hub', address)", hub.Address);
+        await app.ReloadAsync();
+        return app;
+    }
+
+    /// <summary>With two devices, a failure needs to say what both were doing.</summary>
+    static async Task TellingAsync(AppRig pc, AppRig other, Func<Task> test)
+    {
+        try { await test(); }
+        catch (Exception ex) { throw new Exception($"{ex.Message}\n--- the PC\n{await SaysAsync(pc)}\n--- the other\n{await SaysAsync(other)}", ex); }
+
+        static async Task<string> SaysAsync(AppRig app)
+        {
+            try { return $"{app.Story}\n[on the page] {(await app.Page.Locator("main").InnerTextAsync(new() { Timeout = 2000 })).ReplaceLineEndings(" | ")}"; }
+            catch (Exception) { return app.Story; } // closed
+        }
+    }
+
+    static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);
+    static ILocator Device(IPage page, string name) => page.Locator($"#devices [data-device='{name}']");
+    static Task HereAsync(IPage page, string name, string here = "yes") => Assertions.Expect(Device(page, name)).ToHaveAttributeAsync("data-here", here, new() { Timeout = 60_000 });
+
+    /// <summary>The toy model, so that there is something to lend.</summary>
+    static async Task DownloadToyAsync(IPage page)
+    {
+        await page.Locator("#model").SelectOptionAsync(Toy);
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+    }
+
+    static async Task BeginAsync(IPage page, string name)
+    {
+        await GoAsync(page, "#/hive");
+        await page.Locator("#begin #my-name").FillAsync(name);
+        await page.Locator("#begin-go").ClickAsync();
+        await Assertions.Expect(Device(page, name)).ToContainTextAsync("This device");
+    }
+
+    static async Task<string> InviteAsync(IPage page)
+    {
+        await page.Locator("#invite").ClickAsync();
+        await page.Locator("#copy-link").ClickAsync();
+        await Assertions.Expect(page.Locator("#copy-link")).ToHaveTextAsync("Copied");
+        return await page.EvaluateAsync<string>("navigator.clipboard.readText()");
+    }
+
+    /// <summary>Follows the link and gives a name. Both show the same number then.</summary>
+    static async Task AskToJoinAsync(AppRig pc, AppRig other, string link, string name)
+    {
+        var (host, guest) = (pc.Page, other.Page);
+        await GoAsync(guest, link[link.IndexOf('#')..]);
+        await guest.Locator("#join #my-name").FillAsync(name);
+        await guest.Locator("#join-go").ClickAsync();
+        await Assertions.Expect(guest.Locator("#join-code")).ToHaveTextAsync(new Regex("^[0-9]{3} [0-9]{3}$"), new() { Timeout = 60_000 });
+        await Assertions.Expect(host.Locator("#visitor")).ToContainTextAsync($"{name} wants to join");
+        await Assertions.Expect(host.Locator("#invite-code")).ToHaveTextAsync(await guest.Locator("#join-code").InnerTextAsync());
+    }
+
+    static async Task LetInAsync(AppRig pc, AppRig other, string name)
+    {
+        await AskToJoinAsync(pc, other, await InviteAsync(pc.Page), name);
+        await pc.Page.Locator("#same").ClickAsync();
+        await HereAsync(pc.Page, name);
+    }
+
+    /// <summary>What a camera reads in the picture.</summary>
+    static async Task<string?> ScanAsync(IPage page)
+    {
+        var picture = Convert.ToBase64String(await page.Locator(".qr").ScreenshotAsync());
+        var read = await page.EvaluateAsync<string>("""
+            async picture => {
+                const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + picture)).blob());
+                const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                const pixels = context.getImageData(0, 0, image.width, image.height).data;
+                let text = '';
+                for (let i = 0; i < pixels.length; i += 4096) text += String.fromCharCode(...pixels.subarray(i, i + 4096));
+                return image.width + ' ' + image.height + ' ' + btoa(text);
+            }
+            """, picture);
+        var parts = read.Split(' ');
+        return QRCode.Decode(Convert.FromBase64String(parts[2]), int.Parse(parts[0]), int.Parse(parts[1]));
+    }
+
+    /// <summary>What it is for: a phone whose browser cannot run any model chats with one of the PC.</summary>
+    [Fact]
+    public async Task A_phone_without_webgpu_joins_and_chats_with_a_model_of_the_pc()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var phone = await OpenAsync(site, hub, phone: true, chip: false);
+        await TellingAsync(pc, phone, async () =>
+        {
+            await DownloadToyAsync(pc.Page);
+            await GoAsync(pc.Page, "#/hive");
+            await Assertions.Expect(pc.Page.Locator("#begin #my-name")).ToHaveValueAsync(new Regex("^Chrome on (Windows|Linux|a Mac)$"));
+            await pc.ShotAsync("hive-none-desktop");
+            await BeginAsync(pc.Page, "The PC");
+
+            await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToContainTextAsync("With the hive this device can use the models of your PC.", Texts);
+            await phone.Page.Locator("#cannot-chat a").ClickAsync();
+            await phone.Page.Locator("#begin").WaitForAsync();
+            await phone.ShotAsync("hive-none-phone");
+
+            var link = await InviteAsync(pc.Page);
+            Assert.StartsWith("https://brain.spawndev.com/#/join/", link);
+            Assert.Equal(link, await ScanAsync(pc.Page));
+            await pc.ShotAsync("hive-invite-desktop");
+            await phone.Page.Locator("#link").FillAsync("https://example.com/");
+            await phone.Page.Locator("#follow-go").ClickAsync();
+            await Assertions.Expect(phone.Page.Locator("#hive-problem")).ToContainTextAsync("This is no invitation.");
+            await phone.Page.Locator("#link").FillAsync(link);
+            await phone.Page.Locator("#follow-go").ClickAsync();
+            await phone.Page.Locator("#join").WaitForAsync();
+            await phone.ShotAsync("hive-join-phone");
+
+            await AskToJoinAsync(pc, phone, link, "The phone");
+            await pc.ShotAsync("hive-code-desktop");
+            await phone.ShotAsync("hive-code-phone");
+            await pc.Page.Locator("#same").ClickAsync();
+            await HereAsync(pc.Page, "The phone");
+            await HereAsync(phone.Page, "The PC");
+            Assert.EndsWith("#/hive", phone.Page.Url);
+            await Assertions.Expect(phone.Page.Locator("#hive-said")).ToHaveTextAsync("This device belongs to the hive now.");
+            await Assertions.Expect(Device(phone.Page, "The PC")).ToContainTextAsync("Connected. 1 model");
+            await Assertions.Expect(Device(pc.Page, "The phone")).ToContainTextAsync("Connected. It has no models yet");
+            await pc.ShotAsync("hive-desktop");
+            await phone.ShotAsync("hive-phone");
+
+            await GoAsync(phone.Page, "#/"); // the only model it can use is chosen already
+            await Assertions.Expect(phone.Page.Locator("#model option:checked")).ToHaveTextAsync("Story toy on The PC");
+            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("The model runs on The PC, a device of yours. What you write goes there and nowhere else.");
+            await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToHaveCountAsync(0);
+            await phone.ShotAsync("hive-chat-empty-phone");
+            await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
+            await phone.Page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(phone.Page.Locator(".message.assistant .prose")).ToHaveTextAsync(new Regex("\\w+ \\w+ \\w+"));
+            await Assertions.Expect(phone.Page.Locator(".message.assistant")).ToContainTextAsync("Story toy on The PC");
+            await Assertions.Expect(phone.Page.Locator("#consent")).ToHaveCountAsync(0);
+            await phone.ShotAsync("hive-chat-phone");
+            await GoAsync(phone.Page, "#/models");
+            await phone.Page.Locator("#hive-models").ScrollIntoViewIfNeededAsync();
+            await phone.ShotAsync("hive-models-phone");
+
+            // The PC goes. The phone still knows what it had, also after a reload, and says why there is no answer.
+            await pc.Page.CloseAsync();
+            await GoAsync(phone.Page, "#/hive");
+            await HereAsync(phone.Page, "The PC", "no");
+            await phone.ReloadAsync();
+            await Assertions.Expect(Device(phone.Page, "The PC")).ToContainTextAsync("Not connected. 1 model");
+            await GoAsync(phone.Page, "#/");
+            await Assertions.Expect(phone.Page.Locator("#model option:checked")).ToHaveTextAsync("Story toy on The PC, not connected");
+            await phone.Page.Locator("#composer").FillAsync("And a cat");
+            await phone.Page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Page.Locator("#activity")).ToContainTextAsync("Looking for The PC");
+            await Assertions.Expect(phone.Page.GetByText("The PC is not connected. Open BrainSpawn there, or choose another model.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            await phone.ShotAsync("hive-gone-phone");
+            await pc.OpenPageAsync();
+            await phone.Page.Locator("#composer").FillAsync("And a fish");
+            await GoAsync(phone.Page, "#/hive");
+            await HereAsync(phone.Page, "The PC");
+            phone.AssertClean();
+            pc.AssertClean();
+        });
+    }
+
+    static readonly LocatorAssertionsToContainTextOptions Texts = new() { Timeout = 30_000 };
+
+    [Fact]
+    public async Task Of_two_tabs_one_is_in_the_hive_and_the_other_can_take_over()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var other = await OpenAsync(site, hub);
+        await TellingAsync(pc, other, async () =>
+        {
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, other, "The other");
+            var first = pc.Page;
+            await pc.OpenPageAsync("hive");
+            await Assertions.Expect(pc.Page.Locator("#elsewhere")).ToBeVisibleAsync();
+            await Assertions.Expect(Device(pc.Page, "The other")).ToBeVisibleAsync();
+            await pc.ShotAsync("hive-elsewhere");
+            await pc.Page.Locator("#take-over").ClickAsync();
+            await HereAsync(pc.Page, "The other");
+            await Assertions.Expect(pc.Page.Locator("#elsewhere")).ToHaveCountAsync(0);
+            await Assertions.Expect(first.Locator("#elsewhere")).ToBeVisibleAsync();
+            await HereAsync(other.Page, "The PC");
+            await first.Locator("#invite").ClickAsync(); // whatever is done there brings it back
+            await Assertions.Expect(first.Locator("#invitation")).ToBeVisibleAsync();
+            await Assertions.Expect(pc.Page.Locator("#elsewhere")).ToBeVisibleAsync();
+            await first.CloseAsync(); // and the one that is left goes in by itself
+            await HereAsync(pc.Page, "The other");
+            pc.AssertClean();
+            other.AssertClean();
+        });
+    }
+
+    [Fact]
+    public async Task A_device_is_refused_removed_and_leaves()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var other = await OpenAsync(site, hub, phone: true);
+        await TellingAsync(pc, other, async () =>
+        {
+            await BeginAsync(pc.Page, "The PC");
+            await AskToJoinAsync(pc, other, await InviteAsync(pc.Page), "The phone");
+            await pc.Page.Locator("#different").ClickAsync();
+            await Assertions.Expect(pc.Page.Locator("#hive-said")).ToHaveTextAsync("The phone was not let in.");
+            await Assertions.Expect(other.Page.Locator("#hive-said")).ToHaveTextAsync("The other device has refused. Nothing has changed.");
+            await other.ShotAsync("hive-refused-phone");
+            await Assertions.Expect(Device(pc.Page, "The phone")).ToHaveCountAsync(0);
+
+            await LetInAsync(pc, other, "The phone");
+            await HereAsync(other.Page, "The PC");
+            await other.Page.Locator("#lend").UncheckAsync();
+            await Assertions.Expect(Device(pc.Page, "The phone")).ToContainTextAsync("It lends no models at the moment");
+            await pc.Page.GetByRole(AriaRole.Button, new() { Name = "Remove The phone from the hive" }).ClickAsync();
+            await pc.ShotAsync("hive-remove-desktop");
+            await pc.Page.Locator("#remove-agree").ClickAsync();
+            await Assertions.Expect(Device(pc.Page, "The phone")).ToHaveCountAsync(0);
+            await Assertions.Expect(other.Page.Locator("#hive-said")).ToHaveTextAsync("This device was removed from the hive.", new() { Timeout = 60_000 });
+            await Assertions.Expect(other.Page.Locator("#begin")).ToBeVisibleAsync();
+
+            await LetInAsync(pc, other, "The phone");
+            await other.Page.Locator("#leave").ClickAsync();
+            await other.ShotAsync("hive-leave-phone");
+            await other.Page.Locator("#leave-agree").ClickAsync();
+            await Assertions.Expect(other.Page.Locator("#begin")).ToBeVisibleAsync();
+            await HereAsync(pc.Page, "The phone", "no");
+            await other.ReloadAsync();
+            await Assertions.Expect(other.Page.Locator("#begin")).ToBeVisibleAsync(); // for good
+            pc.AssertClean();
+            other.AssertClean();
+        });
+    }
+}

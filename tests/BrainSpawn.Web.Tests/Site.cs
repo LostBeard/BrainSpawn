@@ -142,6 +142,14 @@ public sealed class AppRig : IAsyncDisposable
         Page.RequestFinished += (_, r) => { lock (_story) _open.Remove(r); };
         Page.RequestFailed += (_, r) => { lock (_story) _open.Remove(r); Tell($"failed: {r.Url} {r.Failure}"); };
         Page.Worker += (_, w) => { Tell($"worker: {w.Url}"); w.Close += (_, _) => Tell($"worker ended: {w.Url}"); };
+        Page.WebSocket += (_, s) =>
+        {
+            Tell($"socket: {s.Url}");
+            s.FrameSent += (_, f) => Tell($"socket sent: {f.Text ?? $"{f.Binary?.Length} bytes"}");
+            s.FrameReceived += (_, f) => Tell($"socket received: {f.Text ?? $"{f.Binary?.Length} bytes"}");
+            s.SocketError += (_, e) => Tell($"socket error: {e}");
+            s.Close += (_, _) => Tell("socket closed");
+        };
         Page.PageError += (_, e) => _problems.Add("page error: " + e);
         Page.Response += (_, r) => { if (r.Status >= 400) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
         await Page.GotoAsync(Url + (route.Length > 0 ? "#/" + route : ""));
@@ -158,6 +166,8 @@ public sealed class AppRig : IAsyncDisposable
     readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     readonly List<string> _story = [];
     readonly Dictionary<IRequest, double> _open = [];
+    /// <summary>What the page has said lately, for a failure.</summary>
+    public string Story { get { lock (_story) return string.Join('\n', _story.TakeLast(40)); } }
     void Tell(string line) { lock (_story) _story.Add($"{_clock.Elapsed.TotalSeconds:0.0} s {(line.Length > 300 ? line[..300] : line)}"); }
 
     /// <summary>Reloads the page and waits until the app is there. That takes a second or two, on a busy machine four. If it takes longer, the failure says what the page was doing.</summary>

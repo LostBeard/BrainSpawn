@@ -8,7 +8,7 @@
 
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
-        @if (Brain.Missing is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p></div> }
+        @if (Brain.Blocked is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p><p class="note">With <a href="#/hive">the hive</a> this device can use the models of your PC.</p></div> }
         @if (Chat.Messages.Count == 0 && Chat.Group is { } fresh)
         {
             <div class="welcome" id="group-welcome">
@@ -22,7 +22,7 @@
             <div class="welcome">
                 <Avatar Of="with" Large="@true" />
                 <h1>@with.Name</h1>
-                <p class="note">@(with.About.Length > 0 ? with.About : "Runs on this device. What you write stays here.")</p>
+                <p class="note">@(with.About.Length > 0 ? with.About : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p>
             </div>
         }
         else if (Chat.Messages.Count == 0)
@@ -30,7 +30,7 @@
             <div class="welcome">
                 <img src="favicon.svg" alt="" width="56" height="56" />
                 <h1>What is on your mind?</h1>
-                <p class="note">The model runs on this device. What you write stays here.</p>
+                <p class="note" id="where">@(Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, a device of yours. What you write goes there and nowhere else." : "The model runs on this device. What you write stays here.")</p>
             </div>
         }
         @foreach (var shown in Chat.Messages)
@@ -196,7 +196,7 @@
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Ask after this answer" title="Ask after this answer"><Icon Name="send" /></button> }
-                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Missing is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
+                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make things up. Check what matters.@if (_offerWindowsApp) { <text> BrainSpawn is also a <a id="windows-app" href="@Installer">Windows app</a>, not signed yet: choose More info, then Run anyway.</text> }</p>
@@ -297,7 +297,7 @@
     async Task WhenAgreedAsync(Func<Task> then)
     {
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
-        if (Chat.Busy || Brain.Missing is not null) return;
+        if (Chat.Busy || Brain.Blocked is not null) return;
         foreach (var model in Chat.Models)
         {
             var agreed = await Brain.AgreedAsync(model);

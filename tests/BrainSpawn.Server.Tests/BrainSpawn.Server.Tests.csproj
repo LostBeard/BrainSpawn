@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
     <PackageReference Include="OpenAI" Version="2.15.0" />
+    <PackageReference Include="SpawnDev.RTC.Server" Version="2.5.19" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
@@ -25,6 +26,7 @@
     <!-- An MCP server to test with: built, started as a program, never referenced. -->
     <ProjectReference Include="..\BrainSpawn.TestTools\BrainSpawn.TestTools.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
+    <Compile Include="..\BrainSpawn.TestTools\LocalHub.cs" Link="LocalHub.cs" />
   </ItemGroup>
 
 </Project>

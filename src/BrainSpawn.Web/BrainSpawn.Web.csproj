@@ -10,10 +10,12 @@
     <!-- No Blazor JS runtime: components render through SpawnDev.SpawnJS.RazorRenderer, and the page and every worker boot the same
          bundle (main.classic.js, built by SpawnDev.SpawnJS.WebWorkers; needs Node on PATH). boot-hook.js loads its files. -->
     <SpawnJSBootHook>boot-hook.js</SpawnJSBootHook>
+    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --substitutions "$(MSBuildProjectDirectory)/leave-out.xml" --keep-metadata parametername</_ExtraTrimmerArgs>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
+    <ProjectReference Include="..\BrainSpawn.Hive\BrainSpawn.Hive.csproj" />
     <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.17" />
     <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.9" />
@@ -24,6 +26,12 @@
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
       <_Parameter1>browser</_Parameter1>
     </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A browser has WebRTC of its own. SpawnDev.RTC brings the desktop's along, which never runs here: 11 MB, unless the build may leave out what nothing calls. -->
+    <TrimmableAssembly Include="SpawnDev.RTC;SpawnDev.MultiMedia;SIPSorcery;SIPSorceryMedia.Abstractions;BouncyCastle.Cryptography;Concentus;websocket-sharp;DnsClient" />
+    <TrimmerRootDescriptor Include="keep.xml" />
   </ItemGroup>
 
   <!-- Which build this is, as constants (they survive trimming): the commit, "+local" when the tree has uncommitted changes, and the UTC time. -->

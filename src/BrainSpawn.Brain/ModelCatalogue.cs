@@ -16,6 +16,15 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 {
     [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<string> Files => [File, .. MoreFiles ?? []];
 
+    /// <summary>The device of the hive that has it, by its id. Null: this one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? On { get; init; }
+
+    /// <summary>What it is called there.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string NameThere => On is null ? Name : Name[..Name.LastIndexOf('@')];
+
+    /// <summary>The same model on another device. Both may have it, so it needs a name of its own.</summary>
+    public ModelInfo At(string device, string deviceName) => this with { On = device, Name = $"{Name}@{device[..8]}", Title = $"{Title} on {deviceName}" };
+
     public string Size => InWords(Bytes);
 
     /// <summary>What it takes in memory with room for a chat of this many tokens. Measured: Qwen3 0.6B holds 979, 1,214 and 1,684 MB with 2,048, 4,096 and 8,192.</summary>

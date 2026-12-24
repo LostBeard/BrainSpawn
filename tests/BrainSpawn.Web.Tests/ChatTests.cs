@@ -504,7 +504,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
             """, stops);
         await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(questions, new() { Timeout = 15_000 });
         await Assertions.Expect(page.Locator(".bubble").Last).ToHaveTextAsync("And a bird");
-        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(page.Locator(".message").Last.Locator(".prose")).ToBeVisibleAsync(Slow); // being written, or complete already
         await Assertions.Expect(page.GetByText("Not asked yet")).ToHaveCountAsync(0);
         app.AssertClean();
     }
