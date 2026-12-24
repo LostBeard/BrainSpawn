@@ -24,8 +24,10 @@ public sealed record ChatChoices(string Instructions = "", double Temperature = 
 /// <param name="About">One line for the user. The model is not told of it.</param>
 /// <param name="Model">The name of the model it answers with. Null: the one chosen for chats.</param>
 /// <param name="Color">Of its picture, one of <see cref="Colors"/>.</param>
+/// <param name="Tools">The names of those it has. What is not among them it cannot use, whatever it is asked.</param>
+/// <param name="Permission">When the user is asked before it uses one.</param>
 /// <param name="Learns">It takes notes of what the user says about themselves. What it knows already it is told either way.</param>
-public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false)
+public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false, IReadOnlyList<string>? Tools = null, ToolPermission Permission = ToolPermission.AskWhenRisky)
 {
     public const int LongestName = 40, LongestAbout = 120, Colors = 6;
 
@@ -43,6 +45,8 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
         Choices = (read.Choices ?? new()).Checked(),
         Model = string.IsNullOrWhiteSpace(read.Model) ? null : read.Model,
         Color = Math.Clamp(read.Color, 0, Colors - 1),
+        Tools = read.Tools is { Count: > 0 } tools ? [.. tools.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()] : null,
+        Permission = Enum.IsDefined(read.Permission) ? read.Permission : ToolPermission.AskWhenRisky,
     };
 
     static string Short(string text, int longest) => text.Trim() is var trimmed && trimmed.Length > longest ? trimmed[..longest] : trimmed;

@@ -65,7 +65,7 @@ sealed class OtherModels
             if (header.Architecture.Contains("bert", StringComparison.OrdinalIgnoreCase) || header.Architecture is "clip" or "t5encoder") return null;
             var longest = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat;
             return new(file.Name, file.Name.StartsWith("hf.co/", StringComparison.OrdinalIgnoreCase) ? file.Name[6..] : file.Name, $"Downloaded by {file.Owner}. BrainSpawn uses that file and leaves it as it is.",
-                file.SizeBytes, "", "", (int)ModelRegistry.EstimateKvBytes(header, 1), longest, Thinks: ModelRegistry.CanThink(header));
+                file.SizeBytes, "", "", (int)ModelRegistry.EstimateKvBytes(header, 1), longest, Thinks: ModelRegistry.CanThink(header), KnowsTools: ModelRegistry.KnowsTools(header));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

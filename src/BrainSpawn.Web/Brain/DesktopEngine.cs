@@ -29,9 +29,9 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         _ => null,
     };
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages, options, onThought is not null), Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages, options, onThought is not null, tools), Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         while (await reader.ReadLineAsync(stop) is { } line)
@@ -44,6 +44,8 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             {
                 if (message.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought) onThought?.Invoke(thought);
                 if (message.GetProperty("content").GetString() is { Length: > 0 } text) onText(text);
+                if (message.TryGetProperty("tool_calls", out var calls))
+                    foreach (var call in calls.EnumerateArray()) onCall?.Invoke(new(call.GetProperty("function").GetProperty("name").GetString()!, call.GetProperty("function").GetProperty("arguments").GetRawText()));
             }
             if (!root.GetProperty("done").GetBoolean()) continue;
             onUsage(new AiChatUsage((int)Number(root, "prompt_eval_count"), (int)Number(root, "eval_count"),
@@ -55,7 +57,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
 
     static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 
-    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think)
+    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
@@ -72,6 +74,12 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            if (tools is { Count: > 0 })
+            {
+                json.WriteStartArray("tools");
+                foreach (var tool in tools) json.WriteRawValue(tool);
+                json.WriteEndArray();
+            }
             json.WriteStartObject("options");
             json.WriteNumber("num_predict", options.MaxOutputTokens);
             json.WriteNumber("temperature", options.Temperature);

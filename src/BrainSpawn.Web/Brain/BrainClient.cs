@@ -19,6 +19,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     /// <summary>The one that answers now: what the open chat's assistant prefers, or the one chosen for chats.</summary>
     public ModelInfo Model => Find(_preferred) ?? _chosen;
 
+    /// <summary>The one for chats that prefer no other.</summary>
+    public ModelInfo Chosen => _chosen;
+
     /// <summary>For the open chat only. Null: the one chosen for chats.</summary>
     public void Prefer(string? name)
     {
@@ -115,8 +118,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         }
     }
 
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop) =>
-        engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop);
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null) =>
+        engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall);
 
     /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync() =>

@@ -10,7 +10,8 @@ namespace BrainSpawn.Brain;
 /// <param name="LongestChat">In tokens, about three quarters of a word each: the longest chat it was made for, its answer included.</param>
 /// <param name="LongestAnswer">In tokens.</param>
 /// <param name="Thinks">It can reason before it answers, when asked to.</param>
-public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false)
+/// <param name="KnowsTools">It was trained to call tools. Others only imitate the look of a call.</param>
+public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false)
 {
     public string Size => InWords(Bytes);
 
@@ -27,11 +28,12 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>A file on Hugging Face.</summary>
     /// <param name="start">What its first kilobytes say. Without that the cost of a chat is not known (0), and it gets a short one until the file is here.</param>
     /// <param name="thinks">Whether it reasons, which its first kilobytes do not say.</param>
-    public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false)
+    /// <param name="tools">Whether it knows tools, likewise.</param>
+    public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false, bool tools = false)
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
         return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
-            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks);
+            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
     }
 
     [GeneratedRegex("[-_.]gguf$", RegexOptions.IgnoreCase)]
@@ -48,10 +50,10 @@ public static class ModelCatalogue
 {
     public static readonly IReadOnlyList<ModelInfo> All =
     [
-        new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true),
+        new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("smollm2:360m-instruct-q8_0", "SmolLM2 360M", "Tiny and quick. Loses the thread in longer chats.", 386_404_992, "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", 40_960, LongestChat: 8192),
-        new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. Needs a device with about 4 GB of graphics memory.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true),
-        new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true),
+        new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. Needs a device with about 4 GB of graphics memory.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
+        new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
         new("tinystories:260k", "Story toy", "A 1 MB toy that only babbles children's stories. It shows whether chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
 

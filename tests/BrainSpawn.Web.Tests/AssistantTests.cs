@@ -75,6 +75,86 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task It_is_given_tools_and_a_model_that_never_learned_them_goes_without(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone);
+        var page = app.Page;
+        var (calculator, permission) = (page.Locator("#assistant-tools input[value=calculate]"), page.Locator("#assistant-permission"));
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Cal");
+        await page.Locator("#assistant-model").SelectOptionAsync(Toy);
+        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly."]);
+        await Assertions.Expect(permission).ToHaveCountAsync(0); // nothing to ask about
+        await calculator.CheckAsync();
+        await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");
+        await permission.SelectOptionAsync("AlwaysAsk");
+        await Assertions.Expect(page.Locator("#no-tools")).ToContainTextAsync("Story toy has not learned to use tools");
+        await page.Locator("#assistant-tools").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("assistant-tools" + (phone ? "-phone" : ""));
+        await page.Locator("#assistant-save").ClickAsync();
+        await Assertions.Expect(Card(page, "Cal")).ToBeVisibleAsync();
+
+        // A tool that another version of the app had, or a server that is gone: it is shown, and can be taken away.
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('assistants');
+                for await (const file of folder.values()) {
+                    const read = JSON.parse(await (await file.getFile()).text());
+                    read.tools.push('elsewhere_search');
+                    const write = await file.createWritable();
+                    await write.write(JSON.stringify(read));
+                    await write.close();
+                }
+            }
+            """);
+        await page.ReloadAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Cal" }).ClickAsync();
+        await Assertions.Expect(calculator).ToBeCheckedAsync();
+        await Assertions.Expect(permission).ToHaveValueAsync("AlwaysAsk");
+        var gone = page.Locator("#assistant-tools .tick", new() { HasText = "elsewhere_search" });
+        await Assertions.Expect(gone).ToContainTextAsync("Not here now");
+        await gone.ClickAsync();
+        await Assertions.Expect(gone).ToHaveCountAsync(0);
+        await page.Locator("#assistant-save").ClickAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Cal" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#tools-off")).ToHaveTextAsync("Story toy has not learned to use tools. Cal answers without them.");
+        await AskAsync(page, "What is 2 + 2?");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator(".message.assistant.writing .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\w+\W+\w+"), new() { Timeout = 90_000 });
+        await app.ShotAsync("assistant-tools-off" + (phone ? "-phone" : ""));
+        await page.Locator("#stop").ClickAsync();
+        await AnswerAsync(page);
+        await Assertions.Expect(page.Locator(".step")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    /// <summary>The engine of the browser itself, with a model that knows tools: 639 MB to download, so only where a real chip is there to run it.</summary>
+    [RealChipFact]
+    public async Task It_uses_its_tool_in_the_browser()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Cal");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#assistant-tools input[value=calculate]").CheckAsync();
+        await page.Locator("#assistant-permission").SelectOptionAsync("AlwaysAsk");
+        await page.Locator("#assistant-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Cal" }).ClickAsync();
+        await AskAsync(page, "What is 1234 * 5678?");
+        await page.Locator("#agree").ClickAsync();
+        await page.Locator("#allow-always").ClickAsync(new() { Timeout = 900_000 });
+        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Used Calculator: .+ = 7006652$"), new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("7[, ]?006[, ]?652"));
+        await app.ShotAsync("browser-tool-used");
+        app.AssertClean();
+    }
+
     /// <summary>With a real model. At temperature 0 the same words in give the same words out, so the answers show what the model was told.</summary>
     [Fact]
     public async Task It_answers_with_its_own_instructions_and_model()

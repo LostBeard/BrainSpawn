@@ -3,6 +3,7 @@
 @inject AppNav Nav
 @inject BrainClient Brain
 @inject MemoryBook Book
+@inject IToolBox Box
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body" id="assistant">
@@ -33,6 +34,28 @@
             </label>
             <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
             <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
+            <fieldset class="ticks" id="assistant-tools">
+                <legend>Tools it can use</legend>
+                @foreach (var tool in _tools)
+                {
+                    <label class="tick" @key="tool.Name"><input type="checkbox" value="@tool.Name" checked="@Has(tool.Name)" @onchange="e => Give(tool.Name, e.Value is true)" /><span>@tool.Title<span class="note">@tool.About</span></span></label>
+                }
+                @foreach (var missing in (now.Tools ?? []).Where(t => _tools.All(k => k.Name != t)))
+                {
+                    <label class="tick" @key="missing"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Not here now</span></span></label>
+                }
+                @if (now.Tools is { Count: > 0 })
+                {
+                    <label>Before it uses one
+                        <select class="select" id="assistant-permission" @onchange="e => _now = now with { Permission = Enum.Parse<ToolPermission>(Text(e)) }">
+                            <option value="AskWhenRisky" selected="@(now.Permission == ToolPermission.AskWhenRisky)">Ask me when it could change something or tell somebody</option>
+                            <option value="AlwaysAsk" selected="@(now.Permission == ToolPermission.AlwaysAsk)">Always ask me</option>
+                            <option value="NeverAsk" selected="@(now.Permission == ToolPermission.NeverAsk)">Do not ask me</option>
+                        </select>
+                    </label>
+                    @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title has not learned to use tools. Choose another model for this assistant, Qwen3 for example.</p> }
+                }
+            </fieldset>
             @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
             @if (_deleting)
             {
@@ -64,6 +87,7 @@
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
     Assistant? _saved, _now;
+    IReadOnlyList<ToolInfo> _tools = [];
     bool _deleting, _busy;
     string? _problem;
 
@@ -74,6 +98,7 @@
         Brain.Changed += OnChanged;
         _ = Brain.LookAsync(); // which models there are
         await Assistants.LoadAsync();
+        _tools = await Box.ListAsync();
         if (Id == "new" || Id.StartsWith("new/", StringComparison.Ordinal))
         {
             var (id, color) = (Guid.NewGuid().ToString("N"), Assistants.All.Count % Assistant.Colors); // not all in the same color
@@ -81,6 +106,13 @@
         }
         else _now = _saved = Assistants.Find(Id);
     }
+
+    /// <summary>The model that will answer, as far as it is known.</summary>
+    ModelInfo? Uses => _now?.Model is { } own ? Brain.Find(own) : Brain.Looked ? Brain.Chosen : null;
+
+    bool Has(string tool) => _now?.Tools?.Contains(tool) == true;
+
+    void Give(string tool, bool given) => _now = _now! with { Tools = [.. (_now.Tools ?? []).Where(t => t != tool), .. given ? [tool] : Array.Empty<string>()] };
 
     void Choose(ChatChoices choices) => _now = _now! with { Choices = choices };
 

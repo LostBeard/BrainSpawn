@@ -54,7 +54,8 @@ SpawnGen on 2026-12-23.
 | Characters with voice and speaking style, group chats | yes: demo | M2 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
 | MCP servers as tools | no client | M2 |
-| Permissions: ask, risky only, automatic, full | part: allowed tools per character | M2 |
+| Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
+| Tools of its own | yes: a clock and a calculator | M2 |
 | Skills | no | M6 |
 | Web search, deep research | no | M6 |
 | Code execution in a sandbox | no | M6 |

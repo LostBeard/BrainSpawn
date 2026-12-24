@@ -78,6 +78,7 @@ else
         repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
         repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
         repo.Thinks ? "can think first" : null,
+        repo.Tools ? "can use tools" : null,
         $"{repo.Downloads:N0} downloads a month",
     }.OfType<string>());
 }

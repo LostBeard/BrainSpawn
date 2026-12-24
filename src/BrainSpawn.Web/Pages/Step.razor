@@ -1,0 +1,25 @@
+<details class="step" data-tool="@Of.Tool">
+    <summary>@(Of.Failed ? "Tried" : "Used") @Of.Title@(Short.Length > 0 ? ": " + Short : "")</summary>
+    <pre>@Readable(Of.Arguments)</pre>
+    <pre>@Of.Result</pre>
+</details>
+
+@code {
+    /// <summary>A tool that was used, and what came of it.</summary>
+    [Parameter, EditorRequired] public ToolStep Of { get; set; } = null!;
+
+    string Short => (Of.Result.Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+
+    /// <summary>The arguments of a call, a line for each. A single text as it is.</summary>
+    public static string Readable(string json)
+    {
+        try
+        {
+            using var read = System.Text.Json.JsonDocument.Parse(json);
+            if (read.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                return read.RootElement.EnumerateObject().ToList() is { Count: > 0 } all ? string.Join("\n", all.Select(p => $"{p.Name}: {p.Value}")) : "(no arguments)";
+        }
+        catch (System.Text.Json.JsonException) { }
+        return json;
+    }
+}

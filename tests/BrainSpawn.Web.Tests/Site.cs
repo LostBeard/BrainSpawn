@@ -130,9 +130,16 @@ public sealed class AppRig : IAsyncDisposable
 
     public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));
 
-    /// <summary>Saves a picture when BRAINSPAWN_SHOTS names a folder.</summary>
+    /// <summary>Saves a picture when BRAINSPAWN_SHOTS names a folder. What a picture is worth taking of has to fit the window, too.</summary>
     public async Task ShotAsync(string name)
     {
+        var outside = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const rolls = e => { for (let p = e.parentElement; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
+                return [...document.querySelectorAll('main *')].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1 && !rolls(e)).slice(0, 5).map(e => e.outerHTML.slice(0, 120));
+            }
+            """);
+        Assert.True(outside.Length == 0, $"{name}: sticks out to the right: {string.Join(" | ", outside)}");
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
             await Page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(folder, name + ".png") });
     }

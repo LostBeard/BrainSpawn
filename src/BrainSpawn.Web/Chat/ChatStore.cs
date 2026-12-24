@@ -8,7 +8,8 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Thought">What the model reasoned before it answered. Models are not told of it again.</param>
 /// <param name="Seconds">How long that took.</param>
 /// <param name="After">The place in the list of the message this one follows, -1 for a first message. Null: the one before it in the list. See <see cref="ChatTree"/>.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null);
+/// <param name="Steps">The tools that were used for an answer, in their order.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<BrainSpawn.Brain.ToolStep>? Steps = null);
 
 /// <param name="Messages">In the order they were written, with every version.</param>
 /// <param name="Last">The last message shown. Null: the last of the list.</param>

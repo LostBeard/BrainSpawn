@@ -6,8 +6,23 @@ using SpawnDev.AI;
 
 namespace BrainSpawn.Web.Chat;
 
+/// <summary>May this assistant use this tool, with these arguments?</summary>
+public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments)
+{
+    public TaskCompletionSource<bool> Answer { get; } = new();
+    public bool ForThisChat { get; private set; }
+
+    public void Allow(bool forThisChat)
+    {
+        ForThisChat = forThisChat;
+        Answer.TrySetResult(true);
+    }
+
+    public void Refuse() => Answer.TrySetResult(false);
+}
+
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book)
+public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null)
@@ -16,7 +31,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
         public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
+        public int Now { get; set; } // how many of them, from the first, were asked after a stop: nobody has to press Go on for those
         public List<string> Noted { get; } = [];
+        public HashSet<string> Agreed { get; } = []; // tools the user has allowed for the rest of this chat
         public int Read { get; set; } = saved?.Read ?? 0; // how many of its messages were gone through for notes
     }
 
@@ -53,6 +70,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public string? Thinking { get; private set; }
     /// <summary>How long it thought, once the answer has begun.</summary>
     public int? ThoughtFor { get; private set; }
+    /// <summary>The tools used so far for the answer being written.</summary>
+    public IReadOnlyList<ToolStep> Steps { get; private set; } = [];
+    /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
+    public ToolQuestion? Asking { get; private set; }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
     public string? Error { get; private set; }
@@ -108,14 +129,19 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         await store.DeleteAsync(chat.Id);
     }
 
-    public void Stop() => _stop?.Cancel();
+    public void Stop()
+    {
+        _stop?.Cancel();
+        _chat.Now = 0;
+    }
 
     /// <summary>Asks, or lets it wait until the answer being written is complete.</summary>
     public Task SendAsync(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
         if (!Busy) return AskAsync(text, _chat.Tree.Last);
-        _chat.Waiting.Add(text.Trim());
+        if (_stop!.IsCancellationRequested) _chat.Waiting.Insert(_chat.Now++, text.Trim()); // that answer takes a moment to end, and may be another chat's
+        else _chat.Waiting.Add(text.Trim());
         Changed?.Invoke();
         return Task.CompletedTask;
     }
@@ -124,6 +150,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public Task NextAsync()
     {
         if (Busy || _chat.Waiting.Count == 0) return Task.CompletedTask;
+        _chat.Now = 0;
         var text = _chat.Waiting[0];
         _chat.Waiting.RemoveAt(0);
         return AskAsync(text, _chat.Tree.Last);
@@ -132,6 +159,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public Task ForgetAsync(int waiting)
     {
         _chat.Waiting.RemoveAt(waiting);
+        if (waiting < _chat.Now) _chat.Now--;
         Changed?.Invoke();
         return Busy ? Task.CompletedTask : SaveAsync(_chat, false); // an answer saves it when it ends
     }
@@ -173,8 +201,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var (who, first, choices) = (With, With?.Told() ?? settings.Choices.Instructions, (With?.Choices ?? settings.Choices) with { Think = Think });
         _answering.Add(chat);
         chat.Noted.Clear();
-        var (thought, clock, seconds, failed) = (new StringBuilder(), new Stopwatch(), 0, false);
-        (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity) = (null, null, "", null, null, ("Starting", -1));
+        var (thought, clock, seconds, failed, steps) = (new StringBuilder(), new Stopwatch(), 0, false, new List<ToolStep>());
+        (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, ("Starting", -1), []);
         Changed?.Invoke();
         var watching = WatchAsync(stop, () => text.Length > 0 || thought.Length > 0);
         void Show(Action change) { if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
@@ -199,7 +227,25 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, stop.Token);
             _engineHas = chat;
             if (who is not null) first += await RememberedAsync(who, chat);
-            end = await brain.AskAsync(model, chat.Tree.Shown.Select(m => m.Message).After(first), choices.For(model), choices.Thinks(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
+            var given = who?.Tools is { Count: > 0 } names && model.KnowsTools ? (await toolBox.ListAsync()).Where(t => names.Contains(t.Name)).ToList() : [];
+            if (given.Count > 0) first += "\n\n" + Tools.Rule;
+            var messages = chat.Tree.Shown.Select(m => m.Message).After(first);
+            var calls = new List<AiToolCall>();
+            for (var round = 0; ; round++)
+            {
+                var offered = round < Tools.MostRounds && given.Count > 0 ? given.Select(Tools.Definition).ToList() : null; // at last it has to answer
+                end = await brain.AskAsync(model, messages, choices.For(model), choices.Thinks(model) ? OnThought : null, OnText, u => usage = u, stop.Token, offered, calls.Add);
+                if (calls.Count == 0 || offered is null) break;
+                foreach (var call in calls)
+                {
+                    var step = await StepAsync(chat, who!, given, call, text.ToString().Trim(), stop.Token);
+                    text.Clear();
+                    steps.Add(step);
+                    messages.AddRange(Tools.Told(step));
+                    Show(() => (Steps, Writing, Activity) = ([.. steps], "", ("Reading", -1)));
+                }
+                calls.Clear();
+            }
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }
         catch (Exception ex)
@@ -211,7 +257,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         if (stop.IsCancellationRequested) end = "stopped";
         var mine = _chat == chat; // the user may have opened another chat meanwhile
         var answer = text.ToString().Trim();
-        if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(model, usage, end), thought.Length > 0 ? thought.ToString() : null, seconds), question);
+        if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(model, usage, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null), question);
         else if (instead is { } before) chat.Tree.EndAt(before);
         if (answer.Length == 0 && mine) _noAnswer = end switch
         {
@@ -224,10 +270,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         _answering.Remove(chat);
         stop.Cancel(); // ends the watching too
         await watching;
-        if (mine) (Writing, Thinking, Activity) = (null, null, null);
+        if (mine) (Writing, Thinking, Activity, Steps) = (null, null, null, []);
         Changed?.Invoke();
         await SaveAsync(chat);
-        if (answer.Length > 0 && end != "stopped" && !failed && _chat == chat) await NextAsync();
+        if (_chat.Now > 0 || answer.Length > 0 && end != "stopped" && !failed && _chat == chat) await NextAsync();
         _model = model;
         NoteWhileIdle();
     }
@@ -317,6 +363,33 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         try { await book.ForgetAsync(id, note.Id); }
         catch (Exception ex) { Error = "That could not be taken back: " + ex.Message; }
         Changed?.Invoke();
+    }
+
+    /// <summary>Does what the model asks for, if it may.</summary>
+    async Task<ToolStep> StepAsync(OpenChat chat, Assistant who, List<ToolInfo> given, AiToolCall call, string before, CancellationToken stop)
+    {
+        var tool = given.Find(t => t.Name == call.Name);
+        var decision = Tools.Decide(call.Name, given, who.Permission, chat.Agreed);
+        if (decision == ToolDecision.Ask && !await AskUserAsync(chat, new(who, tool!, call.ArgumentsJson), stop)) return Step(new("The user did not allow this. Go on without it.", Failed: true));
+        if (decision == ToolDecision.Refuse) return Step(new($"There is no tool named {call.Name}. You cannot do this. Say so.", Failed: true));
+        if (chat == _chat) { Activity = ($"Using {tool!.Title}", -1); Changed?.Invoke(); }
+        return Step(await toolBox.UseAsync(call.Name, call.ArgumentsJson, stop));
+
+        ToolStep Step(ToolResult result) => new(call.Name, tool?.Title ?? call.Name, call.ArgumentsJson, Tools.Tame(result.Text), result.Failed, before.Length > 0 ? before : null);
+    }
+
+    async Task<bool> AskUserAsync(OpenChat chat, ToolQuestion question, CancellationToken stop)
+    {
+        if (chat != _chat) return false; // nobody is there to ask
+        Asking = question;
+        Changed?.Invoke();
+        try
+        {
+            var yes = await question.Answer.Task.WaitAsync(stop);
+            if (yes && question.ForThisChat) chat.Agreed.Add(question.Tool.Name);
+            return yes;
+        }
+        finally { Asking = null; }
     }
 
     static string Note(ModelInfo model, AiChatUsage? usage, string end) => string.Join(" · ", new[]

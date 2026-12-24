@@ -144,7 +144,7 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             using var file = new FileStream(Path.Combine(_folder, KeyOf(model)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var header = SpawnDev.ILGPU.ML.GGUF.GGUFParser.ParseHeader(file);
-            model = model with { CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = (int)Math.Clamp(header.ContextLength, 1, int.MaxValue), Thinks = ModelRegistry.CanThink(header) };
+            model = model with { CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = (int)Math.Clamp(header.ContextLength, 1, int.MaxValue), Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header) };
             _added.Put(model);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { } // not all of its start is here yet

@@ -73,7 +73,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
             var files = await _hub.FilesAsync(repo.Id);
             var readable = files.Where(f => IsReadable(f.Quantization)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
-            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks))], files.Count - readable.Count);
+            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools))], files.Count - readable.Count);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { throw new IOException(InWords(ex), ex); }
     }

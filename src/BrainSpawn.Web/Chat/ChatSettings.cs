@@ -94,7 +94,7 @@ public static class Choosing
     /// <param name="first">What it is told before.</param>
     public static List<AiChatMessage> After(this IEnumerable<ChatMessage> messages, string first)
     {
-        var told = messages.Select(m => new AiChatMessage(m.Role, m.Text)).ToList();
+        var told = messages.SelectMany(m => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Text))).ToList();
         if (first.Trim() is { Length: > 0 } instructions) told.Insert(0, new("system", instructions));
         return told;
     }

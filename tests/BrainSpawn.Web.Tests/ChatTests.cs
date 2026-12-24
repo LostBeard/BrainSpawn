@@ -450,6 +450,33 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>An answer takes a moment to end. What is asked in that moment is asked, in the same chat or in a new one, and does not wait for a button.</summary>
+    [Theory]
+    [InlineData("#stop", 2)]
+    [InlineData(".sidebar .item[href='#/']", 1)]
+    public async Task What_is_asked_while_a_stopped_answer_is_ending_is_answered(string stops, int questions)
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, writing) = (app.Page, app.Page.Locator(".writing"));
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.EvaluateAsync("""
+            stops => {
+                document.querySelector(stops).click();
+                const composer = document.querySelector('#composer');
+                composer.value = 'And a bird';
+                composer.dispatchEvent(new Event('input', { bubbles: true }));
+                composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            }
+            """, stops);
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(questions, new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Locator(".bubble").Last).ToHaveTextAsync("And a bird");
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(page.GetByText("Not asked yet")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     /// <summary>An answer takes a moment to end. Who comes back in that moment sees the chat with it, and not what was saved before.</summary>
     [Fact]
     public async Task Coming_back_to_a_chat_whose_answer_is_still_ending_loses_nothing()

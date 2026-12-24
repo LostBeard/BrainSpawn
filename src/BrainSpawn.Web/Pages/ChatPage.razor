@@ -56,6 +56,7 @@
                 }
                 else
                 {
+                    @foreach (var step in message.Steps ?? []) { <Step Of="step" /> }
                     @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
                     <div class="prose">@Markdown.Render(message.Text)</div>
                     <div class="under">
@@ -74,14 +75,15 @@
             </div>
         }
         else if (Chat.Noting) { <p class="note" id="noting">Taking notes</p> }
-        @if (Chat.Writing is { Length: > 0 } || Chat.Thinking is not null)
+        @if (Chat.Writing is { Length: > 0 } || Chat.Thinking is not null || Chat.Steps.Count > 0)
         {
             <article class="message assistant writing">
+                @foreach (var step in Chat.Steps) { <Step Of="step" /> }
                 @if (Chat.Thinking is { } thinking) { <Thought Text="@thinking" Seconds="@Chat.ThoughtFor" /> }
                 @if (Chat.Writing is { Length: > 0 } writing) { <div class="prose">@Markdown.Render(writing)</div> }
             </article>
         }
-        else if (Chat.Activity is { } activity)
+        @if (Chat.Asking is null && Chat.Activity is { } activity)
         {
             <article class="message assistant" id="activity">
                 <div class="activity"><span class="spinner"></span><span>@activity.Text</span></div>
@@ -116,6 +118,19 @@
                 </div>
             </div>
         }
+        @if (Chat.Asking is { } asking)
+        {
+            <div class="card" id="may-it" role="alertdialog" aria-labelledby="may-it-title">
+                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.Title?</strong>
+                <p class="note">@asking.Tool.About</p>
+                <pre class="arguments">@Step.Readable(asking.Arguments)</pre>
+                <div class="actions">
+                    <button type="button" class="button primary" id="allow" @onclick="() => asking.Allow(false)">Allow</button>
+                    <button type="button" class="button" id="allow-always" @onclick="() => asking.Allow(true)">Allow in this chat</button>
+                    <button type="button" class="button" id="refuse" @onclick="asking.Refuse">No</button>
+                </div>
+            </div>
+        }
         @if (Chat.Waiting.Count > 0)
         {
             <div class="card" id="waiting">
@@ -131,6 +146,7 @@
             </div>
         }
         @if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
+        @if (Chat.With is { Tools.Count: > 0 } able && !Brain.Model.KnowsTools) { <p class="note" id="tools-off">@Brain.Model.Title has not learned to use tools. @able.Name answers without them.</p> }
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">

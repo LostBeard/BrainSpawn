@@ -39,6 +39,7 @@ builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredS
 builder.Services.AddSingleton<AssistantList>();
 builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserMemories());
 builder.Services.AddSingleton<MemoryBook>();
+builder.Services.AddSingleton<IToolBox>(new OwnTools(TimeProvider.System));
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 

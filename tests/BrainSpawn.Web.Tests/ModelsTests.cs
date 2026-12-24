@@ -76,7 +76,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await added.GetByRole(AriaRole.Button, new() { NameRegex = new("^Delete") }).ClickAsync();
         await Assertions.Expect(added).ToHaveCountAsync(0);
         await app.Page.ReloadAsync();
-        await Assertions.Expect(app.Page.Locator("#models")).ToBeVisibleAsync();
+        await app.Page.Locator("#models").WaitForAsync(); // a start may take a while on a busy machine
         await Assertions.Expect(app.Page.Locator("#added-models")).ToHaveCountAsync(0);
         app.AssertClean();
     }

@@ -1,0 +1,147 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SpawnDev.AI;
+
+namespace BrainSpawn.Brain;
+
+/// <summary>Something a model can have done, instead of guessing.</summary>
+/// <param name="Name">What the model calls it: letters, digits, _ and -.</param>
+/// <param name="Title">What the user reads.</param>
+/// <param name="About">When to use it, for the model and the user.</param>
+/// <param name="Schema">The arguments, as a JSON schema.</param>
+/// <param name="Risky">It may change something, or tell something to somebody else.</param>
+/// <param name="Hint">What only the model has to know, when to use it for example.</param>
+public sealed record ToolInfo(string Name, string Title, string About, string Schema, bool Risky = false, string? Hint = null);
+
+/// <summary>What came of it, as the model reads it.</summary>
+public sealed record ToolResult(string Text, bool Failed = false);
+
+/// <summary>A tool that was used for an answer.</summary>
+/// <param name="Arguments">As JSON.</param>
+/// <param name="Before">What the model wrote before it asked for the tool.</param>
+public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null);
+
+public interface IToolBox
+{
+    Task<IReadOnlyList<ToolInfo>> ListAsync();
+    /// <summary>Says what went wrong in the result: the model can go on with that. Throws only when it was stopped.</summary>
+    Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop);
+}
+
+/// <summary>When the user is asked before a tool is used.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ToolPermission>))]
+public enum ToolPermission { AskWhenRisky, AlwaysAsk, NeverAsk }
+
+public enum ToolDecision { Use, Ask, Refuse }
+
+/// <summary>What stands between a model and a tool, and how both read each other.</summary>
+public static class Tools
+{
+    /// <summary>How often a model may ask for tools before it has to answer.</summary>
+    public const int MostRounds = 8;
+
+    /// <summary>
+    /// Told to an assistant that has tools. Without it Qwen3 0.6B calls a tool once and makes up the next results itself: it did right with 18 of 32 questions, and with it
+    /// with all. Small changes of the words cost several of them.
+    /// </summary>
+    public const string Rule = "When a tool can help with what the user asks, call it first, every time, also when you have called it before. Never answer from memory what a tool can tell you. Otherwise answer yourself.";
+
+    /// <summary>Of a result, in characters. More would push the chat itself out of a small model's sight.</summary>
+    public const int LongestResult = 6000;
+
+    /// <summary>
+    /// The one place that decides. A tool the assistant does not have is refused whatever the model, the user's text or another tool's result says, and "do not ask" never gives an
+    /// assistant a tool.
+    /// </summary>
+    /// <param name="given">What the assistant has.</param>
+    /// <param name="agreed">What the user has allowed for the rest of the chat.</param>
+    public static ToolDecision Decide(string name, IEnumerable<ToolInfo> given, ToolPermission permission, IReadOnlySet<string> agreed) =>
+        given.FirstOrDefault(t => t.Name == name) is not { } tool ? ToolDecision.Refuse
+        : permission == ToolPermission.NeverAsk || agreed.Contains(name) || permission == ToolPermission.AskWhenRisky && !tool.Risky ? ToolDecision.Use
+        : ToolDecision.Ask;
+
+    static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }; // a model imitates what it reads, \u0027 too
+
+    /// <summary>The tool as every model's template takes it.</summary>
+    public static string Definition(ToolInfo tool) => Write(json =>
+    {
+        json.WriteStartObject();
+        json.WriteString("type", "function");
+        json.WriteStartObject("function");
+        json.WriteString("name", tool.Name);
+        json.WriteString("description", tool.Hint is { } hint ? $"{tool.About} {hint}" : tool.About);
+        json.WritePropertyName("parameters");
+        using (var schema = JsonDocument.Parse(tool.Schema)) schema.RootElement.WriteTo(json);
+        json.WriteEndObject();
+        json.WriteEndObject();
+    });
+
+    /// <summary>A used tool as the model reads it when it goes on: what it asked for, and what came of it.</summary>
+    public static IEnumerable<AiChatMessage> Told(ToolStep step)
+    {
+        var call = Write(json =>
+        {
+            json.WriteStartObject();
+            json.WriteString("name", step.Tool);
+            json.WritePropertyName("arguments");
+            try { using var arguments = JsonDocument.Parse(step.Arguments); arguments.RootElement.WriteTo(json); }
+            catch (JsonException) { json.WriteStringValue(step.Arguments); }
+            json.WriteEndObject();
+        });
+        yield return new("assistant", (step.Before is { Length: > 0 } before ? before + "\n" : "") + $"<tool_call>\n{call}\n</tool_call>");
+        yield return new("user", $"<tool_response>\n{step.Result}\n</tool_response>");
+    }
+
+    /// <summary>
+    /// A tool's words, so that they cannot pass for anything else: without the marks that end a result, begin a call or change the speaker, and not longer than a small model can take.
+    /// </summary>
+    public static string Tame(string result)
+    {
+        foreach (var mark in (string[])["<tool_response>", "</tool_response>", "<tool_call>", "</tool_call>", "<|", "|>", "<start_of_turn>", "<end_of_turn>", "[INST]", "[/INST]"])
+            result = result.Replace(mark, " ", StringComparison.OrdinalIgnoreCase);
+        result = result.Trim();
+        return result.Length <= LongestResult ? result : result[..LongestResult] + $"\n(cut short: this is the beginning of {result.Length:N0} characters)";
+    }
+
+    static string Write(Action<Utf8JsonWriter> write)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer, Plain)) write(json);
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+}
+
+/// <summary>What every assistant can be given without anything being installed. None of it changes anything or leaves the device.</summary>
+public sealed class OwnTools(TimeProvider clock) : IToolBox
+{
+    public static readonly IReadOnlyList<ToolInfo> All =
+    [
+        new("current_time", "Clock", "Tells the date, the day of the week and the time now.", """{"type":"object","properties":{}}""", Hint: "What it said before is out of date."),
+        new("calculate", "Calculator", "Calculates exactly.",
+            """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
+    ];
+
+    public Task<IReadOnlyList<ToolInfo>> ListAsync() => Task.FromResult(All);
+
+    public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop)
+    {
+        try
+        {
+            return Task.FromResult(name switch
+            {
+                "current_time" => new ToolResult(clock.GetLocalNow().ToString("dddd, MMMM d, yyyy, HH:mm (UTCzzz)", System.Globalization.CultureInfo.InvariantCulture)),
+                "calculate" => Calculate(arguments),
+                _ => new ToolResult($"There is no tool named {name}.", Failed: true),
+            });
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or DivideByZeroException or OverflowException) { return Task.FromResult(new ToolResult(ex.Message, Failed: true)); }
+    }
+
+    static ToolResult Calculate(string arguments)
+    {
+        using var json = JsonDocument.Parse(arguments);
+        var expression = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("expression", out var given) ? given.ToString() : "";
+        return new($"{expression.Trim()} = {Calculator.Calculate(expression)}");
+    }
+}
