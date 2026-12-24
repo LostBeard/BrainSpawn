@@ -5,6 +5,7 @@ using BrainSpawn.Web.Services;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
 using SpawnDev.ILGPU.ML.Hub;
+using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
 
@@ -45,17 +46,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var states = new Dictionary<string, ModelState>();
-        foreach (var m in ModelCatalogue.All.Concat(Added))
+        foreach (var m in ModelCatalogue.All.Append(ModelCatalogue.ForListening).Concat(Added))
         {
-            var (here, download, added) = (files.GetValueOrDefault(KeyOf(m)), Downloads.Of(m.Name), ModelCatalogue.Find(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
+            var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
+            if (here.SizeBytes > 0 || download is not null || added || m == ModelCatalogue.ForListening) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
         }
         return states;
     }
 
     public async Task<Shortage?> ShortageAsync(ModelInfo model)
     {
-        var here = (await source.Store.ListAsync()).FirstOrDefault(e => e.Key == KeyOf(model));
+        var here = Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key));
         return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
@@ -68,7 +69,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     /// <summary>The worker knows our own models from its start. Of the added ones it has to be told, and again after it has been restarted.</summary>
     async Task IntroduceAsync(ModelInfo model)
     {
-        if (ModelCatalogue.Find(model.Name) is not null) return;
+        if (ModelCatalogue.Known(model.Name) is not null) return;
         await worker.SendAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About), WorkerJson.Default.HubModelJson), Check);
     }
 
@@ -111,11 +112,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task DeleteAsync(ModelInfo model)
     {
         await Downloads.StopAsync(model.Name);
-        await source.Store.RemoveAsync(KeyOf(model));
+        foreach (var file in model.Files) await source.Store.RemoveAsync(source.CacheKey(model.Repo, file));
         if (Added.Any(m => m.Name == model.Name)) Added = [.. Added.Where(m => m.Name != model.Name)];
     }
 
-    string KeyOf(ModelInfo model) => source.CacheKey(model.Repo, model.File);
+    public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
+
+    (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
+    {
+        var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(model.Repo, f))).ToList();
+        return (parts.Sum(p => p.SizeBytes), parts.All(p => p.Complete));
+    }
 }
 
 sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description);

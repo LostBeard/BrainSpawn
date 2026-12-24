@@ -1,5 +1,6 @@
 @inject ThemeService Theme
 @inject Reader Reader
+@inject Dictation Dictation
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body">
@@ -26,6 +27,16 @@
             <p class="note">The voices of this device read answers aloud. Nothing leaves it: voices that send the text to a server are not offered.</p>
         </div>
         <VoiceChoice Id="voice" Value="@Reader.Voice" ValueChanged="v => Reader.Voice = v" Otherwise="What suits your language" />
+    </div>
+    <div class="card row">
+        <div>
+            <strong>Dictation</strong>
+            <p class="note">The microphone in the message box writes down what you say, on this device. Choose the language you speak then.</p>
+        </div>
+        <select class="select" id="dictation-language" aria-label="Language of dictation" @onchange="e => Dictation.Chosen = (string?)e.Value">
+            <option value="@string.Empty" selected="@(Dictation.Chosen is null)">Your browser's, or English</option>
+            @foreach (var (tag, name) in Languages.All) { <option @key="tag" value="@tag" selected="@(tag == Dictation.Chosen)">@name</option> }
+        </select>
     </div>
 
     <h2>Tools</h2>

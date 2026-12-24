@@ -260,6 +260,13 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .tool-group > .tick { margin-top: 10px; }
 .tick > span { min-width: 0; overflow-wrap: anywhere; }
 .server { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+.listening { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--fg-2); font-size: 14px; }
+.listening time { min-width: 32px; font-variant-numeric: tabular-nums; }
+.level { width: 64px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.level i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .1s linear; }
+.listening { white-space: nowrap; }
+.listening .spinner { flex: none; }
+@media (max-width: 480px) { .tools:has(.listening) .chip, .tools:has(.listening) .picker, .chip .wide { display: none; } }
 .voice-choice { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 .voice-choice .select { flex: 1 1 200px; width: 100%; min-width: 0; }
 .labelled { display: grid; gap: 6px; }

@@ -24,10 +24,12 @@
         <div class="card list" id="models">
             @foreach (var model in ModelCatalogue.All) { <ModelRow @key="model.Name" Model="model" /> }
         </div>
-        @if (Brain.StateOf(ModelCatalogue.ForSearch) is not null)
+        @if (ModelCatalogue.NotForChat.Where(m => Brain.StateOf(m) is not null).ToList() is { Count: > 0 } others)
         {
             <h2>Not for chat</h2>
-            <div class="card list" id="search-models"><ModelRow Model="ModelCatalogue.ForSearch" /></div>
+            <div class="card list" id="helper-models">
+                @foreach (var model in others) { <ModelRow @key="model.Name" Model="model" /> }
+            </div>
         }
         @if (Brain.FromOthers.Count > 0)
         {

@@ -42,10 +42,11 @@ public sealed class NativeBrain : IAsyncDisposable
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
+            Ears.Dispose();
             await Registry.DisposeAsync();
             await Residency.DisposeAsync();
         }
@@ -92,9 +93,9 @@ public sealed class NativeBrain : IAsyncDisposable
         Open();
     }
 
-    static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, ModelCatalogue.ForSearch];
+    static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
@@ -205,15 +206,17 @@ public sealed class NativeBrain : IAsyncDisposable
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
-        return new(Describe(chip), large, [.. Offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
+        var offered = Offered.Where(m => m != ModelCatalogue.ForListening || chip.AcceleratorType != AcceleratorType.Velocity); // without a graphics chip it takes minutes for a sentence
+        return new(Describe(chip), large, [.. offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
         {
-            var here = files.GetValueOrDefault(KeyOf(m));
+            var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
+            var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
             return !here.Complete && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
                 : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), m == ModelCatalogue.ForSearch ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)); // it is listed for a moment longer
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)); // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -237,6 +240,28 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     string KeyOf(ModelInfo model) => _source.CacheKey(model.Repo, model.File);
+    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(model.Repo, f));
+
+    /// <summary>
+    /// Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>. That has to be on the disk: only the user may start a download.
+    /// </summary>
+    /// <param name="samples">One channel, each from -1 to 1.</param>
+    /// <param name="rate">Samples per second.</param>
+    /// <param name="language">What is spoken, as Whisper's short code.</param>
+    public async Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default)
+    {
+        foreach (var key in KeysOf(ModelCatalogue.ForListening))
+            if (!await _store.ExistsAsync(key, stop)) throw new IOException($"{ModelCatalogue.ForListening.Title} is not on this device yet.");
+        var text = "";
+        await UseAsync(engine => InWordsAsync(HearAsync(engine), null, ModelCatalogue.ForListening));
+        return text;
+
+        async Task<bool> HearAsync(Engine engine)
+        {
+            text = (await engine.Ears.TranscribeAsync(samples, rate, stop, language)).Text.Trim();
+            return true;
+        }
+    }
 
     /// <summary>
     /// Moves the downloaded models to another folder and keeps them there from now on. Throws an <see cref="IOException"/> with a sentence for the user when that is not
@@ -309,7 +334,8 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             if (_engine is not { } engine) return new(null, 0, [], Activity.Requests);
             var memory = engine.Chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes : engine.Chip.MemorySize;
-            return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0))], Activity.Requests);
+            return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0)),
+                .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
         finally { _starting.Release(); }
     }
@@ -324,20 +350,21 @@ public sealed class NativeBrain : IAsyncDisposable
             if (_engine is not { } engine) return true;
             await engine.Registry.EvictAsync();
             await engine.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm);
+            await engine.Ears.EvictAsync();
             return true;
         }
         finally { _starting.Release(); }
     }
 
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
-    async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body)
+    async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body, ModelInfo? known = null)
     {
         try { return await answering; }
         catch (Exception ex) when ((ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
             || ex is CLException { Error: CLError.CL_OUT_OF_HOST_MEMORY or CLError.CL_MEM_OBJECT_ALLOCATION_FAILURE or CLError.CL_OUT_OF_RESOURCES or CLError.CL_INVALID_BUFFER_SIZE } or OutOfMemoryException)
         {
             _log($"out of memory: {ex.Message}");
-            var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : "The model";
+            var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : known?.Name ?? "The model";
             throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} is too large for the memory of {Describe(Chip)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
         }
     }
@@ -379,8 +406,11 @@ public sealed class NativeBrain : IAsyncDisposable
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
             PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokens, pass.ReusedPrefixTokens, pass.GeneratedTokens) }; // the numbers, and nothing that was said
         var embeddings = new AiEmbeddingEngine(_source, accelerator, residency, provider.Models);
+        var ears = new AiSpeechEngine(_source, _http, accelerator);
+        residency.Register("speech", () => ears.IsLoaded, () => ears.NeededBytes, async () => { await ears.EvictAsync(); return !ears.IsLoaded; });
+        ears.EvictOtherKind = () => residency.EnsureRoomForAsync("speech");
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry, embeddings,
+        return new(chip, longest, residency, registry, embeddings, ears,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
     }
@@ -396,10 +426,9 @@ public sealed class NativeBrain : IAsyncDisposable
         if (Ours(name) is not { } model) return false;
         if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
         await _downloads.StopAsync(model.Name);
-        var search = model == ModelCatalogue.ForSearch;
-        if (_engine is { } running) await (search ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : running.Registry.EvictAsync());
-        await _store.RemoveAsync(KeyOf(model));
-        if (search) await _store.RemoveAsync(_source.CacheKey(model.Repo, AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile)); // it has a file more than the others
+        if (_engine is { } running)
+            await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync() : running.Registry.EvictAsync());
+        foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
         if (ModelCatalogue.Known(model.Name) is null)
         {
             _added.Remove(model.Name);

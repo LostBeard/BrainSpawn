@@ -106,6 +106,69 @@ public sealed class VoiceTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>Its model is 154 MB, and nothing is downloaded unasked. What the user has agreed to can be watched and stopped.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dictation_asks_before_it_downloads_its_model(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone);
+        var page = app.Page;
+        await app.GiveRoomAsync(2_000_000_000);
+        var asked = new List<string>();
+        page.Context.Request += (_, r) => { lock (asked) if (r.Url.Contains("whisper")) asked.Add(r.Url); };
+        await page.Locator("#dictate").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-title")).ToHaveTextAsync("Download Whisper tiny (154 MB) to dictate?");
+        await app.ShotAsync("dictation-ask" + (phone ? "-phone" : ""));
+        await page.Locator("#dictation-close").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-card")).ToHaveCountAsync(0);
+        lock (asked) Assert.Empty(asked);
+
+        await page.Locator("#dictate").ClickAsync();
+        await page.Locator("#dictation-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-title")).ToHaveTextAsync("Whisper tiny is being downloaded");
+        await page.EvaluateAsync("location.hash = '#/models'");
+        var row = page.Locator("#helper-models [data-model='whisper-tiny']");
+        await row.GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+        await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
+        await row.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("dictation-model" + (phone ? "-phone" : ""));
+        await Assertions.Expect(page.Locator("#helper-models .switch")).ToHaveCountAsync(1); // the other one is for programs, which cannot ask a page
+
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.Locator("#dictation-language").SelectOptionAsync("de");
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("#dictation-language")).ToHaveValueAsync("de");
+        app.AssertClean();
+    }
+
+    /// <summary>The engine of the browser itself, with a microphone that plays a recording. A blocked microphone is said in words.</summary>
+    [RealChipFact]
+    public async Task What_is_said_is_written_into_the_message_box()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.Locator("#dictate").ClickAsync();
+        await page.Locator("#dictation-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-card")).ToContainTextAsync("Ready to listen", new() { Timeout = 600_000 });
+        await page.Locator("#dictate").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-card")).ToContainTextAsync("The microphone is blocked.");
+        await app.Context.GrantPermissionsAsync(["microphone"]);
+        await page.Locator("#dictate").ClickAsync();
+        await page.Locator("#dictate-done").WaitForAsync();
+        await page.WaitForTimeoutAsync(4_000);
+        await app.ShotAsync("dictation-listening");
+        await page.SetViewportSizeAsync(360, 740);
+        await page.WaitForTimeoutAsync(600); // the sidebar slides away
+        await app.ShotAsync("dictation-listening-phone");
+        await page.Locator("#dictate-done").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictate-writing")).ToBeVisibleAsync();
+        await app.ShotAsync("dictation-writing-phone");
+        await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^Good morning, the bread is ready"), new() { Timeout = 300_000 });
+        await app.ShotAsync("dictation-done");
+        app.AssertClean();
+    }
+
     /// <summary>Each assistant can have a voice of its own, and read without being asked.</summary>
     [VoiceFact]
     public async Task An_assistant_answers_in_its_own_voice()

@@ -17,6 +17,9 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-desktop-" + Guid.NewGuid().ToString("N"));
     readonly int _debugPort = FreePort();
 
+    /// <summary>For WebView2, in Chromium's words.</summary>
+    public string BrowserArguments { get; init; } = "";
+
     /// <summary>Where this app answers other programs: not on Ollama's port, which may be in use on the machine of whoever runs the tests.</summary>
     public int ApiPort { get; } = FreePort();
     readonly List<Process> _started = [];
@@ -39,7 +42,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
 
     string Executable { get; } = executable ?? Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_EXE") ?? Path.Combine(Root(), "artifacts", "desktop", "BrainSpawn.exe"));
 
-    static string Root()
+    public static string Root()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "BrainSpawn.slnx"))) folder = folder.Parent;
@@ -65,7 +68,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         info.Environment["HF_HUB_CACHE"] = HuggingFace; // not the ones of whoever runs the tests
         info.Environment["OLLAMA_MODELS"] = Path.Combine(_folder, "ollama");
         info.Environment["BRAINSPAWN_NETWORK"] = "127.0.0.2"; // where "other devices" are answered, when a test turns that on. No firewall asks about this address.
-        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort}";
+        info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort} {BrowserArguments}";
     }
 
     /// <summary>The page in the window, once the app has started in it.</summary>

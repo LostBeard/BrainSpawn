@@ -1,0 +1,38 @@
+@* The microphone in the message box, and what there is to see and do while it listens. *@
+@implements IDisposable
+@inject Dictation Dictation
+@inject BrainClient Brain
+
+@if (Dictation.State == DictationState.Listening)
+{
+    <span class="listening" role="status" aria-label="Listening">
+        <button type="button" class="icon-button" id="dictate-cancel" aria-label="Throw it away" title="Throw it away" @onclick="Dictation.Cancel"><Icon Name="cross" /></button>
+        <span class="level" aria-hidden="true"><i style="@($"width:{Dictation.Level}%")"></i></span>
+        <time aria-hidden="true">@($"{(int)Dictation.Listened.TotalMinutes}:{Dictation.Listened.Seconds:00}")</time>
+        <button type="button" class="icon-button" id="dictate-done" aria-label="Write it down" title="Write it down" @onclick="Dictation.FinishAsync"><Icon Name="check" /></button>
+    </span>
+}
+else if (Dictation.State == DictationState.Writing)
+{
+    <span class="listening" role="status" id="dictate-writing"><span class="spinner"></span>Writing it down<button type="button" class="icon-button" id="dictate-cancel" aria-label="Throw it away" title="Throw it away" @onclick="Dictation.Cancel"><Icon Name="cross" /></button></span>
+}
+else if (Dictation.Possible)
+{
+    <button type="button" class="icon-button" id="dictate" aria-label="Dictate" title="Dictate" disabled="@(Dictation.State == DictationState.Starting)" @onclick="Dictation.BeginAsync"><Icon Name="microphone" /></button>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Dictation.Changed += OnChanged;
+        Brain.Changed += OnChanged; // whether the model is here is known only after a look
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Dictation.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+    }
+}

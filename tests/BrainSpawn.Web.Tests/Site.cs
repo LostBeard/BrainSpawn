@@ -38,8 +38,9 @@ public sealed class Site : IAsyncLifetime
     static string Channel => Environment.GetEnvironmentVariable("BROWSER_CHANNEL") ?? "chromium";
 
     // SwiftShader is Chromium's software graphics chip: real WebGPU, also on a machine with none. BRAINSPAWN_GPU=real uses this machine's own chip.
+    // The microphone plays a recording, to those who are allowed to hear it.
     // BRAINSPAWN_NETLOG is a folder in which each browser writes down what its network and its cache do.
-    static string[] Arguments => ["--enable-unsafe-webgpu", .. Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real" ? Array.Empty<string>() : ["--use-webgpu-adapter=swiftshader"],
+    static string[] Arguments => ["--enable-unsafe-webgpu", "--use-fake-device-for-media-stream", $"--use-file-for-fake-audio-capture={Path.Combine(RepositoryRoot(), "tests", "sounds", "bread.wav")}", .. Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real" ? Array.Empty<string>() : ["--use-webgpu-adapter=swiftshader"],
         .. Environment.GetEnvironmentVariable("BRAINSPAWN_NETLOG") is { Length: > 0 } folder ? [$"--log-net-log={Path.Combine(folder, $"{DateTime.Now:HHmmss}-{Guid.NewGuid():N}.json")}"] : Array.Empty<string>()];
 
     /// <summary>

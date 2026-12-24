@@ -1,0 +1,48 @@
+@* What dictation has to say above the message box: the question about its model, the download, and what went wrong. *@
+@implements IDisposable
+@inject Dictation Dictation
+@inject BrainClient Brain
+
+@if (Dictation.Asking)
+{
+    var download = Dictation.Download;
+    <div class="card row" id="dictation-card" role="alertdialog" aria-labelledby="dictation-title">
+        <div>
+            <strong id="dictation-title">@(download is { Error: null } ? $"{Dictation.Needed.Title} is being downloaded" : $"Download {Dictation.Needed.Title} ({Dictation.Needed.Size}) to dictate?")</strong>
+            @if (download is { Error: null })
+            {
+                <progress max="1000" value="@(download.Total > 0 ? download.Bytes * 1000 / download.Total : 0)" aria-label="@($"Download of {Dictation.Needed.Title}")"></progress>
+                <p class="note" role="status">@(download.Waiting ? "Waits for the one before it" : $"{download.Bytes / 1e6:N0} of {download.Total / 1e6:N0} MB{BrainClient.Left(download.SecondsLeft)}")</p>
+            }
+            else { <p class="note">It writes down what you say. That happens on this device: your voice is sent nowhere. The model comes from models.spawndev.com or Hugging Face, once. On a mobile connection this may cost you.</p> }
+            @if ((Dictation.Error ?? download?.Error) is { } problem) { <p class="note" role="alert">@problem</p> }
+        </div>
+        <div class="actions">
+            <button type="button" class="button" id="dictation-close" @onclick="Dictation.Close">@(download is { Error: null } ? "Hide" : "Not now")</button>
+            @if (download is not { Error: null }) { <button type="button" class="button primary" id="dictation-agree" @onclick="Dictation.AgreeAsync">Download</button> }
+        </div>
+    </div>
+}
+else if (Dictation.Ready || Dictation.Error is not null)
+{
+    <div class="card row" id="dictation-card" role="@(Dictation.Ready ? "status" : "alert")">
+        <div><strong>@(Dictation.Ready ? "Ready to listen" : "Dictation")</strong><p class="note">@(Dictation.Error ?? "Press the microphone and speak. Press the check mark when you are done.")</p></div>
+        <button type="button" class="button" id="dictation-close" @onclick="Dictation.Close">Close</button>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Dictation.Changed += OnChanged;
+        Brain.Changed += OnChanged; // whether the model is here is known only after a look
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Dictation.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+    }
+}

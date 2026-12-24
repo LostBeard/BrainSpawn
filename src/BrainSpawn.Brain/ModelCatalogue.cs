@@ -5,14 +5,17 @@ using SpawnDev.ILGPU.ML.GGUF;
 namespace BrainSpawn.Brain;
 
 /// <summary>A model BrainSpawn offers.</summary>
-/// <param name="Bytes">The exact size of the file it downloads.</param>
+/// <param name="Bytes">The exact size of what it downloads.</param>
+/// <param name="MoreFiles">Of the same repository, for a model that is more than one file.</param>
 /// <param name="CachePerToken">What it keeps in memory of each token of a chat, in bytes: layers x key/value heads x (key + value length) x 2, from the file's header.</param>
 /// <param name="LongestChat">In tokens, about three quarters of a word each: the longest chat it was made for, its answer included.</param>
 /// <param name="LongestAnswer">In tokens.</param>
 /// <param name="Thinks">It can reason before it answers, when asked to.</param>
 /// <param name="KnowsTools">It was trained to call tools. Others only imitate the look of a call.</param>
-public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false)
+public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false, IReadOnlyList<string>? MoreFiles = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<string> Files => [File, .. MoreFiles ?? []];
+
     public string Size => InWords(Bytes);
 
     /// <summary>What it takes in memory with room for a chat of this many tokens. Measured: Qwen3 0.6B holds 979, 1,214 and 1,684 MB with 2,048, 4,096 and 8,192.</summary>
@@ -62,7 +65,14 @@ public static class ModelCatalogue
     /// nothing else can ask a page.
     /// </summary>
     public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Other programs use it to search your texts by what they mean. In English.",
-        AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens);
+        AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens,
+        MoreFiles: [AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile]);
+
+    /// <summary>Not for chat either: it writes down what the user says.</summary>
+    public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "It writes down what you say, so that you can dictate a message.",
+        AiSpeechEngine.WhisperTiny.ApproxSizeBytes, AiSpeechEngine.WhisperTiny.Repo, AiSpeechEngine.WhisperTiny.File, 0, MoreFiles: AiSpeechEngine.WhisperTiny.MoreFiles);
+
+    public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForListening, ForSearch];
 
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
@@ -78,7 +88,7 @@ public static class ModelCatalogue
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
 
     /// <summary>One of ours, for chat or not.</summary>
-    public static ModelInfo? Known(string? name) => name == ForSearch.Name ? ForSearch : Find(name);
+    public static ModelInfo? Known(string? name) => Find(name) ?? NotForChat.FirstOrDefault(m => m.Name == name);
 
     public static void Register(AiWorkerServerOptions options)
     {
@@ -86,5 +96,6 @@ public static class ModelCatalogue
         options.MaxOutputTokens = All.Max(m => m.LongestAnswer) + LongestThought;
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
+        options.Models.Add(AiSpeechEngine.WhisperTiny);
     }
 }

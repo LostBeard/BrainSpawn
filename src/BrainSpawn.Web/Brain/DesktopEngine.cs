@@ -4,6 +4,7 @@ using System.Text.Json;
 using BrainSpawn.Brain;
 using SpawnDev.AI;
 using SpawnDev.SpawnJS;
+using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
 
@@ -89,6 +90,13 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    public async Task<string> HearAsync(Float32Array sound, string language)
+    {
+        using var response = await js.Fetch(js.AppBaseUri + $"brain/hear?rate={Chat.Dictation.Rate}&language={Uri.EscapeDataString(language)}", new FetchOptions { Method = "POST", Body = sound });
+        var text = await response.Text();
+        return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
     }
 
     public async Task<AiProgress?> ProgressAsync()

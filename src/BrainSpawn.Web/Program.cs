@@ -45,6 +45,7 @@ builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(Ti
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();
+builder.Services.AddSingleton<Dictation>();
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 await builder.Build().RunAsync();

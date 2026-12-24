@@ -98,7 +98,7 @@ public class DesktopTests
         var toy = page.Locator("[data-model='tinystories:260k']");
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes");
         await Assertions.Expect(page.Locator(".lead")).ToContainTextAsync("These run on this device, on ");
-        var search = page.Locator("#search-models [data-model='all-minilm']"); // for other programs: it can be downloaded, but not chosen for a chat
+        var search = page.Locator("#helper-models [data-model='all-minilm']"); // for other programs: it can be downloaded, but not chosen for a chat
         await Assertions.Expect(search).ToHaveAttributeAsync("data-here", "no");
         await Assertions.Expect(search.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
         await Assertions.Expect(search).Not.ToContainTextAsync("of a chat");
@@ -555,6 +555,48 @@ public class DesktopTests
             await Assertions.Expect(page.Locator("#stop")).ToHaveCountAsync(0, new() { Timeout = 90_000 });
             await Assertions.Expect(question).ToHaveCountAsync(0);
         }
+    }
+
+    /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>
+    [ModelsFact]
+    public async Task What_is_said_into_the_microphone_is_written_into_the_message_box()
+    {
+        var sound = Path.Combine(DesktopRig.Root(), "tests", "sounds", "bread.wav"); // a second of silence, then "Good morning. The bread is ready."
+        await using var rig = new DesktopRig { BrowserArguments = $"--use-fake-device-for-media-stream \"--use-file-for-fake-audio-capture={sound}\"" };
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("window.heard = []; const ask = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async function (what) { const stream = await ask.call(this, what); heard.push(...stream.getTracks()); return stream; }; 0");
+        async Task LetGoAsync(int times) => Assert.Equal(string.Join(" ", Enumerable.Repeat("ended", times)), await page.EvaluateAsync<string>("heard.map(t => t.readyState).join(' ')"));
+        await page.Locator("#composer").FillAsync("They said:");
+        await page.Locator("#dictate").ClickAsync();
+        await page.Locator("#dictate-done").WaitForAsync();
+        await page.WaitForTimeoutAsync(4_000);
+        await ShotAsync(page, "desktop-dictate");
+        await page.Locator("#dictate-done").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictate-writing")).ToBeVisibleAsync();
+        await LetGoAsync(1);
+        await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync(new Regex("^They said: Good morning, the bread is ready"), new() { Timeout = 120_000 });
+        await Assertions.Expect(page.Locator("#dictate")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0); // it is not sent
+        await ShotAsync(page, "desktop-dictated");
+
+        await page.Locator("#dictate").ClickAsync(); // thrown away
+        await page.Locator("#dictate-cancel").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictate")).ToBeVisibleAsync();
+        await LetGoAsync(2);
+        await page.Locator("#composer").FillAsync("");
+        await page.Locator("#dictate").ClickAsync(); // only the silence at the start: a model would make something up
+        await page.Locator("#dictate-done").ClickAsync();
+        await Assertions.Expect(page.Locator("#dictation-card")).ToContainTextAsync("Nothing was heard");
+        await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("");
+
+        await page.Locator("#dictate").ClickAsync(); // on another page nobody would see that it listens
+        await page.Locator("#dictate-done").WaitForAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("#models")).ToBeVisibleAsync();
+        await LetGoAsync(4);
     }
 
     /// <summary>A program that speaks MCP is added in the window, an assistant is given one of its tools, and a real model uses it once the user has agreed. It ends with the app.</summary>

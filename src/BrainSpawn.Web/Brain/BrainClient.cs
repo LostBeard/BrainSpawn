@@ -133,6 +133,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null) =>
         engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall);
 
+    /// <inheritdoc cref="IEngine.HearAsync"/>
+    public Task<string> HearAsync(SpawnDev.SpawnJS.JSObjects.Float32Array sound, string language) => engine.HearAsync(sound, language);
+
     /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync() =>
         await engine.ProgressAsync() switch

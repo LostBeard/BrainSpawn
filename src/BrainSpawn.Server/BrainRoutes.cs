@@ -28,6 +28,17 @@ static class BrainRoutes
         });
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
+        // The sound as it is, 32-bit floats: as numbers in JSON a minute of it would be ten megabytes.
+        app.MapPost("/brain/hear", async (string? language, int? rate, HttpContext context) =>
+        {
+            using var sound = new MemoryStream();
+            await context.Request.Body.CopyToAsync(sound, context.RequestAborted);
+            var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(sound.GetBuffer().AsSpan(0, (int)sound.Length)).ToArray();
+            if (samples.Length == 0 || rate is <= 0) return Results.BadRequest("There is no sound in this request.");
+            try { return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted)); }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
+            catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
+        });
         app.MapGet("/brain/activity", async () => Results.Json(await brain.ActivityAsync(), BrainJson.Default.ActivityState));
         app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it is done.", statusCode: StatusCodes.Status409Conflict));
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
