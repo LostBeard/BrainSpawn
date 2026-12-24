@@ -37,13 +37,23 @@ static class BrainRoutes
     public static void MapAssistants(this WebApplication app, IAssistantStore assistants)
     {
         app.MapGet("/brain/assistants", async () => Results.Json(await assistants.ListAsync(), BrainJson.Default.ListAssistant));
-        app.MapPut("/brain/assistants", async (Assistant assistant) =>
-        {
-            try { await assistants.SaveAsync(assistant); return Results.NoContent(); }
-            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
-        });
+        app.MapPut("/brain/assistants", (Assistant assistant) => TryAsync(async () => { await assistants.SaveAsync(assistant); return Results.NoContent(); }));
         app.MapDelete("/brain/assistants", async (string id) => { await assistants.DeleteAsync(id); return Results.NoContent(); });
+    }
+
+    /// <summary>What an assistant remembers, all of it at once: it is a page of text at most.</summary>
+    public static void MapMemories(this WebApplication app, IMemoryStore memories)
+    {
+        app.MapGet("/brain/memories", (string assistant) => TryAsync(async () => Results.Json(await memories.ReadAsync(assistant), BrainJson.Default.ListAiMemoryEntry)));
+        app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () => { await memories.WriteAsync(assistant, entries); return Results.NoContent(); }));
+    }
+
+    static async Task<IResult> TryAsync(Func<Task<IResult>> work)
+    {
+        try { return await work(); }
+        catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+        catch (JsonException) { return Results.Text("The file with these notes is damaged. It was left as it is.", statusCode: StatusCodes.Status409Conflict); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
     }
 
     public static async Task AnswerAsync(HttpContext context, string path, Func<string, string, JsonElement?, IAiServerTransport, Task<bool>> handle)

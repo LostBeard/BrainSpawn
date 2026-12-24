@@ -51,6 +51,7 @@
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
+                        @if (!Chat.Busy && Chat.With is { } keeper) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{keeper.Name} remembers it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
                 else
@@ -66,6 +67,13 @@
                 }
             </article>
         }
+        @if (Chat.Noted is { Count: > 0 } noted)
+        {
+            <div class="noted" id="noted">
+                @foreach (var note in noted) { <span class="note" @key="note.Id">Noted for later: @note.Text<button type="button" class="icon-button" aria-label="@($"Take back: {note.Text}")" title="Take back" @onclick="() => Chat.ForgetAsync(note)"><Icon Name="cross" /></button></span> }
+            </div>
+        }
+        else if (Chat.Noting) { <p class="note" id="noting">Taking notes</p> }
         @if (Chat.Writing is { Length: > 0 } || Chat.Thinking is not null)
         {
             <article class="message assistant writing">

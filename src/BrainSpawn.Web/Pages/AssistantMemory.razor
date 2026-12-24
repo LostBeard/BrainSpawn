@@ -1,0 +1,109 @@
+@implements IDisposable
+@inject AssistantList Assistants
+@inject MemoryBook Book
+@inject AppNav Nav
+@inject ChatSession Chat
+
+<section class="page-body" id="memory" data-looked="@(_looked ? "yes" : "no")">
+    @if (_who is { } who)
+    {
+        <div class="title-row"><h1>What @who.Name remembers</h1><a class="button" href="@($"#/assistants/{who.Id}")">Change @who.Name</a></div>
+        <p class="lead">@who.Name is told this before every chat. It stays on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It takes no notes by itself.")</p>
+        <form class="search" @onsubmit="AddAsync" @onsubmit:preventDefault>
+            <input id="memory-new" maxlength="@Memories.LongestNote" autocomplete="off" aria-label="Something to remember" placeholder="The user likes short answers." @bind="_new" @bind:event="oninput" />
+            <button type="submit" class="button primary" id="memory-add" disabled="@string.IsNullOrWhiteSpace(_new)">Add</button>
+        </form>
+        @if (_problem is not null) { <div class="card" role="alert" id="memory-problem"><strong>That did not work</strong><p class="note">@_problem</p></div> }
+        @if (Entries.Count > 0)
+        {
+            <div class="card list" id="memories">
+                @foreach (var entry in Entries.OrderByDescending(e => e.Pinned).ThenByDescending(e => e.TimeTicks))
+                {
+                    <div class="switch" @key="entry.Id" data-memory="@entry.Id">
+                        @if (_editing == entry.Id)
+                        {
+                            <form class="field wide" @onsubmit="() => RewriteAsync(entry.Id)" @onsubmit:preventDefault>
+                                <input id="memory-edit" maxlength="@Memories.LongestNote" autocomplete="off" aria-label="Change this note" @bind="_edited" @bind:event="oninput" />
+                                <button type="submit" class="button primary" disabled="@string.IsNullOrWhiteSpace(_edited)">Save</button>
+                                <button type="button" class="button" @onclick="() => _editing = null">Cancel</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span><span>@entry.Text</span><span class="note">@if (Chat.Saved.Find(c => c.Id == entry.Source) is { } from) { <text>From <button type="button" class="link" @onclick="() => Open(from)">@from.Title</button>, </text> } else { @(entry.Source.Length > 0 ? "From a chat that is gone, " : "Written by you, ") }@Day(entry)</span></span>
+                            <span class="tools-row">
+                                <button type="button" class="icon-button" aria-label="@($"Always tell it: {entry.Text}")" title="Always tell it, also when there is too much to tell all" aria-pressed="@(entry.Pinned ? "true" : "false")" @onclick="() => TryAsync(() => Book.PinAsync(Id, entry.Id, !entry.Pinned))"><Icon Name="pin" /></button>
+                                <button type="button" class="icon-button" aria-label="@($"Change: {entry.Text}")" title="Change" @onclick="() => (_editing, _edited) = (entry.Id, entry.Text)"><Icon Name="edit" /></button>
+                                <button type="button" class="icon-button" aria-label="@($"Forget: {entry.Text}")" title="Forget" @onclick="() => TryAsync(() => Book.ForgetAsync(Id, entry.Id))"><Icon Name="trash" /></button>
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        else if (_looked && _problem is null) { <p class="note" id="memory-empty">Nothing yet.</p> }
+        @if (Entries.Count > 0 || _unreadable)
+        {
+            <div class="actions" id="forget">
+                @if (!_asking) { <button type="button" class="button" id="forget-all" @onclick="() => _asking = true">Forget everything</button> }
+                else
+                {
+                    <button type="button" class="button primary" id="forget-agree" @onclick="ForgetAllAsync">Yes, forget everything</button>
+                    <button type="button" class="button" @onclick="() => _asking = false">Keep them</button>
+                }
+            </div>
+        }
+    }
+    else if (Assistants.Loaded)
+    {
+        <h1>Not here</h1>
+        <p class="lead">There is no such assistant on this device.</p>
+        <a class="button" href="#/assistants">All assistants</a>
+    }
+</section>
+
+@code {
+    /// <summary>Of the assistant.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    Assistant? _who;
+    string _new = "", _edited = "";
+    string? _editing, _problem;
+    bool _asking, _looked, _unreadable;
+
+    IReadOnlyList<SpawnDev.AI.AiMemoryEntry> Entries => Book.Of(Id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Book.Changed += OnChanged;
+        await Assistants.LoadAsync();
+        _who = Assistants.Find(Id);
+        if (_who is not null) await TryAsync(() => Book.ReadAsync(Id));
+        _unreadable = _problem is not null;
+        _looked = true;
+    }
+
+    static string Day(SpawnDev.AI.AiMemoryEntry entry) => new DateTime(entry.TimeTicks, DateTimeKind.Utc).ToLocalTime().ToString("d");
+
+    void Open(SavedChat chat)
+    {
+        Chat.Open(chat);
+        Nav.Go(AppNav.Chat);
+    }
+
+    Task AddAsync() => string.IsNullOrWhiteSpace(_new) ? Task.CompletedTask : TryAsync(async () => { await Book.AddAsync(Id, [_new]); _new = ""; });
+
+    Task RewriteAsync(string id) => string.IsNullOrWhiteSpace(_edited) ? Task.CompletedTask : TryAsync(async () => { await Book.RewriteAsync(Id, id, _edited); _editing = null; });
+
+    Task ForgetAllAsync() => TryAsync(async () => { await Book.ForgetAllAsync(Id); _asking = _unreadable = false; });
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _problem = null;
+        try { await work(); }
+        catch (Exception ex) { _problem = ex.Message; }
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Book.Changed -= OnChanged;
+}

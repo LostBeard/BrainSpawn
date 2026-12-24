@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BrainSpawn.Brain;
+using SpawnDev.AI;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
 
@@ -26,7 +27,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, IDisposable
 {
     readonly HttpClient _http;
     readonly Document? _document;
@@ -59,6 +60,17 @@ public sealed class DesktopClient : IAssistantStore, IDisposable
     async Task<List<Assistant>> IAssistantStore.ListAsync() => await _http.GetFromJsonAsync("brain/assistants", BrainJson.Default.ListAssistant) ?? [];
     async Task IAssistantStore.SaveAsync(Assistant assistant) => await DoneAsync(_http.PutAsJsonAsync("brain/assistants", assistant, BrainJson.Default.Assistant));
     async Task IAssistantStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/assistants?id=" + Uri.EscapeDataString(id)));
+
+    // What they remember, too.
+    async Task<List<AiMemoryEntry>> IMemoryStore.ReadAsync(string assistant)
+    {
+        using var response = await _http.GetAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant));
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.ListAiMemoryEntry) ?? [];
+    }
+
+    async Task IMemoryStore.WriteAsync(string assistant, List<AiMemoryEntry> entries) =>
+        await DoneAsync(_http.PutAsJsonAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant), entries, BrainJson.Default.ListAiMemoryEntry));
 
     static async Task DoneAsync(Task<HttpResponseMessage> asked)
     {

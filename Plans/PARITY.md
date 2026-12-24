@@ -52,7 +52,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
 | Characters with voice and speaking style, group chats | yes: demo | M2 |
-| Memory, personal and per project | yes: `AiMemoryStore` with scopes; UI no | M2 |
+| Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
 | MCP servers as tools | no client | M2 |
 | Permissions: ask, risky only, automatic, full | part: allowed tools per character | M2 |
 | Skills | no | M6 |

@@ -133,6 +133,18 @@ What exists in SpawnDev.AI, and what becomes of it:
 
 Memory is visible: a page lists what an assistant remembers and where it learned it; every entry can be edited, pinned or deleted, and learning can be paused.
 
+**Built (2026-12-23), one memory per assistant.** The library's `AiMemoryEntry` as the record, a JSON file per assistant (`memories` in the data folder, OPFS in a browser).
+
+- **What is noted** comes from the user's own messages, never from an answer: what a model made up must not become a memory. The chat's own model is asked, with six examples; what
+  has not the form of a note, or repeats an example, is dropped. Measured with Qwen3 0.6B on 32 messages (16 of them not used while the examples were chosen): 31 right, 1 missed, no
+  false note, about 1 s each on a GeForce 940MX. A pin at every message notes it by hand.
+- **When:** the engine keeps one text per model, so taking notes makes it read the open chat again. A short chat is gone through after each answer, a long one when the user leaves it,
+  and what is left over before the first answer of the next chat with that assistant. Each chat stores how far that came, so closing the app loses nothing.
+- **What is told:** all notes up to 2,400 characters, then the pinned ones, those that share words with the question, and the newest. Search by meaning (`AiMemoryEngine`) needs a
+  second model on the chip, and is worth that only for more notes than fit. The model is told that the notes are about the user: without that, Qwen3 0.6B took them for its own life
+  in 5 of 10 questions, with it in 3.
+- Open: one memory shared by all assistants that may read it; facts that replace older ones (`SupersededBy` is honored already).
+
 **Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
 are the export format, so moving an assistant between devices is a copy.
 

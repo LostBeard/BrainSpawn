@@ -14,7 +14,8 @@ public sealed record ChatMessage(string Role, string Text, string? Note = null, 
 /// <param name="Last">The last message shown. Null: the last of the list.</param>
 /// <param name="Waiting">What is still to be asked.</param>
 /// <param name="Assistant">The id of the one it is with. Null: a chat with a model.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null);
+/// <param name="Read">How many of its messages the assistant went through for notes.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]

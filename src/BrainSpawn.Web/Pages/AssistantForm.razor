@@ -2,6 +2,7 @@
 @inject AssistantList Assistants
 @inject AppNav Nav
 @inject BrainClient Brain
+@inject MemoryBook Book
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body" id="assistant">
@@ -31,11 +32,12 @@
                 </select>
             </label>
             <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
+            <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
             @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
             @if (_deleting)
             {
                 <div class="card row" id="delete-consent" role="alertdialog" aria-labelledby="delete-title">
-                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">Your chats with it stay, and go on with the model chosen for chats.</p></div>
+                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">What it remembers is deleted too. Your chats with it stay, and go on with the model chosen for chats.</p></div>
                     <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="delete-agree" @onclick="DeleteAsync">Delete</button></div>
                 </div>
             }
@@ -75,7 +77,7 @@
         if (Id == "new" || Id.StartsWith("new/", StringComparison.Ordinal))
         {
             var (id, color) = (Guid.NewGuid().ToString("N"), Assistants.All.Count % Assistant.Colors); // not all in the same color
-            _now = Idea.All.FirstOrDefault(i => "new/" + i.Key == Id) is { } idea ? new(id, idea.Name, idea.About, idea.Choices, Color: idea.Color) : new(id, "", "", new(), Color: color);
+            _now = Idea.All.FirstOrDefault(i => "new/" + i.Key == Id) is { } idea ? new(id, idea.Name, idea.About, idea.Choices, Color: idea.Color, Learns: true) : new(id, "", "", new(), Color: color, Learns: true);
         }
         else _now = _saved = Assistants.Find(Id);
     }
@@ -93,7 +95,7 @@
         question?.JSRef!.CallVoid("scrollIntoView", false); // all of it: it is higher than the buttons it replaces
     }
 
-    Task DeleteAsync() => TryAsync(() => Assistants.DeleteAsync(_saved!));
+    Task DeleteAsync() => TryAsync(async () => { await Book.ForgetAllAsync(_saved!.Id); await Assistants.DeleteAsync(_saved); });
 
     async Task TryAsync(Func<Task> work)
     {

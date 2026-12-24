@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Brain;
 
@@ -23,4 +24,5 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSerializable(typeof(List<ModelInfo>))]
 [JsonSerializable(typeof(ActivityState))]
 [JsonSerializable(typeof(List<Assistant>))]
+[JsonSerializable(typeof(List<AiMemoryEntry>))]
 public sealed partial class BrainJson : JsonSerializerContext;

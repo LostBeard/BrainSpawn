@@ -39,6 +39,27 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
         return found;
     }
 
+    /// <summary>Null when it is not there. Throws a <see cref="JsonException"/> when it is damaged.</summary>
+    public async Task<T?> ReadAsync(string id)
+    {
+        T? read = null;
+        await InTurnAsync(async folder =>
+        {
+            if (!await HasAsync(folder, id)) return;
+            using var file = await folder.GetFileHandle(id + ".json");
+            using var content = await file.GetFile();
+            read = JsonSerializer.Deserialize(await content.Text(), type);
+        });
+        return read;
+    }
+
+    static async Task<bool> HasAsync(FileSystemDirectoryHandle folder, string id)
+    {
+        var found = false;
+        foreach (var (entry, handle) in await folder.EntriesList()) { using (handle) found |= entry == id + ".json"; }
+        return found;
+    }
+
     public Task SaveAsync(string id, T one) => InTurnAsync(async folder =>
     {
         using var file = await folder.GetFileHandle(id + ".json", true);
@@ -47,7 +68,7 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
         await stream.Close(); // only now is the old file replaced
     });
 
-    public Task DeleteAsync(string id) => InTurnAsync(folder => folder.RemoveEntry(id + ".json"));
+    public Task DeleteAsync(string id) => InTurnAsync(async folder => { if (await HasAsync(folder, id)) await folder.RemoveEntry(id + ".json"); });
 
     async Task InTurnAsync(Func<FileSystemDirectoryHandle, Task> work)
     {

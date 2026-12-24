@@ -4,7 +4,11 @@
 @inject BrainClient Brain
 @inject ChatSession Chat
 
-@if (Argument.Length > 0)
+@if (Argument.EndsWith("/memory", StringComparison.Ordinal))
+{
+    <AssistantMemory @key="Argument" Id="@Argument[..^7]" />
+}
+else if (Argument.Length > 0)
 {
     <AssistantForm @key="Argument" Id="@Argument" />
 }
@@ -22,6 +26,7 @@ else
                     <div class="actions">
                         <button type="button" class="button primary" aria-label="@($"Chat with {one.Name}")" @onclick="() => Begin(one)">Chat</button>
                         <a class="button" href="@($"#/assistants/{one.Id}")" aria-label="@($"Change {one.Name}")">Change</a>
+                        <a class="button" href="@($"#/assistants/{one.Id}/memory")" aria-label="@($"Memory of {one.Name}")">Memory</a>
                         @if (one.Model is not null) { <span class="note">@(Brain.Find(one.Model)?.Title ?? one.Model)</span> }
                     </div>
                 </article>
@@ -35,7 +40,7 @@ else
 }
 
 @code {
-    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor" or an id.</summary>
+    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor", an id, or an id and "/memory".</summary>
     [Parameter] public string Argument { get; set; } = "";
 
     protected override void OnInitialized()

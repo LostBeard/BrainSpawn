@@ -160,7 +160,7 @@ label.switch { cursor: pointer; }
 .edit .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .versions { display: inline-flex; align-items: center; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .versions .icon-button:disabled { opacity: .35; cursor: default; }
-@media (hover: hover) { .edit-button { opacity: 0; } .message:hover .edit-button, .edit-button:focus-visible { opacity: 1; } }
+@media (hover: hover) { .user .under > .icon-button { opacity: 0; } .message:hover .under > .icon-button, .user .under > .icon-button:focus-visible { opacity: 1; } }
 #waiting { max-height: 34vh; overflow-y: auto; }
 #waiting ol { margin: 6px 0; padding: 0; list-style: none; }
 #waiting li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -246,6 +246,15 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 #assistant h1 { margin-bottom: 18px; overflow-wrap: anywhere; }
 .form .avatar.large { margin-right: 8px; }
 .form .card { background: var(--bg); }
+#forget { margin-top: 14px; }
+.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-align: left; cursor: pointer; }
+.tools-row { flex: none; display: flex; }
+.tools-row .icon-button { width: 36px; height: 36px; color: var(--fg-2); }
+.tools-row .icon-button[aria-pressed=true] { color: var(--accent); }
+.switch .field.wide { flex: 1; flex-wrap: wrap; }
+.noted { display: grid; justify-items: start; }
+.noted .note { display: flex; align-items: center; gap: 4px; margin: 0; overflow-wrap: anywhere; }
+.noted .icon-button { flex: none; width: 32px; height: 32px; color: var(--fg-2); }
 .title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin: 18px 0; }
 .person { display: flex; flex-direction: column; gap: 14px; }

@@ -136,6 +136,7 @@ public class DesktopTests
         await page.GetByRole(AriaRole.Link, new() { Name = "Change Iris" }).ClickAsync();
         await page.Locator("#assistant-delete").ClickAsync();
         await page.Locator("#delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#assistants")).ToBeVisibleAsync(); // it goes there when the file is gone
         await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(0);
         Assert.Empty(Directory.GetFiles(Path.Combine(rig.Data, "assistants")));
     }
@@ -410,6 +411,101 @@ public class DesktopTests
         await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 90_000 });
         await Assertions.Expect(thought).ToHaveCountAsync(0);
         Assert.NotEmpty(await answer.InnerTextAsync());
+    }
+
+    /// <summary>What a user tells an assistant in one chat, it knows in the next one, also when the app was closed in between.</summary>
+    [ModelsFact]
+    public async Task An_assistant_recalls_a_fact_in_a_new_chat_after_a_restart()
+    {
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        var app = rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants/new'");
+        await page.Locator("#assistant-name").FillAsync("Iris");
+        await page.Locator("#instructions").FillAsync("You are a friendly helper. Answer in one or two sentences.");
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await Assertions.Expect(page.Locator("#assistant-learns")).ToBeCheckedAsync();
+        await page.Locator("#assistant-save").ClickAsync();
+        await AskAsync("My daughter Mia turns six in March. What could we play at her party?");
+        await Assertions.Expect(page.Locator("#noted")).ToContainTextAsync("Mia", new() { Timeout = 90_000 });
+        await ShotAsync(page, "desktop-noted");
+        await AskAsync("What is the capital of France?");
+        await Assertions.Expect(page.Locator("#noting")).ToHaveCountAsync(0, new() { Timeout = 90_000 });
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(rig.Data, "memories")));
+        var kept = await File.ReadAllTextAsync(file);
+        Assert.Contains("Mia", kept);
+        Assert.DoesNotContain("France", kept);
+
+        rig.Start("--quit").WaitForExit(10_000);
+        Assert.True(app.WaitForExit(15_000), "The app did not end.");
+        rig.Start();
+        page = await rig.WindowAsync();
+        var answer = await AskAsync("What is the name of my daughter?");
+        await ShotAsync(page, "desktop-recalled");
+        Assert.Contains("Mia", answer);
+
+        // Forgotten is forgotten.
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Iris" }).ClickAsync();
+        await ShotAsync(page, "desktop-memory");
+        await page.Locator("#forget-all").ClickAsync();
+        await page.Locator("#forget-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
+        Assert.Empty(Directory.GetFiles(Path.Combine(rig.Data, "memories")));
+        Assert.DoesNotContain("Mia", await AskAsync("What is the name of my daughter?"));
+
+        // In a new chat.
+        async Task<string> AskAsync(string text)
+        {
+            await page.EvaluateAsync("location.hash = '#/assistants'");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Iris" }).ClickAsync();
+            await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync("Iris");
+            await page.Locator("#composer").FillAsync(text);
+            await page.Locator("#composer").PressAsync("Enter");
+            await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
+            if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
+            await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+            return await page.Locator(".message.assistant > .prose").InnerTextAsync();
+        }
+    }
+
+    /// <summary>A chat whose app was closed before any note was taken of it: the next chat makes up for that, and does not go through it twice.</summary>
+    [ModelsFact]
+    public async Task What_no_note_was_taken_of_is_gone_through_before_the_next_answer()
+    {
+        await using var rig = new DesktopRig();
+        var id = new string('a', 32);
+        Directory.CreateDirectory(Path.Combine(rig.Data, "assistants"));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "assistants", id + ".json"),
+            JsonSerializer.Serialize(new { id, name = "Iris", about = "", model = "qwen3:0.6b-q8_0", learns = true, choices = new { instructions = "You are a friendly helper. Answer in one or two sentences.", temperature = 0 } }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("""
+            async id => {
+                const chats = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await chats.getFileHandle('earlier.json', { create: true })).createWritable();
+                await file.write(JSON.stringify({ id: 'earlier', title: 'Earlier', updated: '2026-01-01T00:00:00Z', assistant: id, messages: [
+                    { role: 'user', text: 'My dog Rex is afraid of thunder. What helps?' }, { role: 'assistant', text: 'A quiet room helps.' }] }));
+                await file.close();
+            }
+            """, id);
+        await page.ReloadAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Iris" }).ClickAsync();
+        await page.Locator("#composer").FillAsync("What is the name of my dog?");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
+        if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+        await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToContainTextAsync("Rex");
+        Assert.Contains("Rex", await File.ReadAllTextAsync(Path.Combine(rig.Data, "memories", id + ".json")));
+        Assert.Equal(1, await page.EvaluateAsync<int>("""
+            async () => JSON.parse(await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('chats')).getFileHandle('earlier.json')).getFile()).text()).read
+            """));
     }
 
     /// <summary>The same as in a browser, but over the desktop app's own way to its engine.</summary>

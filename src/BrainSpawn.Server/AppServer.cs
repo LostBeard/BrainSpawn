@@ -101,6 +101,7 @@ public sealed class AppServer : IAsyncDisposable
 
         if (brain is not null) app.MapBrain(brain);
         app.MapAssistants(new AssistantFiles(Path.Combine(data, "assistants"), line => app.Logger.LogWarning("{Line}", line)));
+        app.MapMemories(new MemoryFiles(Path.Combine(data, "memories")));
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);

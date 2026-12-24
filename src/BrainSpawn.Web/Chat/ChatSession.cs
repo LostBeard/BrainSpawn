@@ -7,7 +7,7 @@ using SpawnDev.AI;
 namespace BrainSpawn.Web.Chat;
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants)
+public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null)
@@ -16,6 +16,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
         public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
+        public List<string> Noted { get; } = [];
+        public int Read { get; set; } = saved?.Read ?? 0; // how many of its messages were gone through for notes
     }
 
     OpenChat _chat = new();
@@ -54,6 +56,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
     public string? Error { get; private set; }
+    /// <summary>What the assistant has noted since the last question.</summary>
+    public IReadOnlyList<AiMemoryEntry> Noted => _chat.Noted.Count == 0 ? [] : [.. book.Of(_chat.Assistant).Where(e => _chat.Noted.Contains(e.Id))];
+    /// <summary>It is going through what the user has written.</summary>
+    public bool Noting => _noting is not null;
     /// <summary>Why the last question has no answer, when nothing failed. Null when it has one, or is being answered. A saved chat may end so too.</summary>
     public string? Unanswered => Busy || Error is not null || Messages.Count == 0 ? null : _noAnswer ?? (Messages[^1].Message.Role == "user" ? "This question was not answered." : null);
     string? _noAnswer;
@@ -89,6 +95,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         Stop(); // an answer still ending keeps its own chat, and saves it
         (_chat, _think, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null, null);
         brain.Prefer(With?.Model);
+        NoteWhileIdle();
         Changed?.Invoke();
     }
 
@@ -163,8 +170,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         using var stop = _stop = new CancellationTokenSource();
         var (chat, question, model, text, end) = (_chat, _chat.Tree.Last, brain.Model, new StringBuilder(), "");
         AiChatUsage? usage = null;
-        var (first, choices) = (With?.Told() ?? settings.Choices.Instructions, (With?.Choices ?? settings.Choices) with { Think = Think });
+        var (who, first, choices) = (With, With?.Told() ?? settings.Choices.Instructions, (With?.Choices ?? settings.Choices) with { Think = Think });
         _answering.Add(chat);
+        chat.Noted.Clear();
         var (thought, clock, seconds, failed) = (new StringBuilder(), new Stopwatch(), 0, false);
         (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity) = (null, null, "", null, null, ("Starting", -1));
         Changed?.Invoke();
@@ -183,8 +191,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             Show(() => (Writing, ThoughtFor, Activity) = (text.ToString(), seconds, null));
         }
         if (instead is null) await SaveAsync(chat); // a question is not lost when the app is closed before its answer
+        _noting?.Cancel();
+        await _notes; // the engine does one thing after the other, and an answer comes before notes
         try
         {
+            // The engine has nothing of this chat yet, so going through the others with this assistant first costs only its own time. What was said there is known here then.
+            if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, stop.Token);
+            _engineHas = chat;
+            if (who is not null) first += await RememberedAsync(who, chat);
             end = await brain.AskAsync(model, chat.Tree.Shown.Select(m => m.Message).After(first), choices.For(model), choices.Thinks(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }
@@ -214,6 +228,95 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         Changed?.Invoke();
         await SaveAsync(chat);
         if (answer.Length > 0 && end != "stopped" && !failed && _chat == chat) await NextAsync();
+        _model = model;
+        NoteWhileIdle();
+    }
+
+    /// <summary>In characters. The engine keeps one text in its memory: after taking notes it reads the open chat again, which nobody notices in a short one.</summary>
+    const int Short = 2000;
+
+    CancellationTokenSource? _noting;
+    Task _notes = Task.CompletedTask;
+    ModelInfo? _model; // in memory, as far as this page knows
+    OpenChat? _engineHas;
+
+    /// <summary>While nothing is being asked, notes are taken with the model that is in memory anyway. A question interrupts that.</summary>
+    void NoteWhileIdle()
+    {
+        if (!Busy && _notes.IsCompleted && _model is { } model && NextToRead(model, null) is not null) _notes = WorkAsync();
+        async Task WorkAsync()
+        {
+            using var stop = _noting = new CancellationTokenSource();
+            Changed?.Invoke();
+            await NoteAsync(model, null, stop.Token);
+            _noting = null;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>What it knows of the user, except from this chat: that is in the chat itself.</summary>
+    async Task<string> RememberedAsync(Assistant who, OpenChat chat)
+    {
+        try { return Memories.Told([.. (await book.ReadAsync(who.Id)).Where(e => e.Source != chat.Id)], chat.Tree.Shown[^1].Message.Text) is { Length: > 0 } told ? "\n\n" + told : ""; }
+        catch (Exception ex) { Console.WriteLine($"[memory] {who.Name} answers without it: {ex.Message}"); return ""; } // its page says what is wrong
+    }
+
+    /// <summary>The next message to go through for notes. Null when there is none.</summary>
+    /// <param name="before">The others with its assistant only, because this one is about to be answered. Null: all, but a long one only after the user has left it.</param>
+    (OpenChat Chat, Assistant Who, int Index)? NextToRead(ModelInfo model, OpenChat? before)
+    {
+        foreach (var saved in Enumerable.Reverse(Saved)) // the oldest first
+        {
+            if (assistants.Find(saved.Assistant) is not { Learns: true } who) continue;
+            if (before is not null ? saved.Assistant != before.Assistant || saved.Id == before.Id : who.Model is { } own && own != model.Name) continue;
+            var chat = saved.Id == Id ? _chat : _answering.Find(c => c.Id == saved.Id) ?? new(saved);
+            if (before is null && chat == _chat && chat.Tree.Shown.Sum(m => m.Message.Text.Length) > Short) continue;
+            for (var i = Math.Max(chat.Read, saved.Read); i < chat.Tree.All.Count; i++) if (chat.Tree.All[i].Role == "user") return (chat, who, i);
+        }
+        return null;
+    }
+
+    /// <summary>Lets the model go through what the user has written. How far it came is saved with each chat, so nothing is lost when the app is closed.</summary>
+    async Task NoteAsync(ModelInfo model, OpenChat? before, CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested && NextToRead(model, before) is var (chat, who, index))
+            {
+                var (said, answer) = (chat.Tree.All[index].Text, new StringBuilder());
+                if (chat.Tree.Shown.Any(m => m.Index == index)) // what the user has put something else for does not count
+                {
+                    _engineHas = null;
+                    await brain.AskAsync(model, Memories.Ask(said), new() { MaxOutputTokens = 80, Strategy = "greedy", Temperature = 0 }, null, piece => answer.Append(piece), _ => { }, stop);
+                    if (stop.IsCancellationRequested) return;
+                    if (Memories.Read(answer.ToString(), said, await book.ReadAsync(who.Id)) is { Count: > 0 } notes) chat.Noted.AddRange(await book.AddAsync(who.Id, notes, chat.Id));
+                }
+                chat.Read = index + 1;
+                await SaveAsync(chat, false);
+            }
+        }
+        catch (Exception) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) { Console.WriteLine($"[memory] no notes were taken: {ex.Message}"); } // the chat goes on without, and they are tried again later
+    }
+
+    /// <summary>Notes a message as it is, because the user says so.</summary>
+    public async Task RememberAsync(ShownMessage shown)
+    {
+        if (With is not { } who) return;
+        const string Start = "The user said: ";
+        var (text, most) = (shown.Message.Text.ReplaceLineEndings(" "), Memories.LongestNote - Start.Length);
+        try { _chat.Noted.AddRange(await book.AddAsync(who.Id, [Start + (text.Length > most ? text[..(most - 3)] + "..." : text)], _chat.Id)); }
+        catch (Exception ex) { Error = "That could not be noted: " + ex.Message; }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Takes back a note.</summary>
+    public async Task ForgetAsync(AiMemoryEntry note)
+    {
+        if (_chat.Assistant is not { } id) return;
+        try { await book.ForgetAsync(id, note.Id); }
+        catch (Exception ex) { Error = "That could not be taken back: " + ex.Message; }
+        Changed?.Invoke();
     }
 
     static string Note(ModelInfo model, AiChatUsage? usage, string end) => string.Join(" · ", new[]
@@ -241,7 +344,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         if (_deleted.Contains(open.Id)) return;
         var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant);
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read));
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();
