@@ -61,6 +61,8 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     async Task IAssistantStore.SaveAsync(Assistant assistant) => await DoneAsync(_http.PutAsJsonAsync("brain/assistants", assistant, BrainJson.Default.Assistant));
     async Task IAssistantStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/assistants?id=" + Uri.EscapeDataString(id)));
 
+    event Action? IAssistantStore.Changed { add { } remove { } } // the app sees for itself what this page saves
+
     // What they remember, too.
     async Task<List<AiMemoryEntry>> IMemoryStore.ReadAsync(string assistant)
     {

@@ -2,6 +2,8 @@
 @implements IDisposable
 @inject BrainClient Brain
 
+@if (On is null)
+{
 @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
 @foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
 {
@@ -10,16 +12,22 @@
         @foreach (var model in models.Where(m => !Brain.TooLarge(m))) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
     </optgroup>
 }
+}
 
-@if (Brain.OnOthers.Count > 0)
+@if (Brain.OnOthers.Any(Fits))
 {
     <optgroup label="On your other devices">
-        @foreach (var model in Brain.OnOthers) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title@(Brain.IsHere(model) ? "" : ", not connected")</option> }
+        @foreach (var model in Brain.OnOthers.Where(Fits)) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title@(Brain.IsHere(model) ? "" : ", not connected")</option> }
     </optgroup>
 }
 
 @code {
     [Parameter] public string? Chosen { get; set; }
+
+    /// <summary>Only those of this device of the hive, by its id.</summary>
+    [Parameter] public string? On { get; set; }
+
+    bool Fits(ModelInfo model) => On is null || model.On == On;
 
     protected override void OnInitialized() => Brain.Changed += OnChanged; // some are known only once the device has been looked at
     void OnChanged() => InvokeAsync(StateHasChanged);

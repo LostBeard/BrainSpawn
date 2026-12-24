@@ -17,10 +17,11 @@ namespace BrainSpawn.Hive;
 /// it. The device that began the hive signs the list of those that belong to it, and nobody else gets a connection.
 /// </summary>
 /// <param name="lender">The models of this device.</param>
+/// <param name="desk">The assistants of this device. Null: it has none to lend.</param>
 /// <param name="key">The name under which the system or the browser keeps this device's key.</param>
 /// <param name="name">What this device could be called.</param>
 /// <param name="hub">Where a hive that begins here meets. Null: <see cref="Hub"/>.</param>
-public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILender lender, string key, string name, Action<string> log, string? hub = null) : IHive, IAsyncDisposable
+public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILender lender, AssistantDesk? desk, string key, string name, Action<string> log, string? hub = null) : IHive, IAsyncDisposable
 {
     public const string Hub = "wss://hub.spawndev.com:44365/announce";
     const string HubFindsAddresses = "stun:hub.spawndev.com:3478";
@@ -69,7 +70,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 {
                     var (id, near) = (Id(m.DevicePublicKey), _near.GetValueOrDefault(Id(m.DevicePublicKey)));
                     return new HiveDevice(id, m.Label, list.IsActiveOwner(m.DevicePublicKey), IsMe(m.DevicePublicKey), near is not null || IsMe(m.DevicePublicKey), near?.Relayed ?? false, _record.Offers?.GetValueOrDefault(id));
-                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version);
+                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version, _record?.LendsAssistants ?? false);
             }
         }
     }
@@ -405,7 +406,13 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         OfferChanged();
     }
 
-    /// <summary>A model has come or gone here. Whoever does not say so is noticed all the same, a little later.</summary>
+    public async Task LendAssistantsAsync(bool lends)
+    {
+        await KeepAsync(r => r with { LendsAssistants = lends });
+        OfferChanged();
+    }
+
+    /// <summary>A model or an assistant has come or gone here. Whoever does not say so is noticed all the same, a little later.</summary>
     public void OfferChanged() => Interlocked.Exchange(ref _offerChanged, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
 
     /// <summary>One look serves all the others that ask in the same moment: it goes through folders.</summary>
@@ -415,8 +422,12 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await _looking.WaitAsync();
         try
         {
-            if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > 5000) _offer = known = (since, Environment.TickCount64, await lender.OfferAsync());
-            return State.Lends ? known.Offer : new(known.Offer.Chip, false, []);
+            if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > 5000)
+            {
+                var offer = await lender.OfferAsync();
+                _offer = known = (since, Environment.TickCount64, desk is null ? offer : offer with { Assistants = await desk.OfferAsync(offer) });
+            }
+            return State switch { { Lends: false } => new(known.Offer.Chip, false, []), { LendsAssistants: false } => known.Offer with { Assistants = null }, _ => known.Offer };
         }
         finally { _looking.Release(); }
     }
@@ -426,7 +437,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         var one = new Neighbour(Id(session.PeerDevicePublicKey), session);
         var name = NameOf(one.Id);
-        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, OfferAsync, () => Volatile.Read(ref _offerChanged).Task)).Client!;
+        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log)).Client!;
         Quietly(() => _near[one.Id] = one);
         log($"hive: {name} is here");
         _ = session.Closed.ContinueWith(reason =>

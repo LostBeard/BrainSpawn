@@ -8,12 +8,14 @@ namespace BrainSpawn.Hive;
 /// <param name="In">This device is in a hive.</param>
 /// <param name="Owner">It may add and remove devices.</param>
 /// <param name="Lends">The others may use its models.</param>
+/// <param name="LendsAssistants">And talk with its assistants.</param>
 /// <param name="Elsewhere">Another tab of this browser has the hive open. Only one can.</param>
 /// <param name="Said">The last thing that happened, in a sentence, until something else is done.</param>
 /// <param name="Wrong">It was not what the user wanted.</param>
 /// <param name="Name">What this device could be called.</param>
 /// <param name="Version">Another number after every change.</param>
-public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice> Devices, HiveInvite? Invite = null, HiveJoining? Joining = null, bool Elsewhere = false, string? Said = null, bool Wrong = false, string Name = "", int Version = 0);
+public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice> Devices, HiveInvite? Invite = null, HiveJoining? Joining = null, bool Elsewhere = false, string? Said = null, bool Wrong = false, string Name = "", int Version = 0,
+    bool LendsAssistants = false);
 
 /// <param name="Id">Its public key, in hexadecimal digits.</param>
 /// <param name="Me">It is this device.</param>
@@ -26,7 +28,8 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 /// <param name="Chip">What its models run on.</param>
 /// <param name="Lends">The others may use its models. If not, it names none.</param>
 /// <param name="Models">Those for chats that are complete on it and that it can run.</param>
-public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models);
+/// <param name="Assistants">Those the others may talk with. Null: none.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null);
 
 /// <summary>An invitation that waits for a device.</summary>
 /// <param name="Link">Opens the web app, which then asks whether to join.</param>
@@ -44,7 +47,7 @@ public sealed record HiveJoining(string? Code = null);
 /// <param name="Tracker">The hub that introduces the devices to each other.</param>
 /// <param name="Trust">What is known of changes of the owner.</param>
 /// <param name="Offers">What the others said last, by their id.</param>
-public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null);
+public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null, bool LendsAssistants = false);
 
 /// <summary>What the page wants of the hive, on its way to the desktop app.</summary>
 public sealed record HiveWish(string? Name = null, string? Link = null, string? Id = null, bool Yes = false);
@@ -87,6 +90,9 @@ public interface IHive
 
     /// <summary>Whether the others may use this device's models.</summary>
     Task LendAsync(bool lends);
+
+    /// <summary>Whether they may talk with its assistants, too. Those have notes and tools, so this is off until the user wants it.</summary>
+    Task LendAssistantsAsync(bool lends);
 
     /// <summary>Asks another device, in Ollama's words.</summary>
     /// <param name="onLine">Gets the answer, line by line, as Ollama writes it. What went wrong there is a line with an "error" in it.</param>

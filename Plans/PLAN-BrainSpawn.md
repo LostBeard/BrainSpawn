@@ -226,7 +226,7 @@ Models are placed whole, never split across devices (SpawnDev.Hive's decision).
 `BrainSpawn.Hive` holds what is the same on every device (`HiveHome`): begin, invite, join, remove, leave, and asking another device. The desktop app keeps it in its server, so it is
 there without a window; in a browser one tab has it for all of them (`PageHive`), because workers have no WebRTC. The page sees both as `IHive`.
 
-- **What another device may ask** is a short list in one place (`Counter`): what is offered, a chat with an offered model, and how far that model is loaded. Everything else is refused, and
+- **What another device may ask** is a short list in one place (`Counter`): what is offered, a chat with an offered model or assistant, and how far that model is loaded. Everything else is refused, and
   nothing at all is served while lending is off. Requests are in Ollama's words, so both engines answer them with what they have.
 - **Offers are kept.** A device that is away stays in the list with its models, marked as not connected. A question to it waits up to 15 seconds after a start, then says what to do.
 - **A phone without WebGPU** starts with a model of another device, and sees those first on its Models page.
@@ -236,8 +236,10 @@ there without a window; in a browser one tab has it for all of them (`PageHive`)
 Steps, each with tests over real connections:
 
 1. **Done:** pair by QR code, link and six digits; use each other's chat models; lend or not; one tab of several; remove and leave.
-2. A real phone through BrowserStack, with the real hub.
-3. Assistants of another device: its instructions, memory and tools stay there, behind a switch of their own.
+2. **Done:** real phones, with the real hub between them and this PC (`HivePhoneTests`, on BrowserStack): a Galaxy S20 with Android 10, whose browser has no WebGPU, chats with a model of the
+   PC; a Galaxy S25 and a Pixel 9 lend their own models as well. The connections were direct.
+3. **Done:** assistants of another device (`AssistantDesk`). The whole answer is made where the assistant lives, with its instructions, notes and tools; only the chat goes there, and text,
+   steps and the question "may it use this?" come back. Off until its user turns it on. One loop (`Turn`) serves this and the device's own chats.
 4. Put a model on another device from here, and let the hive choose where a question goes (SpawnDev.Hive's planner).
 5. The hive's models for other programs, through the desktop app's Ollama address.
 6. A second owner, so that a hive survives the loss of the first. Waits for SpawnDev.Swarm: a new device refuses a list that a second owner has signed (0.3.16, reported).

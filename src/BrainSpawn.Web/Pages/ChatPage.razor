@@ -22,7 +22,8 @@
             <div class="welcome">
                 <Avatar Of="with" Large="@true" />
                 <h1>@with.Name</h1>
-                <p class="note">@(with.About.Length > 0 ? with.About : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p>
+                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p> }
+                @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, a device of yours. It answers there, with its notes and tools.</p> }
             </div>
         }
         else if (Chat.Messages.Count == 0)
@@ -61,7 +62,7 @@
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
-                        @if (!Chat.Busy && Chat.Members is { Count: > 0 } keepers) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
+                        @if (!Chat.Busy && Chat.Members is { Count: > 0 } keepers && keepers.All(k => k.On is null)) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
                 else
@@ -143,7 +144,7 @@
         @if (Chat.Asking is { } asking)
         {
             <div class="card" id="may-it" role="alertdialog" aria-labelledby="may-it-title">
-                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.FullTitle?</strong>
+                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.FullTitle@(asking.Who.Place is { } its ? $" on {its}" : "")?</strong>
                 <p class="note">@asking.Tool.About</p>
                 <pre class="arguments">@Step.Readable(asking.Arguments)</pre>
                 <div class="actions">
@@ -170,7 +171,7 @@
         @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title has not learned to use tools. @able.Name answers without them.</p> }
-        @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): not here just now. <a href="#/tools">See why</a></p> }
+        @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): not here just now.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
             <div class="ask-one" id="ask-one"><span class="note">Ask only</span>
@@ -181,17 +182,18 @@
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
-                @if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
+                @if (Chat.With is { On: not null }) { }
+                else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
                 else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="@(Chat.Group is null ? "Chat settings" : "Who is here")" title="@(Chat.Group is null ? "Chat settings" : "Who is here")" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
                 <label class="picker" hidden="@(Chat.Group is not null && Chat.Members.All(m => Brain.Find(m.Model) is not null))"><span class="visually-hidden">Model</span>
                     <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">
                         @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> }
-                        else { <ModelOptions Chosen="@Brain.Model.Name" /> }
+                        else { <ModelOptions Chosen="@Brain.Model.Name" On="@Chat.With?.On" /> }
                     </select>
                 </label>
                 @if (Brain.Model.Thinks && !Brain.Finding && Chat.Group is null)
                 {
-                    <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think">Think<span class="wide"> first</span></button>
+                    <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
                 }
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }

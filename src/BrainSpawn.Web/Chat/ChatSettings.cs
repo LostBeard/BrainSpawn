@@ -75,21 +75,8 @@ public sealed class ChatSettings(LocalStore store)
 
 }
 
-/// <summary>What the choices mean for a model.</summary>
-public static class Choosing
+public static class Telling
 {
-    /// <summary>Whether this model is to reason before it answers.</summary>
-    public static bool Thinks(this ChatChoices choices, ModelInfo model) => choices.Think && model.Thinks;
-
-    public static AiGenerationOptions For(this ChatChoices choices, ModelInfo model) => new()
-    {
-        MaxOutputTokens = (choices.LongestAnswer > 0 ? choices.LongestAnswer : model.LongestAnswer) + (choices.Thinks(model) ? ModelCatalogue.LongestThought : 0),
-        Strategy = choices.Temperature > 0 ? "top_p" : "greedy",
-        Temperature = (float)choices.Temperature,
-        TopP = (float)choices.TopP,
-        RepetitionPenalty = (float)choices.Repetition,
-    };
-
     /// <summary>The chat as the model gets it.</summary>
     /// <param name="first">What it is told before.</param>
     public static List<AiChatMessage> After(this IEnumerable<ChatMessage> messages, string first)

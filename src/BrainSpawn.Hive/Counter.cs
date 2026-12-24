@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
@@ -16,25 +17,74 @@ public interface ILender
 }
 
 /// <summary>
-/// Where another device of the hive asks for something. It gets what is listed here and nothing else: no lists of files, no downloads, no tools.
+/// Where another device of the hive asks for something. It gets what is listed here and nothing else: no lists of files, no downloads, and no tools but those an assistant uses
+/// for its answer. There is one of these for each device, so none can answer what another one was asked.
 /// </summary>
+/// <param name="desk">The assistants of this device. Null: it has none to lend.</param>
 /// <param name="offer">What this device offers now.</param>
 /// <param name="changed">Ends when that may have changed.</param>
-sealed class Counter(string from, ILender lender, Func<Task<DeviceOffer>> offer, Func<Task> changed) : IAiFrameChannel
+sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task<DeviceOffer>> offer, Func<Task> changed, Action<string> log) : IAiFrameChannel
 {
     public const string Offer = "/hive/offer";
     static readonly TimeSpan Look = TimeSpan.FromSeconds(30); // a model may have come or gone without a word
     static readonly HashSet<(string, string)> Open = [("POST", "/api/chat"), ("GET", "/ai/progress")];
+    readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _wishes = []; // tools that wait for the user over there
 
     public async Task SendAsync(string method, string path, string? bodyJson, Action<AiWireFrame> onFrame, CancellationToken ct = default)
     {
         if ((method, path) == ("GET", Offer)) await TellAsync(onFrame, ct);
+        else if ((method, path) == ("POST", AssistantDesk.Allow)) Allow();
+        else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
         else if (!Open.Contains((method, path))) Refuse(404, "This is not for other devices.");
         else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
         else if (method == "POST" && !now.Models.Any(m => m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");
         else await lender.ServeAsync(from, method, path, bodyJson, onFrame, ct);
 
         void Refuse(int status, string sentence) => onFrame(new() { T = "json", Status = status, Data = JsonSerializer.Serialize(new(sentence), CounterJson.Default.Refusal) });
+
+        void Allow()
+        {
+            if (Read(DeskJson.Default.ToolAnswer) is not { Id: { } id } answer || !_wishes.TryRemove(id, out var wish)) { Refuse(404, "Nobody waits for that any more."); return; }
+            wish.TrySetResult(answer.Yes);
+            onFrame(new() { T = "json", Status = 200, Data = "{}" });
+        }
+
+        async Task AssistAsync()
+        {
+            if (await offer() is not { Assistants: { } lent } now || desk is null) { Refuse(403, "That device does not lend its assistants at the moment."); return; }
+            if (Read(DeskJson.Default.AssistantQuestion) is not { } question || lent.All(a => a.Id != question.Assistant)) { Refuse(404, "That assistant is no longer on the other device."); return; }
+            void Write(AssistantLine line)
+            {
+                ct.ThrowIfCancellationRequested(); // the engine stops writing then
+                onFrame(new() { T = "event", Data = JsonSerializer.Serialize(line, DeskJson.Default.AssistantLine) });
+            }
+            onFrame(new() { T = "start", Kind = "ndjson" });
+            try { await desk.AnswerAsync(from, question, now, MayItAsync, Write, ct); }
+            catch (Exception) when (ct.IsCancellationRequested) { return; } // nobody waits for more
+            catch (Exception ex)
+            {
+                if (ex is not IOException) log($"hive: an assistant could not answer {from}: {ex}");
+                onFrame(new() { T = "event", Data = JsonSerializer.Serialize(new(Error: ex.Message), DeskJson.Default.AssistantLine) });
+            }
+            onFrame(new() { T = "end" });
+
+            async Task<bool> MayItAsync(ToolWish wish)
+            {
+                var answer = _wishes[wish.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                try
+                {
+                    Write(new(Wish: wish));
+                    return await answer.Task.WaitAsync(ct);
+                }
+                finally { _wishes.TryRemove(wish.Id, out _); }
+            }
+        }
+
+        T? Read<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) where T : class
+        {
+            try { return bodyJson is null ? null : JsonSerializer.Deserialize(bodyJson, type); }
+            catch (JsonException) { return null; }
+        }
     }
 
     static string? ModelOf(string? body)

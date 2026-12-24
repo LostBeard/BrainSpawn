@@ -185,6 +185,64 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
         });
     }
 
+    /// <summary>It lives in the PC's browser and answers there. The phone cannot run any model, and does not learn what the assistant is told.</summary>
+    [Fact]
+    public async Task A_phone_talks_with_an_assistant_of_the_pc_once_it_is_lent()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var phone = await OpenAsync(site, hub, phone: true, chip: false);
+        await TellingAsync(pc, phone, async () =>
+        {
+            await DownloadToyAsync(pc.Page);
+            await GoAsync(pc.Page, "#/assistants/new");
+            await pc.Page.Locator("#assistant-name").FillAsync("Rex");
+            await pc.Page.Locator("#assistant-about").FillAsync("Tells stories");
+            await pc.Page.Locator("#instructions").FillAsync("The key is under the third pot.");
+            await pc.Page.Locator("#assistant-model").SelectOptionAsync(Toy);
+            await pc.Page.Locator("#assistant-save").ClickAsync();
+            await pc.Page.Locator("[data-assistant=Rex]").WaitForAsync();
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, phone, "The phone");
+            await HereAsync(phone.Page, "The PC");
+            await Assertions.Expect(Device(phone.Page, "The PC")).ToContainTextAsync("Connected. 1 model");
+            await Assertions.Expect(Device(phone.Page, "The PC")).Not.ToContainTextAsync("assistant");
+            await GoAsync(phone.Page, "#/assistants");
+            await phone.Page.Locator("#assistants[data-looked=yes]").WaitForAsync();
+            await Assertions.Expect(phone.Page.Locator("#lent")).ToHaveCountAsync(0);
+
+            await Assertions.Expect(pc.Page.Locator("#lend-assistants")).Not.ToBeCheckedAsync(); // not before the user wants it
+            await pc.Page.Locator("#lend-assistants").CheckAsync();
+            await pc.ShotAsync("hive-lend-assistants-desktop");
+            var rex = phone.Page.Locator("#lent [data-assistant=Rex]");
+            await Assertions.Expect(rex).ToContainTextAsync("Tells stories", Texts);
+            await Assertions.Expect(rex).ToContainTextAsync("Story toy on The PC");
+            await phone.ShotAsync("hive-assistants-phone");
+            await rex.GetByRole(AriaRole.Button).ClickAsync();
+            await Assertions.Expect(phone.Page.Locator("#lives")).ToHaveTextAsync("Lives on The PC, a device of yours. It answers there, with its notes and tools.");
+            await Assertions.Expect(phone.Page.Locator("#model option")).ToHaveTextAsync(["Story toy on The PC"]); // only that device can answer for it
+            await Assertions.Expect(phone.Page.Locator("#assistant-button")).ToHaveCountAsync(0); // and only there it can be changed
+            await phone.ShotAsync("hive-assistant-empty-phone");
+            await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
+            await phone.Page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(phone.Page.Locator(".message.assistant .prose")).ToHaveTextAsync(new Regex("\\w+ \\w+ \\w+"));
+            await Assertions.Expect(phone.Page.Locator(".message.assistant")).ToContainTextAsync("Story toy on The PC");
+            await Assertions.Expect(phone.Page.Locator(".remember-button")).ToHaveCountAsync(0);
+            Assert.DoesNotContain("pot", await phone.Page.EvaluateAsync<string>("JSON.stringify(localStorage)"));
+            Assert.Contains("Rex", await phone.Page.EvaluateAsync<string>("JSON.stringify(localStorage)"));
+
+            await GoAsync(phone.Page, "#/hive");
+            await Assertions.Expect(Device(phone.Page, "The PC")).ToContainTextAsync("1 model. 1 assistant");
+            await GoAsync(phone.Page, "#/assistants");
+            await Assertions.Expect(rex).ToBeVisibleAsync();
+            await pc.Page.Locator("#lend-assistants").UncheckAsync();
+            await Assertions.Expect(phone.Page.Locator("#lent")).ToHaveCountAsync(0, new() { Timeout = 30_000 });
+            phone.AssertClean();
+            pc.AssertClean();
+        });
+    }
+
     static readonly LocatorAssertionsToContainTextOptions Texts = new() { Timeout = 30_000 };
 
     [Fact]

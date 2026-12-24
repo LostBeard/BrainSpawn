@@ -111,9 +111,16 @@
         }
         <div class="card list">
             <label class="switch">
-                <span><strong>Lend this device's models</strong><span class="note">The other devices of the hive may use them. They cannot change anything here, and use no tools, files or notes of yours.</span></span>
+                <span><strong>Lend this device's models</strong><span class="note">The other devices of the hive may use them. They cannot change anything here.</span></span>
                 <input type="checkbox" id="lend" checked="@Now.Lends" @onchange="e => TryAsync(() => Hive.LendAsync(e.Value is true))" />
             </label>
+            @if (Now.Lends)
+            {
+                <label class="switch">
+                    <span><strong>And its assistants</strong><span class="note">They answer the other devices with their notes and tools, which stay here. What an assistant may do without asking, it does for them, too. For the rest you are asked on the device you are using.</span></span>
+                    <input type="checkbox" id="lend-assistants" checked="@Now.LendsAssistants" @onchange="e => TryAsync(() => Hive.LendAssistantsAsync(e.Value is true))" />
+                </label>
+            }
         </div>
         @if (_leaving)
         {
@@ -164,6 +171,7 @@
             { Models: [var one], Chip: var chip } => $". 1 model{On(chip)}",
             { Models: var many, Chip: var chip } => $". {many.Count} models{On(chip)}",
         };
+        if (device.Offer?.Assistants is { Count: > 0 } people) models += people.Count == 1 ? ". 1 assistant" : $". {people.Count} assistants";
         return (device.Here ? device.Relayed ? "Connected through the hub, because there is no direct way" : "Connected" : "Not connected") + models;
         static string On(string? chip) => chip is null ? "" : $", on {chip}";
     }

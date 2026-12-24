@@ -1,21 +1,12 @@
-using BrainSpawn.Brain;
+using System.Collections.Concurrent;
 using SpawnDev.AI;
 
-namespace BrainSpawn.Web.Chat;
-
-/// <summary>What assistants remember, in a browser's private storage of this site.</summary>
-public sealed class BrowserMemories : IMemoryStore
-{
-    readonly JsonFolder<List<AiMemoryEntry>> _files = new("memories", BrainJson.Default.ListAiMemoryEntry);
-
-    public async Task<List<AiMemoryEntry>> ReadAsync(string assistant) => Memories.Checked(await _files.ReadAsync(assistant));
-    public Task WriteAsync(string assistant, List<AiMemoryEntry> entries) => entries.Count == 0 ? _files.DeleteAsync(assistant) : _files.SaveAsync(assistant, entries);
-}
+namespace BrainSpawn.Brain;
 
 /// <summary>What the assistants of this device remember, as the app shows and tells it.</summary>
 public sealed class MemoryBook(IMemoryStore store)
 {
-    readonly Dictionary<string, List<AiMemoryEntry>> _read = [];
+    readonly ConcurrentDictionary<string, List<AiMemoryEntry>> _read = [];
     readonly SemaphoreSlim _turn = new(1); // a change reads, changes and writes
 
     public event Action? Changed;
@@ -23,13 +14,17 @@ public sealed class MemoryBook(IMemoryStore store)
     /// <summary>What has been read so far, the oldest first.</summary>
     public IReadOnlyList<AiMemoryEntry> Of(string? assistant) => assistant is not null && _read.TryGetValue(assistant, out var entries) ? entries : [];
 
+    /// <summary>What is in the store now: another device of the hive may have talked with it since the last look.</summary>
     public async Task<IReadOnlyList<AiMemoryEntry>> ReadAsync(string assistant)
     {
-        if (_read.TryGetValue(assistant, out var known)) return known;
-        var entries = await store.ReadAsync(assistant);
-        if (!_read.TryAdd(assistant, entries)) return _read[assistant];
-        Changed?.Invoke();
+        var before = Of(assistant);
+        List<AiMemoryEntry> entries;
+        await _turn.WaitAsync();
+        try { entries = _read[assistant] = await store.ReadAsync(assistant); }
+        finally { _turn.Release(); }
+        if (!entries.Select(Shown).SequenceEqual(before.Select(Shown))) Changed?.Invoke();
         return entries;
+        static (string, string, bool) Shown(AiMemoryEntry entry) => (entry.Id, entry.Text, entry.Pinned);
     }
 
     /// <summary>Returns the ids of the new ones.</summary>
@@ -74,7 +69,7 @@ public sealed class MemoryBook(IMemoryStore store)
         await _turn.WaitAsync();
         try
         {
-            var changed = change(await ReadAsync(assistant));
+            var changed = change(await store.ReadAsync(assistant));
             await store.WriteAsync(assistant, changed);
             _read[assistant] = changed;
         }

@@ -23,10 +23,10 @@ public sealed class AppServer : IAsyncDisposable
 {
     const string Cookie = "brainspawn";
     readonly WebApplication _app;
-    readonly McpTools _tools;
+    readonly AssistantsHost? _own;
     readonly string _key;
 
-    AppServer(WebApplication app, McpTools tools, string address, string key) => (_app, _tools, Address, _key) = (app, tools, address, key);
+    AppServer(WebApplication app, AssistantsHost? own, string address, string key) => (_app, _own, Address, _key) = (app, own, address, key);
 
     /// <summary>"http://127.0.0.1:50123".</summary>
     public string Address { get; }
@@ -38,7 +38,8 @@ public sealed class AppServer : IAsyncDisposable
     /// <param name="opened">Called when a window has opened the app with the key.</param>
     /// <param name="brain">The engine the window uses. The caller owns it.</param>
     /// <param name="hive">This computer's place in the hive. The caller owns it, too.</param>
-    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null)
+    /// <param name="assistants">Those of this computer, when the hive has them too. The caller owns them. Null: it makes them itself, from the data folder.</param>
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null, AssistantsHost? assistants = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
         var saved = data.Settings.AppPort;
@@ -54,12 +55,12 @@ public sealed class AppServer : IAsyncDisposable
         // Another program may have taken the port in this moment. Then there is no server.
         async Task<AppServer?> TryStartAsync(int port)
         {
-            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive); }
+            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive, assistants); }
             catch (IOException ex) when (ex.InnerException is AddressInUseException) { return null; }
         }
     }
 
-    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive)
+    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive, AssistantsHost? assistants)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -68,14 +69,14 @@ public sealed class AppServer : IAsyncDisposable
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
         void Log(string line) => app.Logger.LogWarning("{Line}", line);
-        var tools = new McpTools(new ToolServerFiles(Path.Combine(data, "tools"), Log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, Log);
-        Map(app, web, address, key, data, desktop, opened, brain, tools, hive);
+        var own = assistants is null ? new AssistantsHost(data, Log) : null;
+        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive);
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
-        return new AppServer(app, tools, address, key);
+        return new AppServer(app, own, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, McpTools tools, HiveHome? hive)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -106,9 +107,9 @@ public sealed class AppServer : IAsyncDisposable
 
         if (brain is not null) app.MapBrain(brain);
         if (hive is not null) app.MapHive(hive);
-        app.MapAssistants(new AssistantFiles(Path.Combine(data, "assistants"), line => app.Logger.LogWarning("{Line}", line)));
-        app.MapMemories(new MemoryFiles(Path.Combine(data, "memories")));
-        app.MapTools(tools);
+        app.MapAssistants(assistants.Assistants);
+        app.MapMemories(assistants.Memories);
+        app.MapTools(assistants.Tools);
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);
@@ -180,7 +181,7 @@ public sealed class AppServer : IAsyncDisposable
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try { await _app.StopAsync(limit.Token); } catch (OperationCanceledException) { }
-        await _tools.DisposeAsync(); // ends the programs it has started
+        if (_own is not null) await _own.DisposeAsync();
         await _app.DisposeAsync();
     }
 }

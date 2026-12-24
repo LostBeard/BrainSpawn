@@ -25,7 +25,7 @@ else
 {
     <section class="page-body" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
         <div class="title-row"><h1>Assistants</h1><div class="actions">@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
-        <p class="lead">Someone for each task: with a name, instructions and a model of its own. Like your chats, they stay on this device.</p>
+        <p class="lead">Someone for each task: with a name, instructions and a model of its own. Like your chats, they stay on this device, unless you lend them to <a href="#/hive">your hive</a>.</p>
         @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>They could not be read</strong><p class="note">@problem</p></div> }
         <div class="people">
             @foreach (var one in Assistants.All)
@@ -41,6 +41,23 @@ else
                 </article>
             }
         </div>
+        @if (Assistants.Others.Count > 0)
+        {
+            <h2>On your other devices</h2>
+            <p class="note">They answer there, with what they know and can do there.</p>
+            <div class="people" id="lent">
+                @foreach (var one in Assistants.Others)
+                {
+                    <article class="card person" @key="one.Id" data-assistant="@one.Name">
+                        <div class="who"><Avatar Of="one" /><span><strong>@one.Name</strong><span class="note">@one.About</span></span></div>
+                        <div class="actions">
+                            <button type="button" class="button primary" aria-label="@($"Chat with {one.Name} on {one.Place}")" @onclick="() => Begin(one)">Chat</button>
+                            <span class="note">@Whereabouts(one)</span>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
         <h2>To begin with</h2>
         <div class="people" id="ideas">
             @foreach (var idea in Idea.All) { <a class="idea" @key="idea.Key" href="@($"#/assistants/new/{idea.Key}")"><strong>@idea.Name</strong><span class="note">@idea.About</span></a> }
@@ -59,6 +76,9 @@ else
         _ = Assistants.LoadAsync();
         _ = Brain.LookAsync(); // for the names of the models
     }
+
+    /// <summary>"Qwen3 0.6B on The PC".</summary>
+    string Whereabouts(Assistant one) => Brain.Find(one.Model) is { } model ? model.Title + (Brain.IsHere(model) ? "" : ", not connected") : $"On {one.Place}";
 
     void Begin(Assistant one)
     {

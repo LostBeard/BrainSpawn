@@ -22,13 +22,17 @@ public sealed class PageHive : IHive
     readonly HiveTabLeadership _tabs;
     readonly HiveHome _home;
 
-    public PageHive(SpawnJSRuntime js, WorkerEngine engine, AiWorkerClient worker, LocalStore store)
+    public PageHive(SpawnJSRuntime js, WorkerEngine engine, AiWorkerClient worker, LocalStore store, IAssistantStore assistants, MemoryBook book, IToolBox tools)
     {
+        static void Log(string line) => Console.WriteLine("[brain] " + line);
+        var lender = new PageLender(engine, worker);
+        var desk = new AssistantDesk(assistants, book, tools, lender, Log);
         _tabs = new("brainspawn-hive", js);
-        _home = new(new BrowserWASMCrypto(js), new StoredHive(store), new PageLender(engine, worker), "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), line => Console.WriteLine("[brain] " + line), store.Get(HubKey));
+        _home = new(new BrowserWASMCrypto(js), new StoredHive(store), lender, desk, "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), Log, store.Get(HubKey));
         if (!js.IsWindow) return;
         _home.Changed += () => Changed?.Invoke();
         engine.ModelsChanged += _home.OfferChanged;
+        desk.Changed += _home.OfferChanged;
         _tabs.Releasing += _home.StopAsync;
         _tabs.Changed += () => _ = LookAsync();
         _tabs.Start();
@@ -83,6 +87,7 @@ public sealed class PageHive : IHive
     public Task LeaveAsync() => LeadingAsync(_home.LeaveAsync);
     public Task RemoveAsync(string id) => LeadingAsync(() => _home.RemoveAsync(id));
     public Task LendAsync(bool lends) => LeadingAsync(() => _home.LendAsync(lends));
+    public Task LendAssistantsAsync(bool lends) => LeadingAsync(() => _home.LendAssistantsAsync(lends));
     public Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop) => LeadingAsync(() => _home.AskAsync(device, method, path, body, onLine, stop));
 
     /// <summary>What this browser needs to be in its hive again. Nothing of it is secret: the key is in the browser's own store and cannot be read.</summary>

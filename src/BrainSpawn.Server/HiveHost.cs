@@ -15,11 +15,16 @@ namespace BrainSpawn.Server;
 public static class HiveHost
 {
     /// <param name="hub">Where a hive that begins here meets. Null: the usual one.</param>
-    public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null)
+    /// <param name="assistants">Those the others may talk with once the user has allowed it. The caller owns them.</param>
+    /// <param name="notesAfter">How long nobody must have asked anything before notes are taken of what was. Null: the usual time.</param>
+    public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null, AssistantsHost? assistants = null, TimeSpan? notesAfter = null)
     {
         var lender = new BrainLender(brain);
-        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, KeyFor(data.Path), Environment.MachineName, log, hub);
+        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System), assistants.Tools), lender, log);
+        if (desk is not null && notesAfter is { } wait) desk.NotesAfter = wait;
+        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub);
         brain.ModelsChanged += home.OfferChanged;
+        if (desk is not null) desk.Changed += home.OfferChanged;
         _ = Task.Run(async () =>
         {
             try { await home.StartAsync(); }
@@ -55,6 +60,7 @@ public static class HiveHost
                     "leave" => hive.LeaveAsync(),
                     "remove" => hive.RemoveAsync(wish.Id ?? ""),
                     "lend" => hive.LendAsync(wish.Yes),
+                    "lend-assistants" => hive.LendAssistantsAsync(wish.Yes),
                     _ => throw new ArgumentException($"There is no {what}."),
                 });
                 return Results.NoContent();

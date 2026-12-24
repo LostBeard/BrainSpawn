@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BrainSpawn.Brain;
 using BrainSpawn.Hive;
 using BrainSpawn.Web.Services;
@@ -169,6 +170,30 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         if (wrong is not null) throw wrong;
         return answer.Reason ?? throw new HttpRequestException("The answer broke off.");
     }
+
+    /// <summary>Asks an assistant that lives on another device. It answers there, with what it is told, knows and can do there.</summary>
+    /// <param name="onLine">Gets the answer, piece by piece.</param>
+    public async Task AskAssistantAsync(Assistant who, AssistantQuestion question, Action<AssistantLine> onLine, CancellationToken stop)
+    {
+        var (wrong, ended) = ((Exception?)null, false);
+        await hive.AskAsync(who.On!, "POST", AssistantDesk.Ask, JsonSerializer.Serialize(question, DeskJson.Default.AssistantQuestion), text =>
+        {
+            if (wrong is not null) return;
+            try
+            {
+                var line = JsonSerializer.Deserialize(text, DeskJson.Default.AssistantLine)!;
+                if (line.Error is { } error) throw new IOException(error);
+                ended |= line.Reason is not null;
+                onLine(line);
+            }
+            catch (Exception ex) { wrong = ex; }
+        }, stop);
+        if (wrong is not null) throw wrong;
+        if (!ended) throw new HttpRequestException("The answer broke off.");
+    }
+
+    /// <summary>Tells it whether it may use the tool it has asked for.</summary>
+    public Task AllowAsync(Assistant who, ToolAnswer answer, CancellationToken stop) => hive.AskAsync(who.On!, "POST", AssistantDesk.Allow, JsonSerializer.Serialize(answer, DeskJson.Default.ToolAnswer), _ => { }, stop);
 
     /// <inheritdoc cref="IEngine.HearAsync"/>
     public Task<string> HearAsync(SpawnDev.SpawnJS.JSObjects.Float32Array sound, string language) => engine.HearAsync(sound, language);

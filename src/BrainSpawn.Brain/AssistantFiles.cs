@@ -5,12 +5,23 @@ public sealed class AssistantFiles(string folder, Action<string> log) : IAssista
 {
     readonly JsonFiles<Assistant> _files = new(folder, BrainJson.Default.Assistant, a => a.Id, Assistant.Checked, log);
 
+    public event Action? Changed;
+
     public async Task<List<Assistant>> ListAsync() => [.. (await _files.ListAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];
 
     /// <summary>Throws an <see cref="ArgumentException"/> when it is no assistant.</summary>
-    public Task SaveAsync(Assistant assistant) => _files.SaveAsync(Assistant.Checked(assistant) ?? throw new ArgumentException("An assistant needs an id and a name."));
+    public async Task SaveAsync(Assistant assistant)
+    {
+        await _files.SaveAsync(Assistant.Checked(assistant) ?? throw new ArgumentException("An assistant needs an id and a name."));
+        Changed?.Invoke();
+    }
 
-    public Task DeleteAsync(string id) => Assistant.IsId(id) ? _files.DeleteAsync(id) : Task.CompletedTask;
+    public async Task DeleteAsync(string id)
+    {
+        if (!Assistant.IsId(id)) return;
+        await _files.DeleteAsync(id);
+        Changed?.Invoke();
+    }
 }
 
 /// <summary>Servers with tools in a folder, a JSON file each.</summary>

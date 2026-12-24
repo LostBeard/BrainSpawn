@@ -2,10 +2,10 @@ using System.Text;
 using System.Text.Json;
 using SpawnDev.AI;
 
-namespace BrainSpawn.Web.Brain;
+namespace BrainSpawn.Brain;
 
 /// <summary>A chat in the words of Ollama's /api/chat, for engines that are not in this page: the desktop app's, and those of the other devices of the hive.</summary>
-static class OllamaWords
+public static class OllamaWords
 {
     public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools)
     {

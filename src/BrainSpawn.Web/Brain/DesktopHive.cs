@@ -61,6 +61,7 @@ public sealed class DesktopHive : IHive, IDisposable
     public Task LeaveAsync() => WishAsync("leave", new());
     public Task RemoveAsync(string id) => WishAsync("remove", new(Id: id));
     public Task LendAsync(bool lends) => WishAsync("lend", new(Yes: lends));
+    public Task LendAssistantsAsync(bool lends) => WishAsync("lend-assistants", new(Yes: lends));
 
     async Task WishAsync(string what, HiveWish wish)
     {

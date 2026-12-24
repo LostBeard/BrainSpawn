@@ -119,7 +119,7 @@
             var (id, color) = (Guid.NewGuid().ToString("N"), Assistants.All.Count % Assistant.Colors); // not all in the same color
             _now = Idea.All.FirstOrDefault(i => "new/" + i.Key == Id) is { } idea ? new(id, idea.Name, idea.About, idea.Choices, Color: idea.Color, Learns: true) : new(id, "", "", new(), Color: color, Learns: true);
         }
-        else _now = _saved = Assistants.Find(Id);
+        else _now = _saved = Assistants.Own(Id);
     }
 
     /// <summary>The model that will answer, as far as it is known.</summary>

@@ -34,6 +34,20 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
 {
     public const int LongestName = 40, LongestAbout = 120, Colors = 6;
 
+    /// <summary>The device of the hive where it lives, by its id. Null: this one. Of another device's only the name and the look are known here.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? On { get; init; }
+
+    /// <summary>What that device is called.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Place { get; init; }
+
+    /// <summary>Its id there. Here it has one of its own, because two devices may have the same assistant.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string IdThere => On is null ? Id : Id[..Id.LastIndexOf('@')];
+
+    /// <summary>One that lives on another device.</summary>
+    /// <param name="model">What its model is called there.</param>
+    public static Assistant There(string device, string place, string id, string name, string about, int color, string model, bool thinks) =>
+        new($"{id}@{device[..8]}", Short(name, LongestName), Short(about, LongestAbout), new(Think: thinks), $"{model}@{device[..8]}", Math.Clamp(color, 0, Colors - 1)) { On = device, Place = place };
+
     /// <summary>Nothing else may become the name of a file.</summary>
     public static bool IsId(string? id) => id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower);
 
@@ -64,4 +78,6 @@ public interface IAssistantStore
     /// <summary>Adds it, or replaces the one with its id.</summary>
     Task SaveAsync(Assistant assistant);
     Task DeleteAsync(string id);
+    /// <summary>One was saved or deleted, on any thread.</summary>
+    event Action? Changed;
 }

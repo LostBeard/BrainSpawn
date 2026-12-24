@@ -77,7 +77,7 @@
     {
         Book.Changed += OnChanged;
         await Assistants.LoadAsync();
-        _who = Assistants.Find(Id);
+        _who = Assistants.Own(Id);
         if (_who is not null) await TryAsync(() => Book.ReadAsync(Id));
         _unreadable = _problem is not null;
         _looked = true;

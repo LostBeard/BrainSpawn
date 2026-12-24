@@ -49,8 +49,12 @@ public sealed class HiveWindowTests
         void Write(string line) { lock (log) log.Add(line); }
         await using var hub = await LocalHub.StartAsync(web);
         var models = new ModelsHost(data, Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } chip ? chip : null, () => []);
-        var hive = HiveHost.Create(data, models.Brain, Write, hub.Address);
-        var server = await AppServer.StartAsync(web, data, new ServerRig.Desktop(), brain: models.Brain, hive: hive);
+        var assistants = new AssistantsHost(data.Path, Write);
+        var list = Path.Combine(folder, "list.txt");
+        await assistants.Tools.SaveAsync(new("shop", "Shop", Program: ToolsRig.Program, Arguments: [], Secrets: new Dictionary<string, string> { ["NOTES"] = list }));
+        await assistants.Assistants.SaveAsync(new(Guid.NewGuid().ToString("N"), "Rex", "Knows what is missing", new("Answer in one short sentence.", Temperature: 0), "qwen3:0.6b-q8_0", Color: 3, Tools: ["shop__add_note"]));
+        var hive = HiveHost.Create(data, models.Brain, Write, hub.Address, assistants);
+        var server = await AppServer.StartAsync(web, data, new ServerRig.Desktop(), brain: models.Brain, hive: hive, assistants: assistants);
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium", Args = ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] });
         Assertions.SetDefaultExpectTimeout(20_000);
@@ -111,6 +115,22 @@ public sealed class HiveWindowTests
             await window.EvaluateAsync("location.hash = '#/activity'");
             await Assertions.Expect(window.Locator("main")).ToContainTextAsync("The phone");
             await ShotAsync(window, "hive-real-activity-window");
+
+            // An assistant of this computer, with a tool of this computer. The phone's user is asked.
+            await window.EvaluateAsync("location.hash = '#/hive'");
+            await window.Locator("#lend-assistants").CheckAsync();
+            await phone.EvaluateAsync("location.hash = '#/assistants'");
+            await phone.Locator("#lent [data-assistant=Rex] button").ClickAsync(new() { Timeout = 30_000 });
+            await phone.Locator("#composer").FillAsync("Put milk on my shopping list.");
+            await phone.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Locator("#may-it-title")).ToHaveTextAsync($"May Rex use Add a note (Shop) on {Environment.MachineName}?", new() { Timeout = 90_000 });
+            Assert.False(File.Exists(list));
+            await ShotAsync(phone, "hive-real-may-it-phone");
+            await phone.Locator("#allow").ClickAsync();
+            await Assertions.Expect(phone.Locator("#again")).ToBeVisibleAsync(Slow);
+            Assert.Contains("milk", File.ReadAllText(list), StringComparison.OrdinalIgnoreCase);
+            await Assertions.Expect(phone.Locator(".message.assistant")).ToContainTextAsync("Add a note (Shop)");
+            await ShotAsync(phone, "hive-real-assistant-phone");
             Assert.DoesNotContain(said, line => line.Contains(": error: "));
 
             // The page always waits for news of the hive. The app does not wait for that when it ends.
@@ -128,6 +148,7 @@ public sealed class HiveWindowTests
         {
             await server.DisposeAsync();
             await hive.DisposeAsync();
+            await assistants.DisposeAsync();
             await models.DisposeAsync();
             await SwarmKey.DeleteAsync(new DotNetCrypto(), HiveHost.KeyFor(data.Path));
             Directory.Delete(folder, recursive: true);
