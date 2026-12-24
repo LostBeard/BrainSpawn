@@ -101,6 +101,35 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task The_activity_page_shows_who_asks_the_models()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        var (rows, loaded) = (page.Locator("[data-request]"), page.Locator("#loaded"));
+        await page.Locator("nav.bottom a", new() { HasText = "Activity" }).ClickAsync();
+        await Assertions.Expect(loaded).ToContainTextAsync("No model is loaded");
+        await Assertions.Expect(page.Locator(".page-body")).ToContainTextAsync("Nobody has asked for anything");
+        await ShotAsync(page, "desktop-activity-empty");
+
+        using var program = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{rig.ApiPort}") };
+        program.DefaultRequestHeaders.UserAgent.ParseAdd("ollama/0.40.25");
+        StringContent Body(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
+        await program.PostAsync("/api/chat", Body("""{"model":"qwen3:4b-q4_k_m","messages":[{"role":"user","content":"Hello"}]}"""));
+        (await program.PostAsync("/api/pull", Body("""{"model":"tinystories:260k","stream":false}"""))).EnsureSuccessStatusCode();
+        for (var i = 0; i < 2; i++) (await program.PostAsync("/api/chat", Body("""{"model":"tinystories:260k","stream":false,"messages":[{"role":"user","content":"Tell me about a dog"}],"options":{"num_predict":40}}"""))).EnsureSuccessStatusCode();
+        await Assertions.Expect(rows).ToHaveCountAsync(4); // by itself
+        await Assertions.Expect(rows.First).ToContainTextAsync("ollama: Story toy");
+        await Assertions.Expect(rows.First).ToContainTextAsync(new Regex("read .* tokens.*, .* known from before, wrote 40 at .*/s"));
+        await Assertions.Expect(rows.Last).ToHaveAttributeAsync("data-state", "failed");
+        await Assertions.Expect(loaded).ToContainTextAsync("Story toy");
+        await ShotAsync(page, "desktop-activity");
+        await page.Locator("#free").ClickAsync();
+        await Assertions.Expect(loaded).ToContainTextAsync("No model is loaded");
+        await Assertions.Expect(page.Locator("[role=alert]")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task Other_programs_are_answered_as_the_settings_say()
     {
         await using var rig = new DesktopRig();

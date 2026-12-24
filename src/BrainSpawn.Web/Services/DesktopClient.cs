@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BrainSpawn.Brain;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
 
@@ -44,6 +45,15 @@ public sealed class DesktopClient : IDisposable
     }
 
     public bool Available { get; }
+
+    public Task<ActivityState?> ActivityAsync() => _http.GetFromJsonAsync("brain/activity", BrainJson.Default.ActivityState);
+
+    /// <summary>Takes the models out of memory.</summary>
+    public async Task FreeAsync()
+    {
+        using var response = await _http.DeleteAsync("brain/activity/loaded");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
+    }
 
     public Task<DesktopState?> GetAsync() => _http.GetFromJsonAsync("brain/desktop", DesktopJson.Default.DesktopState);
 

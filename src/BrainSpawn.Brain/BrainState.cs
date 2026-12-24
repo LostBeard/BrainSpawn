@@ -21,4 +21,5 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
 [JsonSerializable(typeof(List<ModelInfo>))]
+[JsonSerializable(typeof(ActivityState))]
 public sealed partial class BrainJson : JsonSerializerContext;

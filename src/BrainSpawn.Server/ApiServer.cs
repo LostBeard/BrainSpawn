@@ -36,8 +36,8 @@ public sealed class ApiServer : IAsyncDisposable
 
     /// <summary>Throws an <see cref="IOException"/> when the port is taken, for example by Ollama itself.</summary>
     /// <param name="network">Also listen here: <see cref="IPAddress.Any"/> for every network there is, or the address of one. Null: only this machine is answered.</param>
-    /// <param name="isKey">Whether another device may come in with this key. Null: none may.</param>
-    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, bool>? isKey = null)
+    /// <param name="nameOf">The name of the device that has a key, or null: then it may not come in. Without this, none may.</param>
+    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, string?>? nameOf = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -58,7 +58,7 @@ public sealed class ApiServer : IAsyncDisposable
             var path = request.Path.Value!.Length > 1 ? request.Path.Value.TrimEnd('/') : "/";
             if (!IsThisMachine(context.Connection.RemoteIpAddress))
             {
-                if (await IsLetInAsync(context, path, isKey)) await BrainRoutes.AnswerAsync(context, path, brain.HandleProgramAsync);
+                if (await LetInAsync(context, path, nameOf) is { } device) await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device, method, route, body, answer));
                 return;
             }
             // A page can point its own name at 127.0.0.1, so the name counts, not only where the request arrives.
@@ -71,11 +71,19 @@ public sealed class ApiServer : IAsyncDisposable
                 if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return; }
             }
             if (!Routes.Contains(path)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
-            await BrainRoutes.AnswerAsync(context, path, brain.HandleProgramAsync);
+            var program = NameOf(request.Headers.UserAgent.ToString());
+            await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(program, method, route, body, answer));
         });
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
         return new ApiServer(app, $"http://127.0.0.1:{port}");
+    }
+
+    /// <summary>What a program calls itself: "ollama/0.40.25 (amd64 windows)" is ollama.</summary>
+    static string NameOf(string agent)
+    {
+        var name = new string([.. agent.Split(' ', '/', '(')[0].Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.').Take(40)]);
+        return name switch { "" => "A program", "Mozilla" => "A page in a browser", _ => name };
     }
 
     /// <summary>Exactly the addresses that "this machine" has for itself. Whoever comes from another one is another device.</summary>
@@ -91,30 +99,31 @@ public sealed class ApiServer : IAsyncDisposable
     }
 
     /// <summary>Another device: the key decides, and nothing is answered without one. A page may ask from anywhere, because it can only have the key from the user.</summary>
-    static async Task<bool> IsLetInAsync(HttpContext context, string path, Func<string?, bool>? isKey)
+    /// <returns>Its name, or null when it has been turned away.</returns>
+    static async Task<string?> LetInAsync(HttpContext context, string path, Func<string?, string?>? nameOf)
     {
         var (request, headers) = (context.Request, context.Response.Headers);
         if (request.Headers.Origin is [{ Length: > 0 } origin, ..])
         {
             (headers.AccessControlAllowOrigin, headers.Vary) = (origin, "Origin");
-            if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return false; }
+            if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return null; }
         }
         const string Bearer = "Bearer ";
         var key = request.Headers.Authorization is [{ } given, ..] && given.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase) ? given[Bearer.Length..].Trim() : request.Headers["x-api-key"].ToString();
-        if (isKey?.Invoke(key) != true)
+        if (nameOf?.Invoke(key) is not { } name)
         {
             headers.WWWAuthenticate = "Bearer";
             await RefuseAsync(context, path, StatusCodes.Status401Unauthorized, "authentication_error", "This device needs a key. Make one in BrainSpawn, on the computer with the models: Settings, Other programs.");
-            return false;
+            return null;
         }
         if (Changes.Contains(path))
         {
             await RefuseAsync(context, path, StatusCodes.Status403Forbidden, "permission_error", "A key lets a device use the models, not download or delete them. Do that in BrainSpawn itself.");
-            return false;
+            return null;
         }
-        if (Routes.Contains(path)) return true;
+        if (Routes.Contains(path)) return name;
         context.Response.StatusCode = StatusCodes.Status404NotFound;
-        return false;
+        return null;
     }
 
     /// <summary>In the form that a program of this protocol shows to its user.</summary>

@@ -44,7 +44,7 @@ SpawnGen on 2026-12-23.
 | API keys, network access switch | done: off by default, a key for each device | M1 |
 | Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M3 |
 | One command to start Claude Code or Codex on a local model | no | M6 |
-| Live monitor: tokens/s, GPU, memory, requests | part: timings and hive telemetry | M1 |
+| Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
 
 ## Assistants, memory, tools
 

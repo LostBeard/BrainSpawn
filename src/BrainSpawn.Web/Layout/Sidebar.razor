@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject AppNav Nav
 @inject ChatSession Chat
+@inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
@@ -31,7 +32,7 @@
         </nav>
     }
     <nav class="bottom" aria-label="App">
-        @foreach (var entry in new[] { AppNav.Device, AppNav.Settings })
+        @foreach (var entry in AppNav.Bottom(Desktop.Available))
         {
             <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="OnNavigate"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
         }

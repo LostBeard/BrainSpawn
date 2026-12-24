@@ -28,6 +28,8 @@ static class BrainRoutes
         });
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
+        app.MapGet("/brain/activity", async () => Results.Json(await brain.ActivityAsync(), BrainJson.Default.ActivityState));
+        app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it is done.", statusCode: StatusCodes.Status409Conflict));
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
     }
 

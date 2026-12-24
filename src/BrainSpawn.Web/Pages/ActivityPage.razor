@@ -1,0 +1,109 @@
+@using System.Globalization
+@implements IDisposable
+@inject DesktopClient Desktop
+@inject BrainClient Brain
+
+<section class="page-body">
+    <h1>Activity</h1>
+    @if (!Desktop.Available) { <p class="lead">The desktop app shows here what its models are doing.</p> }
+    else if (_state is not { } state) { <p class="lead" role="status">@(_error ?? "Looking")</p> }
+    else
+    {
+        <p class="lead">What the models on this computer do, and for whom. Questions and answers are not recorded, and the list is empty again after a restart.</p>
+        @if (_error is not null) { <p class="card" role="alert">@_error</p> }
+        <h2>In memory</h2>
+        <div class="card list" id="loaded">
+            @if (state.Loaded.Count == 0)
+            {
+                <div class="switch"><span><strong>No model is loaded</strong><span class="note">The first question loads one. That takes longer than the questions after it.</span></span></div>
+            }
+            else
+            {
+                <div class="switch">
+                    <span>
+                        <strong>@ModelInfo.InWords(state.Loaded.Sum(m => m.Bytes)) of @ModelInfo.InWords(state.Memory)</strong>
+                        <span class="note">@state.Chip. Models stay loaded for the next question, until another one needs the room.</span>
+                        <progress max="1000" value="@(state.Loaded.Sum(m => m.Bytes) * 1000 / Math.Max(1, state.Memory))" aria-label="Memory that models take"></progress>
+                    </span>
+                    <span class="actions"><button type="button" class="button" id="free" disabled="@(state.Requests.Any(r => r.State == "running"))" @onclick="FreeAsync">Free</button></span>
+                </div>
+                @foreach (var model in state.Loaded)
+                {
+                    <div class="switch" @key="model.Name" data-loaded="@model.Name"><span><strong>@Title(model.Name)</strong><span class="note">@ModelInfo.InWords(model.Bytes)@(model.Chat > 0 ? $", with room for the last {ModelInfo.Words(model.Chat)} words or so of a chat" : "")</span></span></div>
+                }
+            }
+        </div>
+        <h2>Requests</h2>
+        @if (state.Requests.Count == 0) { <p class="note">Nobody has asked for anything since BrainSpawn was started.</p> }
+        else
+        {
+            <div class="card list" id="requests">
+                @foreach (var request in state.Requests)
+                {
+                    <div class="switch" @key="request.Id" data-request="@request.Id" data-state="@request.State">
+                        <span>
+                            <strong>@request.From@if (request.Model is { Length: > 0 } model) { <text>: @Title(model)</text> }</strong>
+                            <span class="note">@What(request)</span>
+                        </span>
+                        <span class="when"><span>@How(request)</span><span class="note">@request.At.ToLocalTime().ToString("T")</span></span>
+                    </div>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    readonly CancellationTokenSource _stop = new();
+    ActivityState? _state;
+    string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (Desktop.Available) _ = WatchAsync();
+    }
+
+    async Task WatchAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            await TryAsync(async () => _state = await Desktop.ActivityAsync());
+            StateHasChanged();
+            await Task.Delay(1000);
+        }
+    }
+
+    Task FreeAsync() => TryAsync(async () =>
+    {
+        await Desktop.FreeAsync();
+        _state = await Desktop.ActivityAsync();
+    });
+
+    async Task TryAsync(Func<Task> work)
+    {
+        try { await work(); _error = null; }
+        catch (Exception ex) { _error = $"The app does not answer: {ex.Message}"; }
+    }
+
+    string Title(string name) => (ModelCatalogue.Known(name) ?? Brain.Find(name))?.Title ?? name;
+
+    static string How(ServedRequest request) => request.State switch
+    {
+        "running" => $"Since {request.Seconds:N0} s",
+        "stopped" => "Stopped",
+        "failed" => "Failed",
+        _ => request.Seconds < 100 ? $"{request.Seconds:N1} s" : $"{request.Seconds:N0} s",
+    };
+
+    static string What(ServedRequest request)
+    {
+        List<string> parts = [];
+        if (request.Read > 0) parts.Add($"read {request.Read:N0} tokens{Speed(request.ReadSpeed)}");
+        if (request.Kept > 0) parts.Add($"{request.Kept:N0} known from before");
+        if (request.Written > 0) parts.Add($"wrote {request.Written:N0}{Speed(request.WriteSpeed)}");
+        return parts.Count == 0 ? request.Route : $"{request.Route}: {string.Join(", ", parts)}";
+        static string Speed(double? speed) => speed is { } s ? $" at {(s < 10 ? s.ToString("N1") : s.ToString("N0"))}/s" : "";
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

@@ -270,15 +270,56 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, answer), body));
+        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, a), body)));
 
     /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
-    public async Task<bool> HandleProgramAsync(string method, string path, JsonElement? body, IAiServerTransport answer)
+    public async Task<bool> HandleProgramAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer)
     {
         // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
         if (method == "GET" && path == "/api/version") { await answer.WriteJsonAsync(200, new { version = OllamaVersion }); return true; }
         if (method is "GET" or "HEAD" && path == "/") { await answer.WriteTextAsync(200, method == "GET" ? "Ollama is running (BrainSpawn)" : ""); return true; } // Ollama's own words, which some look for
-        return await UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, answer), body));
+        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, a), body)));
+    }
+
+    /// <summary>What is asked of the models. Programs also ask for lists, some of them every few seconds, and nobody wants to read about that.</summary>
+    static readonly HashSet<string> Worth = ["/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/responses"];
+
+    public Activity Activity { get; } = new();
+
+    Task<bool> WatchAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer, Func<IAiServerTransport, Task<bool>> work)
+    {
+        var route = path.Split('?')[0];
+        if (method != "POST" || !Worth.Contains(route)) return work(answer);
+        var model = body is { ValueKind: JsonValueKind.Object } request && (request.TryGetProperty("model", out var name) || request.TryGetProperty("name", out name)) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
+        return Activity.WatchAsync(from, route, model, answer, work);
+    }
+
+    /// <summary>What is in memory, and the last requests. Asking does not start the engine.</summary>
+    public async Task<ActivityState> ActivityAsync()
+    {
+        await _starting.WaitAsync();
+        try
+        {
+            if (_engine is not { } engine) return new(null, 0, [], Activity.Requests);
+            var memory = engine.Chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes : engine.Chip.MemorySize;
+            return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0))], Activity.Requests);
+        }
+        finally { _starting.Release(); }
+    }
+
+    /// <summary>Takes the models out of memory, for a game for example. False while one of them is answering.</summary>
+    public async Task<bool> FreeAsync()
+    {
+        await _starting.WaitAsync(); // no request begins meanwhile
+        try
+        {
+            if (Volatile.Read(ref _answering) > 0) return false;
+            if (_engine is not { } engine) return true;
+            await engine.Registry.EvictAsync();
+            await engine.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm);
+            return true;
+        }
+        finally { _starting.Release(); }
     }
 
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
@@ -327,7 +368,8 @@ public sealed class NativeBrain : IAsyncDisposable
         var residency = new ModelResidency(accelerator) { Log = _log };
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
-        var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096 };
+        var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
+            PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokens, pass.ReusedPrefixTokens, pass.GeneratedTokens) }; // the numbers, and nothing that was said
         var embeddings = new AiEmbeddingEngine(_source, accelerator, residency, provider.Models);
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
         return new(chip, longest, residency, registry, embeddings,

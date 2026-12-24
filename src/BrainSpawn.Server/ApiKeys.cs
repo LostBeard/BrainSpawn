@@ -36,11 +36,12 @@ public sealed class ApiKeys(DataFolder data)
         return All.Count < before;
     }
 
-    public bool Knows(string? key)
+    /// <summary>The name of the device that has this key. Null when nobody has it.</summary>
+    public string? NameOf(string? key)
     {
-        if (key is not { Length: > StartLength and < 200 }) return false;
+        if (key is not { Length: > StartLength and < 200 }) return null;
         var hash = Encoding.ASCII.GetBytes(HashOf(key));
-        return All.Any(k => CryptographicOperations.FixedTimeEquals(hash, Encoding.ASCII.GetBytes(k.Hash)));
+        return All.FirstOrDefault(k => CryptographicOperations.FixedTimeEquals(hash, Encoding.ASCII.GetBytes(k.Hash)))?.Name;
     }
 
     static string HashOf(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));

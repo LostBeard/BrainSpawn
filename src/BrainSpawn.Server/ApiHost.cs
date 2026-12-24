@@ -78,7 +78,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
         try
         {
-            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.Knows);
+            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.NameOf);
             (_port, _network) = (port, network);
             return null;
         }

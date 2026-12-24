@@ -87,6 +87,7 @@ public sealed class NetworkTests(ITestOutputHelper output)
         Assert.Contains("\"done\":true", (await AskAsync(phone, HttpMethod.Post, "/api/chat", chat, mine)).Body);
         var anthropic = await AskAsync(phone, HttpMethod.Post, "/v1/messages", chat, second, "x-api-key");
         Assert.True(anthropic.Status == HttpStatusCode.OK, anthropic.Body);
+        Assert.Equal(["Tablet", "Phone"], rig.Brain.Activity.Requests.Take(2).Select(r => r.From)); // and nobody who was turned away
         foreach (var (method, path) in new[] { (HttpMethod.Post, "/api/pull"), (HttpMethod.Delete, "/api/delete"), (HttpMethod.Post, "/api/pull/") })
             Assert.Equal((path, HttpStatusCode.Forbidden), (path, (await AskAsync(phone, method, path, new { model = Toy }, mine)).Status));
         Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(phone, HttpMethod.Get, "/brain/models", key: mine)).Status);
@@ -95,7 +96,7 @@ public sealed class NetworkTests(ITestOutputHelper output)
         // The file knows how to recognise a key, but not the key. After a restart it still opens.
         var saved = File.ReadAllText(Path.Combine(rig.DataPath, "settings.json"));
         Assert.DoesNotContain(mine[10..], saved);
-        Assert.True(new ApiKeys(new DataFolder(rig.DataPath)).Knows(mine));
+        Assert.NotNull(new ApiKeys(new DataFolder(rig.DataPath)).NameOf(mine));
 
         Assert.True(api.Keys.Remove(api.State.Keys[0].Start));
         Assert.False(api.Keys.Remove("bs-nothing"));
