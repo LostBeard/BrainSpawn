@@ -18,14 +18,14 @@
         @for (var i = 0; i < Chat.Messages.Count; i++)
         {
             var (message, last) = (Chat.Messages[i], i == Chat.Messages.Count - 1);
-            <article class="@($"message {message.Role}")" @key="message">
+            <article class="@($"message {message.Role}")" @key="i">
                 @if (message.Role == "user") { <div class="bubble">@message.Text</div> }
                 else
                 {
                     <div class="prose">@Markdown.Render(message.Text)</div>
                     <div class="under">
                         <button type="button" class="icon-button" aria-label="Copy the answer" @onclick="() => CopyAsync(message)"><Icon Name="@(_copied == message ? "check" : "copy")" /></button>
-                        @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" @onclick="Chat.AgainAsync"><Icon Name="again" /></button> }
+                        @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
                         <span class="note">@message.Note</span>
                     </div>
                 }
@@ -41,12 +41,12 @@
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="Chat.AgainAsync">Try again</button></div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="AgainAsync">Try again</button></div>
         }
     </div>
 
     <div class="dock">
-        @if (_asking)
+        @if (_then is not null)
         {
             <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
                 @if (_short is null)
@@ -91,7 +91,8 @@
     ChatMessage? _copied;
     string _text = "";
     string? _short; // what is missing on the disk
-    bool _asking, _offerWindowsApp, _drawing;
+    Func<Task>? _then; // what goes on once the user has agreed to a download
+    bool _offerWindowsApp, _drawing;
 
     protected override void OnInitialized()
     {
@@ -111,25 +112,34 @@
 
     Task OnKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendAsync() : Task.CompletedTask;
 
-    async Task SendAsync()
+    Task SendAsync() => string.IsNullOrWhiteSpace(_text) ? Task.CompletedTask : WhenAgreedAsync(() =>
+    {
+        var text = _text;
+        _text = "";
+        return Chat.SendAsync(text);
+    });
+
+    Task AgainAsync() => WhenAgreedAsync(Chat.AgainAsync);
+
+    /// <summary>Everything that makes a model answer goes through here: one that is not on this device yet is downloaded only after a yes.</summary>
+    async Task WhenAgreedAsync(Func<Task> then)
     {
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
-        if (Chat.Busy || Brain.Missing is not null || string.IsNullOrWhiteSpace(_text)) return;
-        if (!Brain.Agreed(Brain.Model)) { (_short, _asking) = (await Brain.ShortOfRoomAsync(Brain.Model), true); return; }
-        var text = _text;
-        (_text, _asking) = ("", false);
-        await Chat.SendAsync(text);
+        if (Chat.Busy || Brain.Missing is not null) return;
+        if (!Brain.Agreed(Brain.Model)) { (_short, _then) = (await Brain.ShortOfRoomAsync(Brain.Model), then); return; }
+        _then = null;
+        await then();
     }
 
     Task AgreeAsync()
     {
         Brain.Agree(Brain.Model);
-        return SendAsync();
+        return _then is { } then ? WhenAgreedAsync(then) : Task.CompletedTask;
     }
 
     void ChooseModel(string name)
     {
-        _asking = false;
+        _then = null;
         if (Brain.Find(name) is { } model) Brain.Choose(model);
     }
 

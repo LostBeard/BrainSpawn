@@ -11,6 +11,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
     List<ChatMessage> _messages = [];
     CancellationTokenSource? _stop;
     string _id = NewId();
+    readonly HashSet<string> _deleted = [];
 
     public event Action? Changed;
 
@@ -36,7 +37,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
     public void New()
     {
         Stop();
-        (_id, Error) = (NewId(), null);
+        (_id, Error, Writing, Activity) = (NewId(), null, null, null);
         _messages = []; // an answer still ending keeps the old list, and saves it
         Changed?.Invoke();
     }
@@ -52,6 +53,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
 
     public async Task DeleteAsync(SavedChat chat)
     {
+        _deleted.Add(chat.Id); // an answer being written would save it again
         if (chat.Id == _id) New();
         await store.DeleteAsync(chat.Id);
         Saved.RemoveAll(c => c.Id == chat.Id);
@@ -127,6 +129,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
 
     async Task SaveAsync(string id, List<ChatMessage> messages)
     {
+        if (_deleted.Contains(id)) return;
         var first = messages[0].Text.ReplaceLineEndings(" ");
         var chat = new SavedChat(id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, DateTime.UtcNow, [.. messages]);
         Saved.RemoveAll(c => c.Id == id);

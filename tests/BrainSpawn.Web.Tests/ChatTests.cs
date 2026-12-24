@@ -90,6 +90,76 @@ public class ChatTests(Site site) : IClassFixture<Site>
     }
 
     [Fact]
+    public async Task The_same_question_can_be_asked_twice()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (questions, answers) = (app.Page.Locator(".message.user"), app.Page.Locator(".under"));
+        for (var time = 1; time <= 2; time++)
+        {
+            await AskAsync(app, "Hello");
+            if (time == 1) await app.Page.Locator("#agree").ClickAsync();
+            await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+            await app.Page.Locator("#stop").ClickAsync();
+            await Assertions.Expect(questions).ToHaveCountAsync(time);
+            await Assertions.Expect(answers).ToHaveCountAsync(time, new() { Timeout = 15_000 });
+        }
+        app.AssertClean();
+    }
+
+    /// <summary>A second answer may come from another model. That one is not here yet, and up to gigabytes.</summary>
+    [Fact]
+    public async Task Answering_again_with_another_model_asks_before_it_downloads()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await AskAsync(app, "Hello");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+        await app.Page.Locator("#stop").ClickAsync();
+        await app.Page.Locator("#again").WaitForAsync();
+        await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await app.Page.Locator("#again").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B");
+        await Assertions.Expect(app.Page.Locator("#activity")).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator(".message.assistant")).ToHaveCountAsync(1); // the first answer is still there
+
+        // Back to the model that is here: it answers at once.
+        await app.Page.Locator("#model").SelectOptionAsync(Toy);
+        await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
+        await app.Page.Locator("#again").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+        await app.Page.Locator("#stop").ClickAsync();
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task Leaving_or_deleting_a_chat_while_it_is_answered_leaves_nothing_behind()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, writing, chats) = (app.Page, app.Page.Locator(".writing"), app.Page.Locator(".chats a"));
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator(".sidebar .item[href='#/']").First.ClickAsync(); // New chat
+        await Assertions.Expect(chats).ToHaveCountAsync(1, new() { Timeout = 15_000 }); // the answer has ended, and is saved with its chat
+        await Task.Delay(500);
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+
+        await chats.ClickAsync();
+        await AskAsync(app, "And a cat");
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator(".chats .item").HoverAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Delete the chat Tell me about a dog" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#stop")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Task.Delay(1000); // time to save what should be gone
+        await Assertions.Expect(chats).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await page.Locator("[data-looked=yes]").WaitForAsync();
+        await Assertions.Expect(chats).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {
         await using var app = await OpenWithToyAsync(site);
