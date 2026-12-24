@@ -92,7 +92,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 - API keys: not needed on loopback, **required** on the network. Stored hashed, shown once, revocable. With one, a device can use the models, but not download or delete them.
 - Tests are "another device" from 127.0.0.2: for the server not this machine, and no firewall asks about it. One opt-in test (`BRAINSPAWN_TEST_NETWORK=1`) uses the real network.
 - Other programs use only what is on the disk, as with Ollama: a download happens when one asks for it ("pull"), never as a side effect of a question.
-- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had.
+- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had. The toy model cannot call tools: `BRAINSPAWN_TEST_MODELS=<models folder with Qwen3 0.6B>` adds a test with a call, its result and the answer from it.
 - Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.
 
 ## Models
@@ -245,7 +245,7 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 |---|---|
 | Ollama: `/api/copy`, `/api/embed`, `/api/embeddings` | Missing. `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
 | One tool result that is longer than the context | The decoder cuts the beginning of the prompt, system prompt included. The result should be shortened instead. |
-| OpenAI: `/v1/embeddings`, `/v1/responses`, `/v1/completions`, `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing |
+| OpenAI: `/v1/embeddings`, `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing. `/v1/responses` and `/v1/completions` come after 1.5.6 (ours). |
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |

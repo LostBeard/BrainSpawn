@@ -3,6 +3,7 @@ More models, on more devices.
 - **Search Hugging Face** on the Models page. BrainSpawn shows what each model is, which of its files your device can run, and marks one as a good choice. What it cannot read, it leaves out and says so.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
+- **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
 - **Your other devices** can use the models of the desktop app: turn it on in *Settings, Other programs*, and make a key for each device. It is off until you do. The traffic is not encrypted, so use it only in a network you trust.
 - **Chat settings**, beside the choice of model: instructions for the model, how freely it picks its words, and how long an answer may get.
 - **Choose the chip** that runs the models, in the settings of the desktop app: useful on a computer with two graphics chips.

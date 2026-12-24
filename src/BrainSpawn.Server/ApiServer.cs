@@ -21,7 +21,7 @@ public sealed class ApiServer : IAsyncDisposable
     static readonly string[] Routes =
     [
         "/", "/api/version", "/api/tags", "/api/ps", "/api/show", "/api/chat", "/api/generate", "/api/pull", "/api/delete",
-        "/v1/models", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens",
+        "/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens",
     ];
 
     /// <summary>What is not for other devices.</summary>
