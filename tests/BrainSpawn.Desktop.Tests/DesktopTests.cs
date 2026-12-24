@@ -48,6 +48,14 @@ public class DesktopTests
         Assert.StartsWith("http://127.0.0.1", page.Url);
     }
 
+    /// <summary>Waits for a good piece of an answer and stops it there: a toy that finds no end writes thousands of words.</summary>
+    static async Task AnswerAsync(IPage page)
+    {
+        await Assertions.Expect(page.Locator(".message.assistant .prose").Last).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\S.{40,}", System.Text.RegularExpressions.RegexOptions.Singleline), new() { Timeout = 60_000 });
+        await page.EvaluateAsync("document.querySelector('#stop')?.click()"); // it may just have ended by itself
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
     static async Task ShotAsync(IPage page, string name)
     {
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
@@ -154,7 +162,7 @@ public class DesktopTests
         await page.ReloadAsync(); // the choice is kept, although the page knows such a model only after asking the desktop
         await Assertions.Expect(model).ToHaveValueAsync(Name);
         await Ask();
-        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await AnswerAsync(page);
         await Assertions.Expect(page.Locator("#consent")).ToHaveCountAsync(0);
         Assert.True((await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("some-one/A-Model-with-quite"); // the note below it says who answered
