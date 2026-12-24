@@ -1,0 +1,156 @@
+@using SpawnDev.SpawnJS.JSObjects
+@using SpawnDev.SpawnJS.RazorRenderer
+@implements IDisposable
+@inject AppNav Nav
+@inject BrainClient Brain
+@inject ChatSession Chat
+@inject ThemeService Theme
+@inject Shortcuts Shortcuts
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+@* A click beside the box closes it: there it hits the dialog itself. *@
+<dialog id="palette" aria-label="Search" @ref="_dialog" @onclick="Close">
+    <div class="box" @onclick:stopPropagation>
+        <input type="search" id="palette-box" placeholder="Search chats, pages and models" autocomplete="off" role="combobox" aria-label="Search chats, pages and models" aria-expanded="true" aria-controls="palette-list"
+               aria-activedescendant="@(Found.Count > 0 ? $"found-{_at}" : null)" @ref="_box" @bind="_words" @bind:event="oninput" @bind:after="Look" @onkeydown="OnKeyAsync" />
+        <ul id="palette-list" role="listbox" aria-label="Found">
+            @for (var i = 0; i < Found.Count; i++)
+            {
+                var (place, item) = (i, Found[i]);
+                <li id="@($"found-{place}")" role="option" aria-selected="@(place == _at ? "true" : "false")" @onclick="() => ChooseAsync(item)">
+                    <Icon Name="@item.Icon" />
+                    <span><span>@item.Title</span>@if (item.Detail is not null) { <span class="note">@item.Detail</span> }</span>
+                    @if (item.Keys is not null) { <kbd>@item.Keys</kbd> }
+                </li>
+            }
+        </ul>
+        @if (Found.Count == 0) { <p class="note" role="status">Nothing found.</p> }
+    </div>
+</dialog>
+
+@code {
+    /// <param name="Keys">What does the same without this list.</param>
+    sealed record Item(string Title, string Icon, Func<Task> Do, string? Detail = null, string? Keys = null);
+
+    const int MostChats = 8;
+    ElementRef<HTMLElement> _dialog, _box;
+    string _words = "";
+    int _at;
+
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+    [Parameter, EditorRequired] public Func<Task> ToggleSidebar { get; set; } = null!;
+
+    IReadOnlyList<Item> Found { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        Look();
+        Shortcuts.Pressed += OnPressed;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        using var dialog = _dialog.Get();
+        if (dialog is null) return;
+        dialog.AddEventListener("close", Closed); // Escape, or "back" on a phone
+        dialog.JSRef!.CallVoid("showModal");
+        using var box = _box.Get();
+        box?.Focus();
+    }
+
+    void OnPressed(Shortcut _) => Close();
+
+    /// <summary>The browser closes it, gives the keyboard back to where it was, and says so.</summary>
+    void Close()
+    {
+        using var dialog = _dialog.Get();
+        dialog?.JSRef!.CallVoid("close");
+    }
+
+    void Closed() => InvokeAsync(OnClose.InvokeAsync);
+
+    public void Dispose()
+    {
+        Shortcuts.Pressed -= OnPressed;
+        using var dialog = _dialog.Get();
+        dialog?.RemoveEventListener("close", Closed);
+    }
+
+    void Look()
+    {
+        var words = _words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        bool Has(string text) => words.All(w => text.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+        List<Item> found = [.. Commands().Where(c => Has(c.Title))];
+        found.InsertRange(words.Length == 0 ? 1 : 0, Chats(words, Has)); // whoever writes something looks for a chat more often than for a page
+        (Found, _at) = (found, 0);
+    }
+
+    IEnumerable<Item> Commands()
+    {
+        yield return new("New chat", "chat", () => GoAsync(AppNav.Chat, Chat.New), Keys: Shortcuts.Shown("Shift+O"));
+        foreach (var page in AppNav.All.Where(p => p != AppNav.Chat)) yield return new(page.Title, page.Icon, () => GoAsync(page), Keys: page == AppNav.Settings ? Shortcuts.Shown(",") : null);
+        if (!Chat.Busy)
+            foreach (var model in ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => m != Brain.Model && Brain.StateOf(m) is { Complete: true } && !Brain.TooLarge(m)))
+                yield return new($"Use {model.Title}", "models", () => GoAsync(AppNav.Chat, () => Brain.Choose(model)));
+        foreach (var (choice, name) in new[] { (ThemeChoice.Dark, "Dark colors"), (ThemeChoice.Light, "Light colors"), (ThemeChoice.System, "Colors like the system") })
+            if (Theme.Choice != choice) yield return new(name, "sliders", () => { Theme.Set(choice); return Task.CompletedTask; });
+        if (Chat.Saved.Find(c => c.Id == Chat.Id) is { } open) yield return new("Save this chat as a file", "save", () => { ChatFile.Save(JS, open); return Task.CompletedTask; });
+        yield return new("Show or hide the sidebar", "panel", ToggleSidebar, Keys: Shortcuts.Shown("B"));
+    }
+
+    IEnumerable<Item> Chats(string[] words, Func<string, bool> has)
+    {
+        if (words.Length == 0) return Chat.Saved.Where(c => c.Id != Chat.Id).Take(3).Select(c => Of(c, null));
+        return Chat.Saved.Select(c => (Chat: c, Where: has(c.Title) ? "" : c.Messages.Select(m => m.Text).FirstOrDefault(has))).Where(c => c.Where is not null).Take(MostChats)
+            .Select(c => Of(c.Chat, c.Where == "" ? null : Around(c.Where!, words[0])));
+        Item Of(SavedChat chat, string? detail) => new(chat.Title, "talk", () => GoAsync(AppNav.Chat, () => Chat.Open(chat)), detail);
+    }
+
+    /// <summary>The words around what was found, in one line.</summary>
+    static string Around(string text, string word)
+    {
+        const int Before = 30, Length = 110;
+        var at = text.IndexOf(word, StringComparison.CurrentCultureIgnoreCase);
+        var from = Math.Max(0, at - Before);
+        var part = text.Substring(from, Math.Min(Length, text.Length - from)).ReplaceLineEndings(" ");
+        return (from > 0 ? "…" : "") + part.Trim() + (from + Length < text.Length ? "…" : "");
+    }
+
+    Task GoAsync(AppPage page, Action? then = null)
+    {
+        then?.Invoke();
+        Nav.Go(page);
+        return Task.CompletedTask;
+    }
+
+    async Task ChooseAsync(Item item, bool byKey = false)
+    {
+        Close();
+        await item.Do();
+        if (byKey && Nav.Current == AppNav.Chat) await Shortcuts.FocusAsync("composer");
+    }
+
+    Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.IsComposing || Found.Count == 0) return Task.CompletedTask;
+        if (e.Key == "Enter") return ChooseAsync(Found[_at], byKey: true);
+        if (e.Key is "ArrowDown" or "ArrowUp")
+        {
+            _at = (_at + (e.Key == "ArrowDown" ? 1 : Found.Count - 1)) % Found.Count;
+            KeepInSight($"found-{_at}");
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Moves the list only as far as it has to.</summary>
+    void KeepInSight(string id)
+    {
+        using var document = JS.Get<Document>("document");
+        using var list = document.GetElementById<HTMLElement>("palette-list");
+        using var row = document.GetElementById<HTMLElement>(id);
+        if (list is null || row is null) return;
+        var (top, bottom) = ((int)row.OffsetTop, (int)(row.OffsetTop + row.OffsetHeight));
+        if (top < list.ScrollTop) list.ScrollTop = top; else if (bottom > list.ScrollTop + list.ClientHeight) list.ScrollTop = bottom - list.ClientHeight;
+    }
+}

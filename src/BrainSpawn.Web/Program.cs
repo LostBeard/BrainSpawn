@@ -19,6 +19,7 @@ builder.Services.AddWebWorkerService();
 builder.Services.AddSingleton<LocalStore>();
 builder.Services.AddSingleton<AppNav>();
 builder.Services.AddSingleton<ThemeService>();
+builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<DeviceCheck>();
 builder.Services.AddSingleton<DesktopClient>();
 

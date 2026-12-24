@@ -23,7 +23,7 @@ SpawnGen on 2026-12-23.
 | Compare models side by side | yes | M5 |
 | Automatic context compaction | no | M2 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
-| Command palette, shortcuts | no (UI) | M1 |
+| Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |
 
 ## Models
 

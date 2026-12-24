@@ -3,9 +3,12 @@
 @* Made here because it looks after links from the start. *@
 @inject DesktopClient Desktop
 @inject LocalStore Store
+@inject ChatSession Chat
+@inject Shortcuts Shortcuts
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <div class="@ShellClass">
-    <Sidebar OnNavigate="CloseDrawer" />
+    <Sidebar OnNavigate="CloseDrawer" OnSearch="() => _search = true" />
     <div class="scrim" @onclick="CloseDrawer"></div>
     <div class="content">
         <header class="topbar">
@@ -21,12 +24,15 @@
             else { <PlannedPage Page="Nav.Current" /> }
         </main>
     </div>
+    @if (_search) { <Palette OnClose="() => _search = false" ToggleSidebar="ToggleSidebar" /> }
 </div>
 
 @code {
     const string CollapsedKey = "brainspawn.sidebar";
+    const double SmallScreen = 800; // as in app.css
     bool _drawer;
     bool _collapsed;
+    bool _search;
 
     string ShellClass => "shell" + (_drawer ? " drawer-open" : "") + (_collapsed ? " collapsed" : "");
 
@@ -34,6 +40,7 @@
     {
         _collapsed = Store.Get(CollapsedKey) == "collapsed";
         Nav.Changed += OnChanged;
+        Shortcuts.Pressed += OnPressed;
     }
 
     void CloseDrawer() => _drawer = false;
@@ -44,6 +51,32 @@
         Store.Set(CollapsedKey, _collapsed ? "collapsed" : null);
     }
 
+    /// <summary>On a small screen it is a drawer above the page.</summary>
+    Task ToggleSidebar()
+    {
+        if (JS.Get<double>("innerWidth") <= SmallScreen) _drawer = !_drawer; else ToggleCollapsed();
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    void OnPressed(Shortcut shortcut) => InvokeAsync(async () =>
+    {
+        if (shortcut == Shortcut.Search) _search = true; // when it is open, it closes itself
+        else if (shortcut == Shortcut.Sidebar) await ToggleSidebar();
+        else if (shortcut == Shortcut.Settings) Nav.Go(AppNav.Settings);
+        else
+        {
+            Chat.New();
+            Nav.Go(AppNav.Chat);
+            await Shortcuts.FocusAsync("composer");
+        }
+        StateHasChanged();
+    });
+
     void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Nav.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Nav.Changed -= OnChanged;
+        Shortcuts.Pressed -= OnPressed;
+    }
 }

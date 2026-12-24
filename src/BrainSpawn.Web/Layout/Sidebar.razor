@@ -9,6 +9,7 @@
         <span>BrainSpawn</span>
         <span class="tag">preview</span>
     </a>
+    <button type="button" class="item" id="search-open" aria-haspopup="dialog" @onclick="SearchAsync"><Icon Name="search" /><span>Search</span><kbd>@Shortcuts.Shown("K")</kbd></button>
     <nav aria-label="Main">
         @foreach (var entry in AppNav.Main)
         {
@@ -40,6 +41,13 @@
 @code {
     /// <summary>A link was followed: the drawer on a small screen closes.</summary>
     [Parameter] public EventCallback OnNavigate { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    async Task SearchAsync()
+    {
+        await OnNavigate.InvokeAsync();
+        await OnSearch.InvokeAsync();
+    }
 
     string Class(AppPage page) => Nav.Current == page ? "item active" : "item";
     string? Current(AppPage page) => Nav.Current == page ? "page" : null;

@@ -24,7 +24,7 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
     public static readonly IReadOnlyList<AppPage> Main = [Chat, Assistants, Models, Create, Train, Library, Hive];
-    static readonly IReadOnlyList<AppPage> All = [.. Main, Device, Settings];
+    public static readonly IReadOnlyList<AppPage> All = [.. Main, Device, Settings];
 
     readonly Window _window;
 
@@ -43,6 +43,12 @@ public sealed class AppNav : IDisposable
     {
         Current = Read();
         Changed?.Invoke();
+    }
+
+    public void Go(AppPage page)
+    {
+        using var location = _window.Location;
+        location.JSRef!.Set("hash", "#/" + page.Path);
     }
 
     AppPage Read()
