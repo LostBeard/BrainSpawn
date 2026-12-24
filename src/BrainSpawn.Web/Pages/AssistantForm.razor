@@ -1,0 +1,115 @@
+@implements IDisposable
+@inject AssistantList Assistants
+@inject AppNav Nav
+@inject BrainClient Brain
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="assistant">
+    @if (_now is { } now)
+    {
+        <h1>@(IsNew ? "New assistant" : $"Change {_saved!.Name}")</h1>
+        <form class="card form" id="assistant-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="beside">
+                <Avatar Of="now" Large="@true" />
+                <label>Name<input id="assistant-name" maxlength="@Assistant.LongestName" autocomplete="off" placeholder="What you call it" value="@now.Name" @oninput="e => _now = now with { Name = Text(e) }" /></label>
+            </div>
+            <label>What it is for<input id="assistant-about" maxlength="@Assistant.LongestAbout" autocomplete="off" placeholder="For you alone. The model does not read it." value="@now.About" @oninput="e => _now = now with { About = Text(e) }" /></label>
+            <fieldset class="colors">
+                <legend>Color</legend>
+                @for (var i = 0; i < Assistant.Colors; i++)
+                {
+                    var color = i;
+                    <label @key="color"><input type="radio" name="color" value="@color" checked="@(now.Color == color)" @onchange="() => _now = now with { Color = color }" /><Avatar Of="now with { Color = color }" /><span class="visually-hidden">Color @(color + 1)</span></label>
+                }
+            </fieldset>
+            <ChoicesFields Value="now.Choices" ValueChanged="Choose" Rows="6" Hint="Who it is, what it should do, and what it should leave. For example: You are a patient cook. Suggest simple meals with what the user has at home." />
+            <label>Model
+                <select class="select" id="assistant-model" @onchange="e => _now = now with { Model = Text(e) is { Length: > 0 } name ? name : null }">
+                    <option value="@string.Empty" selected="@(now.Model is null)">The one chosen for chats</option>
+                    @if (now.Model is { } gone && Brain.Looked && Brain.Find(gone) is null) { <option value="@gone" selected="@true">@gone (not on this device)</option> }
+                    <ModelOptions Chosen="@now.Model" />
+                </select>
+            </label>
+            <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
+            @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
+            @if (_deleting)
+            {
+                <div class="card row" id="delete-consent" role="alertdialog" aria-labelledby="delete-title">
+                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">Your chats with it stay, and go on with the model chosen for chats.</p></div>
+                    <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="delete-agree" @onclick="DeleteAsync">Delete</button></div>
+                </div>
+            }
+            else
+            {
+            <div class="actions">
+                <button type="submit" class="button primary" id="assistant-save" disabled="@(string.IsNullOrWhiteSpace(now.Name) || _busy)">Save</button>
+                <a class="button" href="#/assistants">Cancel</a>
+                @if (!IsNew) { <button type="button" class="button" id="assistant-delete" @onclick="AskToDeleteAsync">Delete</button> }
+            </div>
+            }
+        </form>
+    }
+    else if (Assistants.Loaded)
+    {
+        <h1>Not here</h1>
+        <p class="lead">There is no such assistant on this device.</p>
+        <a class="button" href="#/assistants">All assistants</a>
+    }
+</section>
+
+@code {
+    /// <summary>Of an assistant. Or "new", or "new/editor" to begin with an idea.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    Assistant? _saved, _now;
+    bool _deleting, _busy;
+    string? _problem;
+
+    bool IsNew => _saved is null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Brain.Changed += OnChanged;
+        _ = Brain.LookAsync(); // which models there are
+        await Assistants.LoadAsync();
+        if (Id == "new" || Id.StartsWith("new/", StringComparison.Ordinal))
+        {
+            var (id, color) = (Guid.NewGuid().ToString("N"), Assistants.All.Count % Assistant.Colors); // not all in the same color
+            _now = Idea.All.FirstOrDefault(i => "new/" + i.Key == Id) is { } idea ? new(id, idea.Name, idea.About, idea.Choices, Color: idea.Color) : new(id, "", "", new(), Color: color);
+        }
+        else _now = _saved = Assistants.Find(Id);
+    }
+
+    void Choose(ChatChoices choices) => _now = _now! with { Choices = choices };
+
+    Task SaveAsync() => string.IsNullOrWhiteSpace(_now?.Name) ? Task.CompletedTask : TryAsync(() => Assistants.SaveAsync(_now));
+
+    async Task AskToDeleteAsync()
+    {
+        _deleting = true;
+        await Task.Delay(1); // it is drawn meanwhile
+        using var document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
+        using var question = document.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("delete-consent");
+        question?.JSRef!.CallVoid("scrollIntoView", false); // all of it: it is higher than the buttons it replaces
+    }
+
+    Task DeleteAsync() => TryAsync(() => Assistants.DeleteAsync(_saved!));
+
+    async Task TryAsync(Func<Task> work)
+    {
+        if (_busy) return;
+        (_busy, _problem) = (true, null);
+        try
+        {
+            await work();
+            Nav.Go(AppNav.Assistants);
+        }
+        catch (Exception ex) { _problem = "That did not work: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Brain.Changed -= OnChanged;
+}

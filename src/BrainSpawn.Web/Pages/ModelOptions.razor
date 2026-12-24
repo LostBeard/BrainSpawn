@@ -1,0 +1,20 @@
+@* The models to choose from, for a select. *@
+@implements IDisposable
+@inject BrainClient Brain
+
+@foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
+@foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
+{
+    if (models.All(Brain.TooLarge)) { continue; }
+    <optgroup label="@label">
+        @foreach (var model in models.Where(m => !Brain.TooLarge(m))) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
+    </optgroup>
+}
+
+@code {
+    [Parameter] public string? Chosen { get; set; }
+
+    protected override void OnInitialized() => Brain.Changed += OnChanged; // some are known only once the device has been looked at
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Brain.Changed -= OnChanged;
+}

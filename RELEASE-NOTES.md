@@ -4,6 +4,7 @@ More models, on more devices.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 - **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
+- **Assistants**: someone for each task, with a name, instructions and a model of its own. Begin with one of five ideas, or make your own. In the desktop app each is a file in the data folder.
 - **Presets**: keep chat settings under a name and choose them again with one click.
 - **The first answer after a start comes sooner** on NVIDIA graphics cards.
 - **Activity** in the desktop app: which program asked which model, how fast it was, and which models are in memory. *Free* takes them out, for a game for example.

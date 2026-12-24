@@ -13,7 +13,19 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
 
     public event Action? Changed;
 
-    public ModelInfo Model { get; private set; } = ModelCatalogue.Find(store.Get(ModelKey)) ?? ModelCatalogue.Default;
+    ModelInfo _chosen = ModelCatalogue.Find(store.Get(ModelKey)) ?? ModelCatalogue.Default;
+    string? _preferred;
+
+    /// <summary>The one that answers now: what the open chat's assistant prefers, or the one chosen for chats.</summary>
+    public ModelInfo Model => Find(_preferred) ?? _chosen;
+
+    /// <summary>For the open chat only. Null: the one chosen for chats.</summary>
+    public void Prefer(string? name)
+    {
+        if (name == _preferred) return;
+        _preferred = name;
+        Changed?.Invoke();
+    }
 
     /// <summary>Models from Hugging Face that the user has added. Known after <see cref="LookAsync"/>, as the next ones.</summary>
     public IReadOnlyList<ModelInfo> Added { get; private set; } = [];
@@ -33,10 +45,15 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     /// <summary>Whether a model is being downloaded, or waits for that.</summary>
     public bool Downloading => _states.Values.Any(s => s.Download is { Error: null });
 
+    /// <summary>For all chats from now on. But where an assistant prefers one, only for that chat.</summary>
     public void Choose(ModelInfo model)
     {
-        Model = model;
-        store.Set(ModelKey, model.Name);
+        if (_preferred is not null) _preferred = model.Name;
+        else
+        {
+            _chosen = model;
+            store.Set(ModelKey, model.Name);
+        }
         Changed?.Invoke();
     }
 
@@ -60,7 +77,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
             (Missing, Device, Memory) = (state.Missing, state.Device, state.Memory);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
-            if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) Model = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
+            if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
         }
         catch (Exception ex) { Missing = "The device could not be examined: " + ex.Message; }
         Looked = true;
@@ -120,8 +137,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         Added = [.. _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>()];
         FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
-        if (Find(store.Get(ModelKey)) is { } chosen) Model = chosen;
-        else if (Find(Model.Name) is null) Model = ModelCatalogue.Default;
+        if (Find(store.Get(ModelKey)) is { } chosen) _chosen = chosen;
+        else if (Find(_chosen.Name) is null) _chosen = ModelCatalogue.Default;
         Changed?.Invoke();
         return _states;
     }

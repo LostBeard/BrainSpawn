@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject AppNav Nav
 @inject ChatSession Chat
+@inject AssistantList Assistants
 @inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
@@ -24,7 +25,7 @@
             @foreach (var chat in Chat.Saved)
             {
                 <div class="@(Nav.Current == AppNav.Chat && Chat.Id == chat.Id ? "item active" : "item")" @key="chat.Id">
-                    <a href="#/" @onclick="() => OpenAsync(chat)">@chat.Title</a>
+                    <a href="#/" @onclick="() => OpenAsync(chat)">@if (Assistants.Find(chat.Assistant) is { } with) { <Avatar Of="with" /> }@chat.Title</a>
                     <button type="button" class="icon-button" aria-label="@($"Save the chat {chat.Title} as a file")" title="Save as a file" @onclick="() => ChatFile.Save(JS, chat)"><Icon Name="save" /></button>
                     <button type="button" class="icon-button" title="Delete" aria-label="@($"Delete the chat {chat.Title}")" @onclick="() => Chat.DeleteAsync(chat)"><Icon Name="trash" /></button>
                 </div>

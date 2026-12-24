@@ -35,6 +35,8 @@ builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<D
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
+builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserAssistants());
+builder.Services.AddSingleton<AssistantList>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 

@@ -1,0 +1,32 @@
+@implements IDisposable
+@inject AppNav Nav
+@inject ChatSession Chat
+
+<span class="topbar-title">@_shown</span>
+
+@code {
+    string _shown = "";
+
+    string Title => Nav.Current != AppNav.Chat ? Nav.Current.Title : Chat.With?.Name ?? "BrainSpawn";
+
+    protected override void OnInitialized()
+    {
+        _shown = Title;
+        Nav.Changed += OnChanged;
+        Chat.Changed += OnChanged;
+    }
+
+    /// <summary>A chat changes with every word of an answer, its title does not.</summary>
+    void OnChanged()
+    {
+        if (Title == _shown) return;
+        _shown = Title;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Nav.Changed -= OnChanged;
+        Chat.Changed -= OnChanged;
+    }
+}

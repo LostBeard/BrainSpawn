@@ -1,0 +1,11 @@
+@using System.Globalization
+
+<span class="@($"avatar c{Of.Color}{(Large ? " large" : "")}")" aria-hidden="true">@Initial</span>
+
+@code {
+    [Parameter, EditorRequired] public Assistant Of { get; set; } = null!;
+    [Parameter] public bool Large { get; set; }
+
+    /// <summary>The first letter as people see it: some are made of several characters.</summary>
+    string Initial => new StringInfo(Of.Name.Trim()) is { LengthInTextElements: > 0 } name ? name.SubstringByTextElements(0, 1).ToUpper(CultureInfo.CurrentCulture) : "?";
+}

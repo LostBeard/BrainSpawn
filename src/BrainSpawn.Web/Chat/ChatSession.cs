@@ -7,11 +7,12 @@ using SpawnDev.AI;
 namespace BrainSpawn.Web.Chat;
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings)
+public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
-    sealed class OpenChat(SavedChat? saved = null)
+    sealed class OpenChat(SavedChat? saved = null, string? assistant = null)
     {
+        public string? Assistant { get; } = saved?.Assistant ?? assistant;
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
         public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
@@ -25,6 +26,19 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public event Action? Changed;
 
     public string Id => _chat.Id;
+    /// <summary>Who answers in this chat. Null: the chosen model, as the chat settings say.</summary>
+    public Assistant? With => assistants.Find(_chat.Assistant);
+    /// <summary>Whether a model that can is to reason first. In a chat with an assistant it holds for that chat, until another one is opened.</summary>
+    public bool Think
+    {
+        get => With is { } with ? _think ?? with.Choices.Think : settings.Choices.Think;
+        set
+        {
+            if (With is null) settings.Choices = settings.Choices with { Think = value }; else _think = value;
+            Changed?.Invoke();
+        }
+    }
+    bool? _think;
     /// <summary>The chat as it is shown: one version of each message.</summary>
     public IReadOnlyList<ShownMessage> Messages => _chat.Tree.Shown;
     /// <summary>Asked while an answer was being written. They follow one by one, until an answer fails or is stopped.</summary>
@@ -48,10 +62,22 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         try { Saved = await store.ListAsync(); }
         catch (Exception ex) { Console.WriteLine($"[chats] could not be listed: {ex.Message}"); } // a private window may have no storage: chat still works
+        assistants.Changed += OnAssistants;
+        await assistants.LoadAsync();
+        OnAssistants();
+    }
+
+    /// <summary>The one of the open chat may have been changed, or deleted.</summary>
+    void OnAssistants()
+    {
+        brain.Prefer(With?.Model);
         Changed?.Invoke();
     }
 
     public void New() => Show(new());
+
+    /// <summary>A new chat with an assistant.</summary>
+    public void Begin(Assistant with) => Show(new(assistant: with.Id));
 
     public void Open(SavedChat chat)
     {
@@ -61,7 +87,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     void Show(OpenChat chat)
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
-        (_chat, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null);
+        (_chat, _think, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null, null);
+        brain.Prefer(With?.Model);
         Changed?.Invoke();
     }
 
@@ -136,6 +163,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         using var stop = _stop = new CancellationTokenSource();
         var (chat, question, model, text, end) = (_chat, _chat.Tree.Last, brain.Model, new StringBuilder(), "");
         AiChatUsage? usage = null;
+        var (first, choices) = (With?.Told() ?? settings.Choices.Instructions, (With?.Choices ?? settings.Choices) with { Think = Think });
         _answering.Add(chat);
         var (thought, clock, seconds, failed) = (new StringBuilder(), new Stopwatch(), 0, false);
         (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity) = (null, null, "", null, null, ("Starting", -1));
@@ -157,7 +185,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         if (instead is null) await SaveAsync(chat); // a question is not lost when the app is closed before its answer
         try
         {
-            end = await brain.AskAsync(model, settings.Told(chat.Tree.Shown.Select(m => m.Message)), settings.For(model), settings.Think(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
+            end = await brain.AskAsync(model, chat.Tree.Shown.Select(m => m.Message).After(first), choices.For(model), choices.Thinks(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }
         catch (Exception ex)
@@ -213,7 +241,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         if (_deleted.Contains(open.Id)) return;
         var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting]);
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();

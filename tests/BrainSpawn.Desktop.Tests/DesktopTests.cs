@@ -117,6 +117,29 @@ public class DesktopTests
         await ShotAsync(page, "desktop-same-port");
     }
 
+    /// <summary>In the desktop app they are files, so that they can be copied, and used by more than this window.</summary>
+    [Fact]
+    public async Task An_assistant_is_a_file_in_the_data_folder()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants/new/editor'");
+        await page.Locator("#assistant-name").FillAsync("Iris");
+        await page.Locator("#assistant-save").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Iris]")).ToBeVisibleAsync();
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(rig.Data, "assistants")));
+        Assert.Equal("Iris", JsonDocument.Parse(await File.ReadAllTextAsync(file)).RootElement.GetProperty("name").GetString());
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Iris]")).ToBeVisibleAsync();
+        await ShotAsync(page, "desktop-assistants");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Iris" }).ClickAsync();
+        await page.Locator("#assistant-delete").ClickAsync();
+        await page.Locator("#delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(0);
+        Assert.Empty(Directory.GetFiles(Path.Combine(rig.Data, "assistants")));
+    }
+
     [Fact]
     public async Task The_activity_page_shows_who_asks_the_models()
     {

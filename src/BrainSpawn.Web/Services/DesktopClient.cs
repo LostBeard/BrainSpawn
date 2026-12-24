@@ -26,7 +26,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IDisposable
+public sealed class DesktopClient : IAssistantStore, IDisposable
 {
     readonly HttpClient _http;
     readonly Document? _document;
@@ -52,6 +52,17 @@ public sealed class DesktopClient : IDisposable
     public async Task FreeAsync()
     {
         using var response = await _http.DeleteAsync("brain/activity/loaded");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
+    }
+
+    // Assistants are files in the app's data folder.
+    async Task<List<Assistant>> IAssistantStore.ListAsync() => await _http.GetFromJsonAsync("brain/assistants", BrainJson.Default.ListAssistant) ?? [];
+    async Task IAssistantStore.SaveAsync(Assistant assistant) => await DoneAsync(_http.PutAsJsonAsync("brain/assistants", assistant, BrainJson.Default.Assistant));
+    async Task IAssistantStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/assistants?id=" + Uri.EscapeDataString(id)));
+
+    static async Task DoneAsync(Task<HttpResponseMessage> asked)
+    {
+        using var response = await asked;
         if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
     }
 

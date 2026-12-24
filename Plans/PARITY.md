@@ -50,7 +50,7 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Assistants with templates and preferred models | part: characters in the SpawnDev.AI demo | M2 |
+| Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
 | Characters with voice and speaking style, group chats | yes: demo | M2 |
 | Memory, personal and per project | yes: `AiMemoryStore` with scopes; UI no | M2 |
 | MCP servers as tools | no client | M2 |

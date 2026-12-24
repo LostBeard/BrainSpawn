@@ -14,10 +14,11 @@
         <header class="topbar">
             <button type="button" class="icon-button only-small" aria-label="Open the menu" aria-controls="sidebar" aria-expanded="@(_drawer ? "true" : "false")" @onclick="() => _drawer = true"><Icon Name="menu" /></button>
             <button type="button" class="icon-button only-large" aria-label="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" aria-controls="sidebar" @onclick="ToggleCollapsed"><Icon Name="panel" /></button>
-            <span class="topbar-title">@(Nav.Current == AppNav.Chat ? "BrainSpawn" : Nav.Current.Title)</span>
+            <TopTitle />
         </header>
         <main>
             @if (Nav.Current == AppNav.Chat) { <ChatPage /> }
+            else if (Nav.Current == AppNav.Assistants) { <AssistantsPage Argument="@Nav.Argument" /> }
             else if (Nav.Current == AppNav.Models) { <ModelsPage /> }
             else if (Nav.Current == AppNav.Device) { <DevicePage /> }
             else if (Nav.Current == AppNav.Activity) { <ActivityPage /> }
@@ -74,7 +75,15 @@
         StateHasChanged();
     });
 
-    void OnChanged() => InvokeAsync(StateHasChanged);
+    /// <summary>A page begins at its top, not where the one before was scrolled to.</summary>
+    void OnChanged()
+    {
+        using var document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
+        using var main = document.QuerySelector<SpawnDev.SpawnJS.JSObjects.HTMLElement>("main");
+        if (main is not null) main.ScrollTop = 0;
+        InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
         Nav.Changed -= OnChanged;

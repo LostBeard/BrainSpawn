@@ -51,12 +51,12 @@ public sealed class AppServer : IAsyncDisposable
         // Another program may have taken the port in this moment. Then there is no server.
         async Task<AppServer?> TryStartAsync(int port)
         {
-            try { return await StartAsync(web, port, desktop, opened, brain); }
+            try { return await StartAsync(web, port, data.Path, desktop, opened, brain); }
             catch (IOException ex) when (ex.InnerException is AddressInUseException) { return null; }
         }
     }
 
-    static async Task<AppServer> StartAsync(string web, int port, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
+    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -64,13 +64,13 @@ public sealed class AppServer : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
-        Map(app, web, address, key, desktop, opened, brain);
+        Map(app, web, address, key, data, desktop, opened, brain);
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
         return new AppServer(app, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
+    static void Map(WebApplication app, string web, string address, string key, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -100,6 +100,7 @@ public sealed class AppServer : IAsyncDisposable
         });
 
         if (brain is not null) app.MapBrain(brain);
+        app.MapAssistants(new AssistantFiles(Path.Combine(data, "assistants"), line => app.Logger.LogWarning("{Line}", line)));
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);

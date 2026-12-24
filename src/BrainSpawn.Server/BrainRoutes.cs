@@ -33,6 +33,19 @@ static class BrainRoutes
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
     }
 
+    /// <summary>The assistants of this computer, for BrainSpawn's own window.</summary>
+    public static void MapAssistants(this WebApplication app, IAssistantStore assistants)
+    {
+        app.MapGet("/brain/assistants", async () => Results.Json(await assistants.ListAsync(), BrainJson.Default.ListAssistant));
+        app.MapPut("/brain/assistants", async (Assistant assistant) =>
+        {
+            try { await assistants.SaveAsync(assistant); return Results.NoContent(); }
+            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
+        });
+        app.MapDelete("/brain/assistants", async (string id) => { await assistants.DeleteAsync(id); return Results.NoContent(); });
+    }
+
     public static async Task AnswerAsync(HttpContext context, string path, Func<string, string, JsonElement?, IAiServerTransport, Task<bool>> handle)
     {
         JsonElement? body = null;

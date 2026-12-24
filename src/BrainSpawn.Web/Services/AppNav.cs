@@ -35,31 +35,34 @@ public sealed class AppNav : IDisposable
     public AppNav(SpawnJSRuntime js)
     {
         _window = js.Get<Window>("window");
-        Current = Read();
+        (Current, Argument) = Read();
         _window.OnHashChange += OnHashChange;
     }
 
     public AppPage Current { get; private set; }
 
+    /// <summary>What follows the page in the address: "new" in "#/assistants/new". Empty for the page itself.</summary>
+    public string Argument { get; private set; }
+
     public event Action? Changed;
 
     void OnHashChange(HashChangeEvent e)
     {
-        Current = Read();
+        (Current, Argument) = Read();
         Changed?.Invoke();
     }
 
-    public void Go(AppPage page)
+    public void Go(AppPage page, string argument = "")
     {
         using var location = _window.Location;
-        location.JSRef!.Set("hash", "#/" + page.Path);
+        location.JSRef!.Set("hash", "#/" + page.Path + (argument.Length > 0 ? "/" + argument : ""));
     }
 
-    AppPage Read()
+    (AppPage, string) Read()
     {
         using var location = _window.Location;
-        var path = location.Hash.TrimStart('#').Trim('/');
-        return All.FirstOrDefault(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)) ?? Chat;
+        var parts = location.Hash.TrimStart('#').Trim('/').Split('/', 2);
+        return All.FirstOrDefault(p => string.Equals(p.Path, parts[0], StringComparison.OrdinalIgnoreCase)) is { } page ? (page, parts.Length > 1 ? parts[1] : "") : (Chat, "");
     }
 
     public void Dispose()

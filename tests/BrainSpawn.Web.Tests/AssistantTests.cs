@@ -1,0 +1,163 @@
+using Microsoft.Playwright;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>Assistants: named, with instructions and a model of their own.</summary>
+public class AssistantTests(Site site) : IClassFixture<Site>
+{
+    const string Toy = "tinystories:260k";
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
+
+    static Task<AppRig> OpenAsync(Site site, bool phone = false) => AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+    static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);
+    static ILocator Card(IPage page, string name) => page.Locator($"[data-assistant='{name}']");
+
+    static async Task AskAsync(IPage page, string text)
+    {
+        await page.Locator("#composer").FillAsync(text);
+        await page.Locator("#composer").PressAsync("Enter");
+    }
+
+    static async Task<string> AnswerAsync(IPage page)
+    {
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+        return await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+    }
+
+    [Fact]
+    public async Task One_is_made_from_an_idea_changed_and_deleted()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        var (name, save) = (page.Locator("#assistant-name"), page.Locator("#assistant-save"));
+        await page.Locator(".sidebar nav a", new() { HasText = "Assistants" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#assistants")).ToHaveAttributeAsync("data-looked", "yes");
+        await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(0);
+        await page.Locator("#ideas a", new() { HasText = "Explainer" }).ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync("Explainer");
+        await Assertions.Expect(page.Locator("#instructions")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^You explain things"));
+        await app.ShotAsync("assistant-new");
+        await name.FillAsync(" ");
+        await Assertions.Expect(save).ToBeDisabledAsync();
+        await name.FillAsync("Émile <i>");
+        await page.Locator(".colors label").Nth(4).ClickAsync();
+        await save.ClickAsync();
+        await Assertions.Expect(Card(page, "Émile <i>")).ToContainTextAsync("Explains things without technical words.");
+        await Assertions.Expect(Card(page, "Émile <i>").Locator(".avatar.c4")).ToHaveTextAsync("É");
+
+        await page.ReloadAsync();
+        await page.Locator("#new-assistant").ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync("");
+        await name.FillAsync("Ada");
+        await save.ClickAsync();
+        await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Ada", "Émile <i>"]);
+        await app.ShotAsync("assistants");
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ada" }).ClickAsync();
+        await page.Locator("#assistant-about").FillAsync("Counts things");
+        await page.Locator("#assistant-think").CheckAsync();
+        await name.PressAsync("Enter");
+        await Assertions.Expect(Card(page, "Ada")).ToContainTextAsync("Counts things");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ada" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#assistant-think")).ToBeCheckedAsync();
+        await page.GoBackAsync(); // the address leads back, as on every page
+        await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(2);
+        await page.GoForwardAsync();
+        await page.Locator("#assistant-delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#delete-agree")).ToBeInViewportAsync(new() { Ratio = 1 }); // where the user is looking
+        await app.ShotAsync("assistant-delete");
+        await page.Locator("#delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Émile <i>"]);
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Émile <i>"]);
+        await GoAsync(page, "#/assistants/nobody");
+        await Assertions.Expect(page.Locator("#assistant")).ToContainTextAsync("There is no such assistant");
+        app.AssertClean();
+    }
+
+    /// <summary>With a real model. At temperature 0 the same words in give the same words out, so the answers show what the model was told.</summary>
+    [Fact]
+    public async Task It_answers_with_its_own_instructions_and_model()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        const string Question = "Tell me about a dog", Instructions = "The dog is called Max. Max likes the sea.";
+        await Assertions.Expect(page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
+        var mine = await page.Locator("#model").InputValueAsync();
+        Assert.NotEqual(Toy, mine);
+
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Dot");
+        await page.Locator("#assistant-about").FillAsync("Knows dogs");
+        await page.Locator("#instructions").FillAsync(Instructions);
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#assistant-model").SelectOptionAsync(Toy);
+        await page.Locator("#assistant-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Dot" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".welcome")).ToContainTextAsync("Knows dogs");
+        await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("Dot");
+        await Assertions.Expect(page.Locator("#model")).ToHaveValueAsync(Toy);
+        await app.ShotAsync("assistant-chat-empty");
+        await AskAsync(page, Question);
+        await page.Locator("#agree").ClickAsync();
+        var told = await AnswerAsync(page);
+        await app.ShotAsync("assistant-chat");
+
+        // The next chat is one with a model again, the chosen one. Told the same, it says the same; told nothing, something else.
+        await page.Locator(".sidebar nav a", new() { HasText = "New chat" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("BrainSpawn");
+        await Assertions.Expect(page.Locator("#model")).ToHaveValueAsync(mine);
+        await page.Locator("#model").SelectOptionAsync(Toy);
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await AskAsync(page, Question);
+        Assert.NotEqual(told, await AnswerAsync(page));
+        await page.Locator("#instructions").FillAsync("Your name is Dot.\n\n" + Instructions);
+        await page.Locator("#again").ClickAsync();
+        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 90_000 });
+        Assert.Equal(told, await AnswerAsync(page));
+
+        // After a restart the first chat is still one with Dot.
+        await page.ReloadAsync();
+        var saved = page.Locator(".chats .item", new() { Has = page.Locator(".avatar") });
+        await saved.Locator("a").ClickAsync();
+        await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("Dot");
+        await AskAsync(page, "And a cat");
+        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, new() { Timeout = 90_000 });
+        await AnswerAsync(page);
+
+        // Without Dot the chat is still there.
+        await page.Locator("#assistant-button").ClickAsync();
+        await page.Locator("#assistant-delete").ClickAsync();
+        await page.Locator("#delete-agree").ClickAsync();
+        await page.Locator(".chats a", new() { HasText = Question }).Last.ClickAsync();
+        await Assertions.Expect(page.Locator("#chat-settings-button")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".avatar")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task Search_finds_it_and_a_phone_has_room_for_it()
+    {
+        await using var app = await OpenAsync(site, phone: true);
+        var page = app.Page;
+        async Task FitsAsync() => Assert.True(await page.EvaluateAsync<bool>("document.querySelector('main').scrollWidth <= innerWidth"), "The page scrolls sideways.");
+        await GoAsync(page, "#/assistants/new/language");
+        await page.Locator("#assistant-name").FillAsync("Donaudampfschifffahrtsgesellschaftskapit"); // forty letters without a gap
+        await app.ShotAsync("assistant-new-phone");
+        await FitsAsync();
+        await page.Locator("#assistant-save").ClickAsync();
+        await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(1);
+        Assert.Equal(0, await page.EvaluateAsync<int>("document.querySelector('main').scrollTop"));
+        await app.ShotAsync("assistants-phone");
+        await FitsAsync();
+        await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator("#search-open").ClickAsync();
+        await page.Locator("#palette-box").FillAsync("chat donau");
+        await page.Locator("#palette [role=option]").ClickAsync();
+        await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync("Donaudampfschifffahrtsgesellschaftskapit");
+        await app.ShotAsync("assistant-chat-phone");
+        await FitsAsync();
+        app.AssertClean();
+    }
+}

@@ -6,25 +6,6 @@ using SpawnDev.AI;
 
 namespace BrainSpawn.Web.Chat;
 
-/// <summary>How models should answer. The defaults suit the small models on offer.</summary>
-/// <param name="Instructions">Told to the model before every chat. Empty: nothing is.</param>
-/// <param name="Temperature">How freely it picks its words. At 0 it always takes the likeliest, so the same question gets the same answer.</param>
-/// <param name="TopP">It picks among the likeliest words that together have this share.</param>
-/// <param name="Repetition">Above 1, words it has just used become less likely.</param>
-/// <param name="LongestAnswer">In tokens. 0: what suits the model.</param>
-/// <param name="Think">Models that can are to reason before they answer.</param>
-public sealed record ChatChoices(string Instructions = "", double Temperature = 0.7, double TopP = 0.9, double Repetition = 1.05, int LongestAnswer = 0, bool Think = false)
-{
-    public const int LongestInstructions = 4000;
-
-    /// <summary>What another version or a curious user may have stored, brought back to what the engine takes.</summary>
-    public ChatChoices Checked() => new(
-        Instructions is { Length: > LongestInstructions } ? Instructions[..LongestInstructions] : Instructions ?? "",
-        Within(Temperature, 0, 2, 0.7), Within(TopP, 0.05, 1, 0.9), Within(Repetition, 1, 2, 1.05), Math.Clamp(LongestAnswer, 0, 32768), Think);
-
-    static double Within(double value, double least, double most, double otherwise) => double.IsFinite(value) ? Math.Clamp(value, least, most) : otherwise;
-}
-
 /// <summary>Chat settings kept under a name.</summary>
 public sealed record ChatPreset(string Name, ChatChoices Choices)
 {
@@ -92,23 +73,29 @@ public sealed class ChatSettings(LocalStore store)
 
     static List<ChatPreset> InOrder(IEnumerable<ChatPreset> presets) => [.. presets.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
 
-    /// <summary>Whether this model is to reason before it answers.</summary>
-    public bool Think(ModelInfo model) => Choices.Think && model.Thinks;
+}
 
-    public AiGenerationOptions For(ModelInfo model) => new()
+/// <summary>What the choices mean for a model.</summary>
+public static class Choosing
+{
+    /// <summary>Whether this model is to reason before it answers.</summary>
+    public static bool Thinks(this ChatChoices choices, ModelInfo model) => choices.Think && model.Thinks;
+
+    public static AiGenerationOptions For(this ChatChoices choices, ModelInfo model) => new()
     {
-        MaxOutputTokens = (Choices.LongestAnswer > 0 ? Choices.LongestAnswer : model.LongestAnswer) + (Think(model) ? ModelCatalogue.LongestThought : 0),
-        Strategy = Choices.Temperature > 0 ? "top_p" : "greedy",
-        Temperature = (float)Choices.Temperature,
-        TopP = (float)Choices.TopP,
-        RepetitionPenalty = (float)Choices.Repetition,
+        MaxOutputTokens = (choices.LongestAnswer > 0 ? choices.LongestAnswer : model.LongestAnswer) + (choices.Thinks(model) ? ModelCatalogue.LongestThought : 0),
+        Strategy = choices.Temperature > 0 ? "top_p" : "greedy",
+        Temperature = (float)choices.Temperature,
+        TopP = (float)choices.TopP,
+        RepetitionPenalty = (float)choices.Repetition,
     };
 
     /// <summary>The chat as the model gets it.</summary>
-    public List<AiChatMessage> Told(IEnumerable<ChatMessage> messages)
+    /// <param name="first">What it is told before.</param>
+    public static List<AiChatMessage> After(this IEnumerable<ChatMessage> messages, string first)
     {
         var told = messages.Select(m => new AiChatMessage(m.Role, m.Text)).ToList();
-        if (Choices.Instructions.Trim() is { Length: > 0 } instructions) told.Insert(0, new("system", instructions));
+        if (first.Trim() is { Length: > 0 } instructions) told.Insert(0, new("system", instructions));
         return told;
     }
 }

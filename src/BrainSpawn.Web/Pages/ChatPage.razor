@@ -1,14 +1,21 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject ChatSession Chat
-@inject ChatSettings Settings
 @inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
         @if (Brain.Missing is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p></div> }
-        @if (Chat.Messages.Count == 0)
+        @if (Chat.Messages.Count == 0 && Chat.With is { } with)
+        {
+            <div class="welcome">
+                <Avatar Of="with" Large="@true" />
+                <h1>@with.Name</h1>
+                <p class="note">@(with.About.Length > 0 ? with.About : "Runs on this device. What you write stays here.")</p>
+            </div>
+        }
+        else if (Chat.Messages.Count == 0)
         {
             <div class="welcome">
                 <img src="favicon.svg" alt="" width="56" height="56" />
@@ -115,26 +122,20 @@
                 @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
             </div>
         }
-        @if (_settings) { <ChatSettingsCard OnClose="() => _settings = false" /> }
+        @if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
-                <button type="button" class="icon-button" id="chat-settings-button" aria-label="Chat settings" title="Chat settings" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button>
+                @if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
+                else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="Chat settings" title="Chat settings" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
                 <label class="picker"><span class="visually-hidden">Model</span>
                     <select id="model" value="@Brain.Model.Name" disabled="@Chat.Busy" @onchange="e => ChooseModel((string)e.Value!)">
-                        @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
-                        @foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
-                        {
-                            if (models.All(Brain.TooLarge)) { continue; }
-                            <optgroup label="@label">
-                                @foreach (var model in models.Where(m => !Brain.TooLarge(m))) { <option @key="model.Name" value="@model.Name" selected="@(model == Brain.Model)">@model.Title</option> }
-                            </optgroup>
-                        }
+                        <ModelOptions Chosen="@Brain.Model.Name" />
                     </select>
                 </label>
                 @if (Brain.Model.Thinks)
                 {
-                    <button type="button" class="chip" id="think" aria-pressed="@(Settings.Choices.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Settings.Choices = Settings.Choices with { Think = !Settings.Choices.Think }">Think first</button>
+                    <button type="button" class="chip" id="think" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think">Think first</button>
                 }
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Ask after this answer" title="Ask after this answer"><Icon Name="send" /></button> }
