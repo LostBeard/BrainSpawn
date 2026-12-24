@@ -372,7 +372,8 @@ public sealed class NativeBrain : IAsyncDisposable
         var provider = _provider;
         var progress = new AiProgressTracker(_source);
         provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
-        var residency = new ModelResidency(accelerator) { Log = _log };
+        // Only CUDA says how much is free. Without that or a limit, a second model would be loaded beside the first until nothing goes any more.
+        var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = chip.AcceleratorType == AcceleratorType.Cuda ? null : MemoryFor(chip) };
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,

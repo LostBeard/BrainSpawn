@@ -9,6 +9,9 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 
+// Four browsers with emulated chips at once made a PC with 8 GB stand still for seconds, and whatever was waited for then failed.
+[assembly: CollectionBehavior(MaxParallelThreads = 2)]
+
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>

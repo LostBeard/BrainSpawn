@@ -167,6 +167,21 @@ public sealed class OpenAiTests(ITestOutputHelper output)
         Assert.Contains("ello", plain);
     }
 
+    /// <summary>Only CUDA says how much memory is free. Elsewhere the app sets the limit, or one model after the other is loaded until nothing goes any more.</summary>
+    [ModelsFact]
+    public async Task A_chip_that_does_not_say_what_is_free_gets_a_limit()
+    {
+        var said = new List<string>();
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, line => { lock (said) said.Add(line); }, "cpu");
+        await using var api = await ApiServer.StartAsync(brain, ApiTests.FreePort());
+        await Client(api.Address).GetChatClient("tinystories:260k").CompleteChatAsync([new UserChatMessage("Hello")], new ChatCompletionOptions { MaxOutputTokenCount = 5 });
+        lock (said)
+        {
+            Assert.Contains(said, l => l.Contains("the engine runs on"));
+            Assert.DoesNotContain(said, l => l.Contains("no model is ever dropped"));
+        }
+    }
+
     /// <summary>A call, its result, and the answer from it: with both of OpenAI's clients, as agents do it.</summary>
     [ModelsFact]
     public async Task A_real_model_calls_a_tool_and_uses_its_result()
