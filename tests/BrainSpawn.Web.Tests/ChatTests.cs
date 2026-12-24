@@ -159,6 +159,25 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>An answer takes a moment to end. Who comes back in that moment sees the chat with it, and not what was saved before.</summary>
+    [Fact]
+    public async Task Coming_back_to_a_chat_whose_answer_is_still_ending_loses_nothing()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, writing, answers) = (app.Page, app.Page.Locator(".writing"), app.Page.Locator(".message.assistant:not(.writing)"));
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator("#stop").ClickAsync();
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        await AskAsync(app, "And a cat");
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.EvaluateAsync("() => { document.querySelector(\".sidebar .item[href='#/']\").click(); document.querySelector('.chats a').click(); }");
+        await Assertions.Expect(answers).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveTextAsync(["Tell me about a dog", "And a cat"]);
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

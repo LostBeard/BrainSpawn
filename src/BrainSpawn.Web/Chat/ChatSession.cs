@@ -12,6 +12,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
     CancellationTokenSource? _stop;
     string _id = NewId();
     readonly HashSet<string> _deleted = [];
+    readonly Dictionary<string, List<ChatMessage>> _answering = []; // the open chat, and those that were left and whose answers are still ending
 
     public event Action? Changed;
 
@@ -47,7 +48,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         if (chat.Id == _id) return;
         New();
         _id = chat.Id;
-        _messages.AddRange(chat.Messages);
+        _messages = _answering.GetValueOrDefault(chat.Id) ?? [.. chat.Messages];
         Changed?.Invoke();
     }
 
@@ -82,6 +83,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         using var stop = _stop = new CancellationTokenSource();
         var (id, messages, model, text, end) = (_id, _messages, brain.Model, new StringBuilder(), "");
         AiChatUsage? usage = null;
+        _answering[id] = messages;
         (Error, Writing, Activity) = (null, "", ("Starting", -1));
         Changed?.Invoke();
         var watching = WatchAsync(stop, () => text.Length > 0);
@@ -100,6 +102,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store)
         var mine = _id == id; // the user may have opened another chat meanwhile
         if (text.Length > 0) messages.Add(new("assistant", text.ToString().Trim(), Note(model, usage, end)));
         if (_stop == stop) _stop = null;
+        _answering.Remove(id);
         stop.Cancel(); // ends the watching too
         await watching;
         if (mine) (Writing, Activity) = (null, null);
