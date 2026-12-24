@@ -213,7 +213,7 @@ public sealed class NativeBrain : IAsyncDisposable
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), m == ModelCatalogue.ForSearch ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, _downloads.Of(m.Name));
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), m == ModelCatalogue.ForSearch ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)); // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);

@@ -72,6 +72,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public int? ThoughtFor { get; private set; }
     /// <summary>The tools used so far for the answer being written.</summary>
     public IReadOnlyList<ToolStep> Steps { get; private set; } = [];
+    /// <summary>Tools it was given and could not have for its last answer.</summary>
+    public IReadOnlyList<string> Lost { get; private set; } = [];
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
@@ -115,6 +117,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
         (_chat, _think, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null, null);
+        Lost = [];
         brain.Prefer(With?.Model);
         NoteWhileIdle();
         Changed?.Invoke();
@@ -227,7 +230,12 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, stop.Token);
             _engineHas = chat;
             if (who is not null) first += await RememberedAsync(who, chat);
-            var given = who?.Tools is { Count: > 0 } names && model.KnowsTools ? (await toolBox.ListAsync()).Where(t => names.Contains(t.Name)).ToList() : [];
+            List<ToolInfo> given = [];
+            if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
+            {
+                given = [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))]; // the first time, their servers are started or asked now
+                Show(() => Lost = [.. names.Where(n => given.All(t => t.Name != n))]);
+            }
             if (given.Count > 0) first += "\n\n" + Tools.Rule;
             var messages = chat.Tree.Shown.Select(m => m.Message).After(first);
             var calls = new List<AiToolCall>();
@@ -372,10 +380,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var decision = Tools.Decide(call.Name, given, who.Permission, chat.Agreed);
         if (decision == ToolDecision.Ask && !await AskUserAsync(chat, new(who, tool!, call.ArgumentsJson), stop)) return Step(new("The user did not allow this. Go on without it.", Failed: true));
         if (decision == ToolDecision.Refuse) return Step(new($"There is no tool named {call.Name}. You cannot do this. Say so.", Failed: true));
-        if (chat == _chat) { Activity = ($"Using {tool!.Title}", -1); Changed?.Invoke(); }
+        if (chat == _chat) { Activity = ($"Using {tool!.FullTitle}", -1); Changed?.Invoke(); }
         return Step(await toolBox.UseAsync(call.Name, call.ArgumentsJson, stop));
 
-        ToolStep Step(ToolResult result) => new(call.Name, tool?.Title ?? call.Name, call.ArgumentsJson, Tools.Tame(result.Text), result.Failed, before.Length > 0 ? before : null);
+        ToolStep Step(ToolResult result) => new(call.Name, tool?.FullTitle ?? call.Name, call.ArgumentsJson, Tools.Tame(result.Text), result.Failed, before.Length > 0 ? before : null);
     }
 
     async Task<bool> AskUserAsync(OpenChat chat, ToolQuestion question, CancellationToken stop)

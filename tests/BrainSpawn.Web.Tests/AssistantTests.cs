@@ -124,10 +124,9 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#tools-off")).ToHaveTextAsync("Story toy has not learned to use tools. Cal answers without them.");
         await AskAsync(page, "What is 2 + 2?");
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator(".message.assistant.writing .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\w+\W+\w+"), new() { Timeout = 90_000 });
-        await app.ShotAsync("assistant-tools-off" + (phone ? "-phone" : ""));
-        await page.Locator("#stop").ClickAsync();
+        await page.StopAsync(10);
         await AnswerAsync(page);
+        await app.ShotAsync("assistant-tools-off" + (phone ? "-phone" : ""));
         await Assertions.Expect(page.Locator(".step")).ToHaveCountAsync(0);
         app.AssertClean();
     }

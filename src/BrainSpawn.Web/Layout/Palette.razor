@@ -91,7 +91,7 @@
     IEnumerable<Item> Commands()
     {
         yield return new("New chat", "chat", () => GoAsync(AppNav.Chat, Chat.New), Keys: Shortcuts.Shown("Shift+O"));
-        foreach (var page in AppNav.Main.Concat(AppNav.Bottom(Desktop.Available)).Where(p => p != AppNav.Chat)) yield return new(page.Title, page.Icon, () => GoAsync(page), Keys: page == AppNav.Settings ? Shortcuts.Shown(",") : null);
+        foreach (var page in AppNav.Main.Append(AppNav.Tools).Concat(AppNav.Bottom(Desktop.Available)).Where(p => p != AppNav.Chat)) yield return new(page.Title, page.Icon, () => GoAsync(page), Keys: page == AppNav.Settings ? Shortcuts.Shown(",") : null);
         foreach (var one in Assistants.All) yield return new($"Chat with {one.Name}", "person", () => GoAsync(AppNav.Chat, () => Chat.Begin(one)), one.About.Length > 0 ? one.About : null);
         if (!Chat.Busy)
             foreach (var model in ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => m != Brain.Model && Brain.StateOf(m) is { Complete: true } && !Brain.TooLarge(m)))

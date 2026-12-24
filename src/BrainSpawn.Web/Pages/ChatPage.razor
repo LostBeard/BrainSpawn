@@ -121,7 +121,7 @@
         @if (Chat.Asking is { } asking)
         {
             <div class="card" id="may-it" role="alertdialog" aria-labelledby="may-it-title">
-                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.Title?</strong>
+                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.FullTitle?</strong>
                 <p class="note">@asking.Tool.About</p>
                 <pre class="arguments">@Step.Readable(asking.Arguments)</pre>
                 <div class="actions">
@@ -147,6 +147,7 @@
         }
         @if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.With is { Tools.Count: > 0 } able && !Brain.Model.KnowsTools) { <p class="note" id="tools-off">@Brain.Model.Title has not learned to use tools. @able.Name answers without them.</p> }
+        @if (Chat.Lost.Count > 0 && Chat.With is { } without) { <p class="note" id="tools-lost">@without.Name answered without @string.Join(", ", Chat.Lost): not here just now. <a href="#/tools">See why</a></p> }
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
@@ -245,7 +246,9 @@
     {
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
         if (Chat.Busy || Brain.Missing is not null) return;
-        if (!Brain.Agreed(Brain.Model)) { (_short, _then) = (await Brain.ShortOfRoomAsync(Brain.Model), then); return; }
+        var agreed = await Brain.AgreedAsync();
+        if (Chat.Busy) return; // Enter was pressed twice
+        if (!agreed) { (_short, _then) = (await Brain.ShortOfRoomAsync(Brain.Model), then); return; }
         _then = null;
         await then();
     }

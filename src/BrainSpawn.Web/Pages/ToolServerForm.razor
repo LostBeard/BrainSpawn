@@ -1,0 +1,105 @@
+@inject IToolServers Servers
+
+<form class="card form" id="server-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <strong>@(IsNew ? "Add tools" : $"Change {Of.Name}")</strong>
+    @if (IsNew)
+    {
+        <details id="paste">
+            <summary>Paste what its instructions give</summary>
+            <label>It looks like { "mcpServers": { ... } }<textarea id="server-json" rows="6" spellcheck="false" value="@_json" @oninput="e => _json = Text(e)"></textarea></label>
+            <div class="actions"><button type="button" class="button" id="read-json" disabled="@(string.IsNullOrWhiteSpace(_json) || _busy)" @onclick="ReadJsonAsync">Use this</button></div>
+        </details>
+    }
+    @if (Servers.CanStartPrograms)
+    {
+        <div class="segments" role="group" aria-label="Where the tools are">
+            <button type="button" id="is-program" aria-pressed="@(_program ? "true" : "false")" @onclick="() => _program = true">A program here</button>
+            <button type="button" id="is-address" aria-pressed="@(_program ? "false" : "true")" @onclick="() => _program = false">At an address</button>
+        </div>
+    }
+    <label>Name<input id="server-name" maxlength="@ToolServer.LongestName" autocomplete="off" placeholder="What you call it" value="@_name" @oninput="e => _name = Text(e)" /></label>
+    @if (_program)
+    {
+        <label>Command<input id="server-command" autocomplete="off" spellcheck="false" placeholder="npx -y @@modelcontextprotocol/server-filesystem C:\Notes" value="@_command" @oninput="e => _command = Text(e)" /></label>
+        <label>Keys it needs, one in a line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="API_KEY=..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
+        <p class="note">BrainSpawn starts this program, and it can do on this computer whatever you can. Add only what you trust.</p>
+    }
+    else
+    {
+        <label>Address<input type="url" id="server-address" autocomplete="off" spellcheck="false" placeholder="https://example.com/mcp" value="@_address" @oninput="e => _address = Text(e)" /></label>
+        <label>Headers it needs, one in a line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="Authorization: Bearer ..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
+        <p class="note">What an assistant asks there leaves this device.@(Servers.CanStartPrograms ? "" : " Programs on your own computer can lend their tools to BrainSpawn's Windows app.")</p>
+    }
+    @if (Of.Secrets is { Count: > 0 }) { <p class="note">What you leave empty after a name stays as it is.</p> }
+    @if (_problem is not null) { <p class="note" role="alert" id="server-problem">@_problem</p> }
+    <div class="actions">
+        <button type="submit" class="button primary" id="server-save" disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_program ? _command : _address))">Save</button>
+        <button type="button" class="button" @onclick="() => OnDone.InvokeAsync([])">Cancel</button>
+    </div>
+</form>
+
+@code {
+    /// <summary>The server to change. One without an id is new.</summary>
+    [Parameter, EditorRequired] public ToolServer Of { get; set; } = null!;
+    /// <summary>The ids there are.</summary>
+    [Parameter] public IReadOnlyList<string> Taken { get; set; } = [];
+    /// <summary>Closes the form. Gets the ids of what was saved.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnDone { get; set; }
+
+    bool IsNew => Of.Id.Length == 0;
+    string _name = "", _command = "", _address = "", _secrets = "", _json = "";
+    bool _program, _busy;
+    string? _problem;
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    protected override void OnInitialized()
+    {
+        Fill(Of);
+        if (IsNew) _program = Servers.CanStartPrograms; // most are programs
+    }
+
+    void Fill(ToolServer from)
+    {
+        _program = from.Program is not null;
+        (_name, _command, _address) = (from.Name, from.CommandLine, from.Address ?? "");
+        _secrets = string.Join('\n', (from.Secrets ?? new Dictionary<string, string>()).Select(s => s.Key + (_program ? "=" : ": ") + s.Value));
+    }
+
+    /// <summary>One fills the form, so that the user sees what it is. Several are saved as they are.</summary>
+    Task ReadJsonAsync() => TryAsync(async () =>
+    {
+        var read = ToolServer.FromJson(_json, Taken);
+        if (read.Count == 1) { Fill(read[0]); return; }
+        foreach (var server in read) await Servers.SaveAsync(server);
+        await OnDone.InvokeAsync([.. read.Select(s => s.Id)]);
+    });
+
+    Task SaveAsync() => TryAsync(async () =>
+    {
+        var parts = _program ? ToolServer.Parts(_command) : [];
+        var id = IsNew ? ToolServer.NewId(_name, Taken) : Of.Id;
+        await Servers.SaveAsync(new(id, _name.Trim(), _program ? null : _address.Trim(), _program ? parts[0] : null, _program ? parts[1..] : null, Secrets(), Of.On));
+        await OnDone.InvokeAsync([id]);
+    });
+
+    Dictionary<string, string> Secrets()
+    {
+        var (sign, found) = (_program ? '=' : ':', new Dictionary<string, string>());
+        foreach (var line in _secrets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var at = line.IndexOf(sign);
+            if (at <= 0) throw new FormatException(_program ? "A key is written like API_KEY=value." : "A header is written like Authorization: value.");
+            found[line[..at].Trim()] = line[(at + 1)..].Trim();
+        }
+        return found;
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        (_problem, _busy) = (null, true);
+        try { await work(); }
+        catch (Exception ex) { _problem = ex.Message; }
+        _busy = false;
+    }
+}

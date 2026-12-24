@@ -12,7 +12,12 @@ namespace BrainSpawn.Brain;
 /// <param name="Schema">The arguments, as a JSON schema.</param>
 /// <param name="Risky">It may change something, or tell something to somebody else.</param>
 /// <param name="Hint">What only the model has to know, when to use it for example.</param>
-public sealed record ToolInfo(string Name, string Title, string About, string Schema, bool Risky = false, string? Hint = null);
+/// <param name="From">The name of the server that has it. Null: BrainSpawn itself.</param>
+public sealed record ToolInfo(string Name, string Title, string About, string Schema, bool Risky = false, string? Hint = null, string? From = null)
+{
+    /// <summary>Where it stands alone.</summary>
+    [JsonIgnore] public string FullTitle => From is null ? Title : $"{Title} ({From})";
+}
 
 /// <summary>What came of it, as the model reads it.</summary>
 public sealed record ToolResult(string Text, bool Failed = false);
@@ -24,7 +29,8 @@ public sealed record ToolStep(string Tool, string Title, string Arguments, strin
 
 public interface IToolBox
 {
-    Task<IReadOnlyList<ToolInfo>> ListAsync();
+    /// <param name="only">The names of those that are wanted. The others are not looked for.</param>
+    Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null);
     /// <summary>Says what went wrong in the result: the model can go on with that. Throws only when it was stopped.</summary>
     Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop);
 }
@@ -122,7 +128,7 @@ public sealed class OwnTools(TimeProvider clock) : IToolBox
             """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
     ];
 
-    public Task<IReadOnlyList<ToolInfo>> ListAsync() => Task.FromResult(All);
+    public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => Task.FromResult<IReadOnlyList<ToolInfo>>(only is null ? All : [.. All.Where(t => only.Contains(t.Name))]);
 
     public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop)
     {

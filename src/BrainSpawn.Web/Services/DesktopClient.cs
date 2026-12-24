@@ -27,7 +27,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IDisposable
 {
     readonly HttpClient _http;
     readonly Document? _document;
@@ -71,6 +71,24 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IDisposable
 
     async Task IMemoryStore.WriteAsync(string assistant, List<AiMemoryEntry> entries) =>
         await DoneAsync(_http.PutAsJsonAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant), entries, BrainJson.Default.ListAiMemoryEntry));
+
+    // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.
+    bool IToolServers.CanStartPrograms => true;
+    async Task<List<ToolServer>> IToolServers.ServersAsync() => await _http.GetFromJsonAsync("brain/tools/servers", BrainJson.Default.ListToolServer) ?? [];
+    async Task<ToolServerState> IToolServers.LookAsync(string id, bool again) =>
+        await ReadAsync(_http.PostAsync($"brain/tools/servers/look?id={Uri.EscapeDataString(id)}&again={(again ? "true" : "false")}", null), BrainJson.Default.ToolServerState);
+    async Task IToolServers.SaveAsync(ToolServer server) => await DoneAsync(_http.PutAsJsonAsync("brain/tools/servers", server, BrainJson.Default.ToolServer));
+    async Task IToolServers.RemoveAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/tools/servers?id=" + Uri.EscapeDataString(id)));
+    async Task<IReadOnlyList<ToolInfo>> IToolBox.ListAsync(IReadOnlyCollection<string>? only) => await ReadAsync(_http.PostAsJsonAsync("brain/tools", only?.ToList()!, BrainJson.Default.ListString), BrainJson.Default.ListToolInfo);
+    async Task<ToolResult> IToolBox.UseAsync(string name, string arguments, CancellationToken stop) =>
+        await ReadAsync(_http.PostAsJsonAsync("brain/tools/use", new ToolCall(name, arguments), BrainJson.Default.ToolCall, stop), BrainJson.Default.ToolResult);
+
+    static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> asked, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
+    {
+        using var response = await asked;
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"The desktop app answered {(int)response.StatusCode}.");
+        return await response.Content.ReadFromJsonAsync(type) ?? throw new HttpRequestException("The desktop app answered nothing.");
+    }
 
     static async Task DoneAsync(Task<HttpResponseMessage> asked)
     {

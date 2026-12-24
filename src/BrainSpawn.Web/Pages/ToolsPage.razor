@@ -1,0 +1,106 @@
+@inject IToolServers Servers
+@inject AssistantList Assistants
+
+<section class="page-body" id="tools" data-looked="@(_servers is null ? "no" : "yes")">
+    <div class="title-row"><h1>Tools</h1>@if (_form is null) { <button type="button" class="button primary" id="add-server" @onclick="() => _form = New">Add tools</button> }</div>
+    <p class="lead">Programs and services that speak MCP, the Model Context Protocol, can lend your assistants what they can do: read files, search, keep a calendar. An assistant has only the tools you tick for it.</p>
+    @if (_problem is not null) { <div class="card" role="alert"><strong>That did not work</strong><p class="note">@_problem</p></div> }
+    @if (_form is { } form) { <ToolServerForm @key="@($"form {form.Id}")" Of="form" Taken="[.. (_servers ?? []).Select(s => s.Id)]" OnDone="DoneAsync" /> }
+    @if (_servers is { Count: 0 } && _form is null) { <div class="card"><strong>None yet</strong><p class="note">A clock and a calculator are always there. Many programs and services tell in their instructions how to add them to an MCP client: that is what BrainSpawn is.</p></div> }
+    @foreach (var server in _servers ?? [])
+    {
+        var state = _states.GetValueOrDefault(server.Id);
+        <article class="card server" @key="server.Id" data-server="@server.Name">
+            <label class="switch">
+                <span><strong>@server.Name</strong><span class="note"><code>@(server.Address ?? server.CommandLine)</code></span></span>
+                <input type="checkbox" checked="@server.On" aria-label="@($"Use {server.Name}")" @onchange="e => TryAsync(() => SwitchAsync(server, e.Value is true))" />
+            </label>
+            @if (!server.On) { <p class="note">Off</p> }
+            else if (state is null) { <p class="note" role="status">Connecting</p> }
+            else if (state.Problem is { } trouble) { <p class="note" role="alert">@trouble</p> }
+            else
+            {
+                <details>
+                    <summary>@(state.Tools.Count == 1 ? "1 tool" : $"{state.Tools.Count} tools")</summary>
+                    @foreach (var tool in state.Tools) { <p class="tool" @key="tool.Name"><strong>@tool.Title</strong><span class="note"> @tool.About</span></p> }
+                </details>
+            }
+            @if (_removing == server.Id)
+            {
+                <div role="alertdialog" aria-label="@($"Remove {server.Name}?")">
+                    <p class="note">Remove @server.Name? Your assistants lose its tools, and its keys are deleted here.</p>
+                    <div class="actions"><button type="button" class="button" @onclick="() => _removing = null">Keep</button><button type="button" class="button primary" id="remove-agree" @onclick="() => TryAsync(() => RemoveAsync(server))">Remove</button></div>
+                </div>
+            }
+            else
+            {
+                <div class="actions">
+                    @if (server.On) { <button type="button" class="button" aria-label="@($"Look again at {server.Name}")" disabled="@(state is null)" @onclick="() => LookAsync(server, true)">Look again</button> }
+                    <button type="button" class="button" aria-label="@($"Change {server.Name}")" @onclick="() => _form = server">Change</button>
+                    <button type="button" class="button" aria-label="@($"Remove {server.Name}")" @onclick="() => _removing = server.Id">Remove</button>
+                </div>
+            }
+        </article>
+    }
+</section>
+
+@code {
+    static readonly ToolServer New = new("", "");
+    List<ToolServer>? _servers;
+    readonly Dictionary<string, ToolServerState> _states = [];
+    ToolServer? _form;
+    string? _removing, _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = Assistants.LoadAsync();
+        await TryAsync(ReadAsync);
+    }
+
+    /// <summary>The list is there at once. What each server has follows when it answers.</summary>
+    async Task ReadAsync()
+    {
+        _servers = await Servers.ServersAsync();
+        foreach (var server in _servers.Where(s => s.On && !_states.ContainsKey(s.Id))) _ = LookAsync(server, false);
+    }
+
+    async Task LookAsync(ToolServer server, bool again)
+    {
+        _states.Remove(server.Id);
+        StateHasChanged();
+        try { _states[server.Id] = await Servers.LookAsync(server.Id, again); }
+        catch (Exception ex) { _states[server.Id] = new(server.Id, [], ex.Message); }
+        StateHasChanged();
+    }
+
+    async Task DoneAsync(IReadOnlyList<string> saved)
+    {
+        _form = null;
+        foreach (var id in saved) _states.Remove(id);
+        await TryAsync(ReadAsync);
+    }
+
+    async Task SwitchAsync(ToolServer server, bool on)
+    {
+        await Servers.SaveAsync(server with { On = on });
+        await DoneAsync([server.Id]);
+    }
+
+    async Task RemoveAsync(ToolServer server)
+    {
+        _removing = null;
+        await Servers.RemoveAsync(server.Id);
+        // Another server may get the same name one day. It is not to have what was ticked for this one.
+        foreach (var one in Assistants.All.Where(a => a.Tools?.Any(IsIts) == true)) await Assistants.SaveAsync(one with { Tools = [.. one.Tools!.Where(t => !IsIts(t))] });
+        await DoneAsync([server.Id]);
+        bool IsIts(string tool) => tool.StartsWith(server.Id + ToolServer.Mark, StringComparison.Ordinal);
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _problem = null;
+        try { await work(); }
+        catch (Exception ex) { _problem = ex.Message; }
+        StateHasChanged();
+    }
+}

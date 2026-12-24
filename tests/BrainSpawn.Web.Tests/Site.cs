@@ -27,6 +27,7 @@ public sealed class Site : IAsyncLifetime
     {
         Url = Environment.GetEnvironmentVariable("BRAINSPAWN_URL") is { Length: > 0 } live ? live.TrimEnd('/') + "/" : await ServeAsync();
         _playwright = await Playwright.CreateAsync();
+        Assertions.SetDefaultExpectTimeout(15_000); // the emulated chip takes the processor away from everything else
         Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = Channel, Args = Arguments });
     }
 
@@ -74,6 +75,22 @@ public sealed class Site : IAsyncLifetime
         _playwright?.Dispose();
         if (_app is not null) await _app.DisposeAsync();
     }
+}
+
+static class Chatting
+{
+    /// <summary>
+    /// Presses Stop as soon as the answer has so many characters. From inside the page: the story toy tells a whole story in three seconds, and a click from here may take longer on a
+    /// busy machine.
+    /// </summary>
+    public static Task StopAsync(this IPage page, int characters = 1) => page.WaitForFunctionAsync("""
+        characters => {
+            const stop = document.querySelector('#stop');
+            if (!stop || (document.querySelector('.writing > .prose')?.innerText.trim().length ?? 0) < characters) return false;
+            stop.click();
+            return true;
+        }
+        """, characters, new() { Timeout = 90_000 });
 }
 
 /// <summary>One browser profile with one page of the app, and everything it complained about.</summary>

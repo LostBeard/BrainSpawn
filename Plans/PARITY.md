@@ -53,14 +53,14 @@ SpawnGen on 2026-12-23.
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
 | Characters with voice and speaking style, group chats | yes: demo | M2 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
-| MCP servers as tools | no client | M2 |
+| MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth), pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |
 | Skills | no | M6 |
 | Web search, deep research | no | M6 |
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | - |
-| Connected apps (26 services) | through MCP | M2 |
+| Connected apps (26 services) | through MCP, for those that take a key; those that want OAuth: open | M2 |
 | Scheduled tasks | no | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
 | Projects with linked folders, document search | part: embeddings and memory search | M6 |

@@ -87,9 +87,18 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
         Changed?.Invoke();
     }
 
-    /// <summary>Nothing is downloaded before the user has agreed to that model's size. This is about the agreement, not about what is on the device:
-    /// if the browser clears its storage, the same model may be fetched again.</summary>
-    public bool Agreed(ModelInfo model) => _states.GetValueOrDefault(model.Name)?.Owner is not null || AgreedToDownload(model); // another program has it already
+    /// <summary>
+    /// Whether the chosen model can be used without asking. Nothing is downloaded before the user has agreed to that model's size, and an agreement lasts: if the browser clears its
+    /// storage, the same model may be fetched again. A model that is complete on this device, ours or another program's, needs none. That is looked up anew, because the file may have
+    /// been deleted since.
+    /// </summary>
+    public async Task<bool> AgreedAsync()
+    {
+        if (AgreedToDownload(Model)) return true;
+        try { await OnDeviceAsync(); }
+        catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); return false; }
+        return AgreedToDownload(Model) || StateOf(Model) is { Complete: true };
+    }
 
     bool AgreedToDownload(ModelInfo model) => (store.Get(AgreedKey) ?? "").Split('|').Contains(model.Name);
 

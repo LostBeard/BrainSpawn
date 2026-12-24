@@ -3,7 +3,7 @@
 @inject AppNav Nav
 @inject BrainClient Brain
 @inject MemoryBook Book
-@inject IToolBox Box
+@inject IToolServers Servers
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body" id="assistant">
@@ -36,14 +36,22 @@
             <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
             <fieldset class="ticks" id="assistant-tools">
                 <legend>Tools it can use</legend>
-                @foreach (var tool in _tools)
+                @foreach (var tool in OwnTools.All) { @Tick(tool) }
+                @foreach (var server in _servers)
                 {
-                    <label class="tick" @key="tool.Name"><input type="checkbox" value="@tool.Name" checked="@Has(tool.Name)" @onchange="e => Give(tool.Name, e.Value is true)" /><span>@tool.Title<span class="note">@tool.About</span></span></label>
+                    var state = _states.GetValueOrDefault(server.Id);
+                    <details class="tool-group" @key="@($"server {server.Id}")" data-server="@server.Name">
+                        <summary>@server.Name: @(state is null ? "looking" : state.Problem is null ? $"{state.Tools.Count(t => Has(t.Name))} of {state.Tools.Count}" : "not here now")</summary>
+                        @if (state?.Problem is { } trouble) { <p class="note" role="alert">@trouble</p> }
+                        @foreach (var tool in state?.Tools ?? []) { @Tick(tool) }
+                    </details>
                 }
-                @foreach (var missing in (now.Tools ?? []).Where(t => _tools.All(k => k.Name != t)))
+                @foreach (var missing in Missing)
                 {
-                    <label class="tick" @key="missing"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Not here now</span></span></label>
+                    <label class="tick" @key="@($"missing {missing}")"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Not here now</span></span></label>
                 }
+                <p class="note">More come from programs and services: see <a href="#/tools">Tools</a>.</p>
+                @if (Ticked.Sum(t => Tools.Definition(t).Length) > MuchToRead) { <p class="note" id="much-to-read">That is much to read for a model on this device before it answers. Tick only what is needed.</p> }
                 @if (now.Tools is { Count: > 0 })
                 {
                     <label>Before it uses one
@@ -53,6 +61,7 @@
                             <option value="NeverAsk" selected="@(now.Permission == ToolPermission.NeverAsk)">Do not ask me</option>
                         </select>
                     </label>
+                    @if (now.Permission == ToolPermission.NeverAsk && Ticked.Any(t => t.Risky)) { <p class="note" role="alert" id="never-asked">Models make mistakes, and can be talked into things by what they read. It will then also do what cannot be undone, or tell others what you wrote, without asking you.</p> }
                     @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title has not learned to use tools. Choose another model for this assistant, Qwen3 for example.</p> }
                 }
             </fieldset>
@@ -87,7 +96,9 @@
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
     Assistant? _saved, _now;
-    IReadOnlyList<ToolInfo> _tools = [];
+    const int MuchToRead = 6000; // characters, about 1,500 tokens: a small graphics chip reads them in half a minute
+    List<ToolServer> _servers = [];
+    readonly Dictionary<string, ToolServerState> _states = [];
     bool _deleting, _busy;
     string? _problem;
 
@@ -98,7 +109,7 @@
         Brain.Changed += OnChanged;
         _ = Brain.LookAsync(); // which models there are
         await Assistants.LoadAsync();
-        _tools = await Box.ListAsync();
+        _ = LookForToolsAsync(); // a server may take its time
         if (Id == "new" || Id.StartsWith("new/", StringComparison.Ordinal))
         {
             var (id, color) = (Guid.NewGuid().ToString("N"), Assistants.All.Count % Assistant.Colors); // not all in the same color
@@ -109,6 +120,33 @@
 
     /// <summary>The model that will answer, as far as it is known.</summary>
     ModelInfo? Uses => _now?.Model is { } own ? Brain.Find(own) : Brain.Looked ? Brain.Chosen : null;
+
+    async Task LookForToolsAsync()
+    {
+        try { _servers = [.. (await Servers.ServersAsync()).Where(s => s.On)]; }
+        catch (Exception ex) { Console.WriteLine($"[tools] {ex.Message}"); } // their page says it
+        await Task.WhenAll(_servers.Select(async s =>
+        {
+            _states[s.Id] = await LookAsync(s);
+            StateHasChanged();
+        }));
+        _lookedForTools = true;
+        StateHasChanged();
+    }
+
+    async Task<ToolServerState> LookAsync(ToolServer server)
+    {
+        try { return await Servers.LookAsync(server.Id); }
+        catch (Exception ex) { return new(server.Id, [], ex.Message); }
+    }
+
+    bool _lookedForTools;
+    IEnumerable<ToolInfo> Ticked => OwnTools.All.Concat(_states.Values.SelectMany(s => s.Tools)).Where(t => Has(t.Name));
+
+    /// <summary>What it has and nobody offers now. It keeps them until the user takes them away.</summary>
+    IEnumerable<string> Missing => _lookedForTools ? (_now?.Tools ?? []).Except(Ticked.Select(t => t.Name)) : [];
+
+    RenderFragment Tick(ToolInfo tool) => @<label class="tick" @key="tool.Name"><input type="checkbox" value="@tool.Name" checked="@Has(tool.Name)" @onchange="e => Give(tool.Name, e.Value is true)" /><span>@tool.Title<span class="note">@tool.About</span></span></label>;
 
     bool Has(string tool) => _now?.Tools?.Contains(tool) == true;
 

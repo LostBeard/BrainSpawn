@@ -386,8 +386,6 @@ public class DesktopTests
         await think.ClickAsync();
         await page.Locator("#composer").FillAsync("How many legs do two dogs have?");
         await page.Locator("#composer").PressAsync("Enter");
-        await page.Locator("#agree").Or(thought).First.WaitForAsync();
-        if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(thought).ToHaveAttributeAsync("open", "", new() { Timeout = 90_000 });
         await Assertions.Expect(thought.Locator("summary")).ToHaveTextAsync("Thinking");
         await Assertions.Expect(thought.Locator(".prose")).ToHaveTextAsync(new Regex(".{80}", RegexOptions.Singleline));
@@ -465,8 +463,6 @@ public class DesktopTests
             await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync("Iris");
             await page.Locator("#composer").FillAsync(text);
             await page.Locator("#composer").PressAsync("Enter");
-            await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
-            if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
             await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 120_000 });
             return await page.Locator(".message.assistant > .prose").InnerTextAsync();
         }
@@ -543,14 +539,55 @@ public class DesktopTests
         {
             await page.Locator("#composer").FillAsync(text);
             await page.Locator("#composer").PressAsync("Enter");
-            await page.Locator("#agree").Or(page.Locator("#activity")).Or(question).Or(answers).First.WaitForAsync();
-            if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
         }
         async Task AnsweredAsync()
         {
             await Assertions.Expect(page.Locator("#stop")).ToHaveCountAsync(0, new() { Timeout = 90_000 });
             await Assertions.Expect(question).ToHaveCountAsync(0);
         }
+    }
+
+    /// <summary>A program that speaks MCP is added in the window, an assistant is given one of its tools, and a real model uses it once the user has agreed. It ends with the app.</summary>
+    [ModelsFact]
+    public async Task An_assistant_uses_the_tool_of_a_program()
+    {
+        await using var rig = new DesktopRig();
+        var notes = Path.Combine(rig.Data, "list.txt");
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/tools'");
+        await page.Locator("#add-server").ClickAsync();
+        await page.Locator("#paste summary").ClickAsync();
+        await page.Locator("#server-json").FillAsync(JsonSerializer.Serialize(new { mcpServers = new { shop = new { command = BrainSpawn.TestTools.ToolsRig.Program, args = Array.Empty<string>(), env = new { NOTES = notes } } } }));
+        await page.Locator("#read-json").ClickAsync();
+        await Assertions.Expect(page.Locator("#server-command")).ToHaveValueAsync(new Regex("BrainSpawn.TestTools"));
+        await ShotAsync(page, "desktop-tools-form");
+        await page.Locator("#server-save").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-server=shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
+
+        await page.EvaluateAsync("location.hash = '#/assistants/new'");
+        await page.Locator("#assistant-name").FillAsync("Sam");
+        await page.Locator("#instructions").FillAsync("You keep the user's shopping list. Answer in one sentence.");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator(".tool-group summary").ClickAsync();
+        await page.Locator("input[value=shop__add_note]").CheckAsync();
+        await page.Locator("#assistant-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Sam" }).ClickAsync();
+        await page.Locator("#composer").FillAsync("Put milk on my shopping list.");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#may-it")).ToContainTextAsync("May Sam use Add a note (shop)?", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#may-it pre")).ToContainTextAsync(new Regex("milk", RegexOptions.IgnoreCase));
+        Assert.False(File.Exists(notes)); // not before the user has agreed
+        await ShotAsync(page, "desktop-may-it-server");
+        await page.Locator("#allow").ClickAsync();
+        await Assertions.Expect(page.Locator(".step summary").First).ToHaveTextAsync("Used Add a note (shop): It is on the list.", new() { Timeout = 30_000 });
+        Assert.Contains("milk", (await File.ReadAllLinesAsync(notes)).First(), StringComparison.OrdinalIgnoreCase);
+
+        var program = Assert.Single(System.Diagnostics.Process.GetProcessesByName("BrainSpawn.TestTools"));
+        rig.Start("--quit").WaitForExit(10_000);
+        await program.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     /// <summary>A chat whose app was closed before any note was taken of it: the next chat makes up for that, and does not go through it twice.</summary>
@@ -579,8 +616,6 @@ public class DesktopTests
         await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Iris" }).ClickAsync();
         await page.Locator("#composer").FillAsync("What is the name of my dog?");
         await page.Locator("#composer").PressAsync("Enter");
-        await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
-        if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 120_000 });
         await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToContainTextAsync("Rex");
         Assert.Contains("Rex", await File.ReadAllTextAsync(Path.Combine(rig.Data, "memories", id + ".json")));

@@ -22,10 +22,11 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Hive = new("hive", "Hive", "hive");
     public static readonly AppPage Device = new("device", "Device check", "device");
     public static readonly AppPage Activity = new("activity", "Activity", "pulse");
+    public static readonly AppPage Tools = new("tools", "Tools", "plug");
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
     public static readonly IReadOnlyList<AppPage> Main = [Chat, Assistants, Models, Create, Train, Library, Hive];
-    static readonly IReadOnlyList<AppPage> All = [.. Main, Activity, Device, Settings];
+    static readonly IReadOnlyList<AppPage> All = [.. Main, Tools, Activity, Device, Settings];
 
     /// <summary>What a page cannot know in a browser, it does not offer there.</summary>
     public static IReadOnlyList<AppPage> Bottom(bool desktop) => desktop ? [Activity, Device, Settings] : [Device, Settings];

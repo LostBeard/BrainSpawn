@@ -17,4 +17,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- An MCP server to test with: built, started as a program, never referenced. -->
+    <ProjectReference Include="..\BrainSpawn.TestTools\BrainSpawn.TestTools.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
+  </ItemGroup>
+
 </Project>

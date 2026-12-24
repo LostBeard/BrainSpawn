@@ -25,4 +25,10 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSerializable(typeof(ActivityState))]
 [JsonSerializable(typeof(List<Assistant>))]
 [JsonSerializable(typeof(List<AiMemoryEntry>))]
+[JsonSerializable(typeof(List<ToolServer>))]
+[JsonSerializable(typeof(List<ToolInfo>))]
+[JsonSerializable(typeof(ToolServerState))]
+[JsonSerializable(typeof(ToolCall))]
+[JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(ToolResult))]
 public sealed partial class BrainJson : JsonSerializerContext;

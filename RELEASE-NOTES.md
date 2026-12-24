@@ -7,6 +7,7 @@ More models, on more devices.
 - **Assistants**: someone for each task, with a name, instructions and a model of its own. Begin with one of five ideas, or make your own. In the desktop app each is a file in the data folder.
 - **Memory**: an assistant notes what you say about yourself and knows it in later chats, also after a restart. You see each note as it is taken and can take it back; a page shows all of them, where each comes from, and lets you change, pin and forget them. It never leaves the device, and each assistant has its own.
 - **Tools**: tick what an assistant may use, a clock and a calculator to begin with, and whether it has to ask you first. Under each answer you see what it used and what came of it. What you did not tick it cannot use, whatever anybody writes to it. Qwen3 knows how to use tools; where a model does not, the chat says so.
+- **Tools of others**, on the new Tools page: programs and services that speak MCP lend your assistants what they can do. Paste what their instructions give, then tick single tools for single assistants. The desktop app starts programs and reaches every address; a website can only ask servers that let it. Whatever leaves your device, or changes something, is asked about first unless you say otherwise.
 - **Presets**: keep chat settings under a name and choose them again with one click.
 - **The first answer after a start comes sooner** on NVIDIA graphics cards.
 - **Activity** in the desktop app: which program asked which model, how fast it was, and which models are in memory. *Free* takes them out, for a game for example.
@@ -21,6 +22,7 @@ More models, on more devices.
 - **Chat settings**, beside the choice of model: instructions for the model, how freely it picks its words, and how long an answer may get.
 - **Choose the chip** that runs the models, in the settings of the desktop app: useful on a computer with two graphics chips.
 - **A question without an answer** says why, and can be asked again.
+- **A model that is already here** is used without asking about a download, also after you chose another models folder.
 
 Llama and Qwen (2, 2.5 and 3) run on the fast engine. Other kinds are marked: they may be slow, or not work. Models that need a Hugging Face account cannot be downloaded yet.
 

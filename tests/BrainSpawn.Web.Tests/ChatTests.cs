@@ -82,8 +82,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await using var app = await OpenWithToyAsync(site);
         await AskAsync(app, "Tell me a very long story");
         await app.Page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
-        await app.Page.Locator("#stop").ClickAsync();
+        await app.Page.StopAsync();
         await Assertions.Expect(app.Page.Locator(".under .note")).ToContainTextAsync("stopped", new() { Timeout = 15_000 });
         await Assertions.Expect(app.Page.Locator("#send")).ToBeVisibleAsync();
         Assert.NotEmpty((await app.Page.Locator(".message.assistant .prose").InnerTextAsync()).Trim());
@@ -143,8 +142,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         var (question, answer, writing) = (page.Locator(".message.user"), page.Locator(".message.assistant:not(.writing)"), page.Locator(".writing"));
         async Task<string> StoppedAsync()
         {
-            await Assertions.Expect(writing).ToContainTextAsync(new Regex(".{30}", RegexOptions.Singleline), new() { Timeout = 60_000 });
-            await page.Locator("#stop").ClickAsync();
+            await page.StopAsync(30);
             await page.Locator("#again").WaitForAsync();
             return await answer.Locator(".prose").InnerTextAsync();
         }
@@ -190,6 +188,44 @@ public class ChatTests(Site site) : IClassFixture<Site>
     }
 
     /// <summary>The first answer is not lost when there is no second one.</summary>
+    /// <summary>The question is about a download. A model that is here needs none, whoever put it here, and one whose file is gone needs it again.</summary>
+    [Fact]
+    public async Task Only_a_model_that_is_not_here_is_asked_about()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, consent, answers) = (app.Page, app.Page.Locator("#consent"), app.Page.Locator(".message.assistant:not(.writing)"));
+        await AskAsync(app, "Hello");
+        await page.Locator("#agree").ClickAsync();
+        await page.StopAsync();
+        await Assertions.Expect(answers).ToHaveCountAsync(1);
+
+        Assert.Contains(Toy, await page.EvaluateAsync<string>("() => { const key = 'brainspawn.models.agreed', was = localStorage.getItem(key) ?? ''; localStorage.removeItem(key); return was; }"));
+        await AskAsync(app, "And a cat");
+        await page.StopAsync();
+        await Assertions.Expect(answers).ToHaveCountAsync(2);
+        await Assertions.Expect(consent).ToHaveCountAsync(0);
+
+        await page.ReloadAsync(); // the worker lets go of the file
+        await page.Locator("[data-looked=yes]").WaitForAsync(); // now the app believes that the model is here
+        Assert.True(await page.EvaluateAsync<int>("""
+            async () => {
+                let gone = 0;
+                const clean = async folder => {
+                    const entries = [];
+                    for await (const entry of folder.values()) entries.push(entry);
+                    for (const entry of entries)
+                        if (entry.kind === 'directory') await clean(entry);
+                        else if (entry.name.includes('stories260K')) { await folder.removeEntry(entry.name); gone++; }
+                };
+                await clean(await navigator.storage.getDirectory());
+                return gone;
+            }
+            """) > 0);
+        await AskAsync(app, "And a fish");
+        await Assertions.Expect(consent).ToContainTextAsync("Download Story toy (1 MB)?");
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task An_answer_comes_back_when_another_is_stopped_before_its_first_word()
     {
@@ -198,8 +234,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         var page = app.Page;
         await AskAsync(app, "Hello");
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator(".writing")).ToBeVisibleAsync(Slow);
-        await page.Locator("#stop").ClickAsync();
+        await page.StopAsync();
         await page.Locator("#again").WaitForAsync();
         var first = await page.Locator(".message.assistant .prose").InnerTextAsync();
         await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0"); // its download leaves time to stop
@@ -389,8 +424,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         {
             await AskAsync(app, "Hello");
             if (time == 1) await app.Page.Locator("#agree").ClickAsync();
-            await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
-            await app.Page.Locator("#stop").ClickAsync();
+            await app.Page.StopAsync();
             await Assertions.Expect(questions).ToHaveCountAsync(time);
             await Assertions.Expect(answers).ToHaveCountAsync(time, new() { Timeout = 15_000 });
         }
@@ -404,8 +438,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await using var app = await OpenWithToyAsync(site);
         await AskAsync(app, "Hello");
         await app.Page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
-        await app.Page.Locator("#stop").ClickAsync();
+        await app.Page.StopAsync();
         await app.Page.Locator("#again").WaitForAsync();
         await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
         await app.Page.Locator("#again").ClickAsync();
@@ -417,8 +450,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#model").SelectOptionAsync(Toy);
         await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
         await app.Page.Locator("#again").ClickAsync();
-        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
-        await app.Page.Locator("#stop").ClickAsync();
+        await app.Page.StopAsync();
         app.AssertClean();
     }
 
@@ -485,8 +517,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         var (page, writing, answers) = (app.Page, app.Page.Locator(".writing"), app.Page.Locator(".message.assistant:not(.writing)"));
         await AskAsync(app, "Tell me about a dog");
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
-        await page.Locator("#stop").ClickAsync();
+        await page.StopAsync();
         await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await AskAsync(app, "And a cat");
         await Assertions.Expect(writing).ToBeVisibleAsync(Slow);

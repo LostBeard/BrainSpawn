@@ -22,9 +22,10 @@ public sealed class AppServer : IAsyncDisposable
 {
     const string Cookie = "brainspawn";
     readonly WebApplication _app;
+    readonly McpTools _tools;
     readonly string _key;
 
-    AppServer(WebApplication app, string address, string key) => (_app, Address, _key) = (app, address, key);
+    AppServer(WebApplication app, McpTools tools, string address, string key) => (_app, _tools, Address, _key) = (app, tools, address, key);
 
     /// <summary>"http://127.0.0.1:50123".</summary>
     public string Address { get; }
@@ -64,13 +65,15 @@ public sealed class AppServer : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
-        Map(app, web, address, key, data, desktop, opened, brain);
+        void Log(string line) => app.Logger.LogWarning("{Line}", line);
+        var tools = new McpTools(new ToolServerFiles(Path.Combine(data, "tools"), Log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, Log);
+        Map(app, web, address, key, data, desktop, opened, brain, tools);
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
-        return new AppServer(app, address, key);
+        return new AppServer(app, tools, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
+    static void Map(WebApplication app, string web, string address, string key, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, McpTools tools)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -102,6 +105,7 @@ public sealed class AppServer : IAsyncDisposable
         if (brain is not null) app.MapBrain(brain);
         app.MapAssistants(new AssistantFiles(Path.Combine(data, "assistants"), line => app.Logger.LogWarning("{Line}", line)));
         app.MapMemories(new MemoryFiles(Path.Combine(data, "memories")));
+        app.MapTools(tools);
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);
@@ -173,6 +177,7 @@ public sealed class AppServer : IAsyncDisposable
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try { await _app.StopAsync(limit.Token); } catch (OperationCanceledException) { }
+        await _tools.DisposeAsync(); // ends the programs it has started
         await _app.DisposeAsync();
     }
 }

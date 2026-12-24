@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/BrainSpawn.Desktop.Tests/BrainSpawn.Desktop.Tests.csproj" />
     <Project Path="tests/BrainSpawn.Server.Tests/BrainSpawn.Server.Tests.csproj" />
+    <Project Path="tests/BrainSpawn.TestTools/BrainSpawn.TestTools.csproj" />
     <Project Path="tests/BrainSpawn.Web.Tests/BrainSpawn.Web.Tests.csproj" />
   </Folder>
 </Solution>

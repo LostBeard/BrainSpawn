@@ -65,8 +65,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#composer").FillAsync("Once upon a time");
         await app.Page.Locator("#composer").PressAsync("Enter");
         // It would babble for 2,048 tokens, most of a minute on the emulated chip. A beginning is enough.
-        await Assertions.Expect(app.Page.Locator(".message.assistant .prose").Last).ToHaveTextAsync(new Regex(@"\w+\W+\w+\W+\w+\W+\w+"), new() { Timeout = 90_000 });
-        await app.Page.GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+        await app.Page.StopAsync(20);
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 20_000 });
         await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0); // the click on Download was the agreement
         await Assertions.Expect(app.Page.Locator(".message.assistant").Last).ToContainTextAsync(Small.Title);
