@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SpawnDev.AI.Server" Version="1.5.6-local.worf14" />
+    <PackageReference Include="SpawnDev.AI.Server" Version="1.5.6-local.worf15" />
   </ItemGroup>
 
 </Project>

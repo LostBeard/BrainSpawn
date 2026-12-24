@@ -35,6 +35,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public void Run(bool openWindow)
     {
+        NativeBrain.KeepCompiled(Path.Combine(_data.Path, "compiled"));
         _models = new ModelsHost(_data, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write);
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain).GetAwaiter().GetResult();

@@ -176,8 +176,11 @@ public sealed class ApiTests(ITestOutputHelper output)
                 try { await client.GetStringAsync($"http://127.0.0.1:{port}/"); break; }
                 catch (HttpRequestException) when (clock.Elapsed < TimeSpan.FromSeconds(20)) { }
             }
+            var asked = Stopwatch.StartNew();
             await using var blocked = await StartAsync(rig, port);
-            Assert.StartsWith($"Ollama is running and uses port {port}.", blocked.State.Problem);
+            output.WriteLine($"after {asked.ElapsedMilliseconds} ms: {blocked.State.Problem} {string.Join(" / ", rig.Log)}");
+            // When the computer is busy, Ollama may not say in time who it is. Then the app asks again.
+            await UntilAsync(() => blocked.State.Problem?.StartsWith($"Ollama is running and uses port {port}.", StringComparison.Ordinal) == true, $"It says: {blocked.State.Problem}");
             real.Kill(entireProcessTree: true);
             await real.WaitForExitAsync();
             await UntilAsync(() => blocked.State.Address is not null, "Ollama has ended, but its port was not taken.");

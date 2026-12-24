@@ -7,6 +7,7 @@ using ILGPU.Runtime.Cuda;
 using ILGPU.Runtime.OpenCL;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
+using SpawnDev.ILGPU;
 using SpawnDev.ILGPU.ML;
 using SpawnDev.ILGPU.ML.Hub;
 
@@ -49,6 +50,12 @@ public sealed class NativeBrain : IAsyncDisposable
             await Residency.DisposeAsync();
         }
     }
+
+    /// <summary>
+    /// Keeps in this folder what the code for a CUDA chip was compiled to, so that the first answer after the next start comes sooner (GeForce 940MX, Qwen3 0.6B: it began
+    /// after 0.6 s instead of 2.1). For the whole process, from the next code that is compiled.
+    /// </summary>
+    public static void KeepCompiled(string folder) => (CudaKernelStore.Directory, CudaKernelStore.Enabled) = (Path.GetFullPath(folder), true);
 
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set; }

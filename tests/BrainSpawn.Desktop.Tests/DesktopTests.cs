@@ -85,6 +85,7 @@ public class DesktopTests
         Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await ShotAsync(page, "desktop-chat");
         Assert.Contains("the engine runs on ", rig.Log); // and not in a worker of the page
+        if (rig.Log.Contains("(CUDA)")) Assert.NotEmpty(Directory.GetFiles(Path.Combine(rig.Data, "compiled"), "*", SearchOption.AllDirectories)); // the next start need not compile it again
         await page.EvaluateAsync("location.hash = '#/models'");
         var toy = page.Locator("[data-model='tinystories:260k']");
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes");

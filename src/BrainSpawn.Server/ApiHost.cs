@@ -87,11 +87,11 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         catch (Exception ex) { return $"Port {port} cannot be used: {ex.Message}"; }
     }
 
-    static async Task<string> WhoseAsync(int port)
+    async Task<string> WhoseAsync(int port)
     {
         var ollama = false;
         try { ollama = (await Http.GetStringAsync($"http://127.0.0.1:{port}/")).Trim() == "Ollama is running"; }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // some other program, which speaks something else
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { log($"whoever uses port {port} did not answer: {ex.Message}"); } // some other program, which speaks something else
         return ollama
             ? $"Ollama is running and uses port {port}. Quit Ollama to have BrainSpawn answer there, or choose another port here."
             : $"Another program uses port {port}. Choose another port here.";

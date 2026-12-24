@@ -211,6 +211,9 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 #chat-settings label .note { margin: 0; }
 #chat-settings textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; }
 #chat-settings input[type=range] { width: 100%; min-height: 28px; accent-color: var(--accent); }
+#chat-settings .beside { display: flex; align-items: end; gap: 8px; }
+#chat-settings .beside label { flex: 1; min-width: 0; }
+#chat-settings .beside input { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
 #chat-settings summary { cursor: pointer; color: var(--fg-2); font-size: 14.5px; }
 #chat-settings details[open] summary { margin-bottom: 12px; }
 #chat-settings .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }

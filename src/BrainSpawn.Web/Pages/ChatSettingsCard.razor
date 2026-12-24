@@ -6,6 +6,26 @@
         <div><strong id="chat-settings-title">Chat settings</strong><p class="note">For every chat on this device, from the next question on.</p></div>
         <button type="button" class="icon-button" aria-label="Close the chat settings" @onclick="OnClose"><Icon Name="cross" /></button>
     </div>
+    <div class="pair">
+        <label>Preset
+            <select class="select" id="preset" @onchange="Choose">
+                @if (!IsDefault && Kept is null) { <option value="@string.Empty" selected="@true">Not saved</option> }
+                <option value="@Defaults" selected="@IsDefault">The defaults</option>
+                @foreach (var preset in Settings.Presets) { <option @key="preset.Name" value="@preset.Name" selected="@(Kept == preset)">@preset.Name</option> }
+            </select>
+        </label>
+        @if (Kept is { } kept) { <div class="beside"><button type="button" class="button" id="preset-delete" @onclick="() => Settings.Forget(kept.Name)">Delete this preset</button></div> }
+        else if (!IsDefault)
+        {
+            <div class="beside">
+                <label>Keep these settings as
+                    <input id="preset-name" maxlength="@ChatPreset.LongestName" placeholder="A name" autocomplete="off" value="@_name" @oninput="e => _name = Text(e)" />
+                </label>
+                <button type="button" class="button" id="preset-save" disabled="@(_name.Trim().Length == 0)" @onclick="Keep">@(Settings.Presets.Any(p => IsNamed(p, _name)) ? "Replace" : "Save")</button>
+            </div>
+        }
+    </div>
+    @if (_refused) { <p class="note" role="alert">This browser does not let BrainSpawn store it. The preset is gone when this page is closed.</p> }
     <label>Instructions
         <textarea id="instructions" rows="3" maxlength="@ChatChoices.LongestInstructions" placeholder="What the model should know or keep to. For example: Answer in short sentences." value="@Now.Instructions" @oninput="e => Set(Now with { Instructions = Text(e) })"></textarea>
     </label>
@@ -31,7 +51,6 @@
             </label>
         </div>
     </details>
-    <div><button type="button" class="button" id="chat-defaults" disabled="@(Now == new ChatChoices())" @onclick="() => Set(new())">Back to the defaults</button></div>
 </div>
 
 @code {
@@ -40,7 +59,30 @@
     /// <summary>In tokens. The engine writes no more than the last of them.</summary>
     static readonly int[] Lengths = [128, 512, 1024, 2048];
 
+    /// <summary>No preset can have this name: names are trimmed.</summary>
+    const string Defaults = " ";
+
+    /// <summary>The preset chosen last, so that a change to it can replace it.</summary>
+    string _name = "";
+    bool _refused;
+
     ChatChoices Now => Settings.Choices;
+    bool IsDefault => Now == new ChatChoices();
+    ChatPreset? Kept => IsDefault ? null : Settings.Presets.Where(p => p.Choices == Now).OrderByDescending(p => IsNamed(p, _name)).FirstOrDefault();
+
+    static bool IsNamed(ChatPreset preset, string name) => string.Equals(preset.Name, name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized() => _name = Kept?.Name ?? "";
+
+    void Choose(ChangeEventArgs e)
+    {
+        var chosen = Settings.Presets.FirstOrDefault(p => p.Name == Text(e));
+        if (chosen is null && Text(e) != Defaults) return;
+        _name = chosen?.Name ?? "";
+        Set(chosen?.Choices ?? new());
+    }
+
+    void Keep() => _refused = !Settings.Keep(_name);
 
     string Freedom => Now.Temperature switch
     {

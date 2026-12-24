@@ -328,7 +328,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
             return await page.Locator(".message.assistant .prose").InnerTextAsync();
         }
         await page.Locator("#chat-settings-button").ClickAsync();
-        await Assertions.Expect(page.Locator("#chat-defaults")).ToBeDisabledAsync();
+        await Assertions.Expect(page.Locator("#preset option:checked")).ToHaveTextAsync("The defaults");
         await page.Locator("#temperature").FillAsync("0");
         await Assertions.Expect(page.Locator("#chat-settings")).ToContainTextAsync("always the likeliest (0)");
         await app.ShotAsync("chat-settings");
@@ -352,7 +352,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await page.Locator("#longest-answer").SelectOptionAsync("512"); // the toy's own limit is 120
         var longer = await AgainAsync();
         Assert.True(longer.Length > plain.Length * 2 && longer.StartsWith(plain[..^5], StringComparison.Ordinal), $"Not a longer version of the same answer: {plain} --- {longer}");
-        await page.Locator("#chat-defaults").ClickAsync();
+        await page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "The defaults" });
         await Assertions.Expect(page.Locator("#temperature")).ToHaveValueAsync("0.7");
         await Assertions.Expect(page.Locator("#longest-answer")).ToHaveValueAsync("0");
         Assert.NotEqual(plain, await AgainAsync());
@@ -373,7 +373,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#temperature").FillAsync("1");
         await app.Page.Locator("#chat-settings summary").ClickAsync();
         await app.ShotAsync("chat-settings-phone");
-        await app.Page.Locator("#chat-defaults").ClickAsync();
+        await app.Page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "The defaults" });
         await app.Page.Locator("#chat-settings").GetByRole(AriaRole.Button, new() { Name = "Close the chat settings" }).ClickAsync();
         await Assertions.Expect(app.Page.Locator("#chat-settings")).ToHaveCountAsync(0);
         Assert.Null(await app.Page.EvaluateAsync<string?>("localStorage.getItem('brainspawn.chat.settings')"));
