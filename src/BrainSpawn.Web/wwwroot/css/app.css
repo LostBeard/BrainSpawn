@@ -217,6 +217,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .form .beside { display: flex; align-items: end; gap: 8px; }
 .form .beside label { flex: 1; min-width: 0; }
 .form input:not([type]) { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
+.form > details { margin-top: 0; }
 .form summary { cursor: pointer; color: var(--fg-2); font-size: 14.5px; }
 .form details[open] summary { margin-bottom: 12px; }
 .form .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
@@ -281,6 +282,10 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .server code { overflow-wrap: anywhere; }
 .form input[type=url] { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
 .form .segments { justify-self: start; }
+#create > p:not(.lead):not(.note) { margin: 0 0 8px; }
+.segments.kinds { width: fit-content; margin: 0 0 18px; }
+.form .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.form .choices .select { width: 100%; }
 .ticks legend { padding: 0; font-size: 14.5px; margin-bottom: 8px; }
 .ticks .note { display: block; }
 .tools-row { flex: none; display: flex; }
@@ -343,6 +348,15 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 /* What was made */
 .one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .made .said { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.made-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; margin-bottom: 10px; }
+.made-list .card { margin: 0; min-width: 0; }
+.made-list [data-kind=speech], .made-list .large { grid-column: 1 / -1; }
+.made .look { display: block; width: fit-content; max-width: 100%; margin: 0 0 12px; padding: 0; border: 0; border-radius: 12px; background: var(--hover); cursor: zoom-in; overflow: hidden; }
+.made .look img { display: block; width: auto; max-width: 100%; height: auto; max-height: 340px; }
+.made { scroll-margin: 12px; }
+.made.large .look { cursor: zoom-out; }
+.made.large .look img { max-height: 80vh; }
+.made[data-kind=picture] .made-foot { margin-top: 6px; }
 .made audio { display: block; width: 100%; height: 44px; margin: 12px 0 4px; }
 .made-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .made-foot .actions { flex: none; flex-wrap: nowrap; gap: 2px; }

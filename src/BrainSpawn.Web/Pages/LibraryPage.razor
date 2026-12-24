@@ -8,11 +8,22 @@
     @if ((Library.Problem ?? _error) is { } problem) { <div class="card" role="alert"><strong>That did not work</strong><p class="note">@problem</p></div> }
     <MakingList />
     @if (Library.Made is { Count: 0 }) { <div class="card" id="nothing-yet"><strong>Nothing yet</strong><p class="note">What you make on the <a href="#/create">Create</a> page is kept here.</p></div> }
-    @foreach (var one in Library.Made ?? []) { <MadeCard @key="one.Id" Of="one" /> }
+    @if (Library.Made is { } made)
+    {
+        if (made.Select(c => c.Kind).Distinct().Count() > 1)
+        {
+            <div class="segments kinds" role="group" aria-label="What to show">
+                @foreach (var (kind, name) in Kinds) { <button @key="name" type="button" aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => _kind = kind">@name</button> }
+            </div>
+        }
+        <MadeList Of="@(made.Exists(c => c.Kind == _kind) ? made.Where(c => c.Kind == _kind) : made)" />
+    }
 </section>
 
 @code {
-    string? _error;
+    static readonly (string? Kind, string Name)[] Kinds = [(null, "All"), (Creation.Picture, "Pictures"), (Creation.Speech, "Speech")];
+
+    string? _error, _kind;
 
     protected override void OnInitialized()
     {

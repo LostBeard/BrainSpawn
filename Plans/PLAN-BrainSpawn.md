@@ -176,7 +176,7 @@ Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so
 |---|---|---|---|
 | Kokoro 82M (speech, English) | Apache-2.0 | 340 MB with 28 voices | 700 MB, saying long texts in parts (GeForce 940MX) |
 | FLUX.2 klein 4B, 4 bits (pictures, and changing them) | Apache-2.0 | 4.6 GB | 2.6 GB of weights at a time, and room to work |
-| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: to be read before it is offered | 2.5 GB | all three parts at once |
+| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: for research only, nothing commercial. The page says so before the download, and it is never the default. | 2.5 GB | all three parts at once |
 
 Steps:
 

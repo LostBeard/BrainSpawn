@@ -1,14 +1,19 @@
+@using SpawnDev.SpawnJS.JSObjects
 @inject Library Library
 @inject AppNav Nav
 
-<article class="card made" data-made="@Of.Id">
+<article @ref="_card" class="@(_large ? "card made large" : "card made")" data-made="@Of.Id" data-kind="@Of.Kind">
+    @if (Of.Kind == Creation.Picture && _address is not null)
+    {
+        <button type="button" class="look" title="@(_large ? "Show it small" : "Show it large")" aria-pressed="@(_large ? "true" : "false")" @onclick="Resize"><img src="@_address" alt="@Of.Prompt" width="@Of.Width" height="@Of.Height" loading="lazy" /></button>
+    }
     <p class="said">@Of.Prompt</p>
-    @if (_address is not null) { <audio controls preload="metadata" src="@_address" aria-label="@Of.FileName"></audio> }
+    @if (Of.Kind == Creation.Speech && _address is not null) { <audio controls preload="metadata" src="@_address" aria-label="@Of.FileName"></audio> }
     <div class="made-foot">
         <span class="note">@Facts</span>
         <span class="actions">
             @if (_address is not null) { <a class="icon-button" href="@_address" download="@Of.FileName" title="Save" aria-label="Save as a file"><Icon Name="save" /></a> }
-            <button type="button" class="icon-button" title="Use the text again" aria-label="Use the text again" @onclick="Again"><Icon Name="again" /></button>
+            <button type="button" class="icon-button" title="Use the words again" aria-label="Use the words again" @onclick="Again"><Icon Name="again" /></button>
             <button type="button" class="icon-button" title="Delete" aria-label="Delete" @onclick="DeleteAsync"><Icon Name="trash" /></button>
         </span>
     </div>
@@ -17,10 +22,13 @@
 
 @code {
     string? _address, _error;
+    bool _large, _follow;
+    ElementRef<HTMLElement> _card;
 
     [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
 
-    string Facts => $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}, {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes)}";
+    string Facts => (Of.Kind == Creation.Picture ? $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, seed {Of.Seed}" : $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}")
+        + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -28,9 +36,20 @@
         catch (Exception ex) { _error = "Its file could not be opened: " + ex.Message; }
     }
 
+    void Resize() => (_large, _follow) = (!_large, true);
+
+    /// <summary>Its place on the page is another one afterwards.</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_follow) return;
+        _follow = false;
+        using var card = _card.Get();
+        card?.JSRef!.CallVoid("scrollIntoView", true);
+    }
+
     void Again()
     {
-        (Library.Text, Library.Voice) = (Of.Prompt, Of.Voice);
+        Library.TakeAgain(Of);
         Nav.Go(AppNav.Create);
     }
 

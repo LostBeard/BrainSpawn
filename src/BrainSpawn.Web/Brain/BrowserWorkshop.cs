@@ -19,7 +19,7 @@ public sealed class BrowserWorkshop : IWorkshop
     public BrowserWorkshop(WorkerEngine engine)
     {
         _engine = engine;
-        _queue = new(c => c.Id, c => c.Prompt.Length, MakeAsync, line => Console.WriteLine("[made] " + line), patience: 120); // a part takes a while
+        _queue = new(c => c.Id, c => c.Work, MakeAsync, line => Console.WriteLine("[made] " + line), patience: 120); // a part takes a while
     }
 
     public bool NeedsPage => true;
@@ -86,42 +86,60 @@ public sealed class BrowserWorkshop : IWorkshop
         using var folder = await FolderAsync();
         using var entry = await folder.GetFileHandle(made.FileName!);
         using var file = await entry.GetFile();
-        using var sound = file.Slice(0, made.Bytes, "audio/wav"); // still on the disk
-        return _addresses[made.Id] = URL.CreateObjectURL(sound);
+        using var typed = file.Slice(0, made.Bytes, made.MediaType); // still on the disk
+        return _addresses[made.Id] = URL.CreateObjectURL(typed);
     }
 
-    async Task MakeAsync(Creation wish, Action<long, long> report, CancellationToken stop)
+    async Task MakeAsync(Creation wish, JobReport report, CancellationToken stop)
     {
-        if ((await _engine.OnDeviceAsync()).GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException("The voices are not on this device any more. Download them, and try again."); // it would do so without asking
-        wish = wish with { FileName = wish.NameOfFile() };
+        if ((await _engine.OnDeviceAsync()).GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
+        var name = wish.NameOfFile();
+        wish = wish with { FileName = name };
         using var folder = await FolderAsync();
-        using var entry = await folder.GetFileHandle(wish.FileName, true);
+        using var entry = await folder.GetFileHandle(name, true);
         using var file = await entry.CreateWritable();
-        var (bytes, said) = (0L, 0);
         try
         {
-            await file.Write(Wave.Header(0));
-            var parts = NaturalVoice.Parts(wish.Prompt);
-            foreach (var part in parts)
-            {
-                stop.ThrowIfCancellationRequested();
-                using var sound = await _engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!);
-                stop.ThrowIfCancellationRequested();
-                await file.Write(sound);
-                bytes += sound.ByteLength;
-                report(said += part.Length, parts.Sum(p => p.Length));
-            }
-            await file.Seek(0);
-            await file.Write(Wave.Header(bytes, floats: true));
+            wish = await (wish.Kind == Creation.Picture ? DrawAsync(wish, file, report, stop) : SayAsync(wish, file, report, stop));
             await file.Close(); // only now is it there
         }
         catch
         {
-            try { await file.Abort("it is not needed any more"); await folder.RemoveEntry(wish.FileName); }
+            try { await file.Abort("it is not needed any more"); await folder.RemoveEntry(name); }
             catch (JSException ex) { Console.WriteLine($"[made] what was begun could not be removed: {ex.Message}"); }
             throw;
         }
-        await _about.SaveAsync(wish.Id, wish with { At = DateTimeOffset.Now, Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 4.0 / NaturalVoice.Rate });
+        await _about.SaveAsync(wish.Id, wish with { At = DateTimeOffset.Now });
         _made = null;
+    }
+
+    async Task<Creation> DrawAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)
+    {
+        var (picture, seed) = await _engine.DrawAsync(wish.ToDraw(report), stop);
+        using (picture)
+        {
+            stop.ThrowIfCancellationRequested();
+            await file.Write(picture);
+            return wish with { Bytes = picture.Size, Seed = seed };
+        }
+    }
+
+    async Task<Creation> SayAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)
+    {
+        var (bytes, said) = (0L, 0);
+        await file.Write(Wave.Header(0));
+        var parts = NaturalVoice.Parts(wish.Prompt);
+        foreach (var part in parts)
+        {
+            stop.ThrowIfCancellationRequested();
+            using var sound = await _engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!);
+            stop.ThrowIfCancellationRequested();
+            await file.Write(sound);
+            bytes += sound.ByteLength;
+            report(said += part.Length, parts.Sum(p => p.Length));
+        }
+        await file.Seek(0);
+        await file.Write(Wave.Header(bytes, floats: true));
+        return wish with { Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 4.0 / NaturalVoice.Rate };
     }
 }

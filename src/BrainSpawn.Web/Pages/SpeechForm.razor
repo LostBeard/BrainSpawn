@@ -1,0 +1,67 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+@inject Reader Reader
+
+@if (Brain.Looked && Brain.StateOf(ModelCatalogue.ForSpeaking) is null) { <p class="note" id="create-not-here">Speech needs a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && !Ready)
+{
+    <p>First, the voices have to be on this device:</p>
+    <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForSpeaking" Here /></div>
+}
+<form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    <label>What should be said? In English.
+        <textarea id="create-text" rows="6" maxlength="@Creation.LongestPrompt" placeholder="Good morning, and welcome to the show." value="@Library.Text" @oninput="e => Library.Text = (string?)e.Value ?? string.Empty"></textarea>
+    </label>
+    <div class="labelled">Voice
+        <div class="voice-choice">
+            <select class="select" id="create-voice" aria-label="Voice" @onchange="e => Library.Voice = (string?)e.Value">
+                @foreach (var accent in NaturalVoice.All.GroupBy(v => v.Language).ToList())
+                {
+                    <optgroup @key="accent.Key" label="@(accent.Key == "en-GB" ? "British" : "American")">
+                        @foreach (var voice in accent) { <option @key="voice.Id" value="@voice.Id" selected="@(voice == Voice)">@voice.Name</option> }
+                    </optgroup>
+                }
+            </select>
+            <button type="button" class="button" id="create-listen" disabled="@(!Ready)" @onclick="Listen">@(Reader.Reading == this ? "Stop" : "Listen")</button>
+        </div>
+    </div>
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(!Ready || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</form>
+
+@code {
+    string? _error;
+
+    NaturalVoice Voice => NaturalVoice.Find(Library.Voice) ?? NaturalVoice.Find(Reader.Voice) ?? NaturalVoice.Default;
+    bool Ready => Brain.StateOf(ModelCatalogue.ForSpeaking) is { Complete: true };
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Library.Changed += OnChanged;
+        Reader.Changed += OnChanged;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task StartAsync()
+    {
+        try
+        {
+            await Library.StartAsync(Creation.Say(Library.Text, Voice));
+            (Library.Text, _error) = ("", null);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void Listen() { if (Reader.Reading == this) Reader.Stop(); else _ = Reader.ReadAsync(this, "Hello. This is how I read your text.", Voice.Id); }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Library.Changed -= OnChanged;
+        Reader.Changed -= OnChanged;
+        if (Reader.Reading == this) Reader.Stop();
+    }
+}

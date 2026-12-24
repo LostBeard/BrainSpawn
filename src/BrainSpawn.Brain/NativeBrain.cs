@@ -42,12 +42,13 @@ public sealed class NativeBrain : IAsyncDisposable
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Ears.Dispose();
             Mouth.Dispose();
+            Hand.Dispose();
             await Registry.DisposeAsync();
             await Residency.DisposeAsync();
         }
@@ -100,7 +101,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
@@ -213,7 +214,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
-        var offered = Offered.Where(m => (m != ModelCatalogue.ForListening && m != ModelCatalogue.ForSpeaking) || chip.AcceleratorType != AcceleratorType.Velocity); // without a graphics chip it takes minutes for a sentence
+        var offered = Offered.Where(m => chip.AcceleratorType != AcceleratorType.Velocity || m == ModelCatalogue.ForSearch || !ModelCatalogue.NotForChat.Contains(m)); // without a graphics chip it takes minutes for a sentence
         return new(Describe(chip), large, [.. offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
         {
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
@@ -299,6 +300,34 @@ public sealed class NativeBrain : IAsyncDisposable
         }
     }
 
+    /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>
+    /// <exception cref="FileNotFoundException">There is no such model.</exception>
+    /// <exception cref="ArgumentException">The model cannot draw this. The message says why.</exception>
+    public async Task<AiGeneratedImage> DrawAsync(AiImageRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        var model = request.Model is { } name ? ModelCatalogue.Painters.FirstOrDefault(m => IsSame(m.Name, name)) ?? throw new FileNotFoundException($"The model '{name}' does not draw. Use {string.Join(" or ", ModelCatalogue.Painters.Select(m => m.Name))}.")
+            : await BestPainterAsync();
+        await NeedAsync(model, stop);
+        AiGeneratedImage? made = null;
+        await UseAsync(engine => InWordsAsync(DrawAsync(engine), null, model));
+        return made!;
+
+        async Task<bool> DrawAsync(Engine engine)
+        {
+            made = await engine.Hand.GenerateAsync(request with { Model = model.Name }, stop);
+            return true;
+        }
+
+        async Task<ModelInfo> BestPainterAsync()
+        {
+            foreach (var one in ModelCatalogue.Painters.Where(m => m.Needs <= MemoryFor(Chip)))
+                if ((await Task.WhenAll(KeysOf(one).Select(key => _store.ExistsAsync(key, stop)))).All(there => there)) return one;
+            throw new IOException("No model that draws is on this device yet.");
+        }
+    }
+
     /// <summary>
     /// Moves the downloaded models to another folder and keeps them there from now on. Throws an <see cref="IOException"/> with a sentence for the user when that is not
     /// possible; then everything is as it was.
@@ -372,7 +401,8 @@ public sealed class NativeBrain : IAsyncDisposable
             var memory = engine.Chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes : engine.Chip.MemorySize;
             return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0)),
                 .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
-                .. engine.Mouth.IsLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
+                .. engine.Mouth.IsLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Hand.IsLoaded ? [new LoadedModel(engine.Hand.LoadingModel, engine.Hand.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
         finally { _starting.Release(); }
     }
@@ -398,6 +428,7 @@ public sealed class NativeBrain : IAsyncDisposable
             await engine.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm);
             await engine.Ears.EvictAsync();
             await engine.Mouth.EvictAsync();
+            await engine.Hand.EvictAsync();
             return true;
         }
         finally { _starting.Release(); }
@@ -460,8 +491,11 @@ public sealed class NativeBrain : IAsyncDisposable
         var mouth = new AiVoiceEngine(_source, _http, accelerator);
         residency.Register("voice", () => mouth.IsLoaded, () => AiVoiceEngine.KokoroNeededBytes, async () => { await mouth.EvictAsync(); return !mouth.IsLoaded; });
         mouth.EvictOtherKind = () => residency.EnsureRoomForAsync("voice");
+        var hand = new AiImageEngine(_source, _http, accelerator);
+        residency.Register("picture", () => hand.IsLoaded, () => hand.NeededBytes, async () => { await hand.EvictAsync(); return !hand.IsLoaded; });
+        hand.EvictOtherKind = () => residency.EnsureRoomForAsync("picture");
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry, embeddings, ears, mouth,
+        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
     }
@@ -479,7 +513,7 @@ public sealed class NativeBrain : IAsyncDisposable
         await _downloads.StopAsync(model.Name);
         if (_engine is { } running)
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
-                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictAsync() : running.Registry.EvictAsync());
+                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
         if (ModelCatalogue.Known(model.Name) is null)
         {

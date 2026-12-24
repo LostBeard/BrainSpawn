@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrainSpawn.TestTools;
 using Microsoft.Playwright;
 using Microsoft.Win32;
 
@@ -705,6 +706,7 @@ public class DesktopTests
         var app = rig.Start();
         var page = await rig.WindowAsync();
         await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-speech").ClickAsync();
         await page.Locator("#create-text").FillAsync("Good morning. The bread is ready, and it is still warm. Put the butter on the table, and call the children before it gets cold.");
         await page.Locator("#create-voice").SelectOptionAsync("kokoro:bm_george");
         await page.Locator("#create-start").ClickAsync();
@@ -729,6 +731,45 @@ public class DesktopTests
         await card.GetByLabel("Delete").ClickAsync();
         await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
         Assert.Empty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)); // also while it was playing
+    }
+
+    /// <summary>With a toy that lies where SD-Turbo would: two pictures at once, one of them again by its seed, and the files are in the library's folder.</summary>
+    [PicturesFact]
+    public async Task Pictures_are_drawn_from_words_and_shown()
+    {
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(rig.Data);
+        await ToyPainter.PutAsync(Path.Combine(rig.Data, "models"));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#create-words").FillAsync("A red fox in the snow, in the light of early morning.");
+        await page.Locator("#create-count").SelectOptionAsync("2");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeEnabledAsync();
+        await ShotAsync(page, "desktop-create-picture");
+        await page.Locator("#create-start").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("");
+        await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(2, new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.WaitForFunctionAsync("document.querySelectorAll('.made img').length === 2 && [...document.querySelectorAll('.made img')].every(i => i.naturalWidth === 512 && i.naturalHeight === 512)");
+        await ShotAsync(page, "desktop-library-pictures");
+        var folder = Path.Combine(rig.Data, "library");
+        var first = Directory.GetFiles(folder, "*.png");
+        Assert.All(first, file => Assert.StartsWith("A red fox in the snow", Path.GetFileName(file)));
+        var before = await Task.WhenAll(first.Select(file => File.ReadAllBytesAsync(file)));
+        Assert.NotEqual(before[0], before[1]); // each has a seed of its own
+
+        var seed = Regex.Match(await page.Locator(".made").First.Locator(".made-foot .note").InnerTextAsync(), "seed (\\d+)").Groups[1].Value;
+        await page.Locator(".made").First.GetByLabel("Use the words again").ClickAsync();
+        await page.GetByText("The same picture again").ClickAsync();
+        await page.Locator("#create-seed").FillAsync("7a");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await page.Locator("#create-seed").FillAsync(seed);
+        await page.Locator("#create-count").SelectOptionAsync("1");
+        await page.Locator("#create-start").ClickAsync();
+        var third = await DesktopRig.RetryAsync(() => Task.FromResult(Directory.GetFiles(folder, "*.png").Except(first).Single()), "The third picture was not made. " + rig.Log, 60);
+        var bytes = await File.ReadAllBytesAsync(third);
+        Assert.Contains(before, one => one.SequenceEqual(bytes));
     }
 
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>

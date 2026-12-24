@@ -46,14 +46,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return new(fit.CanCompute ? null : "This browser cannot use the graphics chip for computing (WebGPU), which the models need. A current Chrome or Edge can, on most devices.", fit.Large);
     }
 
+    /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>
+    static readonly IReadOnlyList<ModelInfo> ForPages = [.. ModelCatalogue.NotForChat.Where(m => m != ModelCatalogue.ForSearch)];
+
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var states = new Dictionary<string, ModelState>();
-        foreach (var m in ModelCatalogue.All.Append(ModelCatalogue.ForListening).Append(ModelCatalogue.ForSpeaking).Concat(Added))
+        foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || m == ModelCatalogue.ForListening || m == ModelCatalogue.ForSpeaking) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
+            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
         }
         return states;
     }
@@ -105,7 +108,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         if (frame.T == "error" || frame.Status >= 400) throw new IOException(frame.Data);
     }
 
-    async Task FetchAsync(ModelInfo model, Action<long, long> report, CancellationToken stop)
+    async Task FetchAsync(ModelInfo model, JobReport report, CancellationToken stop)
     {
         await IntroduceAsync(model);
         string? error = null;
@@ -148,6 +151,19 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
+
+    /// <summary>Draws a picture with a model that has to be here. It comes as a PNG file, packed by the browser; its pixels stay outside .NET on this side.</summary>
+    public async Task<(Blob File, int Seed)> DrawAsync(AiImageRequest request, CancellationToken stop)
+    {
+        var made = await worker.DrawAsync(request, stop);
+        using var bytes = made.Rgba;
+        using var pixels = new Uint8ClampedArray(bytes);
+        using var image = new ImageData(pixels, made.Width, made.Height);
+        using var canvas = new OffscreenCanvas(made.Width, made.Height);
+        using var context = canvas.Get2DContext();
+        context.PutImageData(image, 0, 0);
+        return (await canvas.ConvertToBlob(), made.Seed); // a PNG, unless one asks for something else
+    }
 
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {

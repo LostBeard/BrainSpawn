@@ -20,9 +20,27 @@ public sealed class Library(IWorkshop workshop)
 
     public bool NeedsPage => workshop.NeedsPage;
 
-    /// <summary>What was typed on the Create page and not made yet. It is there again when the user comes back to that page.</summary>
+    /// <summary>What was typed and chosen on the Create page and not made yet. It is there again when the user comes back to that page.</summary>
+    public string Kind { get; set; } = Creation.Picture;
     public string Text { get; set; } = "";
     public string? Voice { get; set; }
+
+    /// <summary>For a picture, like all that follow.</summary>
+    public string Words { get; set; } = "";
+    public string? Painter { get; set; }
+
+    /// <summary>"512x512"</summary>
+    public string? Size { get; set; }
+    public int Count { get; set; } = 1;
+    public string Seed { get; set; } = "";
+
+    /// <summary>Puts what something was made of on the Create page again.</summary>
+    public void TakeAgain(Creation made)
+    {
+        Kind = made.Kind;
+        if (made.Kind == Creation.Picture) (Words, Painter, Size, Seed) = (made.Prompt, made.Model, $"{made.Width}x{made.Height}", "");
+        else (Text, Voice) = (made.Prompt, made.Voice);
+    }
 
     public async Task LookAsync()
     {

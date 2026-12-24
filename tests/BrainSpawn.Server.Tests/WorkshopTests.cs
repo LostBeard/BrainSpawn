@@ -122,7 +122,7 @@ public sealed class WorkshopTests(ITestOutputHelper output)
             Assert.Contains(Directory.GetFiles(folder), f => Path.GetFileName(f).StartsWith("Good morning The bread is ready"));
             foreach (var one in made)
             {
-                var file = await File.ReadAllBytesAsync((await again.FileOfAsync(one.Id))!);
+                var file = await File.ReadAllBytesAsync((await again.FileOfAsync(one.Id))!.Value.Path);
                 Assert.Equal(("RIFF", file.Length - 8, "data", file.Length - 44), (Encoding.ASCII.GetString(file, 0, 4), BitConverter.ToInt32(file, 4), Encoding.ASCII.GetString(file, 36, 4), BitConverter.ToInt32(file, 40)));
                 Assert.Equal((file.Length, (file.Length - 44) / 48_000.0), (one.Bytes, one.Seconds));
                 var heard = await brain.HearAsync([.. Enumerable.Range(0, (file.Length - 44) / 2).Select(i => BitConverter.ToInt16(file, 44 + i * 2) / 32768f)], NaturalVoice.Rate, "en");

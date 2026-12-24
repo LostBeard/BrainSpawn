@@ -5,14 +5,18 @@ namespace BrainSpawn.Brain;
 /// <param name="SecondsLeft">At the speed of the last seconds. Null while that is not known.</param>
 /// <param name="Waiting">Another one comes first.</param>
 /// <param name="Error">Why it has ended.</param>
-public sealed record JobState(long Done, long Total, double? SecondsLeft = null, bool Waiting = false, string? Error = null);
+/// <param name="Doing">What it does now, for work of several kinds.</param>
+public sealed record JobState(long Done, long Total, double? SecondsLeft = null, bool Waiting = false, string? Error = null, string? Doing = null);
+
+/// <summary>Says how much is done, and of how much.</summary>
+public delegate void JobReport(long done, long total, string? doing = null);
 
 /// <summary>Does one after the other, in the desktop app or in a page. What has ended well is forgotten here: then its result is there.</summary>
 /// <param name="nameOf">Tells one from the other.</param>
 /// <param name="sizeOf">What <see cref="JobState.Total"/> is before the work reports it.</param>
 /// <param name="work">Does one, and reports how much is done, and of how much.</param>
 /// <param name="patience">How far back the speed is measured, in seconds.</param>
-public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Func<T, Action<long, long>, CancellationToken, Task> work, Action<string> log, int patience = 15)
+public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Func<T, JobReport, CancellationToken, Task> work, Action<string> log, int patience = 15)
 {
     sealed class Job(T what, string name, long size)
     {
@@ -63,7 +67,7 @@ public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Fu
             await _turn.WaitAsync(job.Stop.Token);
             turn = true;
             job.State = job.State with { Waiting = false };
-            await work(job.What, (done, total) => Report(job, done, total), job.Stop.Token);
+            await work(job.What, (done, total, doing) => Report(job, done, total, doing), job.Stop.Token);
             Forget(job);
         }
         catch (Exception ex) when (ex is OperationCanceledException || job.Stop.IsCancellationRequested) { Forget(job); }
@@ -75,13 +79,13 @@ public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Fu
         finally { if (turn) _turn.Release(); }
     }
 
-    void Report(Job job, long done, long total)
+    void Report(Job job, long done, long total, string? doing)
     {
         var now = Environment.TickCount64;
         job.Speed.Enqueue((now, done));
         while (job.Speed.Count > 2 && now - job.Speed.Peek().At > patience * 1000) job.Speed.Dequeue();
         var (then, before) = job.Speed.Peek();
-        job.State = job.State with { Done = done, Total = total, SecondsLeft = now - then > 2000 && done > before ? (total - done) * (now - then) / 1000.0 / (done - before) : null };
+        job.State = job.State with { Doing = doing, Done = done, Total = total, SecondsLeft = now - then > 2000 && done > before ? (total - done) * (now - then) / 1000.0 / (done - before) : null };
     }
 
     void Forget(Job job) { lock (_lock) _jobs.Remove(job); }

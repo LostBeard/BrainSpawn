@@ -43,8 +43,11 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     public string Size => InWords(Bytes);
 
+    /// <summary>What it takes in memory, when its size does not tell. 0: see <see cref="MemoryWith"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public long Needs { get; init; }
+
     /// <summary>What it takes in memory with room for a chat of this many tokens. Measured: Qwen3 0.6B holds 979, 1,214 and 1,684 MB with 2,048, 4,096 and 8,192.</summary>
-    public long MemoryWith(int chat) => Bytes + Math.Min(Bytes, 110_000_000) + (long)CachePerToken * Math.Min(chat, LongestChat);
+    public long MemoryWith(int chat) => Needs > 0 ? Needs : Bytes + Math.Min(Bytes, 110_000_000) + (long)CachePerToken * Math.Min(chat, LongestChat);
 
     /// <summary>The longest chat, up to <paramref name="most"/> tokens, that fits into this much memory with the model. The shortest one when nothing fits.</summary>
     public int ChatWithin(long memory, int most)
@@ -101,7 +104,20 @@ public static class ModelCatalogue
     public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and for sound files. In English.",
         AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
 
-    public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForSpeaking, ForListening, ForSearch];
+    /// <summary>They draw pictures. The first one is the better one, and the second is for devices with less memory.</summary>
+    public static readonly IReadOnlyList<ModelInfo> Painters =
+    [
+        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Draws pictures from your words, up to 1024 x 1024. Its licence (Apache 2.0) allows any use."),
+        Painter(AiImageEngine.SdTurbo, "SD-Turbo", "Draws pictures from your words, 512 x 512 at most. Its licence (Stability AI) does not allow commercial use."),
+    ];
+
+    static ModelInfo Painter(HubModelOption files, string title, string about)
+        => new(files.Name, title, about, files.ApproxSizeBytes, files.Repo, files.File, 0, MoreFiles: files.MoreFiles) { Needs = Painting(files.Name)!.NeededBytes };
+
+    /// <summary>What one of the <see cref="Painters"/> can draw.</summary>
+    public static ImageModelOption? Painting(string? name) => AiImageEngine.Known.FirstOrDefault(m => m.Name == name);
+
+    public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Painters, ForSpeaking, ForListening, ForSearch];
 
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
@@ -127,5 +143,6 @@ public static class ModelCatalogue
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
         options.Models.Add(AiVoiceEngine.Kokoro);
+        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo]);
     }
 }

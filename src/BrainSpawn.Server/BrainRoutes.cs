@@ -73,7 +73,7 @@ static class BrainRoutes
         app.MapPost("/brain/made", (Creation wish) => TryAsync(() => { workshop.Start(wish); return Task.FromResult(Results.Accepted()); }));
         app.MapDelete("/brain/made", (string id) => TryAsync(async () => { await workshop.DeleteAsync(id); return Results.NoContent(); }));
         app.MapDelete("/brain/made/work", async (string id) => { await workshop.StopAsync(id); return Results.NoContent(); });
-        app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file, "audio/wav", enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps
+        app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file.Path, file.MediaType, enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps
     }
 
     public static void MapAssistants(this WebApplication app, IAssistantStore assistants)

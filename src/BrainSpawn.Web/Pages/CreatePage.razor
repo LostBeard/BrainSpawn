@@ -1,83 +1,43 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject Library Library
-@inject Reader Reader
 
 <section class="page-body" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
     <h1>Create</h1>
-    <p class="lead">Write a text, and a natural voice on this device reads it into a sound file. Pictures and video come later.</p>
+    <p class="lead">Pictures and speech from your words, made on this device. Video comes later.</p>
     @if (Brain.Missing is { } missing) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
     else
     {
-        @if (Brain.Looked && !Ready)
-        {
-            <p>First, the voices have to be on this device:</p>
-            <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForSpeaking" Here /></div>
-        }
-        <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-            <label>What should be said? In English.
-                <textarea id="create-text" rows="6" maxlength="@Creation.LongestPrompt" placeholder="Good morning, and welcome to the show." value="@Library.Text" @oninput="e => Library.Text = (string?)e.Value ?? string.Empty"></textarea>
-            </label>
-            <div class="labelled">Voice
-                <div class="voice-choice">
-                    <select class="select" id="create-voice" aria-label="Voice" @onchange="e => Library.Voice = (string?)e.Value">
-                        @foreach (var accent in NaturalVoice.All.GroupBy(v => v.Language).ToList())
-                        {
-                            <optgroup @key="accent.Key" label="@(accent.Key == "en-GB" ? "British" : "American")">
-                                @foreach (var voice in accent) { <option @key="voice.Id" value="@voice.Id" selected="@(voice == Voice)">@voice.Name</option> }
-                            </optgroup>
-                        }
-                    </select>
-                    <button type="button" class="button" id="create-listen" disabled="@(!Ready)" @onclick="Listen">@(Reader.Reading == this ? "Stop" : "Listen")</button>
-                </div>
-            </div>
-            <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(!Ready || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
-            @if (_error is not null) { <p class="note" role="alert">@_error</p> }
-        </form>
+        <div class="segments kinds" role="group" aria-label="What to make">
+            <button type="button" id="make-picture" aria-pressed="@(Library.Kind == Creation.Picture ? "true" : "false")" @onclick="() => Show(Creation.Picture)">Picture</button>
+            <button type="button" id="make-speech" aria-pressed="@(Library.Kind == Creation.Speech ? "true" : "false")" @onclick="() => Show(Creation.Speech)">Speech</button>
+        </div>
+        @if (Library.Kind == Creation.Picture) { <PictureForm /> } else { <SpeechForm /> }
     }
     <MakingList />
     @if (Library.Made is { Count: > 0 } made)
     {
         <h2>Made last</h2>
-        @foreach (var one in made.Take(3)) { <MadeCard @key="one.Id" Of="one" /> }
+        <MadeList Of="made.Take(4)" />
         <p class="note">All of it is in the <a href="#/library">library</a>.</p>
     }
 </section>
 
 @code {
-    string? _error;
-
-    NaturalVoice Voice => NaturalVoice.Find(Library.Voice) ?? NaturalVoice.Find(Reader.Voice) ?? NaturalVoice.Default;
-    bool Ready => Brain.StateOf(ModelCatalogue.ForSpeaking) is { Complete: true };
-
     protected override void OnInitialized()
     {
         Brain.Changed += OnChanged;
         Library.Changed += OnChanged;
-        Reader.Changed += OnChanged;
         _ = Brain.LookAsync();
         _ = Library.LookAsync();
     }
 
+    void Show(string kind) => Library.Kind = kind;
     void OnChanged() => InvokeAsync(StateHasChanged);
-
-    async Task StartAsync()
-    {
-        try
-        {
-            await Library.StartAsync(Creation.Say(Library.Text, Voice));
-            (Library.Text, _error) = ("", null);
-        }
-        catch (Exception ex) { _error = ex.Message; }
-    }
-
-    void Listen() { if (Reader.Reading == this) Reader.Stop(); else _ = Reader.ReadAsync(this, "Hello. This is how I read your text.", Voice.Id); }
 
     public void Dispose()
     {
         Brain.Changed -= OnChanged;
         Library.Changed -= OnChanged;
-        Reader.Changed -= OnChanged;
-        if (Reader.Reading == this) Reader.Stop();
     }
 }

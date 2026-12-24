@@ -2,8 +2,8 @@
 
 Run, serve, train and share AI models on your own devices. One app, in a browser tab or on the desktop.
 
-> **Status: early preview.** You can chat with a few small models, in the browser or on the Windows desktop, and other programs can use the desktop's models. Assistants, the hive,
-> pictures and training are not there yet. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
+> **Status: early preview.** Chats, assistants, the hive of your own devices and speech work, in the browser and on the Windows desktop, with small and middle-sized models. Training is not
+> there yet. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
 ## Get it
 
@@ -13,7 +13,13 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 
 ## What it does now
 
-- **Chat** with local models from 0.4 to 2.5 GB: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Nothing you write leaves your device.
+- **Chat** with local models: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Models that can think first do so when you ask for it.
+- **Assistants**, each with its own persona, model, voice, memory and tools. You see what it remembers and what it used, and can take both back. Put several into one chat, and they answer
+  one after the other.
+- **Tools** from any server that speaks MCP, ticked one by one for each assistant. What changes something, or leaves your device, is asked about first unless you say otherwise.
+- **A hive**: your PC, laptop and phone use each other's models. Point the phone's camera at a code and compare six digits, and it belongs to it. The devices talk to each other encrypted
+  from end to end.
+- **Speech**: talk instead of typing, have answers read aloud by natural voices, and turn a text into a sound file. All of it is made on your device.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
 - **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
@@ -23,10 +29,8 @@ Small models make things up. Check what matters.
 
 ## What it will be
 
-- **Assistants** with their own persona, voice, tools and memory.
-- **Create** images, video and speech.
+- **Create** pictures and video, beside the speech it makes now.
 - **Train** LoRA adapters on your own data.
-- **A hive**: your PC, laptop and phone share their models with each other.
 
 Built in C# on [SpawnDev.AI](https://github.com/LostBeard/SpawnDev.AI), [SpawnDev.ILGPU.ML](https://github.com/LostBeard/SpawnDev.ILGPU.ML) and
 [SpawnDev.Hive](https://github.com/LostBeard/SpawnDev.Hive). No Python and no native inference binaries.
@@ -81,10 +85,17 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 
 ## Privacy
 
-BrainSpawn sends nothing about you or your use of it anywhere: chats and models stay on your device. It connects to the internet for three things:
+Chats, notes, sound files and models stay on your devices, and nothing about you or your use of the app is collected. Two things you can turn on yourself take what you write further:
+
+- A **tool** gets what an assistant passes to it. If its server is at an address, that leaves your device. You are asked first, unless you allowed the tool to be used without asking.
+- A chat with a model of **another device in your hive** goes to that device, encrypted from end to end.
+
+It connects to the internet for these:
 
 - Downloading a model, after you agree or when a program you use asks for it: from models.spawndev.com, or from Hugging Face when it is not there. As with any download, they see your address.
 - Searching for models, when you press *Search*: the words you typed go to Hugging Face, and so does the choice of a model whose files you want to see.
+- A hive, once you begin or join one: hub.spawndev.com introduces its devices to each other. It sees their addresses and that they belong together, not what they say. Where two devices cannot
+  reach each other directly, it passes on their encrypted traffic.
 - The desktop app asks GitHub for new versions twice a day, which can be turned off in Settings.
 
 ## Code signing policy

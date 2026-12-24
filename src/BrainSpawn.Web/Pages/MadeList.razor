@@ -1,0 +1,6 @@
+<div class="made-list">@foreach (var one in Of) { <MadeCard @key="one.Id" Of="one" /> }</div>
+
+@code {
+    /// <summary>Pictures stand side by side where there is room, sounds take a line each.</summary>
+    [Parameter, EditorRequired] public IEnumerable<Creation> Of { get; set; } = [];
+}

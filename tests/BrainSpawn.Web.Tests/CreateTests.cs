@@ -72,7 +72,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.Equal(name, download.SuggestedFilename);
         Assert.Equal(file, await File.ReadAllBytesAsync(await download.PathAsync()));
 
-        await cards.First.GetByLabel("Use the text again").ClickAsync();
+        await cards.First.GetByLabel("Use the words again").ClickAsync();
         await Assertions.Expect(page.Locator("#create-text")).ToHaveValueAsync(Bread);
         await Assertions.Expect(page.Locator("#create-voice")).ToHaveValueAsync(Emma);
         await app.ShotAsync($"create{(phone ? "-phone" : "")}");
@@ -87,11 +87,79 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         app.AssertClean();
     }
 
+    /// <summary>Two pictures that were made before, one square and one tall, as the page keeps them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_picture_is_shown_saved_used_again_and_deleted(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "library", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        var page = app.Page;
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        const string Fox = "A red fox in the snow, in the light of early morning.";
+        string[] ids = [Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N")];
+        foreach (var (id, model, width, height, minutes) in new[] { (ids[0], "flux2-klein", 512, 768, 5), (ids[1], "sd-turbo", 512, 512, 2) })
+        {
+            var about = JsonSerializer.Serialize(new { id, kind = "picture", prompt = Fox, model, at = DateTimeOffset.Now.AddMinutes(-minutes), width, height, seed = 7, fileName = $"A red fox {id[..6]}.png", bytes = 4_321 });
+            await page.EvaluateAsync("""
+                async ([id, about, name, width, height]) => {
+                    const canvas = new OffscreenCanvas(+width, +height), paint = canvas.getContext('2d'), sky = paint.createLinearGradient(0, 0, 0, +height);
+                    sky.addColorStop(0, '#f6b26b'); sky.addColorStop(1, '#dfe9f5');
+                    paint.fillStyle = sky; paint.fillRect(0, 0, +width, +height);
+                    paint.fillStyle = '#c0451f'; paint.beginPath(); paint.arc(width / 2, height * .6, 90, 0, 7); paint.fill();
+                    const picture = await canvas.convertToBlob(), root = await navigator.storage.getDirectory();
+                    for (const [folder, file, content] of [['made', id + '.json', about.replace('4321', picture.size)], ['made-files', name, picture]]) {
+                        const stream = await (await (await root.getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true })).createWritable();
+                        await stream.write(content);
+                        await stream.close();
+                    }
+                }
+                """, new[] { id, about, $"A red fox {id[..6]}.png", $"{width}", $"{height}" });
+        }
+        await app.ReloadAsync();
+        var cards = page.Locator(".made");
+        await Assertions.Expect(cards).ToHaveCountAsync(2);
+        await Assertions.Expect(cards.First).ToHaveAttributeAsync("data-made", ids[1]);
+        await Assertions.Expect(cards.First.Locator(".made-foot .note")).ToContainTextAsync("SD-Turbo, 512 x 512, seed 7, ");
+        await Assertions.Expect(cards.First.Locator("audio")).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("document.querySelector('.made img').naturalWidth === 512");
+        await app.ShotAsync($"library-pictures{(phone ? "-phone" : "")}");
+        const string Fits = "[...document.querySelectorAll('.made img')].every(i => i.getBoundingClientRect().right <= innerWidth && i.getBoundingClientRect().height <= innerHeight * .81)";
+        Assert.True(await page.EvaluateAsync<bool>(Fits), "A picture is larger than the window.");
+        var (left, right) = ((await cards.First.BoundingBoxAsync())!, (await cards.Last.BoundingBoxAsync())!);
+        Assert.Equal(phone, right.Y > left.Y + 10); // side by side where there is room
+        await cards.Last.Locator(".look").ClickAsync();
+        await Assertions.Expect(cards.Last.Locator(".look")).ToHaveAttributeAsync("aria-pressed", "true");
+        Assert.True(await page.EvaluateAsync<bool>(Fits), "A large picture is larger than the window.");
+        await page.WaitForFunctionAsync("(card => card.top >= 0 && card.top < innerHeight / 3)(document.querySelector('.made.large').getBoundingClientRect())"); // the page has followed it
+        await app.ShotAsync($"library-picture-large{(phone ? "-phone" : "")}");
+
+        var download = await page.RunAndWaitForDownloadAsync(() => cards.First.GetByLabel("Save as a file").ClickAsync());
+        Assert.Equal($"A red fox {ids[1][..6]}.png", download.SuggestedFilename);
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], (await File.ReadAllBytesAsync(await download.PathAsync()))[..4]);
+
+        await cards.Last.GetByLabel("Use the words again").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync(Fox);
+        await Assertions.Expect(page.Locator("#create-size")).ToHaveValueAsync("512x768");
+        await app.ShotAsync($"create-picture{(phone ? "-phone" : "")}");
+
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await cards.First.GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(cards).ToHaveCountAsync(1);
+        Assert.DoesNotContain(ids[1][..6], await FilesAsync(page));
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Without_its_voices_nothing_is_made_and_nothing_is_downloaded()
     {
         await using var app = await AppRig.OpenAsync(site, "create", ColorScheme.Dark);
         var page = app.Page;
+        await Assertions.Expect(page.Locator("#create-needs .switch")).ToHaveCountAsync(2); // two that draw
+        await page.Locator("#create-words").FillAsync("A red fox in the snow.");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await app.ShotAsync("create-without-painter");
+        await page.Locator("#make-speech").ClickAsync();
         await Assertions.Expect(page.Locator("#create-needs .switch")).ToContainTextAsync("340 MB");
         await page.Locator("#create-text").FillAsync("Good morning.");
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
@@ -101,6 +169,8 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#create")).ToHaveCountAsync(0);
         await page.EvaluateAsync("location.hash = '#/create'");
         await Assertions.Expect(page.Locator("#create-text")).ToHaveValueAsync("Good morning."); // still there
+        await page.Locator("#make-picture").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("A red fox in the snow.");
         app.AssertClean();
     }
 
@@ -111,6 +181,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await using var app = await AppRig.OpenOnDiskAsync(site);
         var page = app.Page;
         await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-speech").ClickAsync();
         await page.Locator("#create-needs").GetByText("Download", new() { Exact = true }).ClickAsync();
         await VoiceTests.UntilAsync(app, "document.querySelector('#create-needs') === null", 600);
         await page.Locator("#create-text").FillAsync("Good morning. The bread is ready, and it is still warm. " + string.Concat(Enumerable.Repeat("Put the butter on the table, and call the children before it gets cold. ", 5)));
@@ -138,6 +209,54 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.InRange(made[0][0], 0.5, 2);
         Assert.InRange(made[1][0], 18, 40);
         Assert.All(made, m => Assert.InRange(m[1], 0.02, 0.3)); // speech, neither silence nor noise
+        app.AssertClean();
+    }
+
+    /// <summary>With a real model on a real chip (BRAINSPAWN_PAINTER, by default SD-Turbo): two pictures from the same seed, and the user goes elsewhere meanwhile.</summary>
+    [RealChipFact]
+    public async Task A_picture_is_drawn_in_the_browser()
+    {
+        var painter = Environment.GetEnvironmentVariable("BRAINSPAWN_PAINTER") is { Length: > 0 } name ? name : "sd-turbo";
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("location.hash = '#/create'");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await page.Locator($"#create-needs [data-model='{painter}']").GetByText("Download", new() { Exact = true }).ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelector('#create-needs') === null", 1500);
+        output.WriteLine($"{painter}: here after {clock.Elapsed.TotalSeconds:0} s");
+        await page.Locator("#create-words").FillAsync("A photo of a red fox in the snow, in the light of early morning.");
+        await page.GetByText("The same picture again").ClickAsync();
+        await page.Locator("#create-seed").FillAsync("7");
+        clock.Restart();
+        await page.Locator("#create-start").ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelectorAll('.made').length === 1 && !document.querySelector('#making')", 600);
+        output.WriteLine($"the first after {clock.Elapsed.TotalSeconds:0} s");
+        await app.ShotAsync($"create-{painter}");
+        await page.Locator("#create-words").FillAsync("A photo of a red fox in the snow, in the light of early morning.");
+        await page.Locator("#create-seed").FillAsync("7");
+        clock.Restart();
+        await page.Locator("#create-start").ClickAsync();
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await VoiceTests.UntilAsync(app, "document.querySelectorAll('.made').length === 2 && !document.querySelector('#making')", 600);
+        output.WriteLine($"the second after {clock.Elapsed.TotalSeconds:0} s");
+        await app.ShotAsync($"library-{painter}");
+        var pictures = await page.EvaluateAsync<string[]>("""
+            async () => {
+                const all = [];
+                for (const picture of document.querySelectorAll('.made img')) {
+                    const file = new Uint8Array(await (await fetch(picture.src)).arrayBuffer());
+                    let text = '';
+                    for (let i = 0; i < file.length; i += 32768) text += String.fromCharCode(...file.subarray(i, i + 32768));
+                    all.push(btoa(text));
+                }
+                return all;
+            }
+            """);
+        Assert.Equal(pictures[0], pictures[1]);
+        var file = Convert.FromBase64String(pictures[0]);
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], file[..4]);
+        Assert.True(file.Length > 200_000, $"{file.Length} bytes are no photo of 512 x 512."); // one colour alone would take a few
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await File.WriteAllBytesAsync(Path.Combine(shots, $"fox-{painter}.png"), file);
         app.AssertClean();
     }
 }

@@ -14,6 +14,8 @@
     <!-- For the test projects: one starts this program, the other is a hub for a hive. -->
     <Compile Remove="ToolsRig.cs" />
     <Compile Remove="LocalHub.cs" />
+    <Compile Remove="ToyPainter.cs" />
+    <Compile Remove="PicturesFact.cs" />
   </ItemGroup>
 
 </Project>

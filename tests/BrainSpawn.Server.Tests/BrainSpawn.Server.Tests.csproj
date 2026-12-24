@@ -28,6 +28,8 @@
     <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
     <Compile Include="..\BrainSpawn.TestTools\LocalHub.cs" Link="LocalHub.cs" />
     <Compile Include="..\BrainSpawn.TestTools\Tunnel.cs" Link="Tunnel.cs" />
+    <Compile Include="..\BrainSpawn.TestTools\ToyPainter.cs" Link="ToyPainter.cs" />
+    <Compile Include="..\BrainSpawn.TestTools\PicturesFact.cs" Link="PicturesFact.cs" />
   </ItemGroup>
 
 </Project>

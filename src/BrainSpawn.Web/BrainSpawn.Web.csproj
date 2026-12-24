@@ -17,9 +17,9 @@
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
     <ProjectReference Include="..\BrainSpawn.Hive\BrainSpawn.Hive.csproj" />
     <PackageReference Include="Markdig" Version="1.8.0" />
-    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.17" />
+    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.21" />
     <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.9" />
-    <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10" />
+    <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.11" />
   </ItemGroup>
 
   <ItemGroup>

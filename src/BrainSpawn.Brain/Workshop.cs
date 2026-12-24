@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using SpawnDev.AI.Server;
 
 namespace BrainSpawn.Brain;
 
@@ -14,7 +15,7 @@ public sealed class Workshop : IAsyncDisposable
     {
         (_brain, Folder) = (brain, Path.GetFullPath(folder));
         _made = new(Path.Combine(Folder, "about"), BrainJson.Default.Creation, c => c.Id, Creation.Checked, log);
-        _queue = new(c => c.Id, c => c.Prompt.Length, MakeAsync, log, patience: 120); // a part takes a while
+        _queue = new(c => c.Id, c => c.Work, MakeAsync, log, patience: 120); // a part takes a while
     }
 
     /// <summary>Where the files are.</summary>
@@ -35,39 +36,23 @@ public sealed class Workshop : IAsyncDisposable
     /// <summary>Ends it, or forgets why it has failed.</summary>
     public Task StopAsync(string id) => _queue.StopAsync(id);
 
-    /// <summary>The path of its file. Null when it is not there.</summary>
-    public async Task<string?> FileOfAsync(string id) => (await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } made && File.Exists(PathOf(made)) ? PathOf(made) : null;
+    /// <summary>The path of its file, and what is in it. Null when it is not there.</summary>
+    public async Task<(string Path, string MediaType)?> FileOfAsync(string id) => (await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } made && File.Exists(PathOf(made)) ? (PathOf(made), made.MediaType) : null;
 
     public async Task DeleteAsync(string id)
     {
-        if (await FileOfAsync(id) is { } file) File.Delete(file); // first of all: if another program has it open, both stay
+        if (await FileOfAsync(id) is { } file) File.Delete(file.Path); // first of all: if another program has it open, both stay
         if (Assistant.IsId(id)) await _made.DeleteAsync(id);
     }
 
-    async Task MakeAsync(Creation wish, Action<long, long> report, CancellationToken stop)
+    async Task MakeAsync(Creation wish, JobReport report, CancellationToken stop)
     {
         Directory.CreateDirectory(Folder);
         wish = wish with { FileName = wish.NameOfFile() };
-        var (unfinished, bytes, said) = (PathOf(wish) + ".part", 0L, 0);
+        var unfinished = PathOf(wish) + ".part";
         try
         {
-            await using (var file = File.Create(unfinished))
-            {
-                await file.WriteAsync(Wave.Header(0), stop);
-                var parts = NaturalVoice.Parts(wish.Prompt, NaturalVoice.ShortPart);
-                foreach (var part in parts)
-                {
-                    await _brain.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!, async sound =>
-                    {
-                        var samples = Wave.Short(sound);
-                        await file.WriteAsync(samples, stop);
-                        bytes += samples.Length;
-                    }, stop);
-                    report(said += part.Length, parts.Sum(p => p.Length));
-                }
-                file.Position = 0;
-                await file.WriteAsync(Wave.Header(bytes), stop);
-            }
+            wish = await (wish.Kind == Creation.Picture ? DrawAsync(wish, unfinished, report, stop) : SayAsync(wish, unfinished, report, stop));
             File.Move(unfinished, PathOf(wish), overwrite: true);
         }
         catch
@@ -75,7 +60,36 @@ public sealed class Workshop : IAsyncDisposable
             File.Delete(unfinished);
             throw;
         }
-        await _made.SaveAsync(wish with { At = DateTimeOffset.Now, Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 2.0 / NaturalVoice.Rate });
+        await _made.SaveAsync(wish with { At = DateTimeOffset.Now });
+    }
+
+    async Task<Creation> DrawAsync(Creation wish, string path, JobReport report, CancellationToken stop)
+    {
+        var made = await _brain.DrawAsync(wish.ToDraw(report), stop);
+        var file = await Task.Run(() => PngEncoder.EncodeRgba(made.Rgba, made.Width, made.Height), stop);
+        await File.WriteAllBytesAsync(path, file, stop);
+        return wish with { Bytes = file.Length, Seed = made.Seed };
+    }
+
+    async Task<Creation> SayAsync(Creation wish, string path, JobReport report, CancellationToken stop)
+    {
+        var (bytes, said) = (0L, 0);
+        await using var file = File.Create(path);
+        await file.WriteAsync(Wave.Header(0), stop);
+        var parts = NaturalVoice.Parts(wish.Prompt, NaturalVoice.ShortPart);
+        foreach (var part in parts)
+        {
+            await _brain.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!, async sound =>
+            {
+                var samples = Wave.Short(sound);
+                await file.WriteAsync(samples, stop);
+                bytes += samples.Length;
+            }, stop);
+            report(said += part.Length, parts.Sum(p => p.Length));
+        }
+        file.Position = 0;
+        await file.WriteAsync(Wave.Header(bytes), stop);
+        return wish with { Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 2.0 / NaturalVoice.Rate };
     }
 
     public async ValueTask DisposeAsync() => await _queue.StopAllAsync();
