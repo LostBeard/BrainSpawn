@@ -98,11 +98,15 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         }
     }
 
+    /// <summary>One below those that Windows gives to whoever asks for any: nobody else takes it before the app does.</summary>
     public static int FreePort()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        while (true)
+        {
+            var port = Random.Shared.Next(20_000, 45_000);
+            try { using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true }; listener.Start(); return port; }
+            catch (SocketException) { } // taken, or kept by the system
+        }
     }
 
     public async ValueTask DisposeAsync()

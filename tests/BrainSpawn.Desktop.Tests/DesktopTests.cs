@@ -100,6 +100,22 @@ public class DesktopTests
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "no");
     }
 
+    /// <summary>The browser engine keeps the chats by address, so the window must not lose its port to the server for other programs, whatever the settings say.</summary>
+    [Fact]
+    public async Task The_window_keeps_its_port_when_other_programs_are_to_have_the_same()
+    {
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { appPort = rig.ApiPort, apiPort = rig.ApiPort }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        Assert.Equal(rig.ApiPort, new Uri(page.Url).Port);
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync("Not running");
+        await Assertions.Expect(page.Locator("#api-problem")).ToContainTextAsync($"own window uses port {rig.ApiPort}");
+        await ShotAsync(page, "desktop-same-port");
+    }
+
     [Fact]
     public async Task The_activity_page_shows_who_asks_the_models()
     {

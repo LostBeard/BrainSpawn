@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BrainSpawn.Brain;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
@@ -37,12 +38,26 @@ public sealed class AppServer : IAsyncDisposable
     public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
-        var port = data.Settings.AppPort;
-        if (port == 0 || !IsFree(port))
+        var saved = data.Settings.AppPort;
+        if (saved != 0 && IsFree(saved) && await TryStartAsync(saved) is { } same) return same;
+        for (var left = 5; ; left--)
         {
-            port = FreePort();
+            var port = FreePort(data.Settings.ApiPort);
+            if (await TryStartAsync(port) is not { } server) { if (left == 0) throw new IOException("There is no free port for the window."); continue; }
             data.Change(s => s.AppPort = port);
+            return server;
         }
+
+        // Another program may have taken the port in this moment. Then there is no server.
+        async Task<AppServer?> TryStartAsync(int port)
+        {
+            try { return await StartAsync(web, port, desktop, opened, brain); }
+            catch (IOException ex) when (ex.InnerException is AddressInUseException) { return null; }
+        }
+    }
+
+    static async Task<AppServer> StartAsync(string web, int port, IDesktopHost? desktop, Action? opened, NativeBrain? brain)
+    {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -50,7 +65,8 @@ public sealed class AppServer : IAsyncDisposable
         var app = builder.Build();
         var address = $"http://127.0.0.1:{port}";
         Map(app, web, address, key, desktop, opened, brain);
-        await app.StartAsync();
+        try { await app.StartAsync(); }
+        catch { await app.DisposeAsync(); throw; }
         return new AppServer(app, address, key);
     }
 
@@ -142,11 +158,13 @@ public sealed class AppServer : IAsyncDisposable
         catch (SocketException) { return false; }
     }
 
-    static int FreePort()
+    /// <param name="not">The port for other programs. Nobody listens there yet, so Windows may offer it.</param>
+    static int FreePort(int not)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        return port != not ? port : FreePort(not); // the first one is still held, so this is another
     }
 
     public async ValueTask DisposeAsync()

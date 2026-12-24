@@ -37,8 +37,8 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     {
         _models = new ModelsHost(_data, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write);
-        _ = Task.Run(_api.ApplyAsync);
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain).GetAwaiter().GetResult();
+        _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
         DesktopLog.Write($"started {Version}, installed: {_updater.Installed}, window: {openWindow}");

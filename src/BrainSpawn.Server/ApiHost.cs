@@ -74,6 +74,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
 
     async Task<string?> StartAsync(int port, bool network)
     {
+        if (port == data.Settings.AppPort) return $"BrainSpawn's own window uses port {port}. Choose another port here.";
         // Asked first: Windows lets two programs share a port when one of them listens on every address and the other on this one alone.
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
         try
