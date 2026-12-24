@@ -20,7 +20,8 @@ public interface IEngine
     /// <param name="tools">What the model may ask for, as <see cref="Tools.Definition"/> writes it. Null: nothing. The caller has it done, and asks again with what came of it.</param>
     /// <param name="onCall">Gets each tool the model asks for, after its text.</param>
     /// <param name="onThought">Gets what the model reasons before it answers. Null: it is not to.</param>
-    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null);
+    /// <param name="goOn">The last message is an answer that broke off on another device: the model goes on with it.</param>
+    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false);
 
     /// <summary>Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>, which has to be here.</summary>
     /// <param name="sound">One channel, <see cref="Chat.Dictation.Rate"/> samples a second. It is handed over: nothing is left in it afterwards.</param>

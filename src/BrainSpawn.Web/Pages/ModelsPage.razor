@@ -4,13 +4,29 @@
 
 <section class="page-body">
     <h1>Models</h1>
-    <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, and only after you agree.</p>
+    @if (Brain.Takers.ToList() is { Count: > 0 } takers)
+    {
+        <label class="field" id="whose"><span>On</span>
+            <select class="select" id="models-of" value="@(Brain.Shown?.Id ?? "here")" @onchange="e => Brain.Show(e.Value as string)">
+                <option value="here">This device</option>
+                @foreach (var device in takers) { <option @key="device.Id" value="@device.Id" selected="@(device.Id == Brain.Shown?.Id)">@device.Name</option> }
+            </select>
+        </label>
+    }
+    @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" What you choose here is downloaded there.")</p> }
+    else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : ", in the background of this page"). A model is downloaded once, and only after you agree.</p> }
     <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
         <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
         <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>
         @if (Search.Searched is not null) { <button type="button" class="button" id="search-close" @onclick="Search.Close">Back to my models</button> }
     </form>
-    @if (Search.Searched is not null) { <HubResults @key="Search.Searched" /> }
+    @if (Search.Searched is not null) { <HubResults @key="@($"{Search.Searched} {Brain.Shown?.Id}")" /> }
+    else if (Brain.Shown is { Offer: { } offer })
+    {
+        <div class="card list" id="models">
+            @foreach (var model in ModelCatalogue.All.Concat(offer.Models.Concat((offer.Coming ?? []).Select(c => c.Model)).Where(m => ModelCatalogue.Known(m.Name) is null).DistinctBy(m => m.Name))) { <ModelRow @key="model.Name" Model="model" /> }
+        </div>
+    }
     else
     {
         @if (Brain.Missing is not null) { @OnOthers } @* the only ones that can answer *@
@@ -49,6 +65,16 @@
     RenderFragment OnOthers => Brain.OnOthers.Count == 0 ? @<text></text> : @<text>
         <h2>On your other devices</h2>
         <div class="card list" id="hive-models">
+            @foreach (var model in Brain.Anywhere)
+            {
+                <div class="switch" @key="model.Name" data-model="@model.Name">
+                    <span><strong>@model.Title</strong><span class="note">@Holders(model). The hive finds the fastest for each answer</span></span>
+                    <span class="actions">
+                        @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
+                        else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
+                    </span>
+                </div>
+            }
             @foreach (var model in Brain.OnOthers)
             {
                 <div class="switch" @key="model.Name" data-model="@model.Name">
@@ -61,6 +87,12 @@
             }
         </div>
     </text>;
+
+    string Holders(ModelInfo model)
+    {
+        List<string> names = [.. Brain.With(model).Select(d => d.Name), .. Brain.StateOf(model with { Name = model.NameThere }) is { Complete: true } ? new[] { "this device" } : []];
+        return "On " + (names.Count == 1 ? names[0] : string.Join(", ", names[..^1]) + " and " + names[^1]);
+    }
 
     readonly CancellationTokenSource _stop = new();
     string? _error;

@@ -4,7 +4,7 @@ using SpawnDev.AI;
 namespace BrainSpawn.Hive;
 
 /// <summary>Another device's answer as lines of JSON, as Ollama writes one: what the app reads from its own engine too.</summary>
-static class HiveLines
+public static class HiveLines
 {
     /// <summary>The line in this piece of an answer. Null when there is none. What went wrong is a line with an "error" in it.</summary>
     public static string? From(AiWireFrame frame) => frame switch

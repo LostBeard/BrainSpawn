@@ -22,7 +22,7 @@
             <div class="welcome">
                 <Avatar Of="with" Large="@true" />
                 <h1>@with.Name</h1>
-                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p> }
+                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on the fastest of your devices." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p> }
                 @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, a device of yours. It answers there, with its notes and tools.</p> }
             </div>
         }
@@ -31,7 +31,7 @@
             <div class="welcome">
                 <img src="favicon.svg" alt="" width="56" height="56" />
                 <h1>What is on your mind?</h1>
-                <p class="note" id="where">@(Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, a device of yours. What you write goes there and nowhere else." : "The model runs on this device. What you write stays here.")</p>
+                <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from the fastest of your devices that has this model. What you write goes there and nowhere else." : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, a device of yours. What you write goes there and nowhere else." : "The model runs on this device. What you write stays here.")</p>
             </div>
         }
         @foreach (var shown in Chat.Messages)
@@ -99,6 +99,7 @@
                 @foreach (var step in Chat.Steps) { <Step Of="step" /> }
                 @if (Chat.Thinking is { } thinking) { <Thought Text="@thinking" Seconds="@Chat.ThoughtFor" /> }
                 @if (Chat.Writing is { Length: > 0 } writing) { <div class="prose">@Markdown.Render(writing)</div> }
+                @if (Chat.Writer is { } writer) { <p class="note" id="writer">@writer</p> }
             </article>
         }
         @if (Chat.Asking is null && Chat.Activity is { } activity)

@@ -9,13 +9,14 @@ namespace BrainSpawn.Hive;
 /// <param name="Owner">It may add and remove devices.</param>
 /// <param name="Lends">The others may use its models.</param>
 /// <param name="LendsAssistants">And talk with its assistants.</param>
+/// <param name="TakesModels">And have it download models.</param>
 /// <param name="Elsewhere">Another tab of this browser has the hive open. Only one can.</param>
 /// <param name="Said">The last thing that happened, in a sentence, until something else is done.</param>
 /// <param name="Wrong">It was not what the user wanted.</param>
 /// <param name="Name">What this device could be called.</param>
 /// <param name="Version">Another number after every change.</param>
 public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice> Devices, HiveInvite? Invite = null, HiveJoining? Joining = null, bool Elsewhere = false, string? Said = null, bool Wrong = false, string Name = "", int Version = 0,
-    bool LendsAssistants = false);
+    bool LendsAssistants = false, bool TakesModels = false);
 
 /// <param name="Id">Its public key, in hexadecimal digits.</param>
 /// <param name="Me">It is this device.</param>
@@ -29,7 +30,13 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 /// <param name="Lends">The others may use its models. If not, it names none.</param>
 /// <param name="Models">Those for chats that are complete on it and that it can run.</param>
 /// <param name="Assistants">Those the others may talk with. Null: none.</param>
-public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null);
+/// <param name="Takes">The others may have it download models.</param>
+/// <param name="Memory">What a model may take there, in bytes. 0 when nobody knows.</param>
+/// <param name="Coming">The models it is downloading now, while the others may see to that. Null: none.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null);
+
+/// <summary>A model on its way to a device.</summary>
+public sealed record ComingModel(ModelInfo Model, DownloadState State);
 
 /// <summary>An invitation that waits for a device.</summary>
 /// <param name="Link">Opens the web app, which then asks whether to join.</param>
@@ -47,7 +54,7 @@ public sealed record HiveJoining(string? Code = null);
 /// <param name="Tracker">The hub that introduces the devices to each other.</param>
 /// <param name="Trust">What is known of changes of the owner.</param>
 /// <param name="Offers">What the others said last, by their id.</param>
-public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null, bool LendsAssistants = false);
+public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null, bool LendsAssistants = false, bool TakesModels = false);
 
 /// <summary>What the page wants of the hive, on its way to the desktop app.</summary>
 public sealed record HiveWish(string? Name = null, string? Link = null, string? Id = null, bool Yes = false);
@@ -94,10 +101,28 @@ public interface IHive
     /// <summary>Whether they may talk with its assistants, too. Those have notes and tools, so this is off until the user wants it.</summary>
     Task LendAssistantsAsync(bool lends);
 
+    /// <summary>Whether they may have it download models, too. That takes room and time here, so this is off until the user wants it.</summary>
+    Task TakeModelsAsync(bool takes);
+
+    /// <summary>Where an answer of this model is there soonest, now. An empty text is this device, another one is the id of a device, and null: nobody has it who is here.</summary>
+    /// <param name="without">Devices that have just failed.</param>
+    Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop);
+
     /// <summary>Asks another device, in Ollama's words.</summary>
     /// <param name="onLine">Gets the answer, line by line, as Ollama writes it. What went wrong there is a line with an "error" in it.</param>
     /// <exception cref="IOException">With a sentence: it is not here, or it has gone meanwhile.</exception>
     Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop);
+}
+
+/// <summary>What a device can be asked besides Ollama's own questions. An assistant's are in <see cref="AssistantDesk"/>.</summary>
+public static class HivePaths
+{
+    /// <summary>What it lends, and again whenever that changes.</summary>
+    public const string Offer = "/hive/offer";
+    /// <summary>How busy and how fast it is now.</summary>
+    public const string Work = "/hive/work";
+    /// <summary>To download a model, and to stop that.</summary>
+    public const string Take = "/hive/take", StopTaking = "/hive/stop-taking";
 }
 
 /// <summary>Where the <see cref="HiveRecord"/> is kept.</summary>
@@ -113,4 +138,7 @@ public interface IHiveRecords
 [JsonSerializable(typeof(HiveState))]
 [JsonSerializable(typeof(HiveRecord))]
 [JsonSerializable(typeof(HiveWish))]
+[JsonSerializable(typeof(DeviceWork))]
+[JsonSerializable(typeof(ModelInfo))]
+[JsonSerializable(typeof(string))]
 public sealed partial class HiveJson : JsonSerializerContext;

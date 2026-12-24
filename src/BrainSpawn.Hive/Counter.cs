@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using BrainSpawn.Brain;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
 
@@ -14,39 +15,62 @@ public interface ILender
     /// <summary>Answers a request in Ollama's words, for a model that was offered.</summary>
     /// <param name="from">The device that asks, by name.</param>
     Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop);
+
+    /// <summary>How busy and how fast it is.</summary>
+    Task<DeviceWork> WorkAsync();
+
+    /// <summary>Starts a download. What it does not know, it checks itself.</summary>
+    /// <exception cref="IOException">With a sentence: it does not fit, for example.</exception>
+    Task TakeAsync(ModelInfo model);
+
+    /// <summary>What is there of it stays, and the next start goes on from there.</summary>
+    Task StopTakingAsync(ModelInfo model);
 }
 
 /// <summary>
-/// Where another device of the hive asks for something. It gets what is listed here and nothing else: no lists of files, no downloads, and no tools but those an assistant uses
-/// for its answer. There is one of these for each device, so none can answer what another one was asked.
+/// Where another device of the hive asks for something. It gets what is listed here and nothing else: no lists of files, no tools but those an assistant uses
+/// for its answer, and downloads only where the user has allowed them. There is one of these for each device, so none can answer what another one was asked.
 /// </summary>
 /// <param name="desk">The assistants of this device. Null: it has none to lend.</param>
 /// <param name="offer">What this device offers now.</param>
 /// <param name="changed">Ends when that may have changed.</param>
 sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task<DeviceOffer>> offer, Func<Task> changed, Action<string> log) : IAiFrameChannel
 {
-    public const string Offer = "/hive/offer";
-    static readonly TimeSpan Look = TimeSpan.FromSeconds(30); // a model may have come or gone without a word
+    static readonly TimeSpan Look = TimeSpan.FromSeconds(30), LookAtDownload = TimeSpan.FromSeconds(1.5); // a model may have come or gone without a word
     static readonly HashSet<(string, string)> Open = [("POST", "/api/chat"), ("GET", "/ai/progress")];
     readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _wishes = []; // tools that wait for the user over there
 
     public async Task SendAsync(string method, string path, string? bodyJson, Action<AiWireFrame> onFrame, CancellationToken ct = default)
     {
-        if ((method, path) == ("GET", Offer)) await TellAsync(onFrame, ct);
+        if ((method, path) == ("GET", HivePaths.Offer)) await TellAsync(onFrame, ct);
         else if ((method, path) == ("POST", AssistantDesk.Allow)) Allow();
         else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
-        else if (!Open.Contains((method, path))) Refuse(404, "This is not for other devices.");
+        else if ((method, path) is ("POST", HivePaths.Take or HivePaths.StopTaking)) await TakeAsync();
+        else if ((method, path) != ("GET", HivePaths.Work) && !Open.Contains((method, path))) Refuse(404, "This is not for other devices.");
         else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
+        else if (path == HivePaths.Work) Say(JsonSerializer.Serialize(await lender.WorkAsync(), HiveJson.Default.DeviceWork));
         else if (method == "POST" && !now.Models.Any(m => m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");
         else await lender.ServeAsync(from, method, path, bodyJson, onFrame, ct);
 
         void Refuse(int status, string sentence) => onFrame(new() { T = "json", Status = status, Data = JsonSerializer.Serialize(new(sentence), CounterJson.Default.Refusal) });
 
+        void Say(string json) => onFrame(new() { T = "json", Status = 200, Data = json });
+
+        async Task TakeAsync()
+        {
+            if (await offer() is not { Takes: true }) { Refuse(403, "That device does not take models from others."); return; }
+            if (Read(HiveJson.Default.ModelInfo) is not { Name: not null, Repo: not null, File: not null } model) { Refuse(400, "This is no model."); return; }
+            try { await (path == HivePaths.Take ? lender.TakeAsync(model) : lender.StopTakingAsync(model)); }
+            catch (Exception ex) when (ex is IOException or ArgumentException) { Refuse(409, ex.Message); return; }
+            log($"hive: {from} {(path == HivePaths.Take ? "has asked for" : "has stopped")} {model.Name}");
+            Say("{}");
+        }
+
         void Allow()
         {
             if (Read(DeskJson.Default.ToolAnswer) is not { Id: { } id } answer || !_wishes.TryRemove(id, out var wish)) { Refuse(404, "Nobody waits for that any more."); return; }
             wish.TrySetResult(answer.Yes);
-            onFrame(new() { T = "json", Status = 200, Data = "{}" });
+            Say("{}");
         }
 
         async Task AssistAsync()
@@ -102,9 +126,10 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task
         while (!stop.IsCancellationRequested)
         {
             var change = changed(); // before the look: what changes during it is seen in the next one
-            var now = JsonSerializer.Serialize(await offer(), HiveJson.Default.DeviceOffer);
+            var offered = await offer();
+            var now = JsonSerializer.Serialize(offered, HiveJson.Default.DeviceOffer);
             if (now != told) onFrame(new() { T = "event", Data = told = now });
-            try { await Task.WhenAny(change, Task.Delay(Look, stop)); } catch (OperationCanceledException) { }
+            try { await Task.WhenAny(change, Task.Delay(offered.Coming is { Count: > 0 } ? LookAtDownload : Look, stop)); } catch (OperationCanceledException) { }
         }
         onFrame(new() { T = "end" });
     }

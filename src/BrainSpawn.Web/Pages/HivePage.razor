@@ -111,7 +111,7 @@
         }
         <div class="card list">
             <label class="switch">
-                <span><strong>Lend this device's models</strong><span class="note">The other devices of the hive may use them. They cannot change anything here.</span></span>
+                <span><strong>Lend this device's models</strong><span class="note">The other devices of the hive may use them. Anything more only if you allow it.</span></span>
                 <input type="checkbox" id="lend" checked="@Now.Lends" @onchange="e => TryAsync(() => Hive.LendAsync(e.Value is true))" />
             </label>
             @if (Now.Lends)
@@ -119,6 +119,10 @@
                 <label class="switch">
                     <span><strong>And its assistants</strong><span class="note">They answer the other devices with their notes and tools, which stay here. What an assistant may do without asking, it does for them, too. For the rest you are asked on the device you are using.</span></span>
                     <input type="checkbox" id="lend-assistants" checked="@Now.LendsAssistants" @onchange="e => TryAsync(() => Hive.LendAssistantsAsync(e.Value is true))" />
+                </label>
+                <label class="switch">
+                    <span><strong>And have it download models</strong><span class="note">From your phone you can fill this device with models, for example. They come from Hugging Face and need room here. Nothing can be deleted from there.</span></span>
+                    <input type="checkbox" id="take-models" checked="@Now.TakesModels" @onchange="e => TryAsync(() => Hive.TakeModelsAsync(e.Value is true))" />
                 </label>
             }
         </div>

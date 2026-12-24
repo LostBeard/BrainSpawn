@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BrainSpawn.Brain;
 using SpawnDev.AI;
 using SpawnDev.AI.Hive;
 using SpawnDev.AI.Server;
@@ -27,6 +28,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     const string HubFindsAddresses = "stun:hub.spawndev.com:3478";
     static readonly TimeSpan InviteLasts = TimeSpan.FromMinutes(10);
     const int FindingTakes = 15_000; // milliseconds after the start in which a device that is not here may just not have been found yet
+    const int ChoosingWaits = 4000; // the same, when another device could answer instead
+    static readonly TimeSpan WorkTakes = TimeSpan.FromSeconds(1.5); // whoever has not said by then how busy it is, is not there or cannot be fast
 
     /// <summary>Another device with a connection to this one.</summary>
     sealed class Neighbour(string id, SwarmSession session)
@@ -35,6 +38,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         public SwarmSession Session => session;
         public HiveAiClient Client { get; set; } = null!;
         public bool Relayed { get; set; }
+        public List<ComingModel>? Coming { get; set; }
+        public string? Kept { get; set; }
     }
 
     readonly SemaphoreSlim _turn = new(1), _writing = new(1), _looking = new(1);
@@ -69,8 +74,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 return new(_record is not null, Owns(list), _record?.Lends ?? true, _record is null || list is null ? [] : [.. list.Members.Where(m => !list.IsRevoked(m.DevicePublicKey)).Select(m =>
                 {
                     var (id, near) = (Id(m.DevicePublicKey), _near.GetValueOrDefault(Id(m.DevicePublicKey)));
-                    return new HiveDevice(id, m.Label, list.IsActiveOwner(m.DevicePublicKey), IsMe(m.DevicePublicKey), near is not null || IsMe(m.DevicePublicKey), near?.Relayed ?? false, _record.Offers?.GetValueOrDefault(id));
-                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version, _record?.LendsAssistants ?? false);
+                    return new HiveDevice(id, m.Label, list.IsActiveOwner(m.DevicePublicKey), IsMe(m.DevicePublicKey), near is not null || IsMe(m.DevicePublicKey), near?.Relayed ?? false, _record.Offers?.GetValueOrDefault(id) is { } offer ? offer with { Coming = near?.Coming } : null);
+                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version, _record?.LendsAssistants ?? false, _record?.TakesModels ?? false);
             }
         }
     }
@@ -412,22 +417,36 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         OfferChanged();
     }
 
+    public async Task TakeModelsAsync(bool takes)
+    {
+        await KeepAsync(r => r with { TakesModels = takes });
+        OfferChanged();
+    }
+
     /// <summary>A model or an assistant has come or gone here. Whoever does not say so is noticed all the same, a little later.</summary>
     public void OfferChanged() => Interlocked.Exchange(ref _offerChanged, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
 
-    /// <summary>One look serves all the others that ask in the same moment: it goes through folders.</summary>
     async Task<DeviceOffer> OfferAsync()
+    {
+        var (all, state) = (await AllAsync(), State);
+        if (!state.Lends) return new(all.Chip, false, []);
+        if (!state.LendsAssistants) all = all with { Assistants = null };
+        return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
+    }
+
+    /// <summary>Everything that this device could offer. One look serves all the others that ask in the same moment: it goes through folders.</summary>
+    async Task<DeviceOffer> AllAsync()
     {
         var since = Volatile.Read(ref _offerChanged);
         await _looking.WaitAsync();
         try
         {
-            if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > 5000)
+            if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > (known.Offer.Coming is { Count: > 0 } ? 1000 : 5000))
             {
                 var offer = await lender.OfferAsync();
                 _offer = known = (since, Environment.TickCount64, desk is null ? offer : offer with { Assistants = await desk.OfferAsync(offer) });
             }
-            return State switch { { Lends: false } => new(known.Offer.Chip, false, []), { LendsAssistants: false } => known.Offer with { Assistants = null }, _ => known.Offer };
+            return known.Offer;
         }
         finally { _looking.Release(); }
     }
@@ -460,14 +479,53 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         try
         {
             if (await one.Session.GetSelectedRouteAsync() is { IsRelayed: true }) Quietly(() => one.Relayed = true);
-            await one.Client.SendAsync("GET", Counter.Offer, null, frame =>
+            await one.Client.SendAsync("GET", HivePaths.Offer, null, frame =>
             {
                 if (frame is not { T: "event", Data: { } data } || JsonSerializer.Deserialize(data, HiveJson.Default.DeviceOffer) is not { } offer) return;
+                Quietly(() => one.Coming = offer.Coming); // that changes all the time, and is nothing to remember
+                offer = offer with { Coming = null };
+                if (JsonSerializer.Serialize(offer, HiveJson.Default.DeviceOffer) is var kept && kept == one.Kept) return;
+                one.Kept = kept;
                 _ = KeepAsync(r => r with { Offers = new(r.Offers ?? []) { [one.Id] = offer } });
             });
         }
         catch (HiveChannelClosedException) { }
         catch (Exception ex) { log($"hive: what {name} offers is unknown: {ex.Message}"); }
+    }
+
+    public async Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop)
+    {
+        var mine = without.Contains("") ? null : (await AllAsync()).Models.Find(m => m.Name == model);
+        List<(string Id, ModelInfo Model)> there;
+        while (true)
+        {
+            var state = State;
+            var others = state.Devices.Where(d => !d.Me && !without.Contains(d.Id)).Select(d => (d.Id, d.Here, Model: d.Offer?.Models.Find(m => m.Name == model))).Where(d => d.Model is not null).ToList();
+            there = [.. others.Where(d => d.Here).Select(d => (d.Id, d.Model!))];
+            var left = _entered + (mine is null && there.Count == 0 ? FindingTakes : ChoosingWaits) - Environment.TickCount64;
+            if (there.Count == others.Count || left <= 0) break;
+            await AfterAsync(state.Version, TimeSpan.FromMilliseconds(left), stop);
+            stop.ThrowIfCancellationRequested();
+        }
+        if (mine is not null) there.Insert(0, ("", mine));
+        if (there.Count < 2) return there.Count == 0 ? null : there[0].Id;
+        var work = await Task.WhenAll(there.Select(async d => (d.Id, Work: await WorkOfAsync(d.Id, stop))));
+        var known = work.Where(d => d.Work is not null).Select(d => (d.Id, d.Work!)).ToList();
+        return known.Count == 0 ? there[0].Id : HiveChoice.Of(model, there[0].Model.Bytes, known);
+    }
+
+    async Task<DeviceWork?> WorkOfAsync(string device, CancellationToken stop)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(WorkTakes);
+        try
+        {
+            if (device.Length == 0) return await lender.WorkAsync().WaitAsync(limit.Token);
+            DeviceWork? work = null;
+            await AskAsync(device, "GET", HivePaths.Work, null, line => work = JsonSerializer.Deserialize(line, HiveJson.Default.DeviceWork), limit.Token).WaitAsync(limit.Token);
+            return work is { Loaded: not null, Speeds: not null } ? work : null; // an older one does not know the question
+        }
+        catch (Exception ex) when (!stop.IsCancellationRequested && ex is OperationCanceledException or IOException or JsonException) { return null; }
     }
 
     public async Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop)

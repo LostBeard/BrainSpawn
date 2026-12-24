@@ -30,9 +30,9 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         _ => null,
     };
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(OllamaWords.Question(model.Name, messages, options, onThought is not null, tools), Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn), Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);

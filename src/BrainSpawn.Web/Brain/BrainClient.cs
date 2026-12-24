@@ -47,24 +47,83 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>Models on the other devices of the hive, also on those that are not connected just now.</summary>
     public IReadOnlyList<ModelInfo> OnOthers { get; private set; } = [];
 
+    /// <summary>Those that several devices have, this one included: the hive finds the fastest for each answer.</summary>
+    public IReadOnlyList<ModelInfo> Anywhere { get; private set; } = [];
+
+    /// <summary>Whether it is on this device, and could answer.</summary>
+    bool IsOurs(string name) => Missing is null && StateOf(name) is { Complete: true, TooLarge: false };
+
+    /// <summary>The other devices that have it.</summary>
+    public IEnumerable<HiveDevice> With(ModelInfo model) => hive.State.Devices.Where(d => !d.Me && d.Offer?.Models.Exists(m => m.Name == model.NameThere) == true);
+
     /// <summary>The other device that has a model. Null when it is on this one.</summary>
     public HiveDevice? Place(ModelInfo model) => model.On is { } id ? hive.State.Devices.Find(d => d.Id == id) : null;
 
     /// <summary>It is on this device, or on one that is connected.</summary>
-    public bool IsHere(ModelInfo model) => model.On is null || Place(model) is { Here: true };
+    public bool IsHere(ModelInfo model) => model.On is null || (model.IsAnywhere ? IsOurs(model.NameThere) || With(model).Any(d => d.Here) : Place(model) is { Here: true });
 
-    public ModelInfo? Find(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).Concat(OnOthers).FirstOrDefault(m => m.Name == name);
+    public ModelInfo? Find(string? name) => ModelInfo.AnywhereName(name) is { } wherever ? Anywhere.FirstOrDefault(m => m.Name == name) ?? (Ours(wherever) ?? OnOthers.FirstOrDefault(m => m.NameThere == wherever))?.Anywhere // one of its devices may be gone just now
+        : Ours(name) ?? OnOthers.FirstOrDefault(m => m.Name == name);
+
+    ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).FirstOrDefault(m => m.Name == name);
 
     void OnHive()
     {
         OnOthers = [.. hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Models ?? []).Select(m => m.At(d.Id, d.Name)))];
+        FindAnywhere();
         FindChosen();
         Changed?.Invoke();
     }
 
-    public ModelState? StateOf(ModelInfo model) => _states.GetValueOrDefault(model.Name);
+    void FindAnywhere() => Anywhere = [.. OnOthers.GroupBy(m => m.NameThere).Where(g => g.Count() > 1 || IsOurs(g.Key))
+        .Select(g => g.First().Anywhere with { LongestChat = g.Select(m => m.LongestChat).Concat(StateOf(g.Key) is { Chat: > 0 } here ? [here.Chat] : []).Min() })];
 
-    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model)?.TooLarge ?? (Memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > Memory));
+    ModelState? StateOf(string name) => _states.GetValueOrDefault(name);
+    public ModelState? StateOf(ModelInfo model) => StateOf(model.Name);
+
+    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model)?.TooLarge ?? IsTooLarge(model, Memory));
+
+    static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
+
+    // ------------------------------------------------------------------ models on their way to another device
+
+    string? _shown;
+
+    /// <summary>The other devices that this one may have download models.</summary>
+    public IEnumerable<HiveDevice> Takers => hive.State.Devices.Where(d => d is { Me: false, Here: true, Offer.Takes: true });
+
+    /// <summary>The one whose models are looked at. Null: this device.</summary>
+    public HiveDevice? Shown => Takers.FirstOrDefault(d => d.Id == _shown);
+
+    public void Show(string? device)
+    {
+        _shown = device;
+        Changed?.Invoke();
+    }
+
+    /// <summary>What there is of a model on the device that is looked at.</summary>
+    public ModelState? StateThere(ModelInfo model)
+    {
+        if (Shown is not { Offer: { } offer }) return StateOf(model);
+        if (offer.Models.Find(m => m.Name == model.Name) is { } there) return new(model.Name, there.Bytes, true, true, Chat: there.LongestChat);
+        return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Bytes, false, true, Download: coming.State) : null;
+    }
+
+    public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory) : TooLarge(model);
+
+    /// <summary>The model as it is used from here.</summary>
+    public ModelInfo There(ModelInfo model) => Shown is { } device ? model.At(device.Id, device.Name) : model;
+
+    async Task TellAsync(HiveDevice device, string path, ModelInfo model)
+    {
+        string? wrong = null;
+        await hive.AskAsync(device.Id, "POST", path, JsonSerializer.Serialize(model, HiveJson.Default.ModelInfo), line =>
+        {
+            using var json = JsonDocument.Parse(line);
+            if (json.RootElement.TryGetProperty("error", out var error)) wrong = error.ToString();
+        }, default);
+        if (wrong is not null) throw new IOException(wrong);
+    }
 
     /// <summary>Whether a model is being downloaded, or waits for that.</summary>
     public bool Downloading => _states.Values.Any(s => s.Download is { Error: null });
@@ -155,14 +214,47 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         }
     }
 
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null) =>
-        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall) : engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall);
+    /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null) =>
+        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false);
 
-    async Task<string> AskOtherAsync(string device, ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall)
+    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn) =>
+        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn);
+
+    ModelInfo? _place; // of the answer that is being written
+
+    /// <summary>Asks the fastest device. When that one goes away or fails, the next one goes on where its text ends.</summary>
+    async Task<string> AskAnywhereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, Action<ModelInfo>? onPlace)
+    {
+        var (failed, text, called, last) = (new List<string>(), new System.Text.StringBuilder(), false, (Exception?)null);
+        while (true)
+        {
+            _place = null;
+            if (await hive.ChooseAsync(model.NameThere, failed, stop) is not { } device)
+                throw last ?? new IOException("None of the devices that have this model is connected. Open BrainSpawn on one of them, or choose another model.");
+            var there = _place = device.Length == 0 ? Ours(model.NameThere) ?? throw new IOException("This device does not have the model any more.")
+                : OnOthers.FirstOrDefault(m => m.On == device && m.NameThere == model.NameThere) ?? throw new IOException("That model is no longer on the other device.");
+            onPlace?.Invoke(there);
+            var goOn = text.Length > 0;
+            try
+            {
+                return await AskThereAsync(there, goOn ? [.. messages, new("assistant", text.ToString())] : messages, options, onThought, piece => { text.Append(piece); onText(piece); }, onUsage, stop, tools,
+                    onCall is null ? null : call => { called = true; onCall(call); }, goOn);
+            }
+            catch (Exception ex) when (!stop.IsCancellationRequested && !called)
+            {
+                Console.WriteLine($"[hive] {there.Title} did not finish: {ex.Message}");
+                last = ex;
+                failed.Add(device);
+            }
+        }
+    }
+
+    async Task<string> AskOtherAsync(string device, ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn)
     {
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         Exception? wrong = null;
-        await hive.AskAsync(device, "POST", "/api/chat", OllamaWords.Question(model.NameThere, messages, options, onThought is not null, tools), line =>
+        await hive.AskAsync(device, "POST", "/api/chat", OllamaWords.Question(model.NameThere, messages, options, onThought is not null, tools, goOn), line =>
         {
             try { if (wrong is null) answer.Read(line); }
             catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the lines
@@ -201,6 +293,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync(ModelInfo model)
     {
+        if (model.IsAnywhere)
+        {
+            if (_place is null) return ("Looking for the fastest device", -1);
+            model = _place;
+        }
         if (model.On is { } device)
         {
             if (Place(model) is not { Here: true } place) return ($"Looking for {Place(model)?.Name ?? "the other device"}", -1);
@@ -232,6 +329,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         _states = await engine.OnDeviceAsync();
         Added = [.. _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>()];
         FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
+        FindAnywhere();
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
         FindChosen();
         Changed?.Invoke();
@@ -244,9 +342,13 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         else if (Find(_chosen.Name) is null) _chosen = ModelCatalogue.Default;
     }
 
-    /// <summary>Starts the download the user has just asked for, of one of our models or of another one from Hugging Face. Throws an <see cref="IOException"/> with a sentence when it cannot.</summary>
+    /// <summary>
+    /// Starts the download the user has just asked for, of one of our models or of another one from Hugging Face, on the device that is looked at. Throws an <see cref="IOException"/>
+    /// with a sentence when it cannot.
+    /// </summary>
     public async Task DownloadAsync(ModelInfo model)
     {
+        if (Shown is { } other) { await TellAsync(other, HivePaths.Take, model); return; }
         if (ModelCatalogue.Known(model.Name) is null) await engine.AddAsync(model);
         if (await ShortOfRoomAsync(model) is { } shortage) { await OnDeviceAsync(); throw new IOException(shortage); }
         Agree(model);
@@ -256,6 +358,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     public async Task StopDownloadAsync(ModelInfo model)
     {
+        if (Shown is { } other) { await TellAsync(other, HivePaths.StopTaking, model); return; }
         await engine.StopDownloadAsync(model);
         await OnDeviceAsync();
     }

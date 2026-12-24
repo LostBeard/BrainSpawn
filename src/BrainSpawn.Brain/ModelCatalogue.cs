@@ -16,6 +16,8 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 {
     [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<string> Files => [File, .. MoreFiles ?? []];
 
+    const string AnyDevice = "*";
+
     /// <summary>The device of the hive that has it, by its id. Null: this one.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? On { get; init; }
 
@@ -24,6 +26,20 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     /// <summary>The same model on another device. Both may have it, so it needs a name of its own.</summary>
     public ModelInfo At(string device, string deviceName) => this with { On = device, Name = $"{Name}@{device[..8]}", Title = $"{Title} on {deviceName}" };
+
+    /// <summary>The same model, wherever in the hive the answer is there soonest.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public ModelInfo Anywhere => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };
+
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsAnywhere => On == AnyDevice;
+
+    /// <summary>The name of the model itself, when this is the name of one that may be anywhere. Otherwise null.</summary>
+    public static string? AnywhereName(string? name) => name?.EndsWith("@" + AnyDevice, StringComparison.Ordinal) == true ? name[..^2] : null;
+
+    /// <summary>It is one file of Hugging Face, and its name says so. What another program or device wants to have added is not always one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsFromHub => Bytes > 0 && MoreFiles is null && File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+        && Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) && Plain(Repo) && Plain(File) && Repo.Split('/') is [{ Length: > 0 }, { Length: > 0 }];
+
+    static bool Plain(string path) => path.IndexOfAny(['\\', ':', '?', '#']) < 0 && path.Split('/').All(part => part is not ("" or "." or ".."));
 
     public string Size => InWords(Bytes);
 

@@ -243,6 +243,98 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
         });
     }
 
+    /// <summary>From the phone, with a model nobody has yet.</summary>
+    [Fact]
+    public async Task A_phone_has_the_pc_download_a_model_and_chats_with_it()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var phone = await OpenAsync(site, hub, phone: true, chip: false);
+        await TellingAsync(pc, phone, async () =>
+        {
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, phone, "The phone");
+            await HereAsync(phone.Page, "The PC");
+            await GoAsync(phone.Page, "#/models");
+            await phone.Page.Locator("#models").WaitForAsync();
+            await Assertions.Expect(phone.Page.Locator("#models-of")).ToHaveCountAsync(0);
+            await Assertions.Expect(pc.Page.Locator("#take-models")).Not.ToBeCheckedAsync(); // not before the user wants it
+            await pc.Page.Locator("#take-models").CheckAsync();
+            await pc.ShotAsync("hive-take-models-desktop");
+
+            await phone.Page.Locator("#models-of").WaitForAsync(new() { Timeout = 30_000 });
+            await phone.Page.Locator("#models-of").SelectOptionAsync("The PC");
+            await Assertions.Expect(phone.Page.Locator(".lead")).ToContainTextAsync("These run on The PC");
+            var toy = phone.Page.Locator($"#models [data-model='{Toy}']");
+            await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "no");
+            await phone.ShotAsync("hive-models-of-pc-phone");
+            await toy.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+            await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
+            await Assertions.Expect(toy).ToContainTextAsync("on The PC");
+            await Assertions.Expect(toy.GetByRole(AriaRole.Button, new() { Name = "Delete" })).ToHaveCountAsync(0); // that is for the user of the PC
+            await Assertions.Expect(toy).ToContainTextAsync("In use"); // by itself: the phone cannot run any, and the hive has no other
+            await toy.ScrollIntoViewIfNeededAsync();
+            await phone.ShotAsync("hive-model-on-pc-phone");
+            await GoAsync(phone.Page, "#/");
+            await Assertions.Expect(phone.Page.Locator("#model option:checked")).ToHaveTextAsync("Story toy on The PC");
+            await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
+            await phone.Page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+
+            await GoAsync(phone.Page, "#/models");
+            await Assertions.Expect(phone.Page.Locator("#models-of option:checked")).ToHaveTextAsync("The PC");
+            await pc.Page.Locator("#take-models").UncheckAsync();
+            await Assertions.Expect(phone.Page.Locator("#models-of")).ToHaveCountAsync(0, new() { Timeout = 30_000 });
+            await Assertions.Expect(phone.Page.Locator(".lead")).ToContainTextAsync("These run on this device");
+            phone.AssertClean();
+            pc.AssertClean();
+        });
+    }
+
+    /// <summary>Two devices have the model. The one that writes goes away in the middle of it.</summary>
+    [Fact]
+    public async Task An_answer_goes_on_when_its_device_goes_away()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var laptop = await OpenAsync(site, hub);
+        await using var phone = await OpenAsync(site, hub, phone: true, chip: false);
+        await TellingAsync(pc, phone, async () =>
+        {
+            await DownloadToyAsync(pc.Page);
+            await DownloadToyAsync(laptop.Page);
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, laptop, "The laptop");
+            await LetInAsync(pc, phone, "The phone");
+            await HereAsync(phone.Page, "The PC");
+            await HereAsync(phone.Page, "The laptop");
+            await GoAsync(phone.Page, "#/");
+            await phone.Page.Locator("#model").SelectOptionAsync(new SelectOptionValue { Label = "Story toy, fastest device" }, new() { Timeout = 30_000 });
+            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("Each answer comes from the fastest of your devices that has this model. What you write goes there and nowhere else.");
+            await phone.ShotAsync("hive-fastest-empty-phone");
+            await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
+            await phone.Page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Page.Locator(".writing .prose")).ToHaveTextAsync(new Regex("\\w+ \\w+ \\w+"), new() { Timeout = 90_000 });
+            var first = await phone.Page.Locator("#writer").InnerTextAsync();
+            var begun = await phone.Page.Locator(".writing .prose").InnerTextAsync();
+            var (gone, next) = first == "Story toy on The PC" ? (pc, "The laptop") : (laptop, "The PC");
+            await gone.Page.CloseAsync();
+            Assert.Matches("^Story toy on The (PC|laptop)$", first);
+            await Assertions.Expect(phone.Page.Locator("#writer")).ToHaveTextAsync($"Story toy on {next}", new() { Timeout = 60_000 });
+            await phone.ShotAsync("hive-fastest-next-phone");
+            await Assertions.Expect(phone.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(phone.Page.Locator(".message.assistant")).ToContainTextAsync($"Story toy on {next}");
+            Assert.StartsWith(begun, await phone.Page.Locator(".message.assistant .prose").InnerTextAsync());
+            await phone.ShotAsync("hive-fastest-phone");
+
+            await GoAsync(phone.Page, "#/models");
+            await Assertions.Expect(phone.Page.Locator($"[data-model='{Toy}@*']")).ToContainTextAsync("and The"); // both are still known
+            await phone.Page.Locator("#hive-models").ScrollIntoViewIfNeededAsync();
+            await phone.ShotAsync("hive-fastest-models-phone");
+            phone.AssertClean();
+        });
+    }
+
     static readonly LocatorAssertionsToContainTextOptions Texts = new() { Timeout = 30_000 };
 
     [Fact]

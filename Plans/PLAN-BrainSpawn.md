@@ -240,7 +240,9 @@ Steps, each with tests over real connections:
    PC; a Galaxy S25 and a Pixel 9 lend their own models as well. The connections were direct.
 3. **Done:** assistants of another device (`AssistantDesk`). The whole answer is made where the assistant lives, with its instructions, notes and tools; only the chat goes there, and text,
    steps and the question "may it use this?" come back. Off until its user turns it on. One loop (`Turn`) serves this and the device's own chats.
-4. Put a model on another device from here, and let the hive choose where a question goes (SpawnDev.Hive's planner).
+4. **Done:** a device downloads a model for another one, where its user has allowed that with a switch of its own. "Fastest device" in the choice of models has the hive find the
+   device for each answer: SpawnDev.Hive's planner decides on the device that asks, from how busy and how fast the others say they are. When one goes away during an answer, the next one
+   goes on where it stopped.
 5. The hive's models for other programs, through the desktop app's Ollama address.
 6. A second owner, so that a hive survives the loss of the first. Waits for SpawnDev.Swarm: a new device refuses a list that a second owner has signed (0.3.16, reported).
 

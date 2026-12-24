@@ -14,6 +14,12 @@
 }
 }
 
+@if (On is null && Brain.Anywhere.Count > 0)
+{
+    <optgroup label="The hive chooses the device">
+        @foreach (var model in Brain.Anywhere) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
+    </optgroup>
+}
 @if (Brain.OnOthers.Any(Fits))
 {
     <optgroup label="On your other devices">

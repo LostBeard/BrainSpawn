@@ -206,10 +206,13 @@ public sealed class HiveTests
             await laptop.Hive.AskAsync(id, method, path, body, lines.Add, default);
             return Assert.Single(lines);
         }
-        foreach (var (method, path) in new[] { ("GET", "/api/tags"), ("POST", "/api/pull"), ("DELETE", "/api/delete"), ("GET", "/hive/other"), ("POST", "/v1/chat/completions"), ("GET", "/ai/progress?x=1"), ("POST", "/ai/hive/load") })
+        foreach (var (method, path) in new[] { ("GET", "/api/tags"), ("POST", "/api/pull"), ("DELETE", "/api/delete"), ("GET", "/hive/other"), ("POST", HivePaths.Work), ("GET", HivePaths.Take), ("POST", "/v1/chat/completions"), ("GET", "/ai/progress?x=1"), ("POST", "/ai/hive/load") })
             Assert.Equal("{\"error\":\"This is not for other devices.\"}", await TryAsync(method, path, method == "GET" ? null : $$"""{"model":"{{Toy}}"}"""));
         Assert.StartsWith("ERROR That model is no longer on the other device", await laptop.AskAsync(pc, model: "qwen3:0.6b-q8_0")); // and it is not fetched
         Assert.Single((await pc.Models.Brain.StateAsync()).Models, m => m.Bytes > 0 || m.Download is not null);
+        // An adapter can be a folder. The engine does not open one because a question names it, and that has to stay so.
+        foreach (var adapter in new[] { "\"C:\\\\Windows\"", "{\"path\":\"nothing-there\"}" })
+            Assert.Contains("does not swap adapters per request", await TryAsync("POST", "/api/chat", $$$"""{"model":"{{{Toy}}}","adapter":{{{adapter}}},"messages":[{"role":"user","content":"Once"}],"stream":false,"options":{"num_predict":2}}"""));
 
         await pc.Hive.LendAsync(false);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false, Models.Count: 0 }, "the end of the lending");
@@ -218,6 +221,113 @@ public sealed class HiveTests
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: true, Models.Count: 1 }, "the lending");
         Assert.True(await pc.Models.Brain.DeleteAsync(Toy));
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: true, Models.Count: 0 }, "the end of the model");
+    }
+
+    static ModelInfo Foreign(string file = "Small-Q8_0.gguf", long bytes = 1_000_000) => new("hf.co/someone/Small-GGUF:Q8_0", "Small Q8_0", "", bytes, "someone/Small-GGUF", file, 640);
+
+    /// <summary>A download takes room and time there, so it has its own switch.</summary>
+    [Fact]
+    public async Task A_device_downloads_a_model_for_another_only_when_its_user_wants_that()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        async Task<string> TellAsync(string path, ModelInfo model)
+        {
+            var said = "";
+            await laptop.Hive.AskAsync(laptop.Sees(pc)!.Id, "POST", path, JsonSerializer.Serialize(model, HiveJson.Default.ModelInfo), line => said += line, default);
+            return said;
+        }
+        async Task<ModelState[]> HereAsync() => [.. (await pc.Models.Brain.StateAsync()).Models.Where(m => m.Bytes > 0 || m.Download is not null || m.Other is not null)];
+        var toy = ModelCatalogue.Find(Toy)!;
+        Assert.False(laptop.Sees(pc)!.Offer!.Takes);
+        Assert.Contains("does not take models", await TellAsync(HivePaths.Take, toy));
+        Assert.Empty(await HereAsync());
+
+        await pc.Hive.TakeModelsAsync(true);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Takes: true, Memory: > 100_000_000 }, "the PC's readiness");
+        Assert.Contains("too large for the memory", await TellAsync(HivePaths.Take, Foreign(bytes: 900_000_000_000)));
+        foreach (var file in new[] { "../../elsewhere.gguf", "/elsewhere.gguf", "..\\elsewhere.gguf", "a.exe", "https://example.com/a.gguf" }) Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign(file)));
+        Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign() with { Repo = "../x" }));
+        Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign() with { Name = "small" }));
+        Assert.Empty(await HereAsync()); // nothing of that is left
+
+        Assert.Equal("{}", await TellAsync(HivePaths.Take, toy with { Repo = "someone/else", File = "other.gguf" })); // of ours, only the name counts
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Models.Exists(m => m.Name == Toy), "the model on the PC");
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Coming is null or [], "the end of the download");
+        Assert.NotEmpty(await laptop.AskAsync(pc, words: 5));
+
+        // One that is nowhere: what is wrong is said to whoever has asked, and it can be put away from there.
+        Assert.Equal("{}", await TellAsync(HivePaths.Take, Foreign()));
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Coming is [{ Model.Name: "hf.co/someone/Small-GGUF:Q8_0", State.Error: not null }], "the failure of the download");
+        Assert.Equal("{}", await TellAsync(HivePaths.StopTaking, Foreign()));
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Coming is null or [], "the end of it");
+
+        await pc.Hive.TakeModelsAsync(false);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Takes: false, Coming: null }, "the end of that");
+        Assert.Contains("does not take models", await TellAsync(HivePaths.StopTaking, toy));
+    }
+
+    static DeviceWork Work(double power = 1, int waiting = 0, bool loaded = false, double? speed = null) => new(power, waiting, loaded ? ["m"] : [], speed is { } s ? new() { ["m"] = s } : []);
+
+    [Fact]
+    public void The_device_with_the_soonest_answer_is_chosen()
+    {
+        static string Choose(DeviceWork a, DeviceWork b, long bytes = 1_800_000_000)
+        {
+            var chosen = HiveChoice.Of("m", bytes, [("a", a), ("b", b)]);
+            Assert.Equal(chosen, HiveChoice.Of("m", bytes, [("b", b), ("a", a)])); // whoever is named first
+            return chosen;
+        }
+        Assert.Equal("b", Choose(Work(speed: 5), Work(speed: 50)));
+        Assert.Equal("b", Choose(Work(power: 0.2), Work(power: 1)));
+        Assert.Equal("b", Choose(Work(power: 0.2), Work(speed: 5))); // a slow PC that was measured, before a phone that was not
+        Assert.Equal("b", Choose(Work(speed: 20), Work(speed: 20, loaded: true)));
+        Assert.Equal("a", Choose(Work(speed: 100), Work(speed: 5, loaded: true))); // loading it is worth it
+        Assert.Equal("b", Choose(Work(speed: 20, waiting: 2), Work(speed: 10)));
+        Assert.Equal("a", Choose(Work(speed: 50, waiting: 2), Work(speed: 10)));
+    }
+
+    [Fact]
+    public async Task The_hive_finds_a_device_for_an_answer_and_another_one_goes_on_with_it()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, toy: true);
+        await using var laptop = new Device("The laptop", hub, toy: true);
+        await using var tablet = new Device("The tablet", hub);
+        await LetInAsync(pc, laptop);
+        await LetInAsync(pc, tablet);
+        await tablet.UntilAsync(s => s.Devices.Count(d => d is { Here: true, Offer.Models.Count: 1 }) == 2, "both with a model");
+        var (first, second) = (tablet.Sees(pc)!.Id, tablet.Sees(laptop)!.Id);
+        Task<string?> ChooseAsync(Device by, params string[] without) => by.Hive.ChooseAsync(Toy, without, default);
+        Assert.Contains(await ChooseAsync(tablet), new[] { first, second });
+        Assert.Equal(second, await ChooseAsync(tablet, first));
+        Assert.Equal(first, await ChooseAsync(tablet, second));
+        Assert.Null(await ChooseAsync(tablet, first, second)); // it has no model itself
+        Assert.Equal("", await ChooseAsync(pc, second));
+        Assert.Equal(second, await ChooseAsync(pc, ""));
+        Assert.Null(await tablet.Hive.ChooseAsync("qwen3:0.6b-q8_0", [], default));
+
+        // An answer that broke off after a few words is the same as one in one piece.
+        var whole = await tablet.AskAsync(pc, words: 60);
+        var part = whole[..(whole.Length / 2)];
+        var rest = new System.Text.StringBuilder();
+        var answer = new OllamaWords.Answer(null, piece => rest.Append(piece), _ => { }, null);
+        await tablet.Hive.AskAsync(second, "POST", "/api/chat", OllamaWords.Question(Toy, [new("user", "Once upon a time"), new("assistant", part)], new() { MaxOutputTokens = 60, Temperature = 0 }, false, null, goOn: true), line => answer.Read(line), default);
+        Assert.StartsWith(whole[part.Length..], rest.ToString());
+
+        // Whoever is busy is not asked, if there is another one.
+        var (busy, over) = (new TaskCompletionSource(), new CancellationTokenSource());
+        var long_ = tablet.Hive.AskAsync(first, "POST", "/api/chat", $$$"""{"model":"{{{Toy}}}","messages":[{"role":"user","content":"Once"}],"options":{"num_predict":2000,"temperature":0}}""", _ => busy.TrySetResult(), over.Token);
+        await busy.Task.WaitAsync(Long);
+        Assert.Equal(second, await ChooseAsync(tablet));
+        over.Cancel();
+        try { await long_; } catch (OperationCanceledException) { }
+
+        await pc.Hive.LendAsync(false);
+        await tablet.UntilAsync(_ => tablet.Sees(pc)!.Offer is { Lends: false }, "the end of the lending");
+        Assert.Equal(second, await ChooseAsync(tablet));
     }
 
     [Fact]

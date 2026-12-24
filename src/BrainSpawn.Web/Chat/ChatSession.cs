@@ -97,6 +97,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public ToolQuestion? Asking { get; private set; }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
+
+    /// <summary>The model that writes, with its device, when the hive has chosen that.</summary>
+    public string? Writer { get; private set; }
     public string? Error { get; private set; }
     /// <summary>What the assistant has noted since the last question.</summary>
     public IReadOnlyList<AiMemoryEntry> Noted => _chat.Noted.Count == 0 ? [] : [.. Members.SelectMany(m => book.Of(m.Id)).Where(e => _chat.Noted.Contains(e.Id)).DistinctBy(e => e.Text)];
@@ -282,9 +285,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var choices = (who?.Choices ?? settings.Choices) with { Think = group is null ? Think : who!.Choices.Think };
         var (thought, clock, seconds, failed, steps) = (new StringBuilder(), new Stopwatch(), 0, false, new List<ToolStep>());
         double? speed = null;
+        var at = model; // with its device, once that is known
         using var one = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); // ends this answer, and the others still get their turn
         string Own() => group is null ? text.ToString().Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
-        (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, ("Starting", -1), []);
+        (Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, null, ("Starting", -1), []);
         Changed?.Invoke();
         var watching = WatchAsync(model, stop, () => text.Length > 0 || thought.Length > 0, one.Token);
         void Show(Action change) { if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
@@ -362,7 +366,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             {
                 var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first) : GroupTalk.Told(who!, first, members, group.About, heard);
                 end = await Turn.RunAsync(messages, given,
-                    (offered, onCall) => brain.AskAsync(model, messages, options, choices.Thinks(model) ? OnThought : null, OnText, u => speed = u.DecodeTokensPerSecond, one.Token, offered, onCall),
+                    (offered, onCall) => brain.AskAsync(model, messages, options, choices.Thinks(model) ? OnThought : null, OnText, u => speed = u.DecodeTokensPerSecond, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }),
                     async call =>
                     {
                         var step = await Turn.UseAsync(toolBox, who!, given, AgreedOf(chat, who!), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
@@ -383,8 +387,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         one.Cancel(); // ends the watching too
         await watching;
         var mine = _chat == chat; // the user may have opened another chat meanwhile
-        var (answer, title) = (Own(), group is null ? model.Title : $"{who!.Name} ({model.Title})");
-        if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(model, speed, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null,
+        var (answer, title) = (Own(), group is null ? at.Title : $"{who!.Name} ({at.Title})");
+        if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(at, speed, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null,
             By: group is null ? null : who!.Id, Name: group is null ? null : who!.Name), question);
         else if (instead is { } before) chat.Tree.EndAt(before);
         if (answer.Length > 0 && !failed && group is not null) chat.Turns.RemoveAt(0);
@@ -400,7 +404,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         if (mine) (Writing, Thinking, Activity, Steps) = (null, null, null, []);
         Changed?.Invoke();
         await SaveAsync(chat);
-        _model = model;
+        _model = at;
         return complete;
     }
 

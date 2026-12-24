@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text;
+using BrainSpawn.Brain;
 using BrainSpawn.Hive;
 using SpawnDev.SpawnJS;
 
@@ -62,6 +63,15 @@ public sealed class DesktopHive : IHive, IDisposable
     public Task RemoveAsync(string id) => WishAsync("remove", new(Id: id));
     public Task LendAsync(bool lends) => WishAsync("lend", new(Yes: lends));
     public Task LendAssistantsAsync(bool lends) => WishAsync("lend-assistants", new(Yes: lends));
+
+    public Task TakeModelsAsync(bool takes) => WishAsync("take-models", new(Yes: takes));
+
+    public async Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop)
+    {
+        using var response = await _http.PostAsJsonAsync("brain/hive/choose?model=" + Uri.EscapeDataString(model), [.. without], BrainJson.Default.ListString, stop);
+        if (!response.IsSuccessStatusCode) throw new IOException($"The app answered {(int)response.StatusCode}.");
+        return await response.Content.ReadFromJsonAsync(HiveJson.Default.String, stop);
+    }
 
     async Task WishAsync(string what, HiveWish wish)
     {

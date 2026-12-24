@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BrainSpawn.Brain;
+using BrainSpawn.Hive;
 using BrainSpawn.Web.Device;
 using BrainSpawn.Web.Services;
 using SpawnDev.AI;
@@ -63,10 +64,33 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false)
+    {
+        var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
+        Exception? wrong = null;
+        await ServeAsync(model, "/api/chat", OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn), frame =>
+        {
+            try { if (wrong is null && HiveLines.From(frame) is { } line) answer.Read(line); }
+            catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the frames
+        }, stop);
+        if (wrong is not null) throw wrong;
+        return answer.Reason ?? (stop.IsCancellationRequested ? "stop" : throw new HttpRequestException("The answer broke off."));
+    }
+
+    /// <summary>What this page and the other devices of the hive have asked.</summary>
+    public WorkLog Work { get; } = new();
+
+    /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
+    public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
         await IntroduceAsync(model);
-        return await worker.ChatStreamAsync(model.Name, messages, options, onText, tools, stop, onUsage, onThought is not null, onThought, onCall);
+        using var question = Work.Begin(model.Name);
+        var measured = new OllamaWords.Answer(null, _ => { }, usage => Work.Measured(model.Name, usage), null);
+        await worker.SendAsync("POST", path, body, frame =>
+        {
+            if (frame is { T: "event", Data: { } data } && data.Contains("\"eval_duration\"")) measured.Read(data);
+            onFrame(frame);
+        }, stop);
     }
 
     /// <summary>The worker knows our own models from its start. Of the added ones it has to be told, and again after it has been restarted.</summary>

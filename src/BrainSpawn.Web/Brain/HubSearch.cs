@@ -100,7 +100,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>The one to take without thinking: of small models the one with 8 bits, which cost little there and answer better, otherwise the usual 4 bits.</summary>
     public ModelInfo? Best(IReadOnlyList<ModelInfo> files)
     {
-        ModelInfo? Of(string quantization) => files.FirstOrDefault(m => m.File.Contains(quantization, StringComparison.OrdinalIgnoreCase) && !brain.TooLarge(m));
+        ModelInfo? Of(string quantization) => files.FirstOrDefault(m => m.File.Contains(quantization, StringComparison.OrdinalIgnoreCase) && !brain.TooLargeThere(m));
         return Of("Q8_0") is { Bytes: < 1_000_000_000 } small ? small : Of("Q4_K_M");
     }
 }

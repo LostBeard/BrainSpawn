@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BrainSpawn.Brain;
 using BrainSpawn.Hive;
+using BrainSpawn.Web.Device;
 using BrainSpawn.Web.Services;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
@@ -22,16 +23,17 @@ public sealed class PageHive : IHive
     readonly HiveTabLeadership _tabs;
     readonly HiveHome _home;
 
-    public PageHive(SpawnJSRuntime js, WorkerEngine engine, AiWorkerClient worker, LocalStore store, IAssistantStore assistants, MemoryBook book, IToolBox tools)
+    public PageHive(SpawnJSRuntime js, WorkerEngine engine, AiWorkerClient worker, DeviceFit device, LocalStore store, IAssistantStore assistants, MemoryBook book, IToolBox tools)
     {
         static void Log(string line) => Console.WriteLine("[brain] " + line);
-        var lender = new PageLender(engine, worker);
+        var lender = new PageLender(engine, worker, device);
         var desk = new AssistantDesk(assistants, book, tools, lender, Log);
         _tabs = new("brainspawn-hive", js);
         _home = new(new BrowserWASMCrypto(js), new StoredHive(store), lender, desk, "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), Log, store.Get(HubKey));
         if (!js.IsWindow) return;
         _home.Changed += () => Changed?.Invoke();
         engine.ModelsChanged += _home.OfferChanged;
+        lender.ModelsChanged += _home.OfferChanged;
         desk.Changed += _home.OfferChanged;
         _tabs.Releasing += _home.StopAsync;
         _tabs.Changed += () => _ = LookAsync();
@@ -88,6 +90,14 @@ public sealed class PageHive : IHive
     public Task RemoveAsync(string id) => LeadingAsync(() => _home.RemoveAsync(id));
     public Task LendAsync(bool lends) => LeadingAsync(() => _home.LendAsync(lends));
     public Task LendAssistantsAsync(bool lends) => LeadingAsync(() => _home.LendAssistantsAsync(lends));
+    public Task TakeModelsAsync(bool takes) => LeadingAsync(() => _home.TakeModelsAsync(takes));
+
+    public async Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop)
+    {
+        await LeadAsync();
+        return await _home.ChooseAsync(model, without, stop);
+    }
+
     public Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop) => LeadingAsync(() => _home.AskAsync(device, method, path, body, onLine, stop));
 
     /// <summary>What this browser needs to be in its hive again. Nothing of it is secret: the key is in the browser's own store and cannot be read.</summary>
@@ -108,25 +118,46 @@ public sealed class PageHive : IHive
 }
 
 /// <summary>What this browser lends to the hive.</summary>
-sealed class PageLender(WorkerEngine engine, AiWorkerClient worker) : ILender
+sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit device) : ILender
 {
     public async Task<DeviceOffer> OfferAsync()
     {
         if (await engine.LookAsync() is { Missing: not null }) return new(null, true, []);
         var here = await engine.OnDeviceAsync();
         return new(null, true, [.. ModelCatalogue.All.Concat(here.Values.Select(s => s.Other).OfType<ModelInfo>()).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true })
-            .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })]);
+            .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })],
+            Takes: true, Coming: [.. here.Values.Where(s => s.Download is not null).Select(s => (s.Other ?? ModelCatalogue.Known(s.Name)) is { } model ? new ComingModel(model, s.Download!) : null).OfType<ComingModel>()]);
     }
+
+    public async Task<DeviceWork> WorkAsync() => engine.Work.Now((await device.LookAsync()).Handheld ? 0.2 : 0.7);
+
+    public async Task TakeAsync(ModelInfo model)
+    {
+        if (ModelCatalogue.Known(model.Name) is { } ours) model = ours;
+        else if (!model.IsFromHub) throw new IOException("This is not a model of Hugging Face.");
+        if (await engine.ShortageAsync(model) is not null) throw new IOException($"There is not enough room in the browser of that device: {model.Title} needs {model.Size}.");
+        if (ModelCatalogue.Known(model.Name) is null) await engine.AddAsync(model);
+        await engine.DownloadAsync(model);
+        _ = Room.KeepAsync();
+        ModelsChanged?.Invoke();
+    }
+
+    public async Task StopTakingAsync(ModelInfo model)
+    {
+        await engine.StopDownloadAsync(model);
+        ModelsChanged?.Invoke();
+    }
+
+    /// <summary>A download has begun or ended for another device.</summary>
+    public event Action? ModelsChanged;
 
     public async Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
-        if (body is not null)
-        {
-            using var json = JsonDocument.Parse(body);
-            var name = json.RootElement.GetProperty("model").GetString()!;
-            if ((ModelCatalogue.Find(name) ?? (await engine.OnDeviceAsync()).GetValueOrDefault(name)?.Other) is { } model) await engine.IntroduceAsync(model);
-        }
-        await worker.SendAsync(method, path, body, onFrame, stop);
+        if (body is null) { await worker.SendAsync(method, path, body, onFrame, stop); return; }
+        using var json = JsonDocument.Parse(body);
+        var name = json.RootElement.GetProperty("model").GetString()!;
+        if ((ModelCatalogue.Find(name) ?? (await engine.OnDeviceAsync()).GetValueOrDefault(name)?.Other) is not { } model) throw new IOException("That model is no longer on the other device.");
+        await engine.ServeAsync(model, path, body, onFrame, stop);
     }
 }
 

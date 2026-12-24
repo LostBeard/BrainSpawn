@@ -17,12 +17,12 @@
         @if (Running is not null) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.StopDownloadAsync(Model))">Stop</button> }
         else
         {
-            @if (State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
-            @if (Brain.TooLarge(Model)) { <span class="tag">Too large for this device</span> }
+            @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
+            @if (Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? "this device")</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.DownloadAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
-            else if (Brain.Model.Name == Model.Name) { <span class="tag">In use</span> }
-            else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Model)">Use</button> }
+            else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">In use</span> }
+            else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
         }
     </span>
 </div>
@@ -36,7 +36,9 @@
     [Parameter] public bool Short { get; set; }
     [Parameter] public string? Tip { get; set; }
 
-    ModelState? State => Brain.StateOf(Model);
+    /// <summary>The other device that is looked at. Null: this one.</summary>
+    HiveDevice? There => Brain.Shown;
+    ModelState? State => Brain.StateThere(Model);
     DownloadState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
 
@@ -48,13 +50,13 @@
             {
                 null or { Bytes: 0 } or { Owner: not null, Other: not null } => "",
                 { Owner: { } owner } => $", on this device: {owner} has it",
-                { Complete: true } => ", on this device",
+                { Complete: true } => $", on {There?.Name ?? "this device"}",
                 { Download: null } part => $", {ModelInfo.InWords(part.Bytes)} of it downloaded",
                 _ => "",
             };
             var chat = State is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
-            return Model.Size + place + chat + (Brain.Memory == 0 && Model.Bytes > 2_600_000_000 ? ". Larger than anything tried in a browser so far" : "");
+            return Model.Size + place + chat + ((There is null ? Brain.Memory : There.Offer!.Memory) == 0 && Model.Bytes > 2_600_000_000 ? ". Larger than anything tried in a browser so far" : "");
         }
     }
 

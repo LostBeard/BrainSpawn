@@ -6,7 +6,8 @@ namespace BrainSpawn.Web.Device;
 /// <summary>What the device can take, judged without loading anything.</summary>
 /// <param name="CanCompute">It has WebGPU.</param>
 /// <param name="Large">A PC with room for a model of about 2 GB.</param>
-public sealed record Fit(bool CanCompute, bool Large);
+/// <param name="Handheld">A phone, a tablet or a headset.</param>
+public sealed record Fit(bool CanCompute, bool Large, bool Handheld = false);
 
 public sealed class DeviceFit(SpawnJSRuntime js)
 {
@@ -28,7 +29,7 @@ public sealed class DeviceFit(SpawnJSRuntime js)
             if (adapter is null) return new(false, false);
             using var limits = adapter.Limits;
             var handheld = js.Get<string?>("navigator.userAgent") is { } agent && (agent.Contains("Mobi") || agent.Contains("Android") || agent.Contains("Quest"));
-            return new(true, !handheld && (js.Get<float?>("navigator.deviceMemory") ?? 0) >= 16 && (limits.MaxBufferSize ?? 0) >= 2_000_000_000);
+            return new(true, !handheld && (js.Get<float?>("navigator.deviceMemory") ?? 0) >= 16 && (limits.MaxBufferSize ?? 0) >= 2_000_000_000, handheld);
         }
         catch (Exception ex)
         {

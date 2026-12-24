@@ -122,8 +122,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Remembers a model from Hugging Face. It is not downloaded yet.</summary>
     public void Add(ModelInfo model)
     {
-        if (!model.Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) || model.Repo.Split('/') is not [{ Length: > 0 }, { Length: > 0 }] || !model.File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || model.Bytes <= 0)
-            throw new ArgumentException("This is not a model of Hugging Face.");
+        if (!model.IsFromHub) throw new ArgumentException("This is not a model of Hugging Face.");
         _added.Put(model);
         _provider.Add(Option(model));
     }
@@ -345,6 +344,15 @@ public sealed class NativeBrain : IAsyncDisposable
                 .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
         finally { _starting.Release(); }
+    }
+
+    /// <summary>For whoever chooses between several devices.</summary>
+    public async Task<DeviceWork> WorkAsync()
+    {
+        var now = await ActivityAsync();
+        var power = Chip.AcceleratorType == AcceleratorType.Velocity ? 0.1 : Chip.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? 0.4 : 1;
+        return new(power, now.Requests.Count(r => r.State == "running"), [.. now.Loaded.Select(m => m.Name)],
+            now.Requests.Where(r => r is { Model: not null, WriteSpeed: > 0, Written: >= DeviceWork.Enough }).GroupBy(r => r.Model!).ToDictionary(g => g.Key, g => g.First().WriteSpeed!.Value)); // the newest come first
     }
 
     /// <summary>Takes the models out of memory, for a game for example. False while one of them is answering.</summary>

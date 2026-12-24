@@ -42,7 +42,7 @@ SpawnGen on 2026-12-23.
 | OpenAI embeddings, audio | embeddings yes (`all-minilm`), audio no | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
-| Remote access through a Cloudflare tunnel | replaced by the hive: end-to-end encrypted, no public address | M3 |
+| Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
 | One command to start Claude Code or Codex on a local model | no | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
 
@@ -101,5 +101,5 @@ SpawnGen on 2026-12-23.
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
-| *(ours)* **Devices pool their GPUs** | yes: Hive | M3 |
+| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer | M3, done |
 | *(ours)* Tray icon, start with Windows | no | M0 |
