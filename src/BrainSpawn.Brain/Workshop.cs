@@ -3,23 +3,27 @@ using SpawnDev.AI.Server;
 
 namespace BrainSpawn.Brain;
 
-/// <summary>Makes things with the models of a native engine, one after the other, and keeps them in a folder: a file each with a name that people can read, and beside them, in "about", how they were made.</summary>
+/// <summary>Has things made one after the other, by a native engine or by another device of the hive, and keeps them in a folder: a file each with a name that people can read, and beside them, in "about", how they were made.</summary>
 [UnsupportedOSPlatform("browser")]
 public sealed class Workshop : IPictures, IAsyncDisposable
 {
     readonly NativeBrain _brain;
+    readonly IMaker _here;
     readonly JsonFiles<Creation> _made;
     readonly JobQueue<Creation> _queue;
 
     public Workshop(NativeBrain brain, string folder, Action<string> log)
     {
-        (_brain, Folder) = (brain, Path.GetFullPath(folder));
+        (_brain, _here, Folder) = (brain, new NativeMaker(brain), Path.GetFullPath(folder));
         _made = new(Path.Combine(Folder, "about"), BrainJson.Default.Creation, c => c.Id, Creation.Checked, log);
         _queue = new(c => c.Id, c => c.Work, MakeAsync, log, patience: 120); // a part takes a while
     }
 
     /// <summary>Where the files are.</summary>
     public string Folder { get; }
+
+    /// <summary>What makes things on another device of the hive, which has this id (<see cref="Creation.On"/>). Null: there is no hive.</summary>
+    public Func<string, IMaker>? Elsewhere { get; set; }
 
     /// <summary>What is being made, and what was. A file that the user has taken out of the folder is not there any more.</summary>
     public async Task<WorkshopState> LookAsync()
@@ -75,7 +79,19 @@ public sealed class Workshop : IPictures, IAsyncDisposable
         var unfinished = PathOf(wish) + ".part";
         try
         {
-            wish = await (wish.Kind == Creation.Picture ? DrawAsync(wish, unfinished, report, stop) : SayAsync(wish, unfinished, report, stop));
+            var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is in no hive any more.");
+            var sources = new List<Bytes>();
+            foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id) is { } one ? await File.ReadAllBytesAsync(one.Path, stop) : throw new IOException("A picture it was to be made from is not in the library any more.")));
+            await using (var file = File.Create(unfinished))
+            {
+                var made = await maker.MakeAsync(wish, sources, async piece => { using (piece) await file.WriteAsync(((Bytes)piece).Data, stop); }, report, stop);
+                if (made.Start is not null)
+                {
+                    file.Position = 0;
+                    await file.WriteAsync(made.Start, stop);
+                }
+                wish = wish with { Bytes = file.Length, Seed = made.What.Seed, Seconds = made.What.Seconds };
+            }
             File.Move(unfinished, PathOf(wish), overwrite: true);
         }
         catch
@@ -84,38 +100,6 @@ public sealed class Workshop : IPictures, IAsyncDisposable
             throw;
         }
         await _made.SaveAsync(wish with { At = DateTimeOffset.Now });
-    }
-
-    async Task<Creation> DrawAsync(Creation wish, string path, JobReport report, CancellationToken stop)
-    {
-        var sources = new List<AiImageInput>();
-        foreach (var id in wish.Sources())
-            sources.Add(AiImageInput.FromPng(await FileOfAsync(id) is { } one ? await File.ReadAllBytesAsync(one.Path, stop) : throw new IOException("A picture it was to be made from is not in the library any more.")));
-        var made = await _brain.DrawAsync(wish.ToDraw(report, sources), stop);
-        var file = await Task.Run(() => PngEncoder.EncodeRgba(made.Rgba, made.Width, made.Height), stop);
-        await File.WriteAllBytesAsync(path, file, stop);
-        return wish with { Bytes = file.Length, Seed = made.Seed };
-    }
-
-    async Task<Creation> SayAsync(Creation wish, string path, JobReport report, CancellationToken stop)
-    {
-        var (bytes, said) = (0L, 0);
-        await using var file = File.Create(path);
-        await file.WriteAsync(Wave.Header(0), stop);
-        var parts = NaturalVoice.Parts(wish.Prompt, NaturalVoice.ShortPart);
-        foreach (var part in parts)
-        {
-            await _brain.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!, async sound =>
-            {
-                var samples = Wave.Short(sound);
-                await file.WriteAsync(samples, stop);
-                bytes += samples.Length;
-            }, stop);
-            report(said += part.Length, parts.Sum(p => p.Length));
-        }
-        file.Position = 0;
-        await file.WriteAsync(Wave.Header(bytes), stop);
-        return wish with { Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 2.0 / NaturalVoice.Rate };
     }
 
     public async ValueTask DisposeAsync() => await _queue.StopAllAsync();

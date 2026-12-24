@@ -21,7 +21,7 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
   from end to end.
 - **Speech**: talk instead of typing, have answers read aloud by natural voices, and turn a text into a sound file. All of it is made on your device.
 - **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. It needs a graphics chip with about 3 GB of memory, or 6 GB
-  for the better model, which is also the one that changes pictures.
+  for the better model, which is also the one that changes pictures. In the desktop app, another PC of your hive can make them for you.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
 - **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
@@ -90,7 +90,8 @@ A tag `v1.2.3` builds the installer, tests a real install, self-update and unins
 Chats, notes, sound files and models stay on your devices, and nothing about you or your use of the app is collected. Two things you can turn on yourself take what you write further:
 
 - A **tool** gets what an assistant passes to it. If its server is at an address, that leaves your device. You are asked first, unless you allowed the tool to be used without asking.
-- A chat with a model of **another device in your hive** goes to that device, encrypted from end to end.
+- A chat with a model of **another device in your hive** goes to that device, encrypted from end to end. So do the words and the pictures from which it makes something for you; it keeps neither them nor
+  what it has made.
 
 It connects to the internet for these:
 

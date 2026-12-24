@@ -44,6 +44,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _assistants = new AssistantsHost(_data.Path, DesktopLog.Write);
         _workshop = new Workshop(_models.Brain, Path.Combine(_data.Path, "library"), DesktopLog.Write);
         _hive = HiveHost.Create(_data, _models.Brain, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_HUB"), _assistants, _workshop);
+        _workshop.Elsewhere = _hive.MakerOn;
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop).GetAwaiter().GetResult();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it

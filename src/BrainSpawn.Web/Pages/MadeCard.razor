@@ -1,4 +1,5 @@
 @using SpawnDev.SpawnJS.JSObjects
+@inject BrainClient Brain
 @inject Library Library
 @inject AppNav Nav
 
@@ -32,6 +33,7 @@
     [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
 
     string Facts => (Of.Kind == Creation.Given ? $"Yours, {Of.Width} x {Of.Height}" : Of.Kind == Creation.Picture ? $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, seed {Of.Seed}" : $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}")
+        + (Brain.NameOf(Of.On) is { } there ? $", made by {there}" : "")
         + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
 
     protected override async Task OnInitializedAsync()

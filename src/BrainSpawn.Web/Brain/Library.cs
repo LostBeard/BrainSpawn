@@ -26,6 +26,9 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public string Text { get; set; } = "";
     public string? Voice { get; set; }
 
+    /// <summary>The device that speaks, by its id. Null: this one, if it can.</summary>
+    public string? Speaker { get; set; }
+
     /// <summary>For a picture, like all that follow.</summary>
     public string Words { get; set; } = "";
     public string? Painter { get; set; }
@@ -64,9 +67,9 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public void TakeAgain(Creation made)
     {
         Kind = made.Kind;
-        if (made.Kind == Creation.Picture) (Words, Painter, Size, Seed) = (made.Prompt, made.Model, $"{made.Width}x{made.Height}", "");
+        if (made.Kind == Creation.Picture) (Words, Painter, Size, Seed) = (made.Prompt, ModelInfo.NameAt(made.Model, made.On), $"{made.Width}x{made.Height}", "");
         if (made.Kind == Creation.Picture) { From.Clear(); From.AddRange(made.Sources().Where(id => Made?.Exists(c => c.Id == id) == true)); }
-        else (Text, Voice) = (made.Prompt, made.Voice);
+        else (Text, Voice, Speaker) = (made.Prompt, made.Voice, made.On);
     }
 
     public async Task LookAsync()

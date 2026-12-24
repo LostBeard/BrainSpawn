@@ -311,6 +311,32 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
             output.WriteLine($"changed after {clock.Elapsed.TotalSeconds:0} s");
             await app.ShotAsync($"library-{painter}-changed");
+
+            // One of the user's, with an odd width: rows of pixels that do not end where a chip would like it.
+            var ball = Convert.FromBase64String(await page.EvaluateAsync<string>("""
+                async () => {
+                    const [w, h] = [333, 250], canvas = new OffscreenCanvas(w, h), data = new ImageData(w, h);
+                    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4)
+                        data.data.set((x - 120) ** 2 + (y - 130) ** 2 < 4900 ? [200, 30 + y / 4, 20, 255] : [x / 3, 120 + y / 3, 230, 255], i);
+                    canvas.getContext('2d').putImageData(data, 0, 0);
+                    return btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())));
+                }
+                """));
+            await page.EvaluateAsync("location.hash = '#/create'");
+            await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "A red ball.png", MimeType = "image/png", Buffer = ball });
+            await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+            await page.WaitForFunctionAsync("document.querySelector('#create-from img')?.naturalWidth === 333");
+            await page.Locator("#create-size").SelectOptionAsync("512x512");
+            await page.Locator("#create-words").FillAsync("The red ball lies on a sandy beach, with the sea behind it.");
+            await page.GetByText("The same picture again").ClickAsync();
+            await page.Locator("#create-seed").FillAsync("7");
+            clock.Restart();
+            await page.Locator("#create-start").ClickAsync();
+            await page.EvaluateAsync("location.hash = '#/library'");
+            await VoiceTests.UntilAsync(app, "document.querySelectorAll('.made').length === 5 && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null", 900);
+            Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
+            output.WriteLine($"the ball after {clock.Elapsed.TotalSeconds:0} s");
+            await app.ShotAsync($"library-{painter}-ball");
         }
         var pictures = await page.EvaluateAsync<string[]>("""
             async () => {
@@ -332,6 +358,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         {
             await File.WriteAllBytesAsync(Path.Combine(shots, $"fox-{painter}.png"), file);
             if (pictures.Length > 2) await File.WriteAllBytesAsync(Path.Combine(shots, $"fox-{painter}-changed.png"), Convert.FromBase64String(pictures[2]));
+            if (pictures.Length > 4) await File.WriteAllBytesAsync(Path.Combine(shots, $"ball-{painter}.png"), Convert.FromBase64String(pictures[4]));
         }
         if (pictures.Length > 2) Assert.NotEqual(pictures[0], pictures[2]);
         app.AssertClean();

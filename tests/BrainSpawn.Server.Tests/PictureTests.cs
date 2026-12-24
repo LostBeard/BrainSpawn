@@ -171,6 +171,28 @@ public sealed class PictureTests(ITestOutputHelper output)
         Assert.Equal((0, 1), (after.Making.Count, after.Made.Count));
     }
 
+    /// <summary>Anybody who may ask can send any file. The app has to be there afterwards, and must not have filled the memory. No release with pictures before this passes.</summary>
+    [Fact(Skip = "The PNG reader of SpawnDev.ILGPU.ML 5.8.83 ends the whole process at the first of these files. Turn this on with the next version.")]
+    public async Task Files_that_are_made_to_hurt_do_not()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        await using var api = await ApiServer.StartAsync(rig.Brain, ApiTests.FreePort());
+        using var http = new HttpClient { BaseAddress = new Uri(api.Address) };
+        using var window = await rig.WindowAsync();
+        foreach (var (what, file, fine) in new[] { ("an endless table", HarmfulPng.EndlessTable(), true), ("a long part", HarmfulPng.LongPart(), false), ("a huge size", HarmfulPng.Huge(), false), ("a bomb", HarmfulPng.Bomb(300 << 20), true) })
+        {
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            using var kept = await window.PostAsync("/brain/made/given?name=picture.png", new ByteArrayContent(file) { Headers = { ContentType = new("image/png") } });
+            var body = new { prompt = Fox, image = Convert.ToBase64String(file) };
+            using var changed = await http.PostAsJsonAsync("/v1/images/edits", body);
+            var taken = GC.GetTotalAllocatedBytes(precise: true) - before;
+            output.WriteLine($"{what}, {file.Length:N0} bytes: {(int)kept.StatusCode} {await kept.Content.ReadAsStringAsync()} | {(int)changed.StatusCode} {await changed.Content.ReadAsStringAsync()} | {taken:N0} bytes taken");
+            // What only has something strange beside its pixels is a picture all the same. No model is here to change it, so that is what is said then.
+            Assert.Equal((fine ? HttpStatusCode.OK : HttpStatusCode.BadRequest, fine ? HttpStatusCode.NotFound : HttpStatusCode.BadRequest), (kept.StatusCode, changed.StatusCode));
+            Assert.InRange(taken, 0, 32 << 20);
+        }
+    }
+
     [Fact]
     public async Task Other_programs_get_pictures_or_are_told_why_not()
     {

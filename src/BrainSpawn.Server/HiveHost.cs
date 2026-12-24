@@ -23,7 +23,7 @@ public static class HiveHost
         var lender = new BrainLender(brain);
         var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures), assistants.Tools), lender, log);
         if (desk is not null && notesAfter is { } wait) desk.NotesAfter = wait;
-        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub);
+        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub, new BytesWire());
         brain.ModelsChanged += home.OfferChanged;
         lender.ModelsChanged += home.OfferChanged;
         if (desk is not null) desk.Changed += home.OfferChanged;
@@ -108,12 +108,15 @@ public static class HiveHost
 /// <summary>What this computer lends to the hive.</summary>
 sealed class BrainLender(NativeBrain brain) : ILender
 {
+    public IMaker? Maker => new NativeMaker(brain);
+
     public async Task<DeviceOffer> OfferAsync()
     {
         var state = await brain.StateAsync();
         return new(state.Device, true, [.. state.Models.Where(m => m is { Complete: true, TooLarge: false, Chat: > 0 })
             .Select(m => (m.Other ?? ModelCatalogue.Find(m.Name)) is { } model ? model with { LongestChat = m.Chat } : null).OfType<ModelInfo>()],
-            Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()]);
+            Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()],
+            Makes: [.. state.Models.Where(m => m is { Complete: true, TooLarge: false } && (m.Name == ModelCatalogue.ForSpeaking.Name || ModelCatalogue.Painting(m.Name) is not null)).Select(m => m.Name)]);
     }
 
     public Task<DeviceWork> WorkAsync() => brain.WorkAsync();

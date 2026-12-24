@@ -25,6 +25,9 @@ public interface ILender
 
     /// <summary>What is there of it stays, and the next start goes on from there.</summary>
     Task StopTakingAsync(ModelInfo model);
+
+    /// <summary>Makes what the others ask for. Null: this device makes nothing for them.</summary>
+    IMaker? Maker => null;
 }
 
 /// <summary>
@@ -32,9 +35,10 @@ public interface ILender
 /// for its answer, and downloads only where the user has allowed them. There is one of these for each device, so none can answer what another one was asked.
 /// </summary>
 /// <param name="desk">The assistants of this device. Null: it has none to lend.</param>
+/// <param name="files">Those that go between the two devices. Null: this device can neither send nor take any.</param>
 /// <param name="offer">What this device offers now.</param>
 /// <param name="changed">Ends when that may have changed.</param>
-sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task<DeviceOffer>> offer, Func<Task> changed, Action<string> log) : IAiFrameChannel
+sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles? files, Func<Task<DeviceOffer>> offer, Func<Task> changed, Action<string> log) : IAiFrameChannel
 {
     static readonly TimeSpan Look = TimeSpan.FromSeconds(30), LookAtDownload = TimeSpan.FromSeconds(1.5); // a model may have come or gone without a word
     static bool IsOpen(string method, string path) => method == "POST" ? HivePaths.Chats.Contains(path) : (method, path) is ("GET", "/ai/progress" or HivePaths.Work);
@@ -46,6 +50,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task
         else if ((method, path) == ("POST", AssistantDesk.Allow)) Allow();
         else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
         else if ((method, path) is ("POST", HivePaths.Take or HivePaths.StopTaking)) await TakeAsync();
+        else if ((method, path) == ("POST", HivePaths.Make)) await MakeAsync();
         else if (!IsOpen(method, path)) Refuse(404, "This is not for other devices.");
         else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
         else if (path == HivePaths.Work) Say(JsonSerializer.Serialize(await lender.WorkAsync(), HiveJson.Default.DeviceWork));
@@ -64,6 +69,52 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task
             catch (Exception ex) when (ex is IOException or ArgumentException) { Refuse(409, ex.Message); return; }
             log($"hive: {from} {(path == HivePaths.Take ? "has asked for" : "has stopped")} {model.Name}");
             Say("{}");
+        }
+
+        async Task MakeAsync()
+        {
+            if (await offer() is not { Lends: true, Makes: { } makes } || files is null || lender.Maker is not { } maker) { Refuse(403, "That device makes nothing for others at the moment."); return; }
+            if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { Kind: not Creation.Given } what) { Refuse(400, "This is nothing that can be made."); return; }
+            if (!makes.Contains(what.Model)) { Refuse(404, "That model is no longer on the other device."); return; }
+            var sizes = wish.Sources ?? [];
+            if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "The pictures it is to be made from are too large to be sent."); return; }
+            void Write(MakeLine line)
+            {
+                ct.ThrowIfCancellationRequested();
+                onFrame(new() { T = "event", Data = JsonSerializer.Serialize(line, HiveJson.Default.MakeLine) });
+            }
+            onFrame(new() { T = "start", Kind = "ndjson" });
+            log($"hive: {from} has asked for a {what.Kind}");
+            var (sources, coming) = (new List<IPiece>(), new List<HiveFiles.Arriving>());
+            try
+            {
+                foreach (var size in sizes) coming.Add(files.Expect(wish.Job, coming.Count + 1, size, piece => { sources.Add(piece); return Task.CompletedTask; }));
+                Write(new(Ready: true));
+                foreach (var (size, one) in sizes.Zip(coming)) await one.WholeAsync(size, ct);
+                if (sources.Count != sizes.Count) throw new IOException("The pictures it is to be made from came in pieces.");
+                var bytes = 0L;
+                var made = await maker.MakeAsync(what with { On = null }, sources, async piece =>
+                {
+                    using (piece)
+                    {
+                        bytes += piece.Length;
+                        await files.SendAsync(wish.Job, 0, piece, ct);
+                    }
+                }, (done, total, doing) => Write(new(done, total, doing)), ct);
+                Write(new(Made: made.What with { Bytes = bytes }, Start: made.Start));
+            }
+            catch (Exception) when (ct.IsCancellationRequested) { return; } // nobody waits for it any more
+            catch (Exception ex)
+            {
+                if (ex is not IOException) log($"hive: a {what.Kind} for {from} was not made: {ex}");
+                onFrame(new() { T = "event", Data = JsonSerializer.Serialize(new(Error: ex.Message), HiveJson.Default.MakeLine) });
+            }
+            finally
+            {
+                foreach (var one in coming) one.Dispose();
+                foreach (var one in sources) one.Dispose();
+            }
+            onFrame(new() { T = "end" });
         }
 
         void Allow()

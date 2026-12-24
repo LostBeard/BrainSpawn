@@ -3,14 +3,14 @@
 @inject BrainClient Brain
 @inject Library Library
 
-@if (Brain.Looked && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
+@if (Brain.Looked && Ready.Count == 0 && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
 else if (Brain.Looked && Fitting.Count == 0)
 {
     <p>@(Library.From.Count > 0 ? ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }) ? "First, the model that changes pictures has to be on this device:" : "This device is too small for the model that changes pictures:" : "First, a model that draws has to be on this device. One is enough:")</p>
     <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters.Where(m => Library.From.Count == 0 || Changes(m)).ToList()) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-    @if (Library.From.Count > 0 || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }))
+    @if (Library.From.Count > 0 || Ready.Exists(Changes) || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }))
     {
         <div class="labelled" id="create-from">Make it from your pictures (optional)
             <div class="sources">
@@ -29,7 +29,7 @@ else if (Brain.Looked && Fitting.Count == 0)
         <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="@(Library.From.Count > 0 ? "Make it winter, with snow on the roofs." : "A red fox in the snow, in the light of early morning.")" value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
     </label>
     <div class="choices">
-        @if (Fitting.Count > 1)
+        @if (Fitting.Count > 1 || Painter?.On is not null)
         {
             <label>Model
                 <select class="select" id="create-painter" @onchange="e => Library.Painter = (string?)e.Value">
@@ -55,6 +55,7 @@ else if (Brain.Looked && Fitting.Count == 0)
             <span class="note">Each picture in the library shows its seed. With the same seed, words, size and model the same picture is drawn. With other words it becomes a relative of it.</span>
         </label>
     </details>
+    @if (Brain.NameOf(Painter?.On) is { } there) { <p class="note" id="create-where">@there draws it. The picture is kept on this device.</p> }
     <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Painter is null || string.IsNullOrWhiteSpace(Library.Words) || !SeedIsFine)">Create</button></div>
     @if (!SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
@@ -71,9 +72,10 @@ else if (Brain.Looked && Fitting.Count == 0)
     readonly Dictionary<string, string> _addresses = [];
     ElementRef<HTMLInputElement> _file;
 
-    List<ModelInfo> Ready => [.. ModelCatalogue.Painters.Where(m => Brain.StateOf(m) is { Complete: true, TooLarge: false })];
+    /// <summary>Those of this device first.</summary>
+    List<ModelInfo> Ready => [.. ModelCatalogue.Painters.SelectMany(Brain.Makers).OrderBy(m => m.On is not null)];
 
-    static bool Changes(ModelInfo model) => ModelCatalogue.Painting(model.Name)!.MaxReferences > 0;
+    static bool Changes(ModelInfo model) => ModelCatalogue.Painting(model.NameThere)!.MaxReferences > 0;
 
     /// <summary>Those that can do what is asked for: not every one can change pictures.</summary>
     List<ModelInfo> Fitting => Library.From.Count > 0 ? Ready.FindAll(Changes) : Ready;
@@ -81,7 +83,7 @@ else if (Brain.Looked && Fitting.Count == 0)
     List<Creation> Sources => [.. Library.From.Select(id => Library.Made?.Find(c => c.Id == id)).OfType<Creation>()];
 
     /// <summary>The first one is chosen as long as the user has said nothing: with a picture to change, the size of that.</summary>
-    List<PictureSize> Sizes => [.. Sources.Take(1).Select(s => Creation.SizeLike(s.Width, s.Height)).Select(s => new PictureSize(s.Width, s.Height)).Concat(Common).Distinct().Where(s => ModelCatalogue.Painting((Painter ?? ModelCatalogue.Painters[0]).Name)!.WrongSize(s.Width, s.Height) is null)];
+    List<PictureSize> Sizes => [.. Sources.Take(1).Select(s => Creation.SizeLike(s.Width, s.Height)).Select(s => new PictureSize(s.Width, s.Height)).Concat(Common).Distinct().Where(s => ModelCatalogue.Painting((Painter ?? ModelCatalogue.Painters[0]).NameThere)!.WrongSize(s.Width, s.Height) is null)];
     PictureSize Size => Sizes.Find(s => s.ToString() == Library.Size) is { Width: > 0 } chosen ? chosen : Sizes[0];
     bool SeedIsFine => Library.Seed.Length == 0 || Library.Seed.All(char.IsAsciiDigit) && int.TryParse(Library.Seed, out _);
 
@@ -128,8 +130,8 @@ else if (Brain.Looked && Fitting.Count == 0)
         try
         {
             int? seed = Library.Seed.Length > 0 ? int.Parse(Library.Seed) : null;
-            var (words, painter, size, from) = (Library.Words, Painter!.Name, Size, Library.From.Count > 0 ? string.Join(' ', Library.From) : null);
-            for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter, size.Width, size.Height, (seed + i) & int.MaxValue) with { From = from });
+            var (words, painter, size, from) = (Library.Words, Painter!, Size, Library.From.Count > 0 ? string.Join(' ', Library.From) : null);
+            for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter.NameThere, size.Width, size.Height, (seed + i) & int.MaxValue) with { From = from, On = painter.On });
             (Library.Words, Library.Seed, _error) = ("", "", null);
             Library.From.Clear();
         }

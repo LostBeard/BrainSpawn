@@ -1,0 +1,266 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using BrainSpawn.Brain;
+using BrainSpawn.Hive;
+using BrainSpawn.TestTools;
+using Microsoft.Playwright;
+using SpawnDev.AI;
+using SpawnDev.AI.Server;
+using Xunit.Abstractions;
+
+namespace BrainSpawn.Server.Tests;
+
+/// <summary>Things that one device of the hive makes for another one.</summary>
+public sealed partial class HiveTests(ITestOutputHelper output)
+{
+    /// <summary>A device whose models make what a test wants. Everything between the two devices is real.</summary>
+    sealed class TestLender(Func<Creation, IReadOnlyList<IPiece>, Func<IPiece, Task>, JobReport, CancellationToken, Task<Made>> make) : ILender, IMaker
+    {
+        public Task<DeviceOffer> OfferAsync() => Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "kokoro-82m"]));
+        public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop) => throw new NotSupportedException();
+        public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
+        public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
+        public Task StopTakingAsync(ModelInfo model) => throw new NotSupportedException();
+        public IMaker? Maker => this;
+        public Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop) => make(wish, sources, write, report, stop);
+    }
+
+    sealed class Records : IHiveRecords
+    {
+        HiveRecord? _record;
+        public Task<HiveRecord?> ReadAsync() => Task.FromResult(_record);
+        public Task WriteAsync(HiveRecord? record) { _record = record; return Task.CompletedTask; }
+    }
+
+    static Workshop WorkshopOf(Device device) => new(device.Models.Brain, Path.Combine(device.Data.Path, "library"), line => { lock (device.Log) device.Log.Add(line); }) { Elsewhere = device.Hive.MakerOn };
+
+    /// <summary>Starts it, and waits until it is made or has failed. Gives what was said meanwhile.</summary>
+    static async Task<(Creation? Made, string? Error, List<string> Said)> HaveMadeAsync(Workshop workshop, Creation wish)
+    {
+        var said = new List<string>();
+        workshop.Start(wish);
+        using var limit = new CancellationTokenSource(Long);
+        while (true)
+        {
+            limit.Token.ThrowIfCancellationRequested();
+            var state = await workshop.LookAsync();
+            if (state.Made.Find(c => c.Id == wish.Id) is { } made) return (made, null, said);
+            var now = state.Making.Find(m => m.What.Id == wish.Id)!.State;
+            if (now.Doing is { } doing && said.LastOrDefault() != doing) said.Add(doing);
+            if (now.Error is { } why)
+            {
+                await workshop.StopAsync(wish.Id);
+                return (null, why, said);
+            }
+            await Task.Delay(20);
+        }
+    }
+
+    [Fact]
+    public async Task Files_go_to_the_device_that_makes_something_and_come_back()
+    {
+        // It gives back what it got, in small pieces, after a beginning that is only known at the end.
+        Creation? asked = null;
+        var lender = new TestLender(async (wish, sources, write, report, stop) =>
+        {
+            asked = wish;
+            report(1, 5, "Looking at your picture");
+            await write(new Bytes(new byte[8]));
+            foreach (Bytes source in sources) foreach (var piece in source.Data.Chunk(100_000)) await write(new Bytes(piece));
+            report(4, 5, "Finishing");
+            await Task.Delay(200, stop);
+            return new(wish with { Seed = 42 }, "BEGINNER"u8.ToArray());
+        });
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: lender);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
+        Assert.Equal(["flux2-klein", "kokoro-82m"], laptop.Sees(pc)!.Offer!.Makes!);
+        Assert.Empty(pc.Sees(laptop)!.Offer!.Makes!); // no model is on it
+
+        await using var workshop = WorkshopOf(laptop);
+        var pixels = new byte[4 * 400 * 300];
+        new Random(7).NextBytes(pixels); // so it cannot be packed: about half a megabyte
+        for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        byte[][] files = [PngEncoder.EncodeRgba(pixels, 400, 300), PngEncoder.EncodeRgba(pixels.AsSpan(0, 4 * 400 * 200).ToArray(), 400, 200)];
+        var first = await workshop.KeepAsync(files[0], "one.png");
+        var second = await workshop.KeepAsync(files[1], "two.png");
+        var wish = Creation.Draw("Both of them", "flux2-klein", 512, 512) with { From = $"{first.Id} {second.Id}", On = laptop.Sees(pc)!.Id };
+        for (var round = 0; round < 3; round++) // one after the other on the same connection
+        {
+            wish = wish with { Id = Guid.NewGuid().ToString("N") };
+            var (made, error, said) = await HaveMadeAsync(workshop, wish);
+            Assert.Null(error);
+            byte[] all = [.. "BEGINNER"u8, .. files[0], .. files[1]];
+            Assert.Equal((all.Length, 42, wish.On), (made!.Bytes, made.Seed, made.On));
+            Assert.Equal(SHA256.HashData(all), SHA256.HashData(await File.ReadAllBytesAsync((await workshop.FileOfAsync(made.Id))!.Value.Path)));
+            Assert.Contains("Finishing", said);
+            Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
+        }
+        Assert.Contains("hive: The laptop has asked for a picture", pc.Log);
+    }
+
+    [Fact]
+    public async Task What_goes_wrong_while_another_device_makes_something_is_said()
+    {
+        const string Greedy = "greedy", Sorry = "sorry", Broken = "broken", Endless = "endless", Short = "short";
+        var (begun, stopped) = (new SemaphoreSlim(0), new SemaphoreSlim(0));
+        var lender = new TestLender(async (wish, _, write, report, stop) =>
+        {
+            switch (wish.Prompt)
+            {
+                case Greedy: while (true) await write(new Bytes(new byte[1 << 20]));
+                case Sorry: throw new IOException("There is no paper left.");
+                case Broken: throw new InvalidOperationException("The pen is broken.");
+                case Endless:
+                    begun.Release();
+                    try { while (true) { await write(new Bytes(new byte[10])); await Task.Delay(20, stop); } }
+                    finally { stopped.Release(); }
+                default: await write(new Bytes([1, 2, 3])); return new(wish);
+            }
+        });
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: lender);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        var there = laptop.Sees(pc)!.Id;
+        await using var workshop = WorkshopOf(laptop);
+        Creation Wish(string words) => Creation.Draw(words, "flux2-klein", 512, 512) with { On = there };
+        async Task<string?> WhyAsync(Creation wish) { var (_, error, said) = await HaveMadeAsync(workshop, wish); output.WriteLine($"{wish.Prompt}: {error} ({string.Join(", ", said)})"); return error; }
+
+        Assert.Equal("The other device has sent more than it had said.", await WhyAsync(Wish(Greedy)));
+        Assert.Equal("There is no paper left.", await WhyAsync(Wish(Sorry)));
+        Assert.Equal("The pen is broken.", await WhyAsync(Wish(Broken)));
+        Assert.Equal("That model is no longer on the other device.", await WhyAsync(Creation.Draw("A fox", "sd-turbo", 512, 512) with { On = there }));
+        Assert.Null(await WhyAsync(Wish(Short))); // the connection has survived all that
+
+        // The user stops it: then nobody there goes on, and the next one is not disturbed by what was still on its way.
+        var endless = Wish(Endless);
+        workshop.Start(endless);
+        Assert.True(await begun.WaitAsync(Long));
+        await workshop.StopAsync(endless.Id);
+        Assert.True(await stopped.WaitAsync(Long));
+        Assert.Null(await WhyAsync(Wish(Short)));
+
+        await pc.Hive.LendAsync(false);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false, Makes: null }, "the PC's no");
+        Assert.Equal("That device makes nothing for others at the moment.", await WhyAsync(Wish(Short)));
+        await pc.Hive.LendAsync(true);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Makes: not null }, "the PC's yes");
+
+        endless = Wish(Endless);
+        workshop.Start(endless);
+        Assert.True(await begun.WaitAsync(Long));
+        await pc.Hive.StopAsync();
+        Assert.True(await stopped.WaitAsync(Long));
+        string? why = null;
+        for (var i = 0; i < 400 && why is null; i++, await Task.Delay(100)) why = (await workshop.LookAsync()).Making.Find(m => m.What.Id == endless.Id)!.State.Error;
+        Assert.Equal("The PC has gone, so it was not finished.", why);
+        Assert.Equal(2, (await workshop.LookAsync()).Made.Count); // the short ones
+        Assert.Equal(2, Directory.GetFiles(workshop.Folder).Length); // and no half of another one
+    }
+
+    /// <summary>The page in the app's window, in a hive with a device that draws and speaks. This one has no model for either.</summary>
+    [WindowFact]
+    public async Task The_window_offers_what_another_device_can_make()
+    {
+        var go = new SemaphoreSlim(0);
+        var lender = new TestLender(async (wish, _, write, report, stop) =>
+        {
+            report(2, 5, wish.Kind == Creation.Picture ? "Drawing, step 3 of 4" : null);
+            await go.WaitAsync(stop);
+            if (wish.Kind == Creation.Picture)
+            {
+                var pixels = new byte[4 * wish.Width * wish.Height];
+                for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = ((byte)(i / 4 % wish.Width / 4), (byte)(90 + i / 4 / wish.Width / 8), 180, 255);
+                await write(new Bytes(PngEncoder.EncodeRgba(pixels, wish.Width, wish.Height)));
+                return new(wish with { Seed = wish.Seed ?? 1234 });
+            }
+            var sound = Wave.Short([.. Enumerable.Range(0, 2 * NaturalVoice.Rate).Select(i => 0.2f * MathF.Sin(i * 0.05f))]);
+            await write(new Bytes(Wave.Header(0)));
+            await write(new Bytes(sound));
+            return new(wish with { Seconds = 2 }, Wave.Header(sound.Length));
+        });
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: lender);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
+        await using var workshop = WorkshopOf(laptop);
+        await using var server = await AppServer.StartAsync(WindowFactAttribute.Web, laptop.Data, new ServerRig.Desktop(), brain: laptop.Models.Brain, hive: laptop.Hive, assistants: laptop.People, workshop: workshop);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        var context = await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = 1280, Height = 860 } });
+        var page = await context.NewPageAsync();
+        var said = new List<string>();
+        page.Console += (_, m) => { lock (said) said.Add($"{m.Type}: {m.Text}"); };
+        page.PageError += (_, e) => { lock (said) said.Add("error: " + e); };
+        await page.GotoAsync(server.WindowAddress);
+        await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/create'");
+        ILocatorAssertions Expect(string what) => Assertions.Expect(page.Locator(what));
+        var slow = 20_000f;
+
+        await Expect("#create-painter").ToHaveCountAsync(1, new() { Timeout = slow });
+        Assert.Equal(["FLUX.2 klein on The PC"], await page.Locator("#create-painter option").AllInnerTextsAsync());
+        await Expect("#create-where").ToHaveTextAsync("The PC draws it. The picture is kept on this device.");
+        await Expect("#create-needs").ToHaveCountAsync(0); // nothing has to be downloaded for it
+        await page.Locator("#create-words").FillAsync("A quiet sea in the evening");
+        await page.Locator("#create-start").ClickAsync();
+        await Expect("#making").ToContainTextAsync("Drawing, step 3 of 4, on The PC", new() { Timeout = slow });
+        await ShotAsync("create-elsewhere-window");
+        go.Release();
+        await Expect(".made[data-kind=picture] .note").ToHaveTextAsync(new Regex("^FLUX.2 klein, 512 x 512, seed 1234, made by The PC, "), new() { Timeout = slow });
+        await Expect(".made[data-kind=picture] img").ToHaveJSPropertyAsync("naturalWidth", 512, new() { Timeout = slow });
+        await page.Locator(".made[data-kind=picture] [aria-label='Use the words again']").ClickAsync();
+        Assert.Equal("flux2-klein@" + laptop.Sees(pc)!.Id[..8], await page.Locator("#create-painter").InputValueAsync());
+
+        await page.Locator("#make-speech").ClickAsync();
+        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device.");
+        await Expect("#create-speaker").ToHaveCountAsync(0); // there is nothing to choose
+        await Expect("#create-listen").ToHaveCountAsync(0); // the voice is not here
+        await page.Locator("#create-text").FillAsync("Good evening.");
+        await page.Locator("#create-start").ClickAsync();
+        go.Release();
+        await Expect(".made[data-kind=speech] .note").ToContainTextAsync("0:02, made by The PC", new() { Timeout = slow });
+        Assert.Equal(2.0, await page.EvaluateAsync<double>("new Promise(done => { const a = document.querySelector('.made[data-kind=speech] audio'); if (a.duration) done(a.duration); a.onloadedmetadata = () => done(a.duration); })"), 0.01);
+        await ShotAsync("create-elsewhere-done-window");
+
+        await pc.Hive.StopAsync(); // without it there is nothing to make anything with
+        await Expect("#create-where").ToHaveCountAsync(0, new() { Timeout = slow });
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await Expect(".made[data-kind=picture] .note").ToContainTextAsync("made by The PC");
+        lock (said) Assert.DoesNotContain(said, line => line.StartsWith("error"));
+
+        async Task ShotAsync(string name)
+        {
+            if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
+        }
+    }
+
+    /// <summary>The PC has a model that draws, and the laptop has none.</summary>
+    [PicturesFact]
+    public async Task Another_device_draws_the_picture_that_it_would_draw_for_itself()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await ToyPainter.PutAsync(pc.Models.Brain.Folder);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is { Count: > 0 }, "a model that draws on the PC");
+        Assert.Equal(["sd-turbo"], laptop.Sees(pc)!.Offer!.Makes!);
+        await using var there = WorkshopOf(pc);
+        await using var here = WorkshopOf(laptop);
+        var wish = Creation.Draw("A red fox in the snow", "sd-turbo", 512, 512, 7);
+        var (own, wrong, _) = await HaveMadeAsync(there, wish);
+        Assert.Null(wrong);
+        var (made, error, said) = await HaveMadeAsync(here, wish with { Id = Guid.NewGuid().ToString("N"), On = laptop.Sees(pc)!.Id });
+        output.WriteLine(string.Join(", ", said));
+        Assert.Null(error);
+        Assert.Equal(own!.Bytes, made!.Bytes);
+        Assert.Equal(await File.ReadAllBytesAsync((await there.FileOfAsync(own.Id))!.Value.Path), await File.ReadAllBytesAsync((await here.FileOfAsync(made.Id))!.Value.Path));
+        Assert.Single((await there.LookAsync()).Made); // the PC has kept only its own
+        Assert.Equal("SD-Turbo is not on this device yet.", (await HaveMadeAsync(here, wish with { Id = Guid.NewGuid().ToString("N") })).Error);
+    }
+}

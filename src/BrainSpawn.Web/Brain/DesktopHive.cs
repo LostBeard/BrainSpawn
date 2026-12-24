@@ -19,6 +19,7 @@ public sealed class DesktopHive : IHive, IDisposable
     }
 
     public HiveState State { get; private set; } = new(false, false, true, []);
+    public bool TakesFiles => true;
     public event Action? Changed;
 
     readonly TaskCompletionSource _known = new(TaskCreationOptions.RunContinuationsAsynchronously);

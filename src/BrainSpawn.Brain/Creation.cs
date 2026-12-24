@@ -15,12 +15,16 @@ namespace BrainSpawn.Brain;
 /// <param name="Width">Of a picture, like <paramref name="Height"/>.</param>
 /// <param name="Seed">The same one draws the same picture again. Null: any, and once it is made, this says which it was.</param>
 /// <param name="From">The pictures it is made from: their ids, with a space between.</param>
-public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null)
+/// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
+public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null)
 {
     public const string Speech = "speech", Picture = "picture", Given = "given";
 
     /// <summary>Of the pictures that one can be made from. The models take more, but each costs time and memory.</summary>
     public const int MostSources = 4;
+
+    /// <summary>Of one of them, in bytes, when another device is to make something from it. The page makes them smaller than that.</summary>
+    public const int LargestSource = 16 << 20;
 
     /// <summary>In letters. It is about an hour of speech.</summary>
     public const int LongestPrompt = 50_000;
@@ -62,9 +66,13 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
             Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
+        && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
     string Ending => Kind == Speech ? ".wav" : ".png";
+
+    /// <summary>More than its file can have, in bytes: a picture that could not be made smaller, or a second of sound for each letter.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public long LargestFile => (1 << 20) + (Kind == Picture ? 5L * Width * Height : 4L * NaturalVoice.Rate * Prompt.Length);
 
     /// <summary>The ids of the pictures it is made from.</summary>
     public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];

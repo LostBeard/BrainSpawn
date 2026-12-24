@@ -189,11 +189,30 @@ Steps:
 4. **Changing pictures**: up to four of the library are the model for a new one, and what the user brings goes into the library first. The page turns any kind of picture into a PNG of at most 1024 x 1024 dots
    (the browser reads it, no pixel passes through .NET), so the engine needs to read only that.
 5. **Create on another device of the hive**: the phone asks, the PC draws.
-6. **Video** (LTX-Video), then voices from a recording (ZipVoice, only with the consent of whoever speaks), then 3D.
+   - A device says in its offer which of its models make things (`DeviceOffer.Makes`). Whoever lends models lends these, too. Create names the device beside the model, and what is made is kept where it was asked for;
+     the device that makes it keeps nothing.
+   - `POST /hive/make` takes the `Creation` and answers with lines: how far it is, and at the end what it has become. Pictures to change are announced in the request, with their sizes, and refused if they are
+     too many or too large before one is sent.
+   - The files go beside that, as messages of their own on the session's bulk channel, in pieces, each with the id of its file. A sound is written while it is still being spoken. A piece that nobody expects is dropped.
+   - In a browser no piece may pass through .NET. SpawnDev.Swarm gets calls for that in 0.3.18 (`SendAsync(Uint8Array)`, `RegisterInJS`; agreed with Seven), so the hive's code never looks into a piece, and the
+     desktop side comes first.
+6. **Video**, then voices from a recording (ZipVoice, only with the consent of whoever speaks), then 3D.
+   - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
+     come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
+     a year to buy one, and the uses it forbids (Attachment A) bind whoever uses the model: Create says both, with a link to it, before the download. Wan 2.2 5B (Apache-2.0) may follow.
+   - The file: `VideoFileEncoderGpu` of SpawnDev.Codecs makes VP9 in WebM from frames on the chip, in the browser and on the desktop, with sound if there is any. No frame passes through .NET.
+   - An `AiVideoEngine` in SpawnDev.AI beside the picture engine: one gate, room by `NeededBytes`, progress by stage, stop between steps, frames that stay on the device. SpawnDev.AI gets no codec
+     (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
+   - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
+     phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
+   - SpawnDev.Codecs also writes MP3: speech as MP3 for `/v1/audio/speech` and for the library.
 
 PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
 BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
 these models need a normal one.
+
+**No release with pictures before SpawnDev.ILGPU.ML has its new PNG reader** (Tuvok, 2026-12-24): the one of 5.8.83 can be made to end the whole server with a file of a few hundred bytes (a table in its
+metadata that points at itself), or to fill the memory. `/v1/images/edits` and "Bring a picture" read such files. The gate is a test that sends the server these files, and it still answers afterwards.
 
 ## Training
 

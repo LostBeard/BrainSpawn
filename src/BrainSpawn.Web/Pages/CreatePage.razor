@@ -4,8 +4,8 @@
 
 <section class="page-body" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
     <h1>Create</h1>
-    <p class="lead">Pictures and speech from your words, made on this device. Video comes later.</p>
-    @if (Brain.Missing is { } missing) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
+    <p class="lead">Pictures and speech from your words, made on your own devices. Video comes later.</p>
+    @if (Brain.Missing is { } missing && !ModelCatalogue.Painters.Append(ModelCatalogue.ForSpeaking).SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
     else
     {
         <div class="segments kinds" role="group" aria-label="What to make">

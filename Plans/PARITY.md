@@ -101,5 +101,5 @@ SpawnGen on 2026-12-23.
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
-| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer | M3, done |
+| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures and speech can be made by another desktop app of the hive, from the web app: open | M3, done; M4 |
 | *(ours)* Tray icon, start with Windows | no | M0 |

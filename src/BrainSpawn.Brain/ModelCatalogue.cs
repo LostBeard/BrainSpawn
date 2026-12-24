@@ -25,7 +25,10 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     [System.Text.Json.Serialization.JsonIgnore] public string NameThere => On is null ? Name : Name[..Name.LastIndexOf('@')];
 
     /// <summary>The same model on another device. Both may have it, so it needs a name of its own.</summary>
-    public ModelInfo At(string device, string deviceName) => this with { On = device, Name = $"{Name}@{device[..8]}", Title = $"{Title} on {deviceName}" };
+    public ModelInfo At(string device, string deviceName) => this with { On = device, Name = NameAt(Name, device), Title = $"{Title} on {deviceName}" };
+
+    /// <param name="device">Null: this one.</param>
+    public static string NameAt(string model, string? device) => device is null ? model : $"{model}@{device[..8]}";
 
     /// <summary>The same model, wherever in the hive the answer is there soonest.</summary>
     public ModelInfo AtAny() => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };

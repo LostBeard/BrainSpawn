@@ -6,11 +6,11 @@ using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
 
-/// <summary>Makes things in this page, and keeps them in the browser's private storage of this site. The sound itself stays outside .NET all the way.</summary>
+/// <summary>Has things made in this page or by another device of the hive, and keeps them in the browser's private storage of this site. The files themselves stay outside .NET all the way.</summary>
 public sealed class BrowserWorkshop : IWorkshop
 {
     const string Files = "made-files";
-    readonly WorkerEngine _engine;
+    readonly IMaker _here;
     readonly JsonFolder<Creation> _about = new("made", BrainJson.Default.Creation);
     readonly JobQueue<Creation> _queue;
     readonly Dictionary<string, string> _addresses = [];
@@ -19,11 +19,14 @@ public sealed class BrowserWorkshop : IWorkshop
 
     public BrowserWorkshop(WorkerEngine engine)
     {
-        _engine = engine;
+        _here = new PageMaker(engine);
         _queue = new(c => c.Id, c => c.Work, MakeAsync, line => Console.WriteLine("[made] " + line), patience: 120); // a part takes a while
     }
 
     public bool NeedsPage => true;
+
+    /// <summary>What makes things on another device of the hive, which has this id (<see cref="Creation.On"/>).</summary>
+    public Func<string, IMaker>? Elsewhere { get; set; }
 
     static async Task<FileSystemDirectoryHandle> FolderAsync()
     {
@@ -111,16 +114,33 @@ public sealed class BrowserWorkshop : IWorkshop
 
     async Task MakeAsync(Creation wish, JobReport report, CancellationToken stop)
     {
-        if ((await _engine.OnDeviceAsync()).GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
+        var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is in no hive any more.");
         var name = wish.NameOfFile();
         wish = wish with { FileName = name };
         using var folder = await FolderAsync();
         using var entry = await folder.GetFileHandle(name, true);
         using var file = await entry.CreateWritable();
+        var sources = new List<BlobPiece>();
         try
         {
-            wish = await (wish.Kind == Creation.Picture ? DrawAsync(wish, file, report, stop) : SayAsync(wish, file, report, stop));
+            foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id)));
+            var bytes = 0L;
+            var made = await maker.MakeAsync(wish, sources, async piece =>
+            {
+                using (piece)
+                {
+                    await (piece switch { BlobPiece blob => file.Write(blob.Data), ArrayPiece array => file.Write(array.Data), _ => file.Write(((Bytes)piece).Data) });
+                    bytes += piece.Length;
+                }
+            }, report, stop);
+            stop.ThrowIfCancellationRequested();
+            if (made.Start is not null)
+            {
+                await file.Seek(0);
+                await file.Write(made.Start);
+            }
             await file.Close(); // only now is it there
+            wish = wish with { Bytes = bytes, Seed = made.What.Seed, Seconds = made.What.Seconds };
         }
         catch
         {
@@ -128,26 +148,9 @@ public sealed class BrowserWorkshop : IWorkshop
             catch (JSException ex) { Console.WriteLine($"[made] what was begun could not be removed: {ex.Message}"); }
             throw;
         }
+        finally { foreach (var source in sources) source.Dispose(); }
         await _about.SaveAsync(wish.Id, wish with { At = DateTimeOffset.Now });
         _made = null;
-    }
-
-    async Task<Creation> DrawAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)
-    {
-        var sources = new List<Blob>();
-        try
-        {
-            foreach (var id in wish.Sources()) sources.Add(await FileOfAsync(id));
-            var (pixels, sizes) = sources.Count > 0 ? await PictureFile.PixelsAsync(sources) : (null, []);
-            var (picture, seed) = await _engine.DrawAsync(wish.ToDraw(report, [.. sizes.Select(s => new AiImageInput(s.Width, s.Height, []))]), pixels, stop);
-            using (picture)
-            {
-                stop.ThrowIfCancellationRequested();
-                await file.Write(picture);
-                return wish with { Bytes = picture.Size, Seed = seed };
-            }
-        }
-        finally { foreach (var source in sources) source.Dispose(); }
     }
 
     async Task<Blob> FileOfAsync(string id)
@@ -156,24 +159,5 @@ public sealed class BrowserWorkshop : IWorkshop
         using var folder = await FolderAsync();
         using var entry = await folder.GetFileHandle(name);
         return await entry.GetFile();
-    }
-
-    async Task<Creation> SayAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)
-    {
-        var (bytes, said) = (0L, 0);
-        await file.Write(Wave.Header(0));
-        var parts = NaturalVoice.Parts(wish.Prompt);
-        foreach (var part in parts)
-        {
-            stop.ThrowIfCancellationRequested();
-            using var sound = await _engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!);
-            stop.ThrowIfCancellationRequested();
-            await file.Write(sound);
-            bytes += sound.ByteLength;
-            report(said += part.Length, parts.Sum(p => p.Length));
-        }
-        await file.Seek(0);
-        await file.Write(Wave.Header(bytes, floats: true));
-        return wish with { Bytes = Wave.HeaderLength + bytes, Seconds = bytes / 4.0 / NaturalVoice.Rate };
     }
 }

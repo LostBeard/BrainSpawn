@@ -33,7 +33,21 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 /// <param name="Takes">The others may have it download models.</param>
 /// <param name="Memory">What a model may take there, in bytes. 0 when nobody knows.</param>
 /// <param name="Coming">The models it is downloading now, while the others may see to that. Null: none.</param>
-public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null);
+/// <param name="Makes">Its models that make pictures and sound, by name. Null: it makes nothing for others.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null);
+
+/// <summary>Something that another device is to make.</summary>
+/// <param name="Job">Names the files that belong to this: number 0 is what is made, and the pictures it is made from count from 1.</param>
+/// <param name="Sources">How large those pictures are, in bytes. They are sent once the other device is ready for them.</param>
+public sealed record MakeWish(Guid Job, Creation What, List<long>? Sources = null);
+
+/// <summary>What is said while something is made: one of these at a time.</summary>
+/// <param name="Done">Of <paramref name="Total"/>, as <see cref="JobReport"/> has them.</param>
+/// <param name="Ready">The pictures can come now.</param>
+/// <param name="Made">It is done, and <see cref="Creation.Bytes"/> long in all.</param>
+/// <param name="Start">See <see cref="Brain.Made.Start"/>.</param>
+/// <param name="Error">A sentence. Nothing comes after it.</param>
+public sealed record MakeLine(long Done = 0, long Total = 0, string? Doing = null, bool Ready = false, Creation? Made = null, byte[]? Start = null, string? Error = null);
 
 /// <summary>A model on its way to a device.</summary>
 public sealed record ComingModel(ModelInfo Model, JobState State);
@@ -63,6 +77,9 @@ public sealed record HiveWish(string? Name = null, string? Link = null, string? 
 public interface IHive
 {
     HiveState State { get; }
+
+    /// <summary>What another device has made can come here (<see cref="HivePaths.Make"/>).</summary>
+    bool TakesFiles => false;
 
     /// <summary>Done as soon as it is known whether this device is in a hive, and who else is.</summary>
     Task Known { get; }
@@ -123,6 +140,8 @@ public static class HivePaths
     public const string Work = "/hive/work";
     /// <summary>To download a model, and to stop that.</summary>
     public const string Take = "/hive/take", StopTaking = "/hive/stop-taking";
+    /// <summary>To make something (<see cref="MakeWish"/>). It answers with <see cref="MakeLine"/>s, and the file comes beside them.</summary>
+    public const string Make = "/hive/make";
 
     /// <summary>What can be asked of a model that is lent, in the words of Ollama, OpenAI and Anthropic. None of it changes anything there.</summary>
     public static readonly IReadOnlySet<string> Chats = new HashSet<string> { "/api/chat", "/api/generate", "/api/show", "/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens" };
@@ -142,6 +161,8 @@ public interface IHiveRecords
 [JsonSerializable(typeof(HiveRecord))]
 [JsonSerializable(typeof(HiveWish))]
 [JsonSerializable(typeof(DeviceWork))]
+[JsonSerializable(typeof(MakeWish))]
+[JsonSerializable(typeof(MakeLine))]
 [JsonSerializable(typeof(ModelInfo))]
 [JsonSerializable(typeof(string))]
 public sealed partial class HiveJson : JsonSerializerContext;

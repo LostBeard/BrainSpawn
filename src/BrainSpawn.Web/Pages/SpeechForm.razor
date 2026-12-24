@@ -3,8 +3,8 @@
 @inject Library Library
 @inject Reader Reader
 
-@if (Brain.Looked && Brain.StateOf(ModelCatalogue.ForSpeaking) is null) { <p class="note" id="create-not-here">Speech needs a graphics chip that can compute, and this device has none.</p> }
-else if (Brain.Looked && !Ready)
+@if (Brain.Looked && Speaker is null && Brain.StateOf(ModelCatalogue.ForSpeaking) is null) { <p class="note" id="create-not-here">Speech needs a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && Speaker is null)
 {
     <p>First, the voices have to be on this device:</p>
     <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForSpeaking" Here /></div>
@@ -23,10 +23,19 @@ else if (Brain.Looked && !Ready)
                     </optgroup>
                 }
             </select>
-            <button type="button" class="button" id="create-listen" disabled="@(!Ready)" @onclick="Listen">@(Reader.Reading == this ? "Stop" : "Listen")</button>
+            @if (Ready || Speaker is null) { <button type="button" class="button" id="create-listen" disabled="@(!Ready)" @onclick="Listen">@(Reader.Reading == this ? "Stop" : "Listen")</button> }
         </div>
     </div>
-    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(!Ready || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
+    @if (Speakers.Count > 1)
+    {
+        <label>Made on
+            <select class="select" id="create-speaker" @onchange="e => Library.Speaker = Speakers.Find(s => s.Name == (string?)e.Value)?.On">
+                @foreach (var one in Speakers) { <option @key="one.Name" value="@one.Name" selected="@(one == Speaker)">@(Brain.NameOf(one.On) ?? "This device")</option> }
+            </select>
+        </label>
+    }
+    @if (Brain.NameOf(Speaker?.On) is { } there) { <p class="note" id="create-where">@there makes it. The sound is kept on this device.</p> }
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Speaker is null || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </form>
 
@@ -35,6 +44,8 @@ else if (Brain.Looked && !Ready)
 
     NaturalVoice Voice => NaturalVoice.Find(Library.Voice) ?? NaturalVoice.Find(Reader.Voice) ?? NaturalVoice.Default;
     bool Ready => Brain.StateOf(ModelCatalogue.ForSpeaking) is { Complete: true };
+    List<ModelInfo> Speakers => [.. Brain.Makers(ModelCatalogue.ForSpeaking)];
+    ModelInfo? Speaker => Speakers.Find(s => s.On == Library.Speaker) ?? Speakers.FirstOrDefault();
 
     protected override void OnInitialized()
     {
@@ -49,7 +60,7 @@ else if (Brain.Looked && !Ready)
     {
         try
         {
-            await Library.StartAsync(Creation.Say(Library.Text, Voice));
+            await Library.StartAsync(Creation.Say(Library.Text, Voice) with { On = Speaker!.On });
             (Library.Text, _error) = ("", null);
         }
         catch (Exception ex) { _error = ex.Message; }

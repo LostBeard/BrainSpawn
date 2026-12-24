@@ -85,6 +85,18 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
 
+    /// <summary>Where something can be made with this model now: on this device, and on those of the hive that are connected and do so for others.</summary>
+    public IEnumerable<ModelInfo> Makers(ModelInfo model)
+    {
+        if (IsOurs(model.Name)) yield return model;
+        if (!hive.TakesFiles) yield break;
+        foreach (var device in hive.State.Devices)
+            if (device is { Me: false, Here: true, Offer.Makes: { } makes } && makes.Contains(model.Name)) yield return model.At(device.Id, device.Name);
+    }
+
+    /// <summary>What another device of the hive is called. Null when it is none, or not any more.</summary>
+    public string? NameOf(string? device) => device is null ? null : hive.State.Devices.Find(d => d.Id == device)?.Name;
+
     // ------------------------------------------------------------------ models on their way to another device
 
     string? _shown;
