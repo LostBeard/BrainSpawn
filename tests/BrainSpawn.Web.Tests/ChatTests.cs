@@ -603,7 +603,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     [InlineData("Linux; Android 16; K", 16, 4e9, "qwen3:0.6b-q8_0")]
     public async Task The_first_model_fits_the_device_and_a_choice_is_kept(string system, int memory, double buffer, string expected, int roomMB = 4000)
     {
-        await using var app = BrowserStack.Wanted ? await AppRig.OpenAsync(site) : await AppRig.OpenOnDiskAsync(site);
+        await using var app = await AppRig.OpenOnDiskAsync(site);
         await app.GiveRoomAsync(roomMB * 1_000_000L);
         await app.Context.AddInitScriptAsync($$"""
             Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 ({{system}})' });

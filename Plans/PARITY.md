@@ -51,7 +51,7 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
-| Characters with voice and speaking style, group chats | voices yes: those of the device, one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
+| Characters with voice and speaking style, group chats | voices yes: those of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth), pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
@@ -71,7 +71,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M4 |
 | Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M4 |
-| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); the rest is in the engine: Kokoro, ZipVoice, Parakeet, Nemotron streaming | M4 |
+| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), for other programs too (`/v1/audio/speech`, as WAV or PCM; MP3: open); the rest is in the engine: ZipVoice, Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
 | Gallery / library, queue | no (UI) | M4 |
 | Translate page | no | - |

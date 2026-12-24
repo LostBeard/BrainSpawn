@@ -9,10 +9,17 @@ else
         <select class="select" id="@Id" aria-label="@Label" @onchange="e => ValueChanged.InvokeAsync((string?)e.Value is { Length: > 0 } id ? id : null)">
             <option value="@string.Empty" selected="@(Value is null)">@Otherwise</option>
             @if (Value is { } gone && Reader.Voices.All(v => v.Id != gone)) { <option value="@gone" selected="@true">A voice of another device</option> }
-            @foreach (var voice in Reader.Voices) { <option @key="voice.Id" value="@voice.Id" selected="@(voice.Id == Value)">@voice.Name (@voice.Language)</option> }
+            @foreach (var kind in Reader.Voices.GroupBy(v => v.Natural is not null).ToList())
+            {
+                <optgroup @key="kind.Key" label="@(kind.Key ? "Natural voices" : "Voices of this device")">
+                    @foreach (var voice in kind) { <option @key="voice.Id" value="@voice.Id" selected="@(voice.Id == Value)">@voice.Name (@voice.Language)</option> }
+                </optgroup>
+            }
         </select>
         <button type="button" class="button" id="@(Id + "-try")" @onclick="Try">@(Reader.Reading == this ? "Stop" : "Listen")</button>
     </div>
+    @if (Reader is { Slow: true } && Reader.Find(Value)?.Natural is not null) { <p class="note" id="@(Id + "-slow")">This device needs longer to make a natural voice than you need to listen, so there are pauses between the sentences.</p> }
+    @if (Reader.Failed is { } failed && failed.Of == this) { <p class="note" role="alert">@failed.Why</p> }
 }
 
 @code {

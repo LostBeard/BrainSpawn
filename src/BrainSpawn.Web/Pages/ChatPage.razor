@@ -82,6 +82,7 @@
                         @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
                         <span class="note">@message.Note</span>
                     </div>
+                    @if (Reader.Failed is { } unread && ReferenceEquals(unread.Of, message)) { <p class="note" role="alert">It could not be read aloud. @unread.Why</p> }
                 }
             </article>
         }

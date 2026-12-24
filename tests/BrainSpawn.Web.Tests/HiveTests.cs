@@ -243,6 +243,46 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
         });
     }
 
+    /// <summary>The page of the models remembers which device it showed. Whoever agrees to a download anywhere else means the device in the hand.</summary>
+    [Fact]
+    public async Task What_is_agreed_to_outside_the_models_page_is_downloaded_here()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        await using var phone = await OpenAsync(site, hub, phone: true);
+        await TellingAsync(pc, phone, async () =>
+        {
+            await phone.GiveRoomAsync(2_000_000_000);
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, phone, "The phone");
+            await HereAsync(phone.Page, "The PC");
+            await pc.Page.Locator("#take-models").CheckAsync();
+            await GoAsync(phone.Page, "#/models");
+            await phone.Page.Locator("#models-of").WaitForAsync(new() { Timeout = 30_000 });
+            await phone.Page.Locator("#models-of").SelectOptionAsync("The PC");
+
+            await GoAsync(phone.Page, "#/settings");
+            var row = phone.Page.Locator("#natural-voices .switch");
+            await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+            await row.GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+            await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
+
+            await GoAsync(phone.Page, "#/");
+            await phone.Page.Locator("#dictate").ClickAsync();
+            await phone.Page.Locator("#dictation-agree").ClickAsync();
+            await Assertions.Expect(phone.Page.Locator("#dictation-title")).ToHaveTextAsync("Whisper tiny is being downloaded");
+
+            await GoAsync(phone.Page, "#/models");
+            await Assertions.Expect(phone.Page.Locator("#models-of option:checked")).ToHaveTextAsync("The PC");
+            await phone.Page.Locator("#models-of").SelectOptionAsync("here");
+            await phone.Page.Locator("#helper-models [data-model='whisper-tiny']").GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+            await GoAsync(pc.Page, "#/models");
+            await Assertions.Expect(pc.Page.Locator("#helper-models [data-here='no']")).ToHaveCountAsync(2); // the PC was asked for nothing
+            phone.AssertClean();
+            pc.AssertClean();
+        });
+    }
+
     /// <summary>From the phone, with a model nobody has yet.</summary>
     [Fact]
     public async Task A_phone_has_the_pc_download_a_model_and_chats_with_it()

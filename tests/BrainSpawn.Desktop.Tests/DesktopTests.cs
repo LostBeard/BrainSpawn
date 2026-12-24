@@ -628,6 +628,73 @@ public class DesktopTests
         Assert.Single(await page.EvaluateAsync<string[]>("busy"), b => b == "Looking for other words");
     }
 
+    /// <summary>An answer is read with a natural voice. What the window plays is kept, and Whisper writes it down: the same words in the same order, and none of the code.</summary>
+    [ModelsFact]
+    public async Task A_natural_voice_reads_an_answer_so_that_it_can_be_understood()
+    {
+        await using var rig = new DesktopRig { BrowserArguments = "--mute-audio" };
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        const string Answer = """
+            ## The bread
+
+            Good morning. The bread is **ready**, and it is still warm.
+
+            ```python
+            print("not a word of this")
+            ```
+
+            - Put the butter on the table.
+            - Call the children.
+            """;
+        await page.EvaluateAsync("""
+            async chat => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await folder.getFileHandle('bread.json', { create: true })).createWritable();
+                await file.write(chat);
+                await file.close();
+            }
+            """, JsonSerializer.Serialize(new { id = "bread", title = "Bread", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "Is it ready?" }, new { role = "assistant", text = Answer } } }));
+        await page.ReloadAsync();
+        await page.EvaluateAsync("""
+            window.played = [];
+            const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...when) { played.push(this.buffer.getChannelData(0).slice()); return start.apply(this, when); };
+            0
+            """);
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.Locator("#voice optgroup[label='Natural voices'] option").Nth(27).WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 });
+        await page.Locator("#voice").SelectOptionAsync("kokoro:af_heart");
+        await page.Locator("#natural-voices").ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-natural-voices");
+
+        await page.Locator(".chats a").ClickAsync();
+        var read = page.Locator(".read-button");
+        await read.ClickAsync();
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Stop reading");
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Read the answer aloud", new() { Timeout = 300_000 });
+        await Assertions.Expect(page.Locator(".message [role=alert]")).ToHaveCountAsync(0);
+        var heard = await page.EvaluateAsync<string>("""
+            async () => {
+                const all = new Float32Array(played.reduce((n, p) => n + p.length, 0));
+                played.reduce((at, p) => { all.set(p, at); return at + p.length; }, 0);
+                return await (await fetch('/brain/hear?rate=24000&language=en', { method: 'POST', body: all })).text();
+            }
+            """);
+        Assert.Matches("(?i)^the bread[.,]? good morning[.,]? the bread is ready,? and it is still warm[.,]? put the butter on the table[.,]? call the children", heard);
+        Assert.DoesNotContain("word", heard);
+
+        await read.ClickAsync(); // stopped in the middle: nothing more is played
+        await page.WaitForFunctionAsync("count => played.length > count", await page.EvaluateAsync<int>("played.length"), new() { Timeout = 60_000 });
+        await read.ClickAsync();
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Read the answer aloud");
+        var count = await page.EvaluateAsync<int>("played.length");
+        await page.WaitForTimeoutAsync(5_000);
+        Assert.Equal(count, await page.EvaluateAsync<int>("played.length"));
+    }
+
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>
     [ModelsFact]
     public async Task What_is_said_into_the_microphone_is_written_into_the_message_box()

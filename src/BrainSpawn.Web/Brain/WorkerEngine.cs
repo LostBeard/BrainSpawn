@@ -50,10 +50,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var states = new Dictionary<string, ModelState>();
-        foreach (var m in ModelCatalogue.All.Append(ModelCatalogue.ForListening).Concat(Added))
+        foreach (var m in ModelCatalogue.All.Append(ModelCatalogue.ForListening).Append(ModelCatalogue.ForSpeaking).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || m == ModelCatalogue.ForListening) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
+            if (here.SizeBytes > 0 || download is not null || added || m == ModelCatalogue.ForListening || m == ModelCatalogue.ForSpeaking) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
         }
         return states;
     }
@@ -146,6 +146,8 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
+
+    public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
 
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {

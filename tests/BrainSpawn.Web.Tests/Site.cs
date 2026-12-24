@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BrainSpawn.TestTools;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -22,6 +23,7 @@ public sealed class Site : IAsyncLifetime
 {
     WebApplication? _app;
     IPlaywright? _playwright;
+    Tunnel? _tunnel;
 
     public IBrowser Browser { get; private set; } = null!;
     public string Url { get; private set; } = "";
@@ -29,9 +31,14 @@ public sealed class Site : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Url = Environment.GetEnvironmentVariable("BRAINSPAWN_URL") is { Length: > 0 } live ? live.TrimEnd('/') + "/" : await ServeAsync();
+        if (BrowserStack.Wanted && _app is not null)
+        {
+            _tunnel = await Tunnel.StartAsync(new Uri(Url).Port);
+            Url = Url.Replace("127.0.0.1", "localhost");
+        }
         _playwright = await Playwright.CreateAsync();
         Assertions.SetDefaultExpectTimeout(15_000); // the emulated chip takes the processor away from everything else
-        Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = Channel, Args = Arguments });
+        Browser = BrowserStack.Wanted ? await BrowserStack.ConnectAsync(_playwright, _tunnel) : await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = Channel, Args = Arguments });
     }
 
     // "chromium" is the full browser. The default would be the headless shell, which has no WebGPU.
@@ -79,6 +86,7 @@ public sealed class Site : IAsyncLifetime
     {
         if (Browser is not null) await Browser.DisposeAsync();
         _playwright?.Dispose();
+        _tunnel?.Dispose();
         if (_app is not null) await _app.DisposeAsync();
     }
 }
@@ -109,9 +117,10 @@ public sealed class AppRig : IAsyncDisposable
     public IPage Page { get; private set; } = null!;
     string? _profile;
 
-    /// <summary>With a profile on the disk (<see cref="Site.OpenOnDiskAsync"/>).</summary>
+    /// <summary>With a profile on the disk (<see cref="Site.OpenOnDiskAsync"/>). A remote Mac has memory enough for a private window.</summary>
     public static async Task<AppRig> OpenOnDiskAsync(Site site)
     {
+        if (BrowserStack.Wanted) return await OpenAsync(site);
         var profile = Path.Combine(Site.RepositoryRoot(), "_testresults", "profiles", Guid.NewGuid().ToString("N"));
         var rig = new AppRig { Context = await site.OpenOnDiskAsync(profile), Url = site.Url, _profile = profile };
         await rig.OpenPageAsync();
@@ -210,22 +219,23 @@ public sealed class AppRig : IAsyncDisposable
 
 /// <summary>
 /// A real Mac on BrowserStack (Apple Silicon, so real WebGPU) instead of the browser here: BRAINSPAWN_REMOTE=mac, with BRAINSPAWN_URL set to a
-/// public address. The credentials are BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY, and never appear in an error message.
+/// public address, or with BROWSERSTACK_LOCAL (<see cref="Tunnel"/>) for the site of this computer. The credentials never appear in an error message.
 /// </summary>
 static class BrowserStack
 {
     public static bool Wanted => Environment.GetEnvironmentVariable("BRAINSPAWN_REMOTE") == "mac";
 
-    public static async Task<IBrowser> ConnectAsync(IPlaywright playwright)
+    public static async Task<IBrowser> ConnectAsync(IPlaywright playwright, Tunnel? tunnel)
     {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BRAINSPAWN_URL"))) throw new InvalidOperationException("BRAINSPAWN_REMOTE needs BRAINSPAWN_URL: the Mac cannot reach this machine.");
-        var (user, key) = (Credential("BROWSERSTACK_USERNAME"), Credential("BROWSERSTACK_ACCESS_KEY"));
-        var caps = JsonSerializer.Serialize(new Dictionary<string, string>
+        var (user, key) = (Tunnel.Credential("BROWSERSTACK_USERNAME"), Tunnel.Credential("BROWSERSTACK_ACCESS_KEY"));
+        var wanted = new Dictionary<string, string>
         {
             ["browser"] = "chrome", ["browser_version"] = "latest", ["os"] = "OS X", ["os_version"] = "Golden Gate",
-            ["name"] = "BrainSpawn.Web.Tests", ["build"] = "BrainSpawn",
+            ["name"] = "Mac", ["build"] = "WebGPU",
             ["browserstack.username"] = user, ["browserstack.accessKey"] = key, ["browserstack.idleTimeout"] = "300",
-        });
+        };
+        if (tunnel is not null) (wanted["browserstack.local"], wanted["browserstack.localIdentifier"]) = ("true", tunnel.Name);
+        var caps = JsonSerializer.Serialize(wanted);
         try
         {
             return await playwright.Chromium.ConnectAsync("wss://cdp.browserstack.com/playwright?caps=" + Uri.EscapeDataString(caps), new() { Timeout = 180_000 });
@@ -237,6 +247,4 @@ static class BrowserStack
             throw new InvalidOperationException("BrowserStack: " + message); // without the original, which holds the address with the key
         }
     }
-
-    static string Credential(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : throw new InvalidOperationException(name + " is not set.");
 }

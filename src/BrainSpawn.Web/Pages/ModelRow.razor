@@ -14,12 +14,12 @@
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
     </span>
     <span class="actions">
-        @if (Running is not null) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.StopDownloadAsync(Model))">Stop</button> }
+        @if (Running is not null) { <button type="button" class="button" @onclick="() => DoAsync(() => Here ? Brain.StopDownloadAsync(Model) : Brain.StopDownloadThereAsync(Model))">Stop</button> }
         else
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
-            @if (Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? "this device")</span> }
-            else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.DownloadAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
+            @if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? "this device")</span> }
+            else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Here ? Brain.DownloadAsync(Model) : Brain.DownloadThereAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
             else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">In use</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
@@ -36,9 +36,12 @@
     [Parameter] public bool Short { get; set; }
     [Parameter] public string? Tip { get; set; }
 
+    /// <summary>It is about this device, whichever one is looked at on the Models page.</summary>
+    [Parameter] public bool Here { get; set; }
+
     /// <summary>The other device that is looked at. Null: this one.</summary>
-    HiveDevice? There => Brain.Shown;
-    ModelState? State => Brain.StateThere(Model);
+    HiveDevice? There => Here ? null : Brain.Shown;
+    ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     DownloadState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
 

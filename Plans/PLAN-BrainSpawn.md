@@ -116,6 +116,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
   about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
 - **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
+- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again. To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
 
 ## Assistants
 
@@ -169,7 +170,26 @@ are the export format, so moving an assistant between devices is a copy.
 Images, video, audio and 3D are jobs in one queue: progress, live preview, cancel, and a gallery that keeps prompt, seed and model with each result. They run on
 SpawnDev.ILGPU.ML's pipelines, so BrainSpawn adds no model code. SpawnGen stays the node editor; "Open in SpawnGen" is the way to go further.
 
-Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so it is never the default; SD-Turbo's and FLUX.2 klein's terms are checked at M3 before one is chosen.
+Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so it is never the default.
+
+| Model | Licence | Download | Graphics memory |
+|---|---|---|---|
+| Kokoro 82M (speech, English) | Apache-2.0 | 340 MB with 28 voices | 700 MB, saying long texts in parts (GeForce 940MX) |
+| FLUX.2 klein 4B, 4 bits (pictures, and changing them) | Apache-2.0 | 4.6 GB | 2.6 GB of weights at a time, and room to work |
+| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: to be read before it is offered | 2.5 GB | all three parts at once |
+
+Steps:
+
+1. **Natural voices** (Kokoro), in the desktop app and in the browser: for reading aloud, for each assistant, and for other programs (`/v1/audio/speech`).
+2. **The Create page, the queue and the library**, with speech as the first kind: a text becomes a sound file. In the desktop app the library is a folder, in the browser its storage.
+3. **Pictures** with FLUX.2 klein. The engine library's picture service knows SD-Turbo only, shows no steps and cannot be stopped: that is fixed there first. Then `/v1/images/generations`,
+   and an assistant's tool that draws.
+4. **Changing pictures**, with up to ten of them as a model for the new one.
+5. **Create on another device of the hive**: the phone asks, the PC draws.
+6. **Video** (LTX-Video), then voices from a recording (ZipVoice, only with the consent of whoever speaks), then 3D.
+
+PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests need a toy with the same three files, as the Story toy is one for chats; the real models are tried on
+BrowserStack's Macs and on a PC with 12 GB.
 
 ## Training
 

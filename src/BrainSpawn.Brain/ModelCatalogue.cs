@@ -28,7 +28,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public ModelInfo At(string device, string deviceName) => this with { On = device, Name = $"{Name}@{device[..8]}", Title = $"{Title} on {deviceName}" };
 
     /// <summary>The same model, wherever in the hive the answer is there soonest.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public ModelInfo Anywhere => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };
+    public ModelInfo AtAny() => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };
 
     [System.Text.Json.Serialization.JsonIgnore] public bool IsAnywhere => On == AnyDevice;
 
@@ -97,7 +97,11 @@ public static class ModelCatalogue
     public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "It writes down what you say, so that you can dictate a message.",
         AiSpeechEngine.WhisperTiny.ApproxSizeBytes, AiSpeechEngine.WhisperTiny.Repo, AiSpeechEngine.WhisperTiny.File, 0, MoreFiles: AiSpeechEngine.WhisperTiny.MoreFiles);
 
-    public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForListening, ForSearch];
+    /// <summary>And this one reads aloud, with 28 voices (<see cref="NaturalVoice.All"/>).</summary>
+    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices that read answers aloud. In English.",
+        AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
+
+    public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForSpeaking, ForListening, ForSearch];
 
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
@@ -122,5 +126,6 @@ public static class ModelCatalogue
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
+        options.Models.Add(AiVoiceEngine.Kokoro);
     }
 }

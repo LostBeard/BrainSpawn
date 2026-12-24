@@ -23,6 +23,7 @@
     <ProjectReference Include="..\BrainSpawn.TestTools\BrainSpawn.TestTools.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
     <Compile Include="..\BrainSpawn.TestTools\LocalHub.cs" Link="LocalHub.cs" />
+    <Compile Include="..\BrainSpawn.TestTools\Tunnel.cs" Link="Tunnel.cs" />
   </ItemGroup>
 
 </Project>

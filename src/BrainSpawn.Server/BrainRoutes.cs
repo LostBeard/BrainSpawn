@@ -39,6 +39,28 @@ static class BrainRoutes
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
         });
+        // The other way round: a text comes in, and its sound goes out while it is being made.
+        app.MapPost("/brain/speak", async (string? voice, HttpContext context) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            var text = await reader.ReadToEndAsync(context.RequestAborted);
+            if (string.IsNullOrWhiteSpace(text) || NaturalVoice.Find(voice) is not { } chosen) { context.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
+            context.Response.ContentType = "application/octet-stream";
+            try
+            {
+                await brain.SpeakAsync(text, chosen, async sound =>
+                {
+                    await context.Response.Body.WriteAsync(System.Runtime.InteropServices.MemoryMarshal.AsBytes(sound.AsSpan()).ToArray(), context.RequestAborted);
+                    await context.Response.Body.FlushAsync(context.RequestAborted);
+                }, context.RequestAborted);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+            catch (Exception ex) when (!context.Response.HasStarted)
+            {
+                (context.Response.StatusCode, context.Response.ContentType) = (ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError, "text/plain; charset=utf-8");
+                await context.Response.WriteAsync(ex.Message);
+            }
+        });
         app.MapGet("/brain/activity", async () => Results.Json(await brain.ActivityAsync(), BrainJson.Default.ActivityState));
         app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it is done.", statusCode: StatusCodes.Status409Conflict));
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));

@@ -24,6 +24,7 @@ public sealed class ApiServer : IAsyncDisposable
     [
         "/", "/api/version", "/api/tags", "/api/ps", "/api/show", "/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/api/delete",
         "/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/messages/count_tokens",
+        SpeechRoute.Path,
     ];
 
     /// <summary>What is not for other devices.</summary>
@@ -65,7 +66,9 @@ public sealed class ApiServer : IAsyncDisposable
             var path = request.Path.Value!.Length > 1 ? request.Path.Value.TrimEnd('/') : "/";
             if (!IsThisMachine(context.Connection.RemoteIpAddress))
             {
-                if (await LetInAsync(context, path, nameOf) is { } device) await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device, method, route, body, answer));
+                if (await LetInAsync(context, path, nameOf) is not { } device) return;
+                if (path == SpeechRoute.Path) await SpeechRoute.AnswerAsync(context, brain);
+                else await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device, method, route, body, answer));
                 return;
             }
             // A page can point its own name at 127.0.0.1, so the name counts, not only where the request arrives.
@@ -78,6 +81,7 @@ public sealed class ApiServer : IAsyncDisposable
                 if (HttpMethods.IsOptions(request.Method)) { AnswerPreflight(context); return; }
             }
             if (!Routes.Contains(path)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+            if (path == SpeechRoute.Path) { await SpeechRoute.AnswerAsync(context, brain); return; }
             var program = NameOf(request.Headers.UserAgent.ToString());
             await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => handle(program, method, route, body, answer));
         });

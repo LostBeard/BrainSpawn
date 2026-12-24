@@ -48,6 +48,16 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
     }
 
+    public int SaidAtOnce => NaturalVoice.ShortPart;
+
+    public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice)
+    {
+        using var response = await js.Fetch(js.AppBaseUri + "brain/speak?voice=" + Uri.EscapeDataString(voice.Id), new FetchOptions { Method = "POST", Body = text });
+        if (!response.Ok) throw new IOException(await response.Text() is { Length: > 0 } why ? why : $"The app answered {response.Status}.");
+        using var sound = await response.ArrayBuffer();
+        return new(sound);
+    }
+
     public async Task<AiProgress?> ProgressAsync()
     {
         try { return await _http.GetFromJsonAsync("brain/ai/ai/progress", EngineJson.Default.AiProgress); }
