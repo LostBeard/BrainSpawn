@@ -15,7 +15,16 @@ public sealed class McpTests : IAsyncLifetime
     McpTools _tools = null!;
 
     string Notes => Path.Combine(_folder, "notes.txt");
-    string[] Noted => File.Exists(Notes) ? File.ReadAllLines(Notes) : [];
+    /// <summary>The program may be writing at this moment.</summary>
+    string[] Noted
+    {
+        get
+        {
+            if (!File.Exists(Notes)) return [];
+            using var reader = new StreamReader(new FileStream(Notes, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+    }
 
     public Task InitializeAsync()
     {
@@ -86,11 +95,13 @@ public sealed class McpTests : IAsyncLifetime
         var first = await ProcessAsync();
         Assert.Equal(first, await ProcessAsync());
 
-        // It ends by itself: that call fails, and the next one starts it again.
-        Assert.True((await _tools.UseAsync("shop__leave", "", default)).Failed);
-        await EndedAsync(first);
+        // It ends by itself: that call fails, and the next one starts it again, however soon it comes.
+        var left = await _tools.UseAsync("shop__leave", "", default);
+        Assert.True(left.Failed);
+        Assert.StartsWith("Shop has ended: ", left.Text);
         var second = await ProcessAsync();
         Assert.NotEqual(first, second);
+        await EndedAsync(first);
 
         var server = (await _tools.ServersAsync()).Single();
         await _tools.SaveAsync(server with { On = false });

@@ -104,9 +104,10 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         var id = name.Split(ToolServer.Mark)[0];
         if (await FindAsync(id) is not { On: true } server) return new($"There is no tool named {name}.", Failed: true);
         string? tool = null;
+        Connected? connected = null;
         try
         {
-            var connected = await ConnectAsync(server).WaitAsync(stop);
+            connected = await ConnectAsync(server).WaitAsync(stop);
             tool = connected.Tools.Find(t => t.Info.Name == name).Name;
             if (tool is null) return new($"There is no tool named {name}.", Failed: true);
             using var json = JsonDocument.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
@@ -119,7 +120,9 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         catch (Exception ex)
         {
             log($"[tools] {server.Name}, {tool ?? name}: {ex}");
-            return new(Why(server, ex), Failed: true); // not tried again: it may have been done
+            if (ex is not IOException || connected is null) return new(Why(server, ex), Failed: true); // not tried again: it may have been done
+            Forget(server.Id, connected); // it has ended, also when its client takes a moment to notice: the next call begins anew
+            return new($"{server.Name} has ended: {ex.Message}", Failed: true);
         }
     }
 
@@ -202,6 +205,17 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         Connection? closing;
         lock (_lock) _connections.Remove(id, out closing);
         return closing is null ? Task.CompletedTask : CloseAsync(closing);
+    }
+
+    void Forget(string id, Connected ended)
+    {
+        Connection? closing;
+        lock (_lock)
+        {
+            if (!_connections.TryGetValue(id, out closing) || !closing.Task.IsCompletedSuccessfully || closing.Task.Result != ended) return; // there is a new one already
+            _connections.Remove(id);
+        }
+        _ = CloseAsync(closing);
     }
 
     async Task CloseAsync(Connection closing)

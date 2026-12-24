@@ -221,6 +221,27 @@ Built on SpawnDev.Hive / Swarm, as SpawnGen's is: pair by QR code and a 6-digit 
 
 Models are placed whole, never split across devices (SpawnDev.Hive's decision).
 
+### How it is built
+
+`BrainSpawn.Hive` holds what is the same on every device (`HiveHome`): begin, invite, join, remove, leave, and asking another device. The desktop app keeps it in its server, so it is
+there without a window; in a browser one tab has it for all of them (`PageHive`), because workers have no WebRTC. The page sees both as `IHive`.
+
+- **What another device may ask** is a short list in one place (`Counter`): what is offered, a chat with an offered model, and how far that model is loaded. Everything else is refused, and
+  nothing at all is served while lending is off. Requests are in Ollama's words, so both engines answer them with what they have.
+- **Offers are kept.** A device that is away stays in the list with its models, marked as not connected. A question to it waits up to 15 seconds after a start, then says what to do.
+- **A phone without WebGPU** starts with a model of another device, and sees those first on its Models page.
+- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). The web app leaves it out: `keep.xml` names what must stay whole, because its messages are
+  written by the names of their properties; `leave-out.xml` two sample files. The hive's browser tests run against the trimmed app, and fail when a message loses a field.
+
+Steps, each with tests over real connections:
+
+1. **Done:** pair by QR code, link and six digits; use each other's chat models; lend or not; one tab of several; remove and leave.
+2. A real phone through BrowserStack, with the real hub.
+3. Assistants of another device: its instructions, memory and tools stay there, behind a switch of their own.
+4. Put a model on another device from here, and let the hive choose where a question goes (SpawnDev.Hive's planner).
+5. The hive's models for other programs, through the desktop app's Ollama address.
+6. A second owner, so that a hive survives the loss of the first. Waits for SpawnDev.Swarm: a new device refuses a list that a second owner has signed (0.3.16, reported).
+
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
 run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
 
@@ -269,7 +290,7 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
-| `SpawnDev.AI.Hive` as a NuGet package | Not packaged, so no app outside that repo can use it |
+| `SpawnDev.AI.Hive` as a NuGet package | Agreed: comes with the next version, with the same number as SpawnDev.AI.Server |
 | Assistant and voice library types | In the demo project |
 | Training log and GPU lane | `TrainingLog` and `GpuLane` are in Vertex. Both apps need them, so the general part belongs here. |
 
