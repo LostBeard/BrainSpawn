@@ -5,7 +5,7 @@ namespace BrainSpawn.Brain;
 
 /// <summary>Makes things with the models of a native engine, one after the other, and keeps them in a folder: a file each with a name that people can read, and beside them, in "about", how they were made.</summary>
 [UnsupportedOSPlatform("browser")]
-public sealed class Workshop : IAsyncDisposable
+public sealed class Workshop : IPictures, IAsyncDisposable
 {
     readonly NativeBrain _brain;
     readonly JsonFiles<Creation> _made;
@@ -32,6 +32,14 @@ public sealed class Workshop : IAsyncDisposable
 
     /// <summary>Starts it, or puts it behind the others. Throws an <see cref="ArgumentException"/> when that is nothing it can make.</summary>
     public void Start(Creation wish) => _queue.Start((Creation.Checked(wish) ?? throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
+
+    public async Task<string?> PainterAsync() => (await _brain.PainterAsync())?.Name;
+
+    Task<Creation> IPictures.DrawAsync(Creation wish, CancellationToken stop)
+    {
+        Start(wish);
+        return IPictures.WaitAsync(wish.Id, LookAsync, StopAsync, stop);
+    }
 
     /// <summary>Ends it, or forgets why it has failed.</summary>
     public Task StopAsync(string id) => _queue.StopAsync(id);

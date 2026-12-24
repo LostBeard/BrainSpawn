@@ -3,7 +3,7 @@ using BrainSpawn.Brain;
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>What the user has made and is making, for all pages that show it.</summary>
-public sealed class Library(IWorkshop workshop)
+public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
 {
     bool _following;
 
@@ -81,6 +81,22 @@ public sealed class Library(IWorkshop workshop)
     {
         await workshop.DeleteAsync(made.Id);
         await LookAsync();
+    }
+
+    async Task<string?> IPictures.PainterAsync()
+    {
+        var here = await engine.OnDeviceAsync();
+        return ModelCatalogue.Painters.FirstOrDefault(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false })?.Name;
+    }
+
+    async Task<Creation> IPictures.DrawAsync(Creation wish, CancellationToken stop)
+    {
+        await StartAsync(wish);
+        return await IPictures.WaitAsync(wish.Id, async () =>
+        {
+            await LookAsync();
+            return Problem is { } problem ? throw new IOException(problem) : new(Making, Made!);
+        }, StopAsync, stop);
     }
 
     public Task<string> AddressAsync(Creation made) => workshop.AddressAsync(made);

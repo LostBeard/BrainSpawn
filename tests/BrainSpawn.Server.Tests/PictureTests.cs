@@ -93,6 +93,31 @@ public sealed class PictureTests(ITestOutputHelper output)
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder, "*sd-turbo*"));
     }
 
+    /// <summary>What an assistant asks for is drawn and kept like what the user asks for, and it reads what came of it.</summary>
+    [PicturesFact]
+    public async Task An_assistant_can_have_a_picture_drawn()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        var tools = new OwnTools(TimeProvider.System, rig.Workshop);
+        const string Ask = """{"description":"A red fox in the snow","shape":"wide"}""";
+        Assert.Equal(new ToolResult("No model that draws is on this device. The user can download one on the page Create.", Failed: true), await tools.UseAsync("draw_picture", Ask, default));
+        await ToyPainter.PutAsync(rig.Brain.Folder);
+        Assert.Equal(new ToolResult("'description' is missing: what the picture should show.", Failed: true), await tools.UseAsync("draw_picture", """{"shape":"wide"}""", default));
+
+        var result = await tools.UseAsync("draw_picture", Ask, default);
+        output.WriteLine(result.Text);
+        Assert.Equal((false, "Here is the picture: " + Fox), (result.Failed, result.Text));
+        var made = Assert.Single((await rig.Workshop.LookAsync()).Made);
+        Assert.Equal((result.Made, Fox, Turbo, 512, 512), (made.Id, made.Prompt, made.Model, made.Width, made.Height)); // this one draws no wide pictures
+
+        using var enough = new CancellationTokenSource();
+        var stopped = tools.UseAsync("draw_picture", Ask, enough.Token);
+        enough.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped);
+        var after = await rig.Workshop.LookAsync();
+        Assert.Equal((0, 1), (after.Making.Count, after.Made.Count));
+    }
+
     [Fact]
     public async Task Other_programs_get_pictures_or_are_told_why_not()
     {

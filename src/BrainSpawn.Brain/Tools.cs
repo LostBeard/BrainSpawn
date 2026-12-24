@@ -20,12 +20,14 @@ public sealed record ToolInfo(string Name, string Title, string About, string Sc
 }
 
 /// <summary>What came of it, as the model reads it.</summary>
-public sealed record ToolResult(string Text, bool Failed = false);
+/// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
+public sealed record ToolResult(string Text, bool Failed = false, string? Made = null);
 
 /// <summary>A tool that was used for an answer.</summary>
 /// <param name="Arguments">As JSON.</param>
 /// <param name="Before">What the model wrote before it asked for the tool.</param>
-public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null);
+/// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
+public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null, string? Made = null);
 
 public interface IToolBox
 {
@@ -119,29 +121,51 @@ public static class Tools
 }
 
 /// <summary>What every assistant can be given without anything being installed. None of it changes anything or leaves the device.</summary>
-public sealed class OwnTools(TimeProvider clock) : IToolBox
+public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null) : IToolBox
 {
+    const string DrawSchema = """{"type":"object","properties":{"description":{"type":"string","description":"What the picture shows, in English, in one or two full sentences: the subject, the surroundings, the light and the style"},"shape":{"type":"string","enum":["square","wide","tall"]}},"required":["description"]}""";
+
     public static readonly IReadOnlyList<ToolInfo> All =
     [
         new("current_time", "Clock", "Tells the date, the day of the week and the time now.", """{"type":"object","properties":{}}""", Hint: "What it said before is out of date."),
         new("calculate", "Calculator", "Calculates exactly.",
             """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
+        new("draw_picture", "Draw a picture", "Draws a picture and shows it to the user.", DrawSchema, Hint: "Use it when the user wants a picture, a drawing or a photo."),
     ];
 
     public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => Task.FromResult<IReadOnlyList<ToolInfo>>(only is null ? All : [.. All.Where(t => only.Contains(t.Name))]);
 
-    public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop)
+    public async Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop)
     {
         try
         {
-            return Task.FromResult(name switch
+            return name switch
             {
                 "current_time" => new ToolResult(clock.GetLocalNow().ToString("dddd, MMMM d, yyyy, HH:mm (UTCzzz)", System.Globalization.CultureInfo.InvariantCulture)),
                 "calculate" => Calculate(arguments),
+                "draw_picture" => await DrawAsync(arguments, stop),
                 _ => new ToolResult($"There is no tool named {name}.", Failed: true),
-            });
+            };
         }
-        catch (Exception ex) when (ex is FormatException or JsonException or DivideByZeroException or OverflowException) { return Task.FromResult(new ToolResult(ex.Message, Failed: true)); }
+        catch (Exception ex) when (ex is FormatException or JsonException or DivideByZeroException or OverflowException) { return new ToolResult(ex.Message, Failed: true); }
+    }
+
+    async Task<ToolResult> DrawAsync(string arguments, CancellationToken stop)
+    {
+        if (pictures is null || await pictures.PainterAsync() is not { } painter) return new("No model that draws is on this device. The user can download one on the page Create.", Failed: true);
+        using var json = JsonDocument.Parse(arguments);
+        string Text(string name) => json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var given) ? given.ToString().Trim() : "";
+        var words = Text("description");
+        if (words.Length == 0) return new("'description' is missing: what the picture should show.", Failed: true);
+        if (words.Length > Creation.LongestDescription) words = words[..Creation.LongestDescription];
+        var (width, height) = Text("shape") switch { "wide" => (768, 512), "tall" => (512, 768), _ => (512, 512) };
+        if (ModelCatalogue.Painting(painter)!.WrongSize(width, height) is not null) (width, height) = (512, 512);
+        try
+        {
+            var made = await pictures.DrawAsync(Creation.Draw(words, painter, width, height), stop);
+            return new($"Here is the picture: {words}", Made: made.Id); // small models repeat this as their answer
+        }
+        catch (Exception ex) when (!stop.IsCancellationRequested) { return new("It was not drawn. " + ex.Message, Failed: true); }
     }
 
     static ToolResult Calculate(string arguments)

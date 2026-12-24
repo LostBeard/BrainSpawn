@@ -1,14 +1,29 @@
 <details class="step" data-tool="@Of.Tool">
-    <summary>@(Of.Failed ? "Tried" : "Used") @Of.Title@(Short.Length > 0 ? ": " + Short : "")</summary>
+    <summary>@(Of.Made is not null ? "Drew a picture" : Of.Failed ? $"Tried {Of.Title}" : $"Used {Of.Title}")@(Short.Length > 0 ? ": " + Short : "")</summary>
     <pre>@Readable(Of.Arguments)</pre>
     <pre>@Of.Result</pre>
 </details>
+@if (Of.Made is { } made) { <DrawnPicture Id="@made" /> }
 
 @code {
     /// <summary>A tool that was used, and what came of it.</summary>
     [Parameter, EditorRequired] public ToolStep Of { get; set; } = null!;
 
-    string Short => (Of.Result.Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+    string Short => ((Of.Made is not null ? Drawn : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+
+    /// <summary>What the model has asked for: the picture itself shows what came of it.</summary>
+    string Drawn
+    {
+        get
+        {
+            try
+            {
+                using var read = System.Text.Json.JsonDocument.Parse(Of.Arguments);
+                return read.RootElement.TryGetProperty("description", out var words) ? words.ToString() : "";
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return ""; }
+        }
+    }
 
     /// <summary>The arguments of a call, a line for each. A single text as it is.</summary>
     public static string Readable(string json)

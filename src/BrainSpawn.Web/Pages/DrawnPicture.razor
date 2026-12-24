@@ -1,0 +1,33 @@
+@implements IDisposable
+@inject Library Library
+
+@if (_picture is { } picture && _address is not null) { <a class="drawn" href="#/library" title="Show the library"><img src="@_address" alt="@picture.Prompt" width="@picture.Width" height="@picture.Height" /></a> }
+else if (Library.Made is not null && _picture is null) { <p class="note drawn-elsewhere">The picture is not in the library of this device.</p> }
+
+@code {
+    /// <summary>A picture that a tool has drawn, where the answer is read.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    Creation? _picture;
+    string? _address;
+
+    protected override void OnInitialized()
+    {
+        Library.Changed += OnChanged;
+        if (Library.Made is null) _ = Library.LookAsync(); else OnChanged();
+    }
+
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        var picture = Library.Made?.Find(c => c.Id == Id && c.Kind == Creation.Picture);
+        if (picture == _picture && Library.Made is not null && _asked) return;
+        (_picture, _asked) = (picture, Library.Made is not null);
+        try { _address = picture is null ? null : await Library.AddressAsync(picture); }
+        catch (Exception) { (_picture, _address) = (null, null); } // deleted meanwhile
+        StateHasChanged();
+    });
+
+    bool _asked;
+
+    public void Dispose() => Library.Changed -= OnChanged;
+}

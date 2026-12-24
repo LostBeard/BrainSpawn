@@ -308,7 +308,7 @@ public sealed class NativeBrain : IAsyncDisposable
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
         var model = request.Model is { } name ? ModelCatalogue.Painters.FirstOrDefault(m => IsSame(m.Name, name)) ?? throw new FileNotFoundException($"The model '{name}' does not draw. Use {string.Join(" or ", ModelCatalogue.Painters.Select(m => m.Name))}.")
-            : await BestPainterAsync();
+            : await PainterAsync(stop) ?? throw new IOException("No model that draws is on this device yet.");
         await NeedAsync(model, stop);
         AiGeneratedImage? made = null;
         await UseAsync(engine => InWordsAsync(DrawAsync(engine), null, model));
@@ -319,13 +319,14 @@ public sealed class NativeBrain : IAsyncDisposable
             made = await engine.Hand.GenerateAsync(request with { Model = model.Name }, stop);
             return true;
         }
+    }
 
-        async Task<ModelInfo> BestPainterAsync()
-        {
-            foreach (var one in ModelCatalogue.Painters.Where(m => m.Needs <= MemoryFor(Chip)))
-                if ((await Task.WhenAll(KeysOf(one).Select(key => _store.ExistsAsync(key, stop)))).All(there => there)) return one;
-            throw new IOException("No model that draws is on this device yet.");
-        }
+    /// <summary>The best of <see cref="ModelCatalogue.Painters"/> that are on the disk and fit the chip. Null: there is none.</summary>
+    public async Task<ModelInfo?> PainterAsync(CancellationToken stop = default)
+    {
+        foreach (var one in ModelCatalogue.Painters.Where(m => m.Needs <= MemoryFor(Chip)))
+            if ((await Task.WhenAll(KeysOf(one).Select(key => _store.ExistsAsync(key, stop)))).All(there => there)) return one;
+        return null;
     }
 
     /// <summary>

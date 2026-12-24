@@ -772,6 +772,44 @@ public class DesktopTests
         Assert.Contains(before, one => one.SequenceEqual(bytes));
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool CreateHardLinkW(string file, string existing, nint nothing);
+
+    /// <summary>A real chat model asks for the picture, the toy draws it, and the answer shows it: also after a restart, until the user deletes it from the library.</summary>
+    [PicturesFact(chat: true)]
+    public async Task An_assistant_draws_what_it_is_asked_for()
+    {
+        await using var rig = new DesktopRig();
+        var models = Path.Combine(rig.Data, "models");
+        await ToyPainter.PutAsync(models);
+        foreach (var file in Directory.GetFiles(ModelsFactAttribute.Folder!, "*Qwen3-0.6B-Q8_0.gguf*"))
+            if (file.EndsWith(".meta") || !CreateHardLinkW(Path.Combine(models, Path.GetFileName(file)), file, 0)) File.Copy(file, Path.Combine(models, Path.GetFileName(file)));
+        Directory.CreateDirectory(Path.Combine(rig.Data, "assistants"));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "assistants", new string('a', 32) + ".json"), JsonSerializer.Serialize(new { id = new string('a', 32), name = "Ann", about = "", model = "qwen3:0.6b-q8_0",
+            choices = new { instructions = "Use your tools. Answer in one sentence.", temperature = 0 }, tools = new[] { "draw_picture" }, permission = "AskWhenRisky" }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Ann" }).ClickAsync();
+        await page.Locator("#composer").FillAsync("Draw a red fox in the snow, please.");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 240_000 });
+        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync(new Regex("^Drew a picture: .*fox", RegexOptions.IgnoreCase));
+        await page.WaitForFunctionAsync("document.querySelector('.drawn img')?.naturalWidth === 512");
+        await ShotAsync(page, "desktop-assistant-draws");
+        var folder = Path.Combine(rig.Data, "library");
+        Assert.Contains("fox", Path.GetFileName(Assert.Single(Directory.GetFiles(folder, "*.png"))), StringComparison.OrdinalIgnoreCase); // named after what the model asked for
+
+        await page.ReloadAsync();
+        await page.Locator(".chats a", new() { HasText = "fox" }).First.ClickAsync();
+        await page.WaitForFunctionAsync("document.querySelector('.drawn img')?.naturalWidth === 512");
+        await page.Locator(".drawn").ClickAsync();
+        await page.Locator(".made").GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        await page.Locator(".chats a", new() { HasText = "fox" }).First.ClickAsync();
+        await Assertions.Expect(page.Locator(".drawn-elsewhere")).ToBeVisibleAsync();
+    }
+
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>
     [ModelsFact]
     public async Task What_is_said_into_the_microphone_is_written_into_the_message_box()

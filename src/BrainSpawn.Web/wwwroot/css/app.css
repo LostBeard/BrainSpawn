@@ -348,6 +348,8 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 /* What was made */
 .one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .made .said { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.drawn { display: block; width: fit-content; max-width: 100%; margin: 4px 0 14px; }
+.drawn img { display: block; width: auto; max-width: 100%; height: auto; max-height: 60vh; border-radius: 14px; background: var(--hover); }
 .made-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; margin-bottom: 10px; }
 .made-list .card { margin: 0; min-width: 0; }
 .made-list [data-kind=speech], .made-list .large { grid-column: 1 / -1; }

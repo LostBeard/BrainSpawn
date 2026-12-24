@@ -45,7 +45,7 @@ builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredServ
 builder.Services.AddSingleton<MemoryBook>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop
     ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine));
-builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System), services.GetRequiredService<IToolServers>()));
+builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>()), services.GetRequiredService<IToolServers>()));
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();
