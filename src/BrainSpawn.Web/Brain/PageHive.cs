@@ -88,6 +88,7 @@ public sealed class PageHive : IHive
     public Task StopJoiningAsync() => _home.StopJoiningAsync();
     public Task LeaveAsync() => LeadingAsync(_home.LeaveAsync);
     public Task RemoveAsync(string id) => LeadingAsync(() => _home.RemoveAsync(id));
+    public Task MakeOwnerAsync(string id) => LeadingAsync(() => _home.MakeOwnerAsync(id));
     public Task LendAsync(bool lends) => LeadingAsync(() => _home.LendAsync(lends));
     public Task LendAssistantsAsync(bool lends) => LeadingAsync(() => _home.LendAssistantsAsync(lends));
     public Task TakeModelsAsync(bool takes) => LeadingAsync(() => _home.TakeModelsAsync(takes));

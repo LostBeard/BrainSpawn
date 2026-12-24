@@ -385,12 +385,42 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             var (list, mine) = (member.Registry!, await KeyAsync());
             if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
             if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
-            var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)], list.Revocations);
-            if (await member.AcceptRegistryAsync(next.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"The list of devices could not be changed ({decision}).");
+            if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list); // whoever began the hive may always sign, also when it is not on the list any more: a stolen device could let itself in again
+            await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]);
             await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
             Change($"{gone.Label} does not belong to the hive any more.");
         }
         finally { _turn.Release(); }
+    }
+
+    public async Task MakeOwnerAsync(string id)
+    {
+        await StopInvitingAsync(); // it would go on from the list as it was
+        await _turn.WaitAsync();
+        try
+        {
+            var (member, record) = Mine();
+            var (list, mine) = (member.Registry!, await KeyAsync());
+            if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } chosen || list.IsActiveOwner(chosen.DevicePublicKey)) return;
+            await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, new SwarmOwner(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())]);
+            Change($"{chosen.Label} can add and remove devices now, too.");
+        }
+        finally { _turn.Release(); }
+    }
+
+    static async Task SignAsync(HiveMember member, SwarmKey mine, HiveRecord record, SwarmRegistry list, IReadOnlyList<SwarmMember> members, IReadOnlyList<SwarmOwner> owners)
+    {
+        var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, members, owners, list.Revocations);
+        if (await member.AcceptRegistryAsync(next.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"The list of devices could not be changed ({decision}).");
+    }
+
+    /// <summary>This device takes the place of the one that began the hive. What that one signs from now on counts no more.</summary>
+    async Task TakeOverAsync(HiveMember member, HiveRecord record, SwarmKey mine, SwarmRegistry list)
+    {
+        var known = await new HiveMembership(mine, record.Root, record.HiveId, list.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto);
+        var takeover = await RootRotation.CreateTakeoverAsync(mine, record.HiveId, member.PinnedRoot, known.RootRotationSeq + 1, list.Seq);
+        if (await member.AcceptRootRotationAsync(takeover.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"This device could not take the place of the first one ({decision}).");
+        log("hive: this device has taken the place of the one that began it");
     }
 
     (HiveMember, HiveRecord) Mine()

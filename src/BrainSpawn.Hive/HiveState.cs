@@ -92,8 +92,11 @@ public interface IHive
     /// <summary>Forgets the hive. The others keep theirs, and an owner can remove this device from the list.</summary>
     Task LeaveAsync();
 
-    /// <summary>Takes a device off the list. It learns that at once, or when it comes back.</summary>
+    /// <summary>Takes a device off the list. It learns that at once, or when it comes back. When it is the one that began the hive, this device takes its place.</summary>
     Task RemoveAsync(string id);
+
+    /// <summary>Lets another device add and remove devices too, so that the hive survives the loss of this one.</summary>
+    Task MakeOwnerAsync(string id);
 
     /// <summary>Whether the others may use this device's models.</summary>
     Task LendAsync(bool lends);

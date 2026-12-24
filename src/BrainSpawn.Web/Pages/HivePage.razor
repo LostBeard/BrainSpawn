@@ -90,7 +90,8 @@
                 <div class="switch" @key="device.Id" data-device="@device.Name" data-here="@(device.Here ? "yes" : "no")">
                     <span>
                         <strong>@device.Name@if (device.Me) { <span class="tag">This device</span> }@if (device.Owner) { <span class="tag">Owner</span> }</strong>
-                        @if (!device.Me) { <span class="note">@Facts(device)</span> }
+                        @if (_promoting == device.Id) { <span class="note">As an owner it can add and remove devices, this one too. If this one is ever lost, the hive goes on.</span> }
+                        else if (!device.Me) { <span class="note">@Facts(device)</span> }
                     </span>
                     @if (_removing == device.Id)
                     {
@@ -99,7 +100,20 @@
                             <button type="button" class="button primary" id="remove-agree" @onclick="() => TryAsync(() => Hive.RemoveAsync(device.Id))">Remove</button>
                         </span>
                     }
-                    else if (Now.Owner && !device.Me && !Now.Elsewhere) { <button type="button" class="icon-button" aria-label="@($"Remove {device.Name} from the hive")" title="Remove" @onclick="() => _removing = device.Id"><Icon Name="trash" /></button> }
+                    else if (_promoting == device.Id)
+                    {
+                        <span class="actions" role="alertdialog" aria-label="@($"Make {device.Name} an owner?")">
+                            <button type="button" class="button" @onclick="() => _promoting = null">Not now</button>
+                            <button type="button" class="button primary" id="owner-agree" @onclick="() => TryAsync(() => Hive.MakeOwnerAsync(device.Id))">Make it an owner</button>
+                        </span>
+                    }
+                    else if (Now.Owner && !device.Me && !Now.Elsewhere)
+                    {
+                        <span class="actions">
+                            @if (!device.Owner) { <button type="button" class="button" aria-label="@($"Make {device.Name} an owner")" @onclick="() => (_promoting, _removing) = (device.Id, null)">Make owner</button> }
+                            <button type="button" class="icon-button" aria-label="@($"Remove {device.Name} from the hive")" title="Remove" @onclick="() => (_removing, _promoting) = (device.Id, null)"><Icon Name="trash" /></button>
+                        </span>
+                    }
                 </div>
             }
         </div>
@@ -130,7 +144,7 @@
         {
             <div class="card" id="leaving" role="alertdialog" aria-labelledby="leaving-title">
                 <strong id="leaving-title">Leave the hive?</strong>
-                <p class="note">@(Now is { Owner: true } && Now.Devices.Count > 1 ? "This device is its owner. The others stay together, but nobody can add or remove devices any more." : "To come back, it needs a new invitation.")</p>
+                <p class="note">@(Now is { Owner: true } && Now.Devices.Count > 1 && !Now.Devices.Exists(d => d is { Owner: true, Me: false }) ? "This device is its only owner. The others stay together, but nobody can add or remove devices any more. Make another device an owner first." : "To come back, it needs a new invitation.")</p>
                 <div class="actions"><button type="button" class="button" @onclick="() => _leaving = false">Stay</button><button type="button" class="button primary" id="leave-agree" @onclick="() => TryAsync(Hive.LeaveAsync)">Leave</button></div>
             </div>
         }
@@ -140,7 +154,7 @@
 
 @code {
     string _name = "", _link = "";
-    string? _problem, _removing;
+    string? _problem, _removing, _promoting;
     bool _known, _leaving, _copied, _busy;
 
     /// <summary>What this page was opened with. Null: with none.</summary>
@@ -185,7 +199,7 @@
         _busy = true;
         try { await work(); _problem = null; }
         catch (Exception ex) { _problem = ex.Message; }
-        (_busy, _removing, _leaving, _copied) = (false, null, false, false);
+        (_busy, _removing, _promoting, _leaving, _copied) = (false, null, null, false, false);
         StateHasChanged();
     }
 

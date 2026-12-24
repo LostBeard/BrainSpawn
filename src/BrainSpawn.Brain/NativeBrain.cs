@@ -453,7 +453,12 @@ public sealed class NativeBrain : IAsyncDisposable
         return true;
     }
 
-    public async ValueTask DisposeAsync()
+    Task? _closing;
+
+    /// <summary>Nothing starts any more after this. Whoever closes it again waits for the same end.</summary>
+    public ValueTask DisposeAsync() => new(_closing ??= CloseAsync());
+
+    async Task CloseAsync()
     {
         await _downloads.StopAllAsync();
         await _starting.WaitAsync();

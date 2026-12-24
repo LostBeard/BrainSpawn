@@ -476,6 +476,86 @@ public sealed class HiveTests
         Assert.True(laptop.Hive.State.Owner);
     }
 
+    /// <summary>The hive survives the loss of the device that began it, and that one cannot let itself in again.</summary>
+    [Fact]
+    public async Task A_second_owner_invites_devices_and_takes_the_place_of_a_lost_first_one()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        await LetInAsync(pc, laptop);
+        await Assert.ThrowsAsync<IOException>(() => laptop.Hive.MakeOwnerAsync(laptop.Hive.State.Devices.Find(d => d.Me)!.Id)); // nobody can promote themselves
+        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await laptop.UntilAsync(s => s.Owner, "being an owner");
+        Assert.Equal(["The PC", "The laptop"], pc.Hive.State.Devices.Where(d => d.Owner).Select(d => d.Name).Order(StringComparer.Ordinal));
+
+        await LetInAsync(laptop, tablet);
+        await pc.UntilAsync(_ => pc.Sees(tablet) is { Here: true }, "the device that the laptop has let in");
+        await tablet.UntilAsync(_ => tablet.Sees(pc) is { Here: true, Owner: true }, "the PC");
+
+        await pc.StopAsync(); // lost
+        await laptop.Hive.RemoveAsync(laptop.Sees(pc)!.Id);
+        await tablet.UntilAsync(s => s.Devices.Count == 2, "the list without the PC");
+        await LetInAsync(laptop, phone);
+        await tablet.UntilAsync(_ => tablet.Sees(phone) is { Here: true }, "the phone");
+        await laptop.StopAsync();
+        laptop.Start(); // it is still the first one after a restart
+        await laptop.UntilAsync(_ => laptop.Sees(phone) is { Here: true } && laptop.Sees(tablet) is { Here: true }, "the others after a restart");
+
+        pc.Start(); // found by somebody else
+        await pc.UntilAsync(s => !s.In, "its removal");
+        foreach (var device in new[] { laptop, tablet, phone }) Assert.Null(device.Sees(pc));
+    }
+
+    /// <summary>It knows neither that there is a second owner nor what that one has signed, and the first owner is not there to tell it.</summary>
+    [Fact]
+    public async Task A_device_that_was_away_accepts_what_a_second_owner_has_changed()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        foreach (var device in new[] { laptop, tablet, phone }) await LetInAsync(pc, device);
+        await tablet.UntilAsync(s => s.Devices.Count == 4, "all four");
+        await tablet.StopAsync();
+        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await laptop.UntilAsync(s => s.Owner, "being an owner");
+        await pc.StopAsync();
+        await laptop.Hive.RemoveAsync(laptop.Sees(phone)!.Id);
+        await phone.UntilAsync(s => !s.In, "its removal");
+        tablet.Start();
+        await tablet.UntilAsync(_ => tablet.Sees(phone) is null && tablet.Sees(laptop) is { Here: true, Owner: true }, "what the laptop has changed");
+    }
+
+    /// <summary>Each of two owners changes the list while the other one is away. In the end both changes count.</summary>
+    [Fact]
+    public async Task Two_owners_change_the_list_while_they_are_apart()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        foreach (var device in new[] { laptop, tablet, phone }) await LetInAsync(pc, device);
+        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await laptop.UntilAsync(s => s.Owner && s.Devices.Count == 4, "being an owner of four");
+        await tablet.StopAsync();
+        await phone.StopAsync();
+        await laptop.StopAsync();
+        await pc.Hive.RemoveAsync(pc.Sees(tablet)!.Id);
+        await pc.StopAsync();
+        laptop.Start();
+        await laptop.UntilAsync(s => s.In && s.Devices.Count == 4, "the list as it was");
+        await laptop.Hive.RemoveAsync(laptop.Sees(phone)!.Id);
+        pc.Start();
+        await pc.UntilAsync(_ => pc.Sees(laptop) is { Here: true }, "the laptop");
+        await pc.UntilAsync(s => s.Devices.Count == 2, "both changes");
+        await laptop.UntilAsync(s => s.Devices.Count == 2, "both changes");
+    }
+
     [Fact]
     public async Task Who_goes_in_the_middle_of_an_answer_is_missed_in_words()
     {
