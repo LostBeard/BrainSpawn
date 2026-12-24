@@ -107,6 +107,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
     public async Task A_download_shows_its_progress_and_can_be_stopped_and_continued()
     {
         await using var app = await AppRig.OpenAsync(site, "models");
+        await app.GiveRoomAsync(2_000_000_000);
         var first = app.Page.Locator("#models .switch", new() { HasText = "SmolLM2 360M" });
         var second = app.Page.Locator("#models .switch", new() { HasText = "Story toy" });
         ILocator Button(ILocator row, string name) => row.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });

@@ -121,6 +121,13 @@ public sealed class AppRig : IAsyncDisposable
         await Page.Locator(".shell").WaitForAsync(new LocatorWaitForOptions { Timeout = 60_000 });
     }
 
+    /// <summary>So much room for downloads. Without it a private window has what the browser thinks up: between 428 and 563 MB, measured in 20 of them on a PC with 8 GB.</summary>
+    public async Task GiveRoomAsync(long bytes)
+    {
+        var browser = await Context.NewCDPSessionAsync(Page);
+        await browser.SendAsync("Storage.overrideQuotaForOrigin", new() { ["origin"] = new Uri(Page.Url).GetLeftPart(UriPartial.Authority), ["quotaSize"] = bytes });
+    }
+
     public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));
 
     /// <summary>Saves a picture when BRAINSPAWN_SHOTS names a folder.</summary>

@@ -198,17 +198,11 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
-    static async Task GiveRoomAsync(AppRig app, long bytes)
-    {
-        var browser = await app.Context.NewCDPSessionAsync(app.Page);
-        await browser.SendAsync("Storage.overrideQuotaForOrigin", new() { ["origin"] = new Uri(app.Page.Url).GetLeftPart(UriPartial.Authority), ["quotaSize"] = bytes });
-    }
-
     [Fact]
     public async Task A_model_that_does_not_fit_on_the_disk_is_not_offered_for_download()
     {
         await using var app = await AppRig.OpenAsync(site);
-        await GiveRoomAsync(app, 200_000_000);
+        await app.GiveRoomAsync(200_000_000);
         await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
         await AskAsync(app, "Hello");
         await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B needs 639 MB, and there is not that much left");
@@ -227,11 +221,11 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await using var app = await OpenWithToyAsync(site);
         await AskAsync(app, "Tell me about a dog");
         await Assertions.Expect(app.Page.Locator("#agree")).ToBeVisibleAsync();
-        await GiveRoomAsync(app, 300_000);
+        await app.GiveRoomAsync(300_000);
         await app.Page.Locator("#agree").ClickAsync();
         await Assertions.Expect(app.Page.Locator("#chat-error")).ToContainTextAsync("Story toy needs 1 MB, and there is not that much left", new() { Timeout = 60_000 });
         await app.ShotAsync("chat-disk-full");
-        await GiveRoomAsync(app, 500_000_000);
+        await app.GiveRoomAsync(500_000_000);
         await app.Page.Locator("#chat-error button").ClickAsync();
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
         await Assertions.Expect(app.Page.Locator("#chat-error")).ToHaveCountAsync(0);
@@ -261,7 +255,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     public async Task The_first_model_fits_the_device_and_a_choice_is_kept(string system, int memory, double buffer, string expected, int roomMB = 4000)
     {
         await using var app = BrowserStack.Wanted ? await AppRig.OpenAsync(site) : await AppRig.OpenOnDiskAsync(site);
-        await GiveRoomAsync(app, roomMB * 1_000_000L);
+        await app.GiveRoomAsync(roomMB * 1_000_000L);
         await app.Context.AddInitScriptAsync($$"""
             Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 ({{system}})' });
             Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => {{memory}} });
