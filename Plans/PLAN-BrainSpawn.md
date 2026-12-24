@@ -211,8 +211,8 @@ PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use 
 BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
 these models need a normal one.
 
-**No release with pictures before SpawnDev.ILGPU.ML has its new PNG reader** (Tuvok, 2026-12-24): the one of 5.8.83 can be made to end the whole server with a file of a few hundred bytes (a table in its
-metadata that points at itself), or to fill the memory. `/v1/images/edits` and "Bring a picture" read such files. The gate is a test that sends the server these files, and it still answers afterwards.
+**SpawnDev.ILGPU.ML 5.8.84 is the least for a release with pictures** (Tuvok, 2026-12-24): readers before it did not survive every file. `Files_that_are_made_to_hurt_do_not` sends the server four such
+files, and it still answers afterwards.
 
 ## Training
 

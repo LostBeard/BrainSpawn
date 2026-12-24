@@ -171,14 +171,15 @@ public sealed class PictureTests(ITestOutputHelper output)
         Assert.Equal((0, 1), (after.Making.Count, after.Made.Count));
     }
 
-    /// <summary>Anybody who may ask can send any file. The app has to be there afterwards, and must not have filled the memory. No release with pictures before this passes.</summary>
-    [Fact(Skip = "The PNG reader of SpawnDev.ILGPU.ML 5.8.83 ends the whole process at the first of these files. Turn this on with the next version.")]
+    /// <summary>Anybody who may ask can send any file. The app has to be there afterwards, and must not have filled the memory. SpawnDev.ILGPU.ML before 5.8.84 did not survive the first of these files.</summary>
+    [Fact]
     public async Task Files_that_are_made_to_hurt_do_not()
     {
         await using var rig = await ServerRig.StartAsync(Device);
         await using var api = await ApiServer.StartAsync(rig.Brain, ApiTests.FreePort());
         using var http = new HttpClient { BaseAddress = new Uri(api.Address) };
         using var window = await rig.WindowAsync();
+        window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority));
         foreach (var (what, file, fine) in new[] { ("an endless table", HarmfulPng.EndlessTable(), true), ("a long part", HarmfulPng.LongPart(), false), ("a huge size", HarmfulPng.Huge(), false), ("a bomb", HarmfulPng.Bomb(300 << 20), true) })
         {
             var before = GC.GetTotalAllocatedBytes(precise: true);
