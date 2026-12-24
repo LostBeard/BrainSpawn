@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject AppNav Nav
 @inject ChatSession Chat
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a class="brand" href="#/" @onclick="OnNavigate">
@@ -22,7 +23,8 @@
             {
                 <div class="@(Nav.Current == AppNav.Chat && Chat.Id == chat.Id ? "item active" : "item")" @key="chat.Id">
                     <a href="#/" @onclick="() => OpenAsync(chat)">@chat.Title</a>
-                    <button type="button" class="icon-button" aria-label="@($"Delete the chat {chat.Title}")" @onclick="() => Chat.DeleteAsync(chat)"><Icon Name="trash" /></button>
+                    <button type="button" class="icon-button" aria-label="@($"Save the chat {chat.Title} as a file")" title="Save as a file" @onclick="() => ChatFile.Save(JS, chat)"><Icon Name="save" /></button>
+                    <button type="button" class="icon-button" title="Delete" aria-label="@($"Delete the chat {chat.Title}")" @onclick="() => Chat.DeleteAsync(chat)"><Icon Name="trash" /></button>
                 </div>
             }
         </nav>

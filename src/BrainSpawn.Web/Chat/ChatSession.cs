@@ -9,14 +9,26 @@ namespace BrainSpawn.Web.Chat;
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
 public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings)
 {
-    List<ChatMessage> _messages = [];
+    /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
+    sealed class OpenChat(SavedChat? saved = null)
+    {
+        public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
+        public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
+        public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
+    }
+
+    OpenChat _chat = new();
+    readonly HashSet<string> _deleted = [];
+    readonly List<OpenChat> _answering = []; // the open one, and those that were left and whose answers are still ending
     CancellationTokenSource? _stop;
-    string _id = NewId();
 
     public event Action? Changed;
 
-    public string Id => _id;
-    public IReadOnlyList<ChatMessage> Messages => _messages;
+    public string Id => _chat.Id;
+    /// <summary>The chat as it is shown: one version of each message.</summary>
+    public IReadOnlyList<ShownMessage> Messages => _chat.Tree.Shown;
+    /// <summary>Asked while an answer was being written. They follow one by one, until an answer fails or is stopped.</summary>
+    public IReadOnlyList<string> Waiting => _chat.Waiting;
     public List<SavedChat> Saved { get; private set; } = [];
     public bool Busy => _stop is not null;
     /// <summary>The answer being written. Null when none is.</summary>
@@ -29,10 +41,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public (string Text, int Percent)? Activity { get; private set; }
     public string? Error { get; private set; }
     /// <summary>Why the last question has no answer, when nothing failed. Null when it has one, or is being answered. A saved chat may end so too.</summary>
-    public string? Unanswered => Busy || Error is not null || _messages.Count == 0 || _messages[^1].Role != "user" ? null : _noAnswer ?? "This question was not answered.";
+    public string? Unanswered => Busy || Error is not null || Messages.Count == 0 ? null : _noAnswer ?? (Messages[^1].Message.Role == "user" ? "This question was not answered." : null);
     string? _noAnswer;
-
-    static string NewId() => Guid.NewGuid().ToString("N");
 
     public async Task LoadAsync()
     {
@@ -41,58 +51,97 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         Changed?.Invoke();
     }
 
-    public void New()
-    {
-        Stop();
-        (_id, Error, _noAnswer) = (NewId(), null, null);
-        _messages = []; // an answer still ending keeps the old list, and saves it
-        Changed?.Invoke();
-    }
+    public void New() => Show(new());
 
     public void Open(SavedChat chat)
     {
-        if (chat.Id == _id) return;
-        New();
-        _id = chat.Id;
-        _messages.AddRange(chat.Messages);
+        if (chat.Id != Id) Show(_answering.Find(c => c.Id == chat.Id) ?? new(chat));
+    }
+
+    void Show(OpenChat chat)
+    {
+        Stop(); // an answer still ending keeps its own chat, and saves it
+        (_chat, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null);
         Changed?.Invoke();
     }
 
     public async Task DeleteAsync(SavedChat chat)
     {
-        if (chat.Id == _id) New();
-        await store.DeleteAsync(chat.Id);
+        _deleted.Add(chat.Id); // an answer being written would save it again
+        if (chat.Id == Id) New();
         Saved.RemoveAll(c => c.Id == chat.Id);
         Changed?.Invoke();
+        await store.DeleteAsync(chat.Id);
     }
 
     public void Stop() => _stop?.Cancel();
 
+    /// <summary>Asks, or lets it wait until the answer being written is complete.</summary>
     public Task SendAsync(string text)
     {
-        if (Busy || string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
-        _messages.Add(new("user", text.Trim()));
+        if (string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
+        if (!Busy) return AskAsync(text, _chat.Tree.Last);
+        _chat.Waiting.Add(text.Trim());
+        Changed?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Asks the first of those that wait.</summary>
+    public Task NextAsync()
+    {
+        if (Busy || _chat.Waiting.Count == 0) return Task.CompletedTask;
+        var text = _chat.Waiting[0];
+        _chat.Waiting.RemoveAt(0);
+        return AskAsync(text, _chat.Tree.Last);
+    }
+
+    public Task ForgetAsync(int waiting)
+    {
+        _chat.Waiting.RemoveAt(waiting);
+        Changed?.Invoke();
+        return Busy ? Task.CompletedTask : SaveAsync(_chat, false); // an answer saves it when it ends
+    }
+
+    /// <summary>Asks something else in the place of a question. The first one stays, with what followed it.</summary>
+    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(text, _chat.Tree.Before(index));
+
+    /// <summary>Shows another version of a message, and what followed that one.</summary>
+    public Task TurnToAsync(int version)
+    {
+        if (Busy) return Task.CompletedTask;
+        _chat.Tree.Show(version);
+        (Error, _noAnswer) = (null, null);
+        Changed?.Invoke();
+        return SaveAsync(_chat, false);
+    }
+
+    Task AskAsync(string text, int after)
+    {
+        _chat.Tree.Add(new("user", text.Trim()), after);
         return AnswerAsync();
     }
 
-    /// <summary>Asks again for the last answer, or for the one that failed.</summary>
+    /// <summary>Asks again for the last answer, or for the one that failed. The first answer stays beside the new one.</summary>
     public Task AgainAsync()
     {
-        if (Busy || _messages.Count == 0) return Task.CompletedTask;
-        if (_messages[^1].Role == "assistant") _messages.RemoveAt(_messages.Count - 1);
-        return AnswerAsync();
+        if (Busy || Messages.Count == 0) return Task.CompletedTask;
+        if (Messages[^1] is not { Message.Role: "assistant" } answer) return AnswerAsync();
+        _chat.Tree.EndAt(_chat.Tree.Before(answer.Index));
+        return AnswerAsync(answer.Index);
     }
 
-    async Task AnswerAsync()
+    /// <param name="instead">The answer shown until now. It comes back when there is no new one.</param>
+    async Task AnswerAsync(int? instead = null)
     {
         using var stop = _stop = new CancellationTokenSource();
-        var (id, messages, model, text, end) = (_id, _messages, brain.Model, new StringBuilder(), "");
+        var (chat, question, model, text, end) = (_chat, _chat.Tree.Last, brain.Model, new StringBuilder(), "");
         AiChatUsage? usage = null;
-        var (thought, clock, seconds) = (new StringBuilder(), new Stopwatch(), 0);
+        _answering.Add(chat);
+        var (thought, clock, seconds, failed) = (new StringBuilder(), new Stopwatch(), 0, false);
         (Error, _noAnswer, Writing, Thinking, ThoughtFor, Activity) = (null, null, "", null, null, ("Starting", -1));
         Changed?.Invoke();
         var watching = WatchAsync(stop, () => text.Length > 0 || thought.Length > 0);
-        void Show(Action change) { if (_stop == stop && _id == id) { change(); Changed?.Invoke(); } }
+        void Show(Action change) { if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
         void OnThought(string piece)
         {
             clock.Start();
@@ -105,20 +154,24 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             text.Append(piece);
             Show(() => (Writing, ThoughtFor, Activity) = (text.ToString(), seconds, null));
         }
+        if (instead is null) await SaveAsync(chat); // a question is not lost when the app is closed before its answer
         try
         {
-            end = await brain.AskAsync(model, settings.Told(messages), settings.For(model), settings.Think(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
+            end = await brain.AskAsync(model, settings.Told(chat.Tree.Shown.Select(m => m.Message)), settings.For(model), settings.Think(model) ? OnThought : null, OnText, u => usage = u, stop.Token);
         }
         catch (Exception) when (stop.IsCancellationRequested) { end = "stopped"; }
         catch (Exception ex)
         {
             var why = await brain.ShortOfRoomAsync(model) ?? ex.Message;
-            if (_id == id) Error = why;
+            failed = true;
+            if (_chat == chat) Error = why;
         }
         if (stop.IsCancellationRequested) end = "stopped";
-        var mine = _id == id; // the user may have opened another chat meanwhile
-        if (text.ToString().Trim() is { Length: > 0 } answer) messages.Add(new("assistant", answer, Note(model, usage, end), thought.Length > 0 ? thought.ToString() : null, seconds));
-        else if (mine) _noAnswer = end switch
+        var mine = _chat == chat; // the user may have opened another chat meanwhile
+        var answer = text.ToString().Trim();
+        if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(model, usage, end), thought.Length > 0 ? thought.ToString() : null, seconds), question);
+        else if (instead is { } before) chat.Tree.EndAt(before);
+        if (answer.Length == 0 && mine) _noAnswer = end switch
         {
             "stopped" => "You stopped it before the first word.",
             "length" when thought.Length > 0 => $"{model.Title} reached the length limit while it was still thinking. Ask it something smaller, or turn off Think first.",
@@ -126,11 +179,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
             _ => $"{model.Title} ended its answer before the first word. Small models do that at times.",
         };
         if (_stop == stop) _stop = null;
+        _answering.Remove(chat);
         stop.Cancel(); // ends the watching too
         await watching;
         if (mine) (Writing, Thinking, Activity) = (null, null, null);
         Changed?.Invoke();
-        await SaveAsync(id, messages);
+        await SaveAsync(chat);
+        if (answer.Length > 0 && end != "stopped" && !failed && _chat == chat) await NextAsync();
     }
 
     static string Note(ModelInfo model, AiChatUsage? usage, string end) => string.Join(" · ", new[]
@@ -153,12 +208,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         }
     }
 
-    async Task SaveAsync(string id, List<ChatMessage> messages)
+    /// <param name="moved">It becomes the newest in the list.</param>
+    async Task SaveAsync(OpenChat open, bool moved = true)
     {
-        var first = messages[0].Text.ReplaceLineEndings(" ");
-        var chat = new SavedChat(id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, DateTime.UtcNow, [.. messages]);
-        Saved.RemoveAll(c => c.Id == id);
-        Saved.Insert(0, chat);
+        if (_deleted.Contains(open.Id)) return;
+        var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting]);
+        if (at >= 0) Saved.RemoveAt(at);
+        Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();
         try { await store.SaveAsync(chat); }
         catch (Exception ex) { Error = "This chat could not be saved on this device: " + ex.Message; Changed?.Invoke(); }

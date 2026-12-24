@@ -5,6 +5,9 @@ More models, on more devices.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 - **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
 - **Your other devices** can use the models of the desktop app: turn it on in *Settings, Other programs*, and make a key for each device. It is off until you do. The traffic is not encrypted, so use it only in a network you trust.
+- **Change a question** after you have asked it, or ask for another answer: the first ones stay, and the arrows below a message lead back to them.
+- **Ask ahead**: what you send while an answer is being written waits for its turn.
+- **Save a chat as a file**, from the list of chats.
 - **Think first**, a switch beside the choice of model: Qwen3 and other models that can will reason before they answer. You can watch, and read it later. It takes longer and helps with harder questions. Other programs can ask for it too.
 - **Chat settings**, beside the choice of model: instructions for the model, how freely it picks its words, and how long an answer may get.
 - **Choose the chip** that runs the models, in the settings of the desktop app: useful on a computer with two graphics chips.

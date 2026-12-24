@@ -22,7 +22,7 @@ SpawnGen on 2026-12-23.
 | Repair of malformed tool calls | part: several call formats parsed | M2 |
 | Compare models side by side | yes | M5 |
 | Automatic context compaction | no | M2 |
-| Prompt queue, branches, edit, retry, export | no (UI) | M1 |
+| Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
 | Command palette, shortcuts | no (UI) | M1 |
 
 ## Models

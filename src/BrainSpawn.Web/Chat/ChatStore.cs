@@ -8,9 +8,13 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Note">How the answer was made: the model and its speed, or why it ended early.</param>
 /// <param name="Thought">What the model reasoned before it answered. Models are not told of it again.</param>
 /// <param name="Seconds">How long that took.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0);
+/// <param name="After">The place in the list of the message this one follows, -1 for a first message. Null: the one before it in the list. See <see cref="ChatTree"/>.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null);
 
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages);
+/// <param name="Messages">In the order they were written, with every version.</param>
+/// <param name="Last">The last message shown. Null: the last of the list.</param>
+/// <param name="Waiting">What is still to be asked.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]
@@ -19,6 +23,8 @@ sealed partial class ChatJson : JsonSerializerContext;
 /// <summary>Chats, one file each, in the browser's private storage of this site. They never leave the device.</summary>
 public sealed class ChatStore
 {
+    readonly SemaphoreSlim _turn = new(1); // saving and deleting the same chat, in the order they were asked for
+
     static async Task<FileSystemDirectoryHandle> FolderAsync()
     {
         using var navigator = new Navigator();
@@ -49,18 +55,24 @@ public sealed class ChatStore
         return [.. chats.OrderByDescending(c => c.Updated)];
     }
 
-    public async Task SaveAsync(SavedChat chat)
+    public Task SaveAsync(SavedChat chat) => InTurnAsync(async folder =>
     {
-        using var folder = await FolderAsync();
         using var file = await folder.GetFileHandle(chat.Id + ".json", true);
         using var stream = await file.CreateWritable();
         await stream.Write(JsonSerializer.Serialize(chat, ChatJson.Default.SavedChat));
         await stream.Close(); // only now is the old file replaced
-    }
+    });
 
-    public async Task DeleteAsync(string id)
+    public Task DeleteAsync(string id) => InTurnAsync(folder => folder.RemoveEntry(id + ".json"));
+
+    async Task InTurnAsync(Func<FileSystemDirectoryHandle, Task> work)
     {
-        using var folder = await FolderAsync();
-        await folder.RemoveEntry(id + ".json");
+        await _turn.WaitAsync();
+        try
+        {
+            using var folder = await FolderAsync();
+            await work(folder);
+        }
+        finally { _turn.Release(); }
     }
 }

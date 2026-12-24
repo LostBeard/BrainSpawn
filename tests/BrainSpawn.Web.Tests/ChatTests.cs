@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace BrainSpawn.Web.Tests;
@@ -134,6 +135,185 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Fact]
+    public async Task An_edited_question_and_a_second_answer_stand_beside_the_first_ones()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var page = app.Page;
+        var (question, answer, writing) = (page.Locator(".message.user"), page.Locator(".message.assistant:not(.writing)"), page.Locator(".writing"));
+        async Task<string> StoppedAsync()
+        {
+            await Assertions.Expect(writing).ToContainTextAsync(new Regex(".{30}", RegexOptions.Singleline), new() { Timeout = 60_000 });
+            await page.Locator("#stop").ClickAsync();
+            await page.Locator("#again").WaitForAsync();
+            return await answer.Locator(".prose").InnerTextAsync();
+        }
+        Task TurnAsync(ILocator message, string to) => message.GetByRole(AriaRole.Button, new() { Name = to + " version" }).ClickAsync();
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        var dog = await StoppedAsync();
+        await Assertions.Expect(page.Locator(".versions")).ToHaveCountAsync(0);
+
+        await question.HoverAsync();
+        await question.GetByRole(AriaRole.Button, new() { Name = "Edit this message" }).ClickAsync();
+        var box = page.Locator("#edit-box");
+        await Assertions.Expect(box).ToBeFocusedAsync();
+        await Assertions.Expect(box).ToHaveValueAsync("Tell me about a dog");
+        await app.ShotAsync("chat-edit");
+        await box.PressAsync("Escape");
+        await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
+        await question.HoverAsync();
+        await question.GetByRole(AriaRole.Button, new() { Name = "Edit this message" }).ClickAsync();
+        await box.FillAsync("Tell me about a cat");
+        await box.PressAsync("Enter");
+        await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a cat");
+        var cat = await StoppedAsync();
+        await Assertions.Expect(question.Locator(".versions")).ToHaveTextAsync(new Regex(@"^\s*2 / 2\s*$"));
+        await page.Locator("#again").ClickAsync();
+        var second = await StoppedAsync();
+        await Assertions.Expect(answer.Locator(".versions")).ToHaveTextAsync(new Regex(@"^\s*2 / 2\s*$"));
+        await app.ShotAsync("chat-versions");
+        await TurnAsync(answer, "Earlier");
+        await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(cat);
+        await TurnAsync(question, "Earlier");
+        await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
+        await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(dog);
+        await Assertions.Expect(answer.Locator(".versions")).ToHaveCountAsync(0);
+
+        await page.ReloadAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog"); // the version that was shown
+        await TurnAsync(question, "Later");
+        await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a cat");
+        await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(second); // the newest of what followed
+        app.AssertClean();
+    }
+
+    /// <summary>The first answer is not lost when there is no second one.</summary>
+    [Fact]
+    public async Task An_answer_comes_back_when_another_is_stopped_before_its_first_word()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await app.GiveRoomAsync(2_000_000_000);
+        var page = app.Page;
+        await AskAsync(app, "Hello");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator(".writing")).ToBeVisibleAsync(Slow);
+        await page.Locator("#stop").ClickAsync();
+        await page.Locator("#again").WaitForAsync();
+        var first = await page.Locator(".message.assistant .prose").InnerTextAsync();
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0"); // its download leaves time to stop
+        await page.Locator("#again").ClickAsync();
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#activity")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveCountAsync(0);
+        await page.Locator("#stop").ClickAsync();
+        await Assertions.Expect(page.Locator("#unanswered")).ToContainTextAsync("You stopped it before the first word.", new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveTextAsync(first);
+        app.AssertClean();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Questions_wait_for_their_turn(bool phone)
+    {
+        await using var app = await OpenWithToyAsync(site, phone ? ColorScheme.Light : ColorScheme.Dark, phone);
+        await app.GiveRoomAsync(2_000_000_000);
+        var (page, waiting, asked) = (app.Page, app.Page.Locator("#waiting li"), app.Page.Locator(".bubble"));
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0"); // while it is downloaded there is time for all this
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#activity")).ToBeVisibleAsync();
+        await AskAsync(app, "And a cat");
+        await AskAsync(app, "And a very long question about a bird that does not fit into one line of a phone, nor of a wide window when it goes on and on like this one does");
+        await AskAsync(app, "And a fish");
+        await Assertions.Expect(waiting).ToHaveCountAsync(3);
+        await Assertions.Expect(asked).ToHaveCountAsync(1);
+        await page.Locator("#composer").FillAsync("One more");
+        await Assertions.Expect(page.Locator("#queue")).ToBeVisibleAsync();
+        await app.ShotAsync($"chat-waiting-{(phone ? "phone" : "desktop")}");
+        Assert.Equal(0, await page.EvaluateAsync<int>("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+        await page.Locator("#composer").FillAsync("");
+        await waiting.Nth(1).GetByRole(AriaRole.Button).ClickAsync();
+        await Assertions.Expect(waiting).ToHaveTextAsync(["And a cat", "And a fish"]);
+
+        await page.Locator("#stop").ClickAsync();
+        await Assertions.Expect(page.Locator("#go-on")).ToBeVisibleAsync(new() { Timeout = 15_000 }); // who stops an answer does not want the next one at once
+        await Assertions.Expect(asked).ToHaveCountAsync(1);
+        await page.ReloadAsync();
+        await page.Locator("[data-looked=yes]").WaitForAsync();
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(waiting).ToHaveTextAsync(["And a cat", "And a fish"]);
+        await page.Locator("#model").SelectOptionAsync(Toy);
+        await page.Locator("#go-on").ClickAsync();
+        await Assertions.Expect(page.Locator("#consent")).ToContainTextAsync("Story toy");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(asked).ToHaveTextAsync(["Tell me about a dog", "And a cat", "And a fish"], new() { Timeout = 90_000 }); // the last one by itself, after the answer before it
+        await Assertions.Expect(waiting).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveCountAsync(2);
+        app.AssertClean();
+    }
+
+    /// <summary>As version 0.2.0 saves them, without versions. One of them says something impossible about its place.</summary>
+    [Fact]
+    public async Task A_chat_from_before_opens_and_is_saved_as_a_file()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const save = async (id, title, messages) => { const file = await (await folder.getFileHandle(id + '.json', { create: true })).createWritable(); await file.write(JSON.stringify({ id, title, updated: '2026-12-20T10:00:00Z', messages })); await file.close(); };
+                await save('old', 'What is 1/2 of 8?', [{ role: 'user', text: 'What is 1/2 of 8?' }, { role: 'assistant', text: '**4**', note: 'Qwen3 0.6B' }, { role: 'user', text: 'Sure?' }, { role: 'assistant', text: 'Yes.', note: 'Qwen3 0.6B · stopped', thought: 'Half of 8.', seconds: 2 }]);
+                await save('odd', 'Odd', [{ role: 'user', text: 'One', after: 7 }, { role: 'assistant', text: 'Two', after: 1 }, { role: 'user', text: 'Three', after: -5 }]);
+            }
+            """);
+        await page.ReloadAsync();
+        await page.Locator(".chats a", new() { HasText = "Odd" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(3);
+        await page.Locator(".chats a", new() { HasText = "What is" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(4);
+        await Assertions.Expect(page.Locator(".versions")).ToHaveCountAsync(0);
+        await page.Locator(".chats .item", new() { HasText = "What is" }).HoverAsync();
+        await app.ShotAsync("chat-from-before");
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Save the chat What is 1/2 of 8? as a file" }).ClickAsync());
+        Assert.Equal("What is 1 2 of 8.md", download.SuggestedFilename);
+        Assert.Equal("""
+            # What is 1/2 of 8?
+
+            ## You
+
+            What is 1/2 of 8?
+
+            ## Answer
+
+            **4**
+
+            *Qwen3 0.6B*
+
+            ## You
+
+            Sure?
+
+            ## Answer
+
+            <details><summary>Thoughts</summary>
+
+            Half of 8.
+
+            </details>
+
+            Yes.
+
+            *Qwen3 0.6B · stopped*
+
+            """.ReplaceLineEndings("\n"), await File.ReadAllTextAsync(await download.PathAsync()));
+        app.AssertClean();
+    }
+
     /// <summary>When a model always takes the likeliest word, it says the same again. So a change in the answer shows that a setting has reached it.</summary>
     [Fact]
     public async Task The_chat_settings_reach_the_model_and_are_kept()
@@ -197,6 +377,95 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#chat-settings").GetByRole(AriaRole.Button, new() { Name = "Close the chat settings" }).ClickAsync();
         await Assertions.Expect(app.Page.Locator("#chat-settings")).ToHaveCountAsync(0);
         Assert.Null(await app.Page.EvaluateAsync<string?>("localStorage.getItem('brainspawn.chat.settings')"));
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task The_same_question_can_be_asked_twice()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (questions, answers) = (app.Page.Locator(".message.user"), app.Page.Locator(".message.assistant .under"));
+        for (var time = 1; time <= 2; time++)
+        {
+            await AskAsync(app, "Hello");
+            if (time == 1) await app.Page.Locator("#agree").ClickAsync();
+            await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+            await app.Page.Locator("#stop").ClickAsync();
+            await Assertions.Expect(questions).ToHaveCountAsync(time);
+            await Assertions.Expect(answers).ToHaveCountAsync(time, new() { Timeout = 15_000 });
+        }
+        app.AssertClean();
+    }
+
+    /// <summary>A second answer may come from another model. That one is not here yet, and up to gigabytes.</summary>
+    [Fact]
+    public async Task Answering_again_with_another_model_asks_before_it_downloads()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await AskAsync(app, "Hello");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+        await app.Page.Locator("#stop").ClickAsync();
+        await app.Page.Locator("#again").WaitForAsync();
+        await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await app.Page.Locator("#again").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B");
+        await Assertions.Expect(app.Page.Locator("#activity")).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator(".message.assistant")).ToHaveCountAsync(1); // the first answer is still there
+
+        // Back to the model that is here: it answers at once.
+        await app.Page.Locator("#model").SelectOptionAsync(Toy);
+        await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
+        await app.Page.Locator("#again").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".writing")).ToBeVisibleAsync(Slow);
+        await app.Page.Locator("#stop").ClickAsync();
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task Leaving_or_deleting_a_chat_while_it_is_answered_leaves_nothing_behind()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, writing, chats) = (app.Page, app.Page.Locator(".writing"), app.Page.Locator(".chats a"));
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator(".sidebar .item[href='#/']").First.ClickAsync(); // New chat
+        await Assertions.Expect(chats).ToHaveCountAsync(1, new() { Timeout = 15_000 }); // the answer has ended, and is saved with its chat
+        await Task.Delay(500);
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+
+        await chats.ClickAsync();
+        await AskAsync(app, "And a cat");
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator(".chats .item").HoverAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Delete the chat Tell me about a dog" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#stop")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Task.Delay(1000); // time to save what should be gone
+        await Assertions.Expect(chats).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await page.Locator("[data-looked=yes]").WaitForAsync();
+        await Assertions.Expect(chats).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    /// <summary>An answer takes a moment to end. Who comes back in that moment sees the chat with it, and not what was saved before.</summary>
+    [Fact]
+    public async Task Coming_back_to_a_chat_whose_answer_is_still_ending_loses_nothing()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, writing, answers) = (app.Page, app.Page.Locator(".writing"), app.Page.Locator(".message.assistant:not(.writing)"));
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.Locator("#stop").ClickAsync();
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        await AskAsync(app, "And a cat");
+        await Assertions.Expect(writing).ToBeVisibleAsync(Slow);
+        await page.EvaluateAsync("() => { document.querySelector(\".sidebar .item[href='#/']\").click(); document.querySelector('.chats a').click(); }");
+        await Assertions.Expect(answers).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveTextAsync(["Tell me about a dog", "And a cat"]);
         app.AssertClean();
     }
 

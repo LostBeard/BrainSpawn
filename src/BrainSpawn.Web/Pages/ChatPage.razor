@@ -16,18 +16,44 @@
                 <p class="note">The model runs on this device. What you write stays here.</p>
             </div>
         }
-        @for (var i = 0; i < Chat.Messages.Count; i++)
+        @foreach (var shown in Chat.Messages)
         {
-            var (message, last) = (Chat.Messages[i], i == Chat.Messages.Count - 1);
-            <article class="@($"message {message.Role}")" @key="message">
-                @if (message.Role == "user") { <div class="bubble">@message.Text</div> }
+            var (index, message, last) = (shown.Index, shown.Message, shown == Chat.Messages[^1]);
+            RenderFragment versions = @<text>@if (shown.Versions.Count > 1)
+                {
+                    <span class="versions">
+                        <button type="button" class="icon-button" aria-label="Earlier version" disabled="@(Chat.Busy || shown.Version == 1)" @onclick="() => TurnToAsync(shown.Versions[shown.Version - 2])"><Icon Name="earlier" /></button>
+                        <span>@shown.Version / @shown.Versions.Count</span>
+                        <button type="button" class="icon-button" aria-label="Later version" disabled="@(Chat.Busy || shown.Version == shown.Versions.Count)" @onclick="() => TurnToAsync(shown.Versions[shown.Version])"><Icon Name="later" /></button>
+                    </span>
+                }</text>;
+            <article class="@($"message {message.Role}")" @key="index">
+                @if (message.Role == "user" && _editing == index)
+                {
+                    <form class="edit" @onsubmit="SendEditedAsync" @onsubmit:preventDefault>
+                        <textarea id="edit-box" aria-label="Edit your message" @bind="_edited" @bind:event="oninput" @onkeydown="OnEditKeyAsync"></textarea>
+                        <div class="actions">
+                            <button type="button" class="button" @onclick="() => _editing = null">Cancel</button>
+                            <button type="submit" class="button primary" id="edit-send" disabled="@(Chat.Busy || string.IsNullOrWhiteSpace(_edited))">Send</button>
+                        </div>
+                    </form>
+                }
+                else if (message.Role == "user")
+                {
+                    <div class="bubble">@message.Text</div>
+                    <div class="under">
+                        @versions
+                        @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
+                    </div>
+                }
                 else
                 {
                     @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
                     <div class="prose">@Markdown.Render(message.Text)</div>
                     <div class="under">
-                        <button type="button" class="icon-button" aria-label="Copy the answer" @onclick="() => CopyAsync(message)"><Icon Name="@(_copied == message ? "check" : "copy")" /></button>
-                        @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" @onclick="Chat.AgainAsync"><Icon Name="again" /></button> }
+                        @versions
+                        <button type="button" class="icon-button" aria-label="Copy the answer" title="Copy" @onclick="() => CopyAsync(shown)"><Icon Name="@(_copied == index ? "check" : "copy")" /></button>
+                        @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
                         <span class="note">@message.Note</span>
                     </div>
                 }
@@ -49,16 +75,16 @@
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="Chat.AgainAsync">Try again</button></div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="AgainAsync">Try again</button></div>
         }
         else if (Chat.Unanswered is { } reason)
         {
-            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="Chat.AgainAsync">Try again</button></div>
+            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="AgainAsync">Try again</button></div>
         }
     </div>
 
     <div class="dock">
-        @if (_asking)
+        @if (_then is not null)
         {
             <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
                 @if (_short is null)
@@ -73,6 +99,20 @@
                     <a class="button" href="#/models">Other models</a>
                     @if (_short is null) { <button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and answer</button> }
                 </div>
+            </div>
+        }
+        @if (Chat.Waiting.Count > 0)
+        {
+            <div class="card" id="waiting">
+                <strong>@(Chat.Busy ? "Asked after this answer" : "Not asked yet")</strong>
+                <ol>
+                    @for (var i = 0; i < Chat.Waiting.Count; i++)
+                    {
+                        var place = i;
+                        <li><span>@Chat.Waiting[i]</span><button type="button" class="icon-button" aria-label="@($"Do not ask: {Chat.Waiting[i]}")" title="Do not ask" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
+                    }
+                </ol>
+                @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
             </div>
         }
         @if (_settings) { <ChatSettingsCard OnClose="() => _settings = false" /> }
@@ -96,8 +136,9 @@
                 {
                     <button type="button" class="chip" id="think" aria-pressed="@(Settings.Choices.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Settings.Choices = Settings.Choices with { Think = !Settings.Choices.Think }">Think first</button>
                 }
-                @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
-                else { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Missing is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
+                @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
+                @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Ask after this answer" title="Ask after this answer"><Icon Name="send" /></button> }
+                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Missing is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make things up. Check what matters.@if (_offerWindowsApp) { <text> BrainSpawn is also a <a id="windows-app" href="@Installer">Windows app</a>, not signed yet: choose More info, then Run anyway.</text> }</p>
@@ -107,14 +148,17 @@
 @code {
     const string Installer = "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe";
     SpawnDev.SpawnJS.JSObjects.Document? _document;
-    ChatMessage? _copied;
-    string _text = "";
+    int? _copied, _editing; // places in the chat's list of messages
+    string _text = "", _edited = "";
+    Func<Task>? _then; // what goes on once the user has agreed to a download
     string? _short; // what is missing on the disk
-    bool _asking, _settings, _offerWindowsApp, _drawing;
+    string? _chat;
+    bool _settings, _offerWindowsApp, _drawing;
 
     protected override void OnInitialized()
     {
         _offerWindowsApp = !Desktop.Available && JS.Get<string?>("navigator.userAgent")?.Contains("Windows NT") == true;
+        _chat = Chat.Id;
         Chat.Changed += OnChanged;
         Brain.Changed += OnChanged;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
@@ -125,44 +169,86 @@
     /// <summary>Enter sends, so it must not also type a line break into the emptied box. Razor decides that per element and not per key.</summary>
     void KeepEnterOut(SpawnDev.SpawnJS.JSObjects.KeyboardEvent e)
     {
-        if (e.Key == "Enter" && !e.ShiftKey && !e.IsComposing && e.JSRef!.Get<string?>("target.id") == "composer") e.PreventDefault();
+        if (e.Key == "Enter" && !e.ShiftKey && !e.IsComposing && e.JSRef!.Get<string?>("target.id") is "composer" or "edit-box") e.PreventDefault();
     }
 
     Task OnKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendAsync() : Task.CompletedTask;
 
-    async Task SendAsync()
+    Task SendAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
+        return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync);
+        Task TakeAsync()
+        {
+            var text = _text;
+            _text = "";
+            return Chat.SendAsync(text);
+        }
+    }
+
+    Task AgainAsync() => WhenAgreedAsync(Chat.AgainAsync);
+
+    async Task EditAsync(ShownMessage shown)
+    {
+        (_editing, _edited) = (shown.Index, shown.Message.Text);
+        await Task.Delay(1); // the box is drawn meanwhile
+        using var box = _document?.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("edit-box");
+        box?.Focus();
+    }
+
+    Task OnEditKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _editing = null;
+        return e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendEditedAsync() : Task.CompletedTask;
+    }
+
+    Task SendEditedAsync() => Chat.Busy || string.IsNullOrWhiteSpace(_edited) ? Task.CompletedTask : WhenAgreedAsync(() =>
+    {
+        if (_editing is not { } index) return Task.CompletedTask;
+        _editing = null;
+        return Chat.EditAsync(index, _edited);
+    });
+
+    Task TurnToAsync(int version)
+    {
+        _editing = null;
+        return Chat.TurnToAsync(version);
+    }
+
+    /// <summary>Everything that makes a model answer goes through here: one that is not on this device yet is downloaded only after a yes.</summary>
+    async Task WhenAgreedAsync(Func<Task> then)
     {
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
-        if (Chat.Busy || Brain.Missing is not null || string.IsNullOrWhiteSpace(_text)) return;
-        if (!Brain.Agreed(Brain.Model)) { (_short, _asking) = (await Brain.ShortOfRoomAsync(Brain.Model), true); return; }
-        var text = _text;
-        (_text, _asking) = ("", false);
-        await Chat.SendAsync(text);
+        if (Chat.Busy || Brain.Missing is not null) return;
+        if (!Brain.Agreed(Brain.Model)) { (_short, _then) = (await Brain.ShortOfRoomAsync(Brain.Model), then); return; }
+        _then = null;
+        await then();
     }
 
     Task AgreeAsync()
     {
         Brain.Agree(Brain.Model);
-        return SendAsync();
+        return _then is { } then ? WhenAgreedAsync(then) : Task.CompletedTask;
     }
 
     void ChooseModel(string name)
     {
-        _asking = false;
+        _then = null;
         if (Brain.Find(name) is { } model) Brain.Choose(model);
     }
 
-    async Task CopyAsync(ChatMessage message)
+    async Task CopyAsync(ShownMessage shown)
     {
         using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
         using var clipboard = navigator.Clipboard;
-        await clipboard.WriteText(message.Text);
-        _copied = message;
+        await clipboard.WriteText(shown.Message.Text);
+        _copied = shown.Index;
     }
 
     /// <summary>Text arrives many times a second. Drawing it at most 15 times a second leaves the time to the model.</summary>
     async void OnChanged()
     {
+        if (_chat != Chat.Id) (_chat, _editing, _copied, _then) = (Chat.Id, null, null, null); // another chat
         if (_drawing) return;
         _drawing = true;
         await Task.Delay(65);
