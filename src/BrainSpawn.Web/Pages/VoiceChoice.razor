@@ -1,0 +1,34 @@
+@* One of this device's voices, and a way to hear it. *@
+@implements IDisposable
+@inject Reader Reader
+
+@if (Reader.Voices.Count == 0) { <p class="note" id="no-voices">This device offers no voice that works without sending the text somewhere, so nothing can be read aloud here.</p> }
+else
+{
+    <div class="voice-choice">
+        <select class="select" id="@Id" aria-label="@Label" @onchange="e => ValueChanged.InvokeAsync((string?)e.Value is { Length: > 0 } id ? id : null)">
+            <option value="@string.Empty" selected="@(Value is null)">@Otherwise</option>
+            @if (Value is { } gone && Reader.Voices.All(v => v.Id != gone)) { <option value="@gone" selected="@true">A voice of another device</option> }
+            @foreach (var voice in Reader.Voices) { <option @key="voice.Id" value="@voice.Id" selected="@(voice.Id == Value)">@voice.Name (@voice.Language)</option> }
+        </select>
+        <button type="button" class="button" id="@(Id + "-try")" @onclick="Try">@(Reader.Reading == this ? "Stop" : "Listen")</button>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Id { get; set; } = "voice";
+    [Parameter] public string Label { get; set; } = "Voice";
+    [Parameter] public string Otherwise { get; set; } = "";
+
+    protected override void OnInitialized() => Reader.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    void Try() { if (Reader.Reading == this) Reader.Stop(); else _ = Reader.ReadAsync(this, "Hello. This is how I read an answer to you.", Value); }
+
+    public void Dispose()
+    {
+        Reader.Changed -= OnChanged;
+        if (Reader.Reading == this) Reader.Stop();
+    }
+}

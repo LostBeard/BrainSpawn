@@ -1,4 +1,5 @@
 @inject ThemeService Theme
+@inject Reader Reader
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body">
@@ -16,6 +17,15 @@
                 <button type="button" @key="choice" aria-pressed="@(Theme.Choice == choice ? "true" : "false")" @onclick="() => Theme.Set(choice)">@choice</button>
             }
         </div>
+    </div>
+
+    <h2>Voice</h2>
+    <div class="card row" id="voices">
+        <div>
+            <strong>Reading aloud</strong>
+            <p class="note">The voices of this device read answers aloud. Nothing leaves it: voices that send the text to a server are not offered.</p>
+        </div>
+        <VoiceChoice Id="voice" Value="@Reader.Voice" ValueChanged="v => Reader.Voice = v" Otherwise="What suits your language" />
     </div>
 
     <h2>Tools</h2>

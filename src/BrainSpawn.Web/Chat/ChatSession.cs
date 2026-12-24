@@ -44,6 +44,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
 
     public event Action? Changed;
 
+    /// <summary>The open chat has got an answer, whole or up to the length limit.</summary>
+    public event Action<ChatMessage>? Answered;
+
     public string Id => _chat.Id;
     /// <summary>Who answers in this chat. Null: the chosen model, as the chat settings say.</summary>
     public Assistant? With => assistants.Find(_chat.Assistant);
@@ -267,6 +270,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var answer = text.ToString().Trim();
         if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(model, usage, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null), question);
         else if (instead is { } before) chat.Tree.EndAt(before);
+        if (answer.Length > 0 && mine && !failed && end != "stopped") Answered?.Invoke(chat.Tree.Shown[^1].Message);
         if (answer.Length == 0 && mine) _noAnswer = end switch
         {
             "stopped" => "You stopped it before the first word.",

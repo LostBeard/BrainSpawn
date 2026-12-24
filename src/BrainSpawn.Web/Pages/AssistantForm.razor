@@ -34,6 +34,10 @@
             </label>
             <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
             <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
+            <div class="labelled">Voice
+                <VoiceChoice Id="assistant-voice" Value="@now.Voice" ValueChanged="v => _now = _now! with { Voice = v }" Otherwise="The one chosen in the settings" />
+            </div>
+            <label class="tick"><input type="checkbox" id="assistant-reads" checked="@now.ReadsAloud" @onchange="e => _now = now with { ReadsAloud = e.Value is true }" />Read its answers aloud</label>
             <fieldset class="ticks" id="assistant-tools">
                 <legend>Tools it can use</legend>
                 @foreach (var tool in OwnTools.All) { @Tick(tool) }

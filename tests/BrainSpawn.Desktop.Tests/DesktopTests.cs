@@ -84,6 +84,14 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
         Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await ShotAsync(page, "desktop-chat");
+        if (await page.EvaluateAsync<int>("speechSynthesis.getVoices().filter(v => v.localService).length") > 0) // some editions of Windows have none
+        {
+            await page.EvaluateAsync("const speak = speechSynthesis.speak; speechSynthesis.speak = function (words) { words.volume = 0; return speak.call(this, words); }; 0"); // Playwright would call a function that is the last value
+            await page.Locator(".read-button").ClickAsync();
+            await page.WaitForFunctionAsync("speechSynthesis.speaking");
+            await page.Locator(".read-button").ClickAsync();
+            await page.WaitForFunctionAsync("!speechSynthesis.speaking");
+        }
         Assert.Contains("the engine runs on ", rig.Log); // and not in a worker of the page
         if (rig.Log.Contains("(CUDA)")) Assert.NotEmpty(Directory.GetFiles(Path.Combine(rig.Data, "compiled"), "*", SearchOption.AllDirectories)); // the next start need not compile it again
         await page.EvaluateAsync("location.hash = '#/models'");
@@ -126,10 +134,12 @@ public class DesktopTests
         var page = await rig.WindowAsync();
         await page.EvaluateAsync("location.hash = '#/assistants/new/editor'");
         await page.Locator("#assistant-name").FillAsync("Iris");
+        await page.Locator("#assistant-reads").CheckAsync();
         await page.Locator("#assistant-save").ClickAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Iris]")).ToBeVisibleAsync();
         var file = Assert.Single(Directory.GetFiles(Path.Combine(rig.Data, "assistants")));
-        Assert.Equal("Iris", JsonDocument.Parse(await File.ReadAllTextAsync(file)).RootElement.GetProperty("name").GetString());
+        var written = JsonDocument.Parse(await File.ReadAllTextAsync(file)).RootElement;
+        Assert.Equal(("Iris", true), (written.GetProperty("name").GetString(), written.GetProperty("readsAloud").GetBoolean()));
         await page.ReloadAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Iris]")).ToBeVisibleAsync();
         await ShotAsync(page, "desktop-assistants");

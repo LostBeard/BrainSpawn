@@ -2,6 +2,7 @@
 @inject BrainClient Brain
 @inject ChatSession Chat
 @inject DesktopClient Desktop
+@inject Reader Reader
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
@@ -62,6 +63,11 @@
                     <div class="under">
                         @versions
                         <button type="button" class="icon-button" aria-label="Copy the answer" title="Copy" @onclick="() => CopyAsync(shown)"><Icon Name="@(_copied == index ? "check" : "copy")" /></button>
+                        @if (Reader.Voices.Count > 0)
+                        {
+                            var reading = ReferenceEquals(Reader.Reading, message);
+                            <button type="button" class="icon-button read-button" aria-label="@(reading ? "Stop reading" : "Read the answer aloud")" title="@(reading ? "Stop reading" : "Read aloud")" @onclick="() => Read(message)"><Icon Name="@(reading ? "stop" : "speaker")" /></button>
+                        }
                         @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
                         <span class="note">@message.Note</span>
                     </div>
@@ -180,7 +186,7 @@
     Func<Task>? _then; // what goes on once the user has agreed to a download
     string? _short; // what is missing on the disk
     string? _chat;
-    bool _settings, _offerWindowsApp, _drawing;
+    bool _settings, _offerWindowsApp, _drawing, _busy;
 
     protected override void OnInitialized()
     {
@@ -188,6 +194,8 @@
         _chat = Chat.Id;
         Chat.Changed += OnChanged;
         Brain.Changed += OnChanged;
+        Reader.Changed += OnChanged;
+        Chat.Answered += OnAnswered;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
         _document.OnKeyDown += KeepEnterOut;
         _ = Brain.LookAsync();
@@ -274,9 +282,22 @@
         _copied = shown.Index;
     }
 
+    void Read(ChatMessage message)
+    {
+        if (ReferenceEquals(Reader.Reading, message)) Reader.Stop();
+        else _ = Reader.ReadAsync(message, message.Text, Chat.With?.Voice);
+    }
+
+    void OnAnswered(ChatMessage message)
+    {
+        if (Chat.With is { ReadsAloud: true }) Read(message);
+    }
+
     /// <summary>Text arrives many times a second. Drawing it at most 15 times a second leaves the time to the model.</summary>
     async void OnChanged()
     {
+        if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
+        _busy = Chat.Busy;
         if (_chat != Chat.Id) (_chat, _editing, _copied, _then) = (Chat.Id, null, null, null); // another chat
         if (_drawing) return;
         _drawing = true;
@@ -293,6 +314,9 @@
     {
         Chat.Changed -= OnChanged;
         Brain.Changed -= OnChanged;
+        Reader.Changed -= OnChanged;
+        Chat.Answered -= OnAnswered;
+        Reader.Stop(); // on another page nothing would show how
         if (_document is null) return;
         _document.OnKeyDown -= KeepEnterOut;
         _document.Dispose();

@@ -10,7 +10,7 @@ namespace BrainSpawn.Web.Chat;
 /// Turns a model's Markdown into HTML that is safe to show. A model can be talked into writing anything, so its own HTML is shown as text, links only
 /// lead to websites, and pictures become links: loading one from an address the model chose would tell that website what was said.
 /// </summary>
-public static class Markdown
+public static partial class Markdown
 {
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Use<FormulaExtension>().Build();
 
@@ -30,6 +30,51 @@ public static class Markdown
             else { link.GetAttributes().AddPropertyIfNotExist("target", "_blank"); link.GetAttributes().AddPropertyIfNotExist("rel", "noopener noreferrer"); }
         return new MarkupString(document.ToHtml(Pipeline));
     }
+
+    const int LongestPart = 220;
+
+    /// <summary>What is read aloud of it, a few sentences at a time. Code, formulas and addresses are left out: letter by letter they tell nobody anything.</summary>
+    public static List<string> Spoken(string text)
+    {
+        var parts = new List<string>();
+        foreach (var block in Markdig.Markdown.Parse(text, Pipeline).Descendants<LeafBlock>())
+        {
+            if (block.Inline is not { } inline) continue; // code and formulas on their own have none
+            var said = new System.Text.StringBuilder();
+            foreach (var piece in inline.Descendants())
+                said.Append(piece switch
+                {
+                    LiteralInline literal => literal.Content.ToString(),
+                    CodeInline code => code.Content,
+                    HtmlEntityInline entity => entity.Transcoded.ToString(),
+                    LineBreakInline => " ",
+                    FormulaInline formula when formula.Tex.All(c => char.IsLetterOrDigit(c) || " .,+=%".Contains(c)) => formula.Tex,
+                    _ => "",
+                });
+            parts.AddRange(Sentences(Gaps().Replace(Addresses().Replace(said.ToString(), ""), " ").Trim()));
+        }
+        return parts;
+    }
+
+    static IEnumerable<string> Sentences(string text)
+    {
+        var part = "";
+        foreach (var sentence in SentenceEnds().Split(text).Where(s => s.Any(char.IsLetterOrDigit)))
+        {
+            if (part.Length > 0 && part.Length + sentence.Length >= LongestPart) { yield return part; part = ""; }
+            part = part.Length == 0 ? sentence.Trim() : part + " " + sentence.Trim();
+        }
+        if (part.Length > 0) yield return part;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[.!?\u2026][""')\u201D]?)\s+|(?<=[\u3002\uFF01\uFF1F])")]
+    private static partial System.Text.RegularExpressions.Regex SentenceEnds();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"https?://\S+")]
+    private static partial System.Text.RegularExpressions.Regex Addresses();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+")]
+    private static partial System.Text.RegularExpressions.Regex Gaps();
 
     static bool IsWebsite(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
 }

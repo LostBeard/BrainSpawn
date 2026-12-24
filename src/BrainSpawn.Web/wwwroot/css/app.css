@@ -260,6 +260,9 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .tool-group > .tick { margin-top: 10px; }
 .tick > span { min-width: 0; overflow-wrap: anywhere; }
 .server { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+.voice-choice { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
+.voice-choice .select { flex: 1 1 200px; width: 100%; min-width: 0; }
+.labelled { display: grid; gap: 6px; }
 .server .switch { min-height: 0; padding: 0; }
 .server [role=alertdialog] .actions, #paste .actions { margin-top: 10px; }
 .server .tool { margin: 10px 0 0; overflow-wrap: anywhere; }
