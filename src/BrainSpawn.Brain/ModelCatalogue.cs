@@ -98,7 +98,7 @@ public static class ModelCatalogue
         AiSpeechEngine.WhisperTiny.ApproxSizeBytes, AiSpeechEngine.WhisperTiny.Repo, AiSpeechEngine.WhisperTiny.File, 0, MoreFiles: AiSpeechEngine.WhisperTiny.MoreFiles);
 
     /// <summary>And this one reads aloud, with 28 voices (<see cref="NaturalVoice.All"/>).</summary>
-    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices that read answers aloud. In English.",
+    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and for sound files. In English.",
         AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
 
     public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForSpeaking, ForListening, ForSearch];

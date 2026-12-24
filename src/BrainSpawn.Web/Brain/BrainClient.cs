@@ -106,7 +106,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         if (Shown is not { Offer: { } offer }) return StateOf(model);
         if (offer.Models.Find(m => m.Name == model.Name) is { } there) return new(model.Name, there.Bytes, true, true, Chat: there.LongestChat);
-        return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Bytes, false, true, Download: coming.State) : null;
+        return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Done, false, true, Download: coming.State) : null;
     }
 
     public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory) : TooLarge(model);

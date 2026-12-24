@@ -181,7 +181,9 @@ Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so
 Steps:
 
 1. **Natural voices** (Kokoro), in the desktop app and in the browser: for reading aloud, for each assistant, and for other programs (`/v1/audio/speech`).
-2. **The Create page, the queue and the library**, with speech as the first kind: a text becomes a sound file. In the desktop app the library is a folder, in the browser its storage.
+2. **The Create page, the queue and the library**, with speech as the first kind: a text becomes a sound file. In the desktop app the library is a folder (`library` in the data folder, not in Documents,
+   which many PCs copy to a cloud), with names that people can read; how each was made lies beside it in `about`. The app makes things itself, so its window may be closed. In the browser the page makes them
+   and keeps them in the site's private storage, as WAV with 32-bit samples: that way the sound never passes through .NET. Downloads and creations share one queue class (`JobQueue`), each has its own queue.
 3. **Pictures** with FLUX.2 klein. The engine library's picture service knows SD-Turbo only, shows no steps and cannot be stopped: that is fixed there first. Then `/v1/images/generations`,
    and an assistant's tool that draws.
 4. **Changing pictures**, with up to ten of them as a model for the new one.

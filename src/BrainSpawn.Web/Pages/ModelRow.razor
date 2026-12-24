@@ -8,7 +8,7 @@
         <span class="note">@Facts</span>
         @if (Running is { } load)
         {
-            @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Bytes * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
+            @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
             <span class="note" role="status">@Progress(load)</span>
         }
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
@@ -42,7 +42,7 @@
     /// <summary>The other device that is looked at. Null: this one.</summary>
     HiveDevice? There => Here ? null : Brain.Shown;
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
-    DownloadState? Running => State?.Download is { Error: null } load ? load : null;
+    JobState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
 
     string Facts
@@ -63,11 +63,11 @@
         }
     }
 
-    static string Progress(DownloadState load) => load switch
+    static string Progress(JobState load) => load switch
     {
         { Waiting: true } => "Waits for the one before it",
-        { Bytes: 0 } => "Starting",
-        _ => $"{load.Bytes / 1e6:N0} of {load.Total / 1e6:N0} MB{BrainClient.Left(load.SecondsLeft)}",
+        { Done: 0 } => "Starting",
+        _ => $"{load.Done / 1e6:N0} of {load.Total / 1e6:N0} MB{BrainClient.Left(load.SecondsLeft)}",
     };
 
     async Task DoAsync(Func<Task> work)

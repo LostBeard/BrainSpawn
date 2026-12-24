@@ -24,6 +24,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     AssistantsHost? _assistants;
     HiveHome? _hive;
     ApiHost? _api;
+    Workshop? _workshop;
     PhotinoWindow? _window;
     bool _wanted, _quit, _restart;
 
@@ -43,7 +44,8 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _assistants = new AssistantsHost(_data.Path, DesktopLog.Write);
         _hive = HiveHost.Create(_data, _models.Brain, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_HUB"), _assistants);
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants).GetAwaiter().GetResult();
+        _workshop = new Workshop(_models.Brain, Path.Combine(_data.Path, "library"), DesktopLog.Write);
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop).GetAwaiter().GetResult();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
@@ -160,6 +162,12 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         return true;
     }
 
+    public void ShowLibrary()
+    {
+        Directory.CreateDirectory(_workshop!.Folder);
+        Process.Start(new ProcessStartInfo(_workshop.Folder) { UseShellExecute = true })?.Dispose();
+    }
+
     public void OpenLink(Uri address)
     {
         Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true })?.Dispose();
@@ -174,6 +182,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _hive?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _assistants?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _workshop?.DisposeAsync().AsTask().GetAwaiter().GetResult(); // it speaks with the models
         _models?.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

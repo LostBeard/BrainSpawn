@@ -31,7 +31,7 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Action<string> _log;
     readonly OtherModels _others;
     readonly AddedModels _added;
-    readonly Downloads _downloads;
+    readonly JobQueue<ModelInfo> _downloads;
     HttpClientModelSource _source = null!;
     HubModelProvider _provider = null!;
     Accelerator? _accelerator;
@@ -88,7 +88,7 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         _others = new(others ?? LocalModels.FindAll, log);
         _added = new(added, log);
-        _downloads = new(async (model, report, stop) =>
+        _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
         {
             await _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
             ModelsChanged?.Invoke();

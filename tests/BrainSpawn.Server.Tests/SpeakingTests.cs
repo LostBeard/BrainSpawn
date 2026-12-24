@@ -155,7 +155,7 @@ public sealed class SpeakingTests(ITestOutputHelper output)
         output.WriteLine($"closed after {clock.Elapsed.TotalSeconds:0.0} s and {parts} parts");
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saying);
         Assert.InRange(parts, 1, 2);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => brain.SpeakAsync("Good night.", NaturalVoice.Default, _ => Task.CompletedTask));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => brain.SpeakAsync("Good night.", NaturalVoice.Default, _ => Task.CompletedTask)); // and nothing begins any more
     }
 
     [ModelsFact]

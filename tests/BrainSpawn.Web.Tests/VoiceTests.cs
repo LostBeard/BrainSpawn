@@ -214,7 +214,7 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
     }
 
     /// <summary>Looks again and again: a remote browser is closed when nothing is asked of it for some minutes. A failure tells what the page has said.</summary>
-    static async Task UntilAsync(AppRig app, string right, int seconds)
+    internal static async Task UntilAsync(AppRig app, string right, int seconds)
     {
         for (var clock = System.Diagnostics.Stopwatch.StartNew(); !await app.Page.EvaluateAsync<bool>(right); await Task.Delay(1000))
             Assert.True(clock.Elapsed.TotalSeconds < seconds, $"Not after {seconds} s: {right}\n{await app.Page.EvaluateAsync<string>("document.querySelector('main')?.innerText ?? document.body.innerText")}\n{app.Story}");

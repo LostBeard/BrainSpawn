@@ -695,6 +695,42 @@ public class DesktopTests
         Assert.Equal(count, await page.EvaluateAsync<int>("played.length"));
     }
 
+    /// <summary>The app makes it, not the page: the window is closed at once, and the file is in the library's folder and on its page all the same.</summary>
+    [ModelsFact]
+    public async Task A_sound_file_is_made_while_the_window_is_closed()
+    {
+        await using var rig = new DesktopRig { BrowserArguments = "--mute-audio" };
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        var app = rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#create-text").FillAsync("Good morning. The bread is ready, and it is still warm. Put the butter on the table, and call the children before it gets cold.");
+        await page.Locator("#create-voice").SelectOptionAsync("kokoro:bm_george");
+        await page.Locator("#create-start").ClickAsync();
+        await Assertions.Expect(page.Locator("#making [data-state=runs]")).ToHaveCountAsync(1);
+        await ShotAsync(page, "desktop-create");
+        Assert.True(app.CloseMainWindow());
+        await rig.WindowGoneAsync();
+
+        var folder = Path.Combine(rig.Data, "library");
+        var file = await DesktopRig.RetryAsync(() => Task.FromResult(Directory.GetFiles(folder, "*.wav").Single()), "No file was made. " + rig.Log, 120);
+        Assert.StartsWith("Good morning The bread is ready", Path.GetFileName(file));
+        rig.Start(); // shows the window again
+        page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/library'");
+        var card = page.Locator(".made");
+        await Assertions.Expect(card.Locator(".made-foot .note")).ToContainTextAsync("George, 0:");
+        await Assertions.Expect(card.Locator("audio")).ToHaveJSPropertyAsync("readyState", 4); // it shows how long it is before it is played
+        await ShotAsync(page, "desktop-library");
+        await card.Locator("audio").EvaluateAsync("sound => sound.play()");
+        await page.WaitForFunctionAsync("document.querySelector('.made audio').currentTime > 1");
+        Assert.InRange(await card.Locator("audio").EvaluateAsync<double>("sound => sound.duration"), 6, 12);
+        await card.GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        Assert.Empty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)); // also while it was playing
+    }
+
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>
     [ModelsFact]
     public async Task What_is_said_into_the_microphone_is_written_into_the_message_box()

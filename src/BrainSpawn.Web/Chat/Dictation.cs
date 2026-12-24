@@ -205,7 +205,7 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
     }
 
     public ModelInfo Needed => Model;
-    public DownloadState? Download => brain.StateOf(Model)?.Download;
+    public JobState? Download => brain.StateOf(Model)?.Download;
     bool Loading => Download is { Error: null };
 
     /// <summary>The user has agreed to the download.</summary>

@@ -36,7 +36,7 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null);
 
 /// <summary>A model on its way to a device.</summary>
-public sealed record ComingModel(ModelInfo Model, DownloadState State);
+public sealed record ComingModel(ModelInfo Model, JobState State);
 
 /// <summary>An invitation that waits for a device.</summary>
 /// <param name="Link">Opens the web app, which then asks whether to join.</param>

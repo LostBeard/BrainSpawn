@@ -1,0 +1,42 @@
+@inject Library Library
+@inject AppNav Nav
+
+<article class="card made" data-made="@Of.Id">
+    <p class="said">@Of.Prompt</p>
+    @if (_address is not null) { <audio controls preload="metadata" src="@_address" aria-label="@Of.FileName"></audio> }
+    <div class="made-foot">
+        <span class="note">@Facts</span>
+        <span class="actions">
+            @if (_address is not null) { <a class="icon-button" href="@_address" download="@Of.FileName" title="Save" aria-label="Save as a file"><Icon Name="save" /></a> }
+            <button type="button" class="icon-button" title="Use the text again" aria-label="Use the text again" @onclick="Again"><Icon Name="again" /></button>
+            <button type="button" class="icon-button" title="Delete" aria-label="Delete" @onclick="DeleteAsync"><Icon Name="trash" /></button>
+        </span>
+    </div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</article>
+
+@code {
+    string? _address, _error;
+
+    [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
+
+    string Facts => $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}, {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _address = await Library.AddressAsync(Of); }
+        catch (Exception ex) { _error = "Its file could not be opened: " + ex.Message; }
+    }
+
+    void Again()
+    {
+        (Library.Text, Library.Voice) = (Of.Prompt, Of.Voice);
+        Nav.Go(AppNav.Create);
+    }
+
+    async Task DeleteAsync()
+    {
+        try { await Library.DeleteAsync(Of); }
+        catch (Exception ex) { _error = "It could not be deleted: " + ex.Message; }
+    }
+}

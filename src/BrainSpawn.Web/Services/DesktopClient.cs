@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BrainSpawn.Brain;
+using BrainSpawn.Web.Brain;
 using SpawnDev.AI;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
@@ -27,7 +28,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IWorkshop, IDisposable
 {
     readonly HttpClient _http;
     readonly Document? _document;
@@ -73,6 +74,13 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
 
     async Task IMemoryStore.WriteAsync(string assistant, List<AiMemoryEntry> entries) =>
         await DoneAsync(_http.PutAsJsonAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant), entries, BrainJson.Default.ListAiMemoryEntry));
+
+    // What is made is made by the app, also when its window is closed, and kept in a folder.
+    async Task<WorkshopState> IWorkshop.LookAsync() => await ReadAsync(_http.GetAsync("brain/made"), BrainJson.Default.WorkshopState);
+    Task IWorkshop.StartAsync(Creation wish) => DoneAsync(_http.PostAsJsonAsync("brain/made", wish, BrainJson.Default.Creation));
+    Task IWorkshop.StopAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made/work?id=" + Uri.EscapeDataString(id)));
+    Task IWorkshop.DeleteAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made?id=" + Uri.EscapeDataString(id)));
+    Task<string> IWorkshop.AddressAsync(Creation made) => Task.FromResult("brain/made/file?id=" + Uri.EscapeDataString(made.Id));
 
     // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.
     bool IToolServers.CanStartPrograms => true;
@@ -131,6 +139,12 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     public async Task BrowseForModelsAsync()
     {
         using var response = await _http.PostAsync("brain/desktop/models/browse", null);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task ShowLibraryAsync()
+    {
+        using var response = await _http.PostAsync("brain/desktop/library", null);
         response.EnsureSuccessStatusCode();
     }
 

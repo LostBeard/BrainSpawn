@@ -11,8 +11,8 @@
             <strong id="dictation-title">@(download is { Error: null } ? $"{Dictation.Needed.Title} is being downloaded" : $"Download {Dictation.Needed.Title} ({Dictation.Needed.Size}) to dictate?")</strong>
             @if (download is { Error: null })
             {
-                <progress max="1000" value="@(download.Total > 0 ? download.Bytes * 1000 / download.Total : 0)" aria-label="@($"Download of {Dictation.Needed.Title}")"></progress>
-                <p class="note" role="status">@(download.Waiting ? "Waits for the one before it" : $"{download.Bytes / 1e6:N0} of {download.Total / 1e6:N0} MB{BrainClient.Left(download.SecondsLeft)}")</p>
+                <progress max="1000" value="@(download.Total > 0 ? download.Done * 1000 / download.Total : 0)" aria-label="@($"Download of {Dictation.Needed.Title}")"></progress>
+                <p class="note" role="status">@(download.Waiting ? "Waits for the one before it" : $"{download.Done / 1e6:N0} of {download.Total / 1e6:N0} MB{BrainClient.Left(download.SecondsLeft)}")</p>
             }
             else { <p class="note">It writes down what you say. That happens on this device: your voice is sent nowhere. The model comes from models.spawndev.com or Hugging Face, once. On a mobile connection this may cost you.</p> }
             @if ((Dictation.Error ?? download?.Error) is { } problem) { <p class="note" role="alert">@problem</p> }

@@ -32,4 +32,6 @@ public interface IDesktopHost
     bool RestartToUpdate();
     /// <summary>Opens a website in the user's own browser. The server only passes on http and https addresses.</summary>
     void OpenLink(Uri address);
+    /// <summary>Shows the folder with what was made, in the system's own window for folders.</summary>
+    void ShowLibrary();
 }

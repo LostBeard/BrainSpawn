@@ -86,9 +86,9 @@ public sealed class HubTests(ITestOutputHelper output)
         }
         var (large, second) = (ModelCatalogue.All.Single(m => m.Title == "Qwen3 1.7B"), ModelCatalogue.All.Single(m => m.Title == "SmolLM2 360M"));
         Assert.True(await brain.DownloadAsync(large.Name) && await brain.DownloadAsync(second.Name) && await brain.DownloadAsync(large.Name)); // asked for twice is once
-        var running = await UntilAsync(large.Name, s => s.Download is { Bytes: > 1_000_000 });
+        var running = await UntilAsync(large.Name, s => s.Download is { Done: > 1_000_000 });
         Assert.True(running.Download is { Waiting: false, Error: null } && running.Download.Total == large.Bytes);
-        Assert.True((await Of(second.Name)).Download is { Waiting: true, Bytes: 0 });
+        Assert.True((await Of(second.Name)).Download is { Waiting: true, Done: 0 });
         await Assert.ThrowsAsync<IOException>(() => brain.MoveAsync(Path.Combine(rig.DataPath, "elsewhere"), _ => { })); // not while something is written to the folder
 
         await brain.StopDownloadAsync(second.Name);
@@ -97,8 +97,8 @@ public sealed class HubTests(ITestOutputHelper output)
         var part = await Of(large.Name);
         Assert.True(part is { Download: null, Complete: false, Bytes: > 1_000_000 });
         await brain.DownloadAsync(large.Name);
-        var more = await UntilAsync(large.Name, s => s.Download is { Waiting: false, Bytes: > 0 });
-        Assert.True(more.Download!.Bytes >= part.Bytes, $"{more.Download.Bytes} after {part.Bytes}: it began anew.");
+        var more = await UntilAsync(large.Name, s => s.Download is { Waiting: false, Done: > 0 });
+        Assert.True(more.Download!.Done >= part.Bytes, $"{more.Download.Done} after {part.Bytes}: it began anew.");
         await brain.StopDownloadAsync(large.Name);
 
         var gone = new ModelInfo("hf.co/mradermacher/TinyStories-656K-GGUF:Q9", "Gone", "", 1000, Repo, "TinyStories-656K.Q9.gguf", 512, 512);

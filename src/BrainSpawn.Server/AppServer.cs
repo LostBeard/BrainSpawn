@@ -38,8 +38,9 @@ public sealed class AppServer : IAsyncDisposable
     /// <param name="opened">Called when a window has opened the app with the key.</param>
     /// <param name="brain">The engine the window uses. The caller owns it.</param>
     /// <param name="hive">This computer's place in the hive. The caller owns it, too.</param>
+    /// <param name="workshop">Where things are made. The caller owns it, too.</param>
     /// <param name="assistants">Those of this computer, when the hive has them too. The caller owns them. Null: it makes them itself, from the data folder.</param>
-    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null, AssistantsHost? assistants = null)
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null, AssistantsHost? assistants = null, Workshop? workshop = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
         var saved = data.Settings.AppPort;
@@ -55,12 +56,12 @@ public sealed class AppServer : IAsyncDisposable
         // Another program may have taken the port in this moment. Then there is no server.
         async Task<AppServer?> TryStartAsync(int port)
         {
-            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive, assistants); }
+            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive, assistants, workshop); }
             catch (IOException ex) when (ex.InnerException is AddressInUseException) { return null; }
         }
     }
 
-    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive, AssistantsHost? assistants)
+    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive, AssistantsHost? assistants, Workshop? workshop)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -70,13 +71,13 @@ public sealed class AppServer : IAsyncDisposable
         var address = $"http://127.0.0.1:{port}";
         void Log(string line) => app.Logger.LogWarning("{Line}", line);
         var own = assistants is null ? new AssistantsHost(data, Log) : null;
-        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive);
+        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive, workshop);
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }
         return new AppServer(app, own, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive, Workshop? workshop)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -107,6 +108,7 @@ public sealed class AppServer : IAsyncDisposable
 
         if (brain is not null) app.MapBrain(brain);
         if (hive is not null) app.MapHive(hive);
+        if (workshop is not null) app.MapWorkshop(workshop);
         app.MapAssistants(assistants.Assistants);
         app.MapMemories(assistants.Memories);
         app.MapTools(assistants.Tools);
@@ -124,6 +126,7 @@ public sealed class AppServer : IAsyncDisposable
             app.MapPost("/brain/desktop/keys", (NewKey wanted) => new NewKey(wanted.Name, desktop.AddKey(wanted.Name)));
             app.MapDelete("/brain/desktop/keys", (string start) => desktop.RemoveKey(start) ? Results.NoContent() : Results.NotFound());
             app.MapPost("/brain/desktop/models/browse", () => { desktop.BrowseForModels(); return Results.Accepted(); });
+            app.MapPost("/brain/desktop/library", () => { desktop.ShowLibrary(); return Results.Accepted(); });
             app.MapPost("/brain/desktop/check", () => { desktop.CheckForUpdates(); return desktop.State; });
             app.MapPost("/brain/desktop/restart", () => desktop.RestartToUpdate() ? Results.Accepted() : Results.Conflict());
             app.MapPost("/brain/desktop/link", (DesktopLink link) =>

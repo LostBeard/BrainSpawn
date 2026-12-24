@@ -35,6 +35,8 @@ builder.Services.AddSingleton<DesktopEngine>();
 builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<DesktopClient>().Available ? services.GetRequiredService<DesktopEngine>() : services.GetRequiredService<WorkerEngine>());
 builder.Services.AddSingleton<IHive>(services => services.GetRequiredService<DesktopClient>().Available ? ActivatorUtilities.CreateInstance<DesktopHive>(services) : ActivatorUtilities.CreateInstance<PageHive>(services));
 builder.Services.AddSingleton<BrainClient>();
+builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserWorkshop(services.GetRequiredService<WorkerEngine>()));
+builder.Services.AddSingleton<Library>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserAssistants());

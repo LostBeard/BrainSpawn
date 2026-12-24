@@ -16,11 +16,11 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     const string AddedKey = "brainspawn.models.added";
     const long SpareRoom = 100_000_000; // for chats, and because a browser clears everything when it runs out
 
-    Downloads? _downloads;
+    JobQueue<ModelInfo>? _downloads;
     string? _saved;
     List<ModelInfo> _added = [];
 
-    Downloads Downloads => _downloads ??= new(FetchAsync, line => Console.WriteLine("[models] " + line));
+    JobQueue<ModelInfo> Downloads => _downloads ??= new(m => m.Name, m => m.Bytes, FetchAsync, line => Console.WriteLine("[models] " + line));
 
     /// <summary>One of our downloads is complete, or a model was deleted.</summary>
     public event Action? ModelsChanged;

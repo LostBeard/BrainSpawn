@@ -17,7 +17,7 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Owner">The other program whose file it is, "Ollama" for example. Null when BrainSpawn downloaded it or would.</param>
 /// <param name="Other">All about it when it is not one of <see cref="ModelCatalogue.All"/>.</param>
 /// <param name="Download">While it is being downloaded, and after that has failed.</param>
-public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, DownloadState? Download = null);
+public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, JobState? Download = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
@@ -31,4 +31,6 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSerializable(typeof(ToolCall))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(ToolResult))]
+[JsonSerializable(typeof(WorkshopState))]
+[JsonSerializable(typeof(Creation))]
 public sealed partial class BrainJson : JsonSerializerContext;

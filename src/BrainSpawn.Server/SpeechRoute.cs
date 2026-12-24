@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text.Json;
 using BrainSpawn.Brain;
 using Microsoft.AspNetCore.Http;
@@ -40,14 +39,14 @@ static class SpeechRoute
                 context.Response.ContentType = "audio/pcm";
                 await brain.SpeakAsync(text, voice, async sound =>
                 {
-                    await context.Response.Body.WriteAsync(Pcm(sound), context.RequestAborted);
+                    await context.Response.Body.WriteAsync(Wave.Short(sound), context.RequestAborted);
                     await context.Response.Body.FlushAsync(context.RequestAborted);
                 }, context.RequestAborted);
                 return;
             }
             var parts = new List<byte[]>();
-            await brain.SpeakAsync(text, voice, sound => { parts.Add(Pcm(sound)); return Task.CompletedTask; }, context.RequestAborted);
-            var header = Header(parts.Sum(p => p.Length));
+            await brain.SpeakAsync(text, voice, sound => { parts.Add(Wave.Short(sound)); return Task.CompletedTask; }, context.RequestAborted);
+            var header = Wave.Header(parts.Sum(p => (long)p.Length));
             (context.Response.ContentType, context.Response.ContentLength) = ("audio/wav", header.Length + parts.Sum(p => (long)p.Length));
             await context.Response.Body.WriteAsync(header, context.RequestAborted);
             foreach (var part in parts) await context.Response.Body.WriteAsync(part, context.RequestAborted);
@@ -64,31 +63,5 @@ static class SpeechRoute
             context.Response.ContentType = null;
             return context.Response.WriteAsJsonAsync(new { error = new { message = why, type = status < 500 ? "invalid_request_error" : "server_error" } }, context.RequestAborted);
         }
-    }
-
-    /// <summary>16 bits for each sample, as OpenAI's "pcm" is.</summary>
-    static byte[] Pcm(float[] sound)
-    {
-        var bytes = new byte[sound.Length * 2];
-        for (var i = 0; i < sound.Length; i++) BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), (short)Math.Clamp(MathF.Round(sound[i] * 32767), -32768, 32767));
-        return bytes;
-    }
-
-    static byte[] Header(int length)
-    {
-        var header = new byte[44];
-        "RIFF"u8.CopyTo(header);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length);
-        "WAVEfmt "u8.CopyTo(header.AsSpan(8));
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(16), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(20), 1); // PCM
-        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), 1); // one channel
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(24), NaturalVoice.Rate);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), NaturalVoice.Rate * 2);
-        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(32), 2);
-        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(34), 16);
-        "data"u8.CopyTo(header.AsSpan(36));
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length);
-        return header;
     }
 }
