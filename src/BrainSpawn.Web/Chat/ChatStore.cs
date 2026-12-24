@@ -6,7 +6,9 @@ namespace BrainSpawn.Web.Chat;
 
 /// <param name="Role">"user" or "assistant".</param>
 /// <param name="Note">How the answer was made: the model and its speed, or why it ended early.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null);
+/// <param name="Thought">What the model reasoned before it answered. Models are not told of it again.</param>
+/// <param name="Seconds">How long that took.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0);
 
 public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages);
 

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Microsoft.Win32;
 
@@ -13,6 +15,13 @@ public sealed class OpensBrowserFactAttribute : FactAttribute
     {
         if (Environment.GetEnvironmentVariable("CI") is null && Environment.GetEnvironmentVariable("BRAINSPAWN_OPEN_LINKS") is null) Skip = "Opens the default browser: set BRAINSPAWN_OPEN_LINKS=1";
     }
+}
+
+/// <summary>Runs only with a folder in BRAINSPAWN_TEST_MODELS that has Qwen3 0.6B as BrainSpawn downloads it: the toy cannot think.</summary>
+public sealed class ModelsFactAttribute : FactAttribute
+{
+    public static string? Folder => Environment.GetEnvironmentVariable("BRAINSPAWN_TEST_MODELS");
+    public ModelsFactAttribute() { if (Folder is not { Length: > 0 }) Skip = "Needs a real model: set BRAINSPAWN_TEST_MODELS to a models folder with Qwen3 0.6B"; }
 }
 
 public class DesktopTests
@@ -282,6 +291,50 @@ public class DesktopTests
         Assert.Contains("\"chip\": \"the processor\"", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
         await page.RunAndWaitForResponseAsync(() => chip.SelectOptionAsync(""), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
         await Assertions.Expect(chip.Locator("option").First).ToContainTextAsync("Automatic: ");
+    }
+
+    /// <summary>What a model reasons is shown while it does, folded away when it answers, and saved with the chat. Only a real model can do that.</summary>
+    [ModelsFact]
+    public async Task A_model_thinks_first_when_it_is_asked_to()
+    {
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        var (think, again, thought, answer) = (page.Locator("#think"), page.Locator("#again"), page.Locator(".message.assistant .thought"), page.Locator(".message.assistant > .prose"));
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await think.ClickAsync();
+        await page.Locator("#composer").FillAsync("How many legs do two dogs have?");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").Or(thought).First.WaitForAsync();
+        if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(thought).ToHaveAttributeAsync("open", "", new() { Timeout = 90_000 });
+        await Assertions.Expect(thought.Locator("summary")).ToHaveTextAsync("Thinking");
+        await Assertions.Expect(thought.Locator(".prose")).ToHaveTextAsync(new Regex(".{80}", RegexOptions.Singleline));
+        await ShotAsync(page, "desktop-thinking");
+        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 120_000 });
+        await Assertions.Expect(thought.Locator("summary")).ToHaveTextAsync(new Regex("^Thought for (a|\\d+) (second|seconds|minute|minutes)$"));
+        await Assertions.Expect(thought.Locator(".prose")).ToBeHiddenAsync();
+        await Assertions.Expect(answer).ToContainTextAsync("8");
+        Assert.DoesNotContain("think>", await page.Locator(".message.assistant").InnerHTMLAsync());
+        await ShotAsync(page, "desktop-thought");
+
+        await page.ReloadAsync();
+        await page.Locator(".chats a", new() { HasText = "How many legs" }).ClickAsync();
+        await thought.Locator("summary").ClickAsync();
+        await Assertions.Expect(thought.Locator(".prose")).ToBeVisibleAsync();
+        await ShotAsync(page, "desktop-thought-open");
+
+        await think.ClickAsync();
+        await again.ClickAsync();
+        await Assertions.Expect(again).ToHaveCountAsync(0);
+        await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(thought).ToHaveCountAsync(0);
+        Assert.NotEmpty(await answer.InnerTextAsync());
     }
 
     /// <summary>The same as in a browser, but over the desktop app's own way to its engine.</summary>

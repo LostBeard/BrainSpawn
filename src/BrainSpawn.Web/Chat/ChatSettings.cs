@@ -12,14 +12,15 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="TopP">It picks among the likeliest words that together have this share.</param>
 /// <param name="Repetition">Above 1, words it has just used become less likely.</param>
 /// <param name="LongestAnswer">In tokens. 0: what suits the model.</param>
-public sealed record ChatChoices(string Instructions = "", double Temperature = 0.7, double TopP = 0.9, double Repetition = 1.05, int LongestAnswer = 0)
+/// <param name="Think">Models that can are to reason before they answer.</param>
+public sealed record ChatChoices(string Instructions = "", double Temperature = 0.7, double TopP = 0.9, double Repetition = 1.05, int LongestAnswer = 0, bool Think = false)
 {
     public const int LongestInstructions = 4000;
 
     /// <summary>What another version or a curious user may have stored, brought back to what the engine takes.</summary>
     public ChatChoices Checked() => new(
         Instructions is { Length: > LongestInstructions } ? Instructions[..LongestInstructions] : Instructions ?? "",
-        Within(Temperature, 0, 2, 0.7), Within(TopP, 0.05, 1, 0.9), Within(Repetition, 1, 2, 1.05), Math.Clamp(LongestAnswer, 0, 32768));
+        Within(Temperature, 0, 2, 0.7), Within(TopP, 0.05, 1, 0.9), Within(Repetition, 1, 2, 1.05), Math.Clamp(LongestAnswer, 0, 32768), Think);
 
     static double Within(double value, double least, double most, double otherwise) => double.IsFinite(value) ? Math.Clamp(value, least, most) : otherwise;
 }
@@ -50,9 +51,12 @@ public sealed class ChatSettings(LocalStore store)
         catch (JsonException) { return new(); }
     }
 
+    /// <summary>Whether this model is to reason before it answers.</summary>
+    public bool Think(ModelInfo model) => Choices.Think && model.Thinks;
+
     public AiGenerationOptions For(ModelInfo model) => new()
     {
-        MaxOutputTokens = Choices.LongestAnswer > 0 ? Choices.LongestAnswer : model.LongestAnswer,
+        MaxOutputTokens = (Choices.LongestAnswer > 0 ? Choices.LongestAnswer : model.LongestAnswer) + (Think(model) ? ModelCatalogue.LongestThought : 0),
         Strategy = Choices.Temperature > 0 ? "top_p" : "greedy",
         Temperature = (float)Choices.Temperature,
         TopP = (float)Choices.TopP,

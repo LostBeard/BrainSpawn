@@ -92,7 +92,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 - API keys: not needed on loopback, **required** on the network. Stored hashed, shown once, revocable. With one, a device can use the models, but not download or delete them.
 - Tests are "another device" from 127.0.0.2: for the server not this machine, and no firewall asks about it. One opt-in test (`BRAINSPAWN_TEST_NETWORK=1`) uses the real network.
 - Other programs use only what is on the disk, as with Ollama: a download happens when one asks for it ("pull"), never as a side effect of a question.
-- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had. The toy model cannot call tools: `BRAINSPAWN_TEST_MODELS=<models folder with Qwen3 0.6B>` adds a test with a call, its result and the answer from it.
+- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had. The toy model cannot call tools: `BRAINSPAWN_TEST_MODELS=<models folder with Qwen3 0.6B>` adds tests with a call, its result and the answer from it, and with a model that thinks first.
 - Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.
 
 ## Models

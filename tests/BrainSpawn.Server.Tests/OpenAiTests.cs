@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using BrainSpawn.Brain;
@@ -16,6 +17,12 @@ public sealed class ModelsFactAttribute : FactAttribute
 {
     public static string? Folder => Environment.GetEnvironmentVariable("BRAINSPAWN_TEST_MODELS");
     public ModelsFactAttribute() { if (Folder is not { Length: > 0 }) Skip = "Needs a real model: set BRAINSPAWN_TEST_MODELS to a models folder with Qwen3 0.6B"; }
+}
+
+/// <summary>Needs both: Ollama's program (<see cref="OllamaFactAttribute"/>) and a real model.</summary>
+public sealed class OllamaModelsFactAttribute : FactAttribute
+{
+    public OllamaModelsFactAttribute() { if (OllamaFactAttribute.Program is not { Length: > 0 } || ModelsFactAttribute.Folder is not { Length: > 0 }) Skip = "Needs BRAINSPAWN_OLLAMA and BRAINSPAWN_TEST_MODELS"; }
 }
 
 /// <summary>OpenAI's own library against the listener for other programs: the Responses client, the old completions, and tools.</summary>
@@ -84,6 +91,34 @@ public sealed class OpenAiTests(ITestOutputHelper output)
         var completion = await Post("/v1/completions", new { model = Toy, prompt = "Tell me about a dog", max_tokens = 40, temperature = 0 });
         Assert.Equal(200, completion.Status);
         Assert.Equal(TextOf(whole), JsonDocument.Parse(completion.Body).RootElement.GetProperty("choices")[0].GetProperty("text").GetString());
+    }
+
+    /// <summary>"ollama run" lets a model think that can, and shows it: as with Ollama, because /api/show says so.</summary>
+    [OllamaModelsFact]
+    public async Task Ollamas_own_program_shows_what_a_model_thinks()
+    {
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, _ => { }, Device);
+        var port = ApiTests.FreePort();
+        await using var api = await ApiServer.StartAsync(brain, port);
+        async Task<string> RunAsync(params string[] arguments)
+        {
+            using var process = Process.Start(new ProcessStartInfo(OllamaFactAttribute.Program!, arguments)
+            {
+                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+                Environment = { ["OLLAMA_HOST"] = $"127.0.0.1:{port}" },
+            })!;
+            process.StandardInput.Close();
+            var (text, errors) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(100));
+            Assert.True(process.ExitCode == 0, await errors);
+            output.WriteLine($"ollama {string.Join(' ', arguments)}: {await text}");
+            return await text;
+        }
+        var thought = await RunAsync("run", Qwen, "Say hello.");
+        Assert.Matches("(?s)^Thinking\\.\\.\\..{40,}\\.\\.\\.done thinking\\..*\\w", thought);
+        var plain = await RunAsync("run", Qwen, "--think=false", "Say hello.");
+        Assert.DoesNotContain("hinking", plain);
+        Assert.Contains("ello", plain);
     }
 
     /// <summary>A call, its result, and the answer from it: with both of OpenAI's clients, as agents do it.</summary>

@@ -112,6 +112,28 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Thinking_first_is_offered_for_models_that_can_and_the_choice_is_kept(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, scheme: phone ? ColorScheme.Light : ColorScheme.Dark, width: phone ? 360 : 1280, height: phone ? 740 : 860, phone: phone);
+        var (page, think) = (app.Page, app.Page.Locator("#think"));
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await Assertions.Expect(think).ToHaveCountAsync(0);
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "false");
+        await think.ClickAsync();
+        await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "true");
+        await app.ShotAsync($"think-first-{(phone ? "phone" : "desktop")}");
+        Assert.Equal(0, await page.EvaluateAsync<int>("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+        await page.ReloadAsync();
+        await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "true");
+        await think.ClickAsync();
+        await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "false");
+        app.AssertClean();
+    }
+
     /// <summary>When a model always takes the likeliest word, it says the same again. So a change in the answer shows that a setting has reached it.</summary>
     [Fact]
     public async Task The_chat_settings_reach_the_model_and_are_kept()

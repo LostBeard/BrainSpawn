@@ -66,14 +66,14 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     public static bool IsKnown(HubRepo repo) => repo.Architecture is "qwen2" or "qwen3" or "llama";
 
     /// <summary>The files of a repository that can be read here, the smallest first, and how many cannot.</summary>
-    public async Task<(IReadOnlyList<ModelInfo> Models, int Unreadable)> FilesAsync(string repo)
+    public async Task<(IReadOnlyList<ModelInfo> Models, int Unreadable)> FilesAsync(HubRepo repo)
     {
         try
         {
-            var files = await _hub.FilesAsync(repo);
+            var files = await _hub.FilesAsync(repo.Id);
             var readable = files.Where(f => IsReadable(f.Quantization)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
-            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start))], files.Count - readable.Count);
+            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks))], files.Count - readable.Count);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { throw new IOException(InWords(ex), ex); }
     }

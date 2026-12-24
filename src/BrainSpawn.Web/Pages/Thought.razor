@@ -1,0 +1,12 @@
+@* What a model reasoned before it answered: open while it does, then folded away. *@
+<details class="thought" open="@(Seconds is null)">
+    <summary>@(Seconds switch { null => "Thinking", 1 => "Thought for a second", < 60 => $"Thought for {Seconds} seconds", < 120 => "Thought for a minute", _ => $"Thought for {Seconds / 60} minutes" })</summary>
+    <div class="prose">@Markdown.Render(Text)</div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    /// <summary>How long it took. Null while it goes on.</summary>
+    [Parameter, EditorRequired] public int? Seconds { get; set; }
+}

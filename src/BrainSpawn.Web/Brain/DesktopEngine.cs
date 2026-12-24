@@ -29,9 +29,9 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         _ => null,
     };
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages, options), Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(Request(model, messages, options, onThought is not null), Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         while (await reader.ReadLineAsync(stop) is { } line)
@@ -40,7 +40,11 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             using var frame = JsonDocument.Parse(line);
             var root = frame.RootElement;
             if (root.TryGetProperty("error", out var error)) throw new HttpRequestException(error.ToString());
-            if (root.TryGetProperty("message", out var message) && message.GetProperty("content").GetString() is { Length: > 0 } text) onText(text);
+            if (root.TryGetProperty("message", out var message))
+            {
+                if (message.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought) onThought?.Invoke(thought);
+                if (message.GetProperty("content").GetString() is { Length: > 0 } text) onText(text);
+            }
             if (!root.GetProperty("done").GetBoolean()) continue;
             onUsage(new AiChatUsage((int)Number(root, "prompt_eval_count"), (int)Number(root, "eval_count"),
                 new AiChatTimings(Number(root, "load_duration") / 1e6, Number(root, "prompt_eval_duration") / 1e6, Number(root, "eval_duration") / 1e6, Number(root, "total_duration") / 1e6)));
@@ -51,13 +55,14 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
 
     static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 
-    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options)
+    static string Request(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
             json.WriteString("model", model.Name);
+            json.WriteBoolean("think", think);
             json.WriteStartArray("messages");
             foreach (var m in messages)
             {

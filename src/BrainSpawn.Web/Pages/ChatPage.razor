@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject ChatSession Chat
+@inject ChatSettings Settings
 @inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
@@ -22,6 +23,7 @@
                 @if (message.Role == "user") { <div class="bubble">@message.Text</div> }
                 else
                 {
+                    @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
                     <div class="prose">@Markdown.Render(message.Text)</div>
                     <div class="under">
                         <button type="button" class="icon-button" aria-label="Copy the answer" @onclick="() => CopyAsync(message)"><Icon Name="@(_copied == message ? "check" : "copy")" /></button>
@@ -31,7 +33,13 @@
                 }
             </article>
         }
-        @if (Chat.Writing is { Length: > 0 } writing) { <article class="message assistant writing"><div class="prose">@Markdown.Render(writing)</div></article> }
+        @if (Chat.Writing is { Length: > 0 } || Chat.Thinking is not null)
+        {
+            <article class="message assistant writing">
+                @if (Chat.Thinking is { } thinking) { <Thought Text="@thinking" Seconds="@Chat.ThoughtFor" /> }
+                @if (Chat.Writing is { Length: > 0 } writing) { <div class="prose">@Markdown.Render(writing)</div> }
+            </article>
+        }
         else if (Chat.Activity is { } activity)
         {
             <article class="message assistant" id="activity">
@@ -84,6 +92,10 @@
                         }
                     </select>
                 </label>
+                @if (Brain.Model.Thinks)
+                {
+                    <button type="button" class="chip" id="think" aria-pressed="@(Settings.Choices.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Settings.Choices = Settings.Choices with { Think = !Settings.Choices.Think }">Think first</button>
+                }
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 else { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Missing is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>

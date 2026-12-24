@@ -59,10 +59,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop)
     {
         await IntroduceAsync(model);
-        return await worker.ChatStreamAsync(model.Name, messages, options, onText, null, stop, onUsage);
+        return await worker.ChatStreamAsync(model.Name, messages, options, onText, null, stop, onUsage, onThought is not null, onThought);
     }
 
     /// <summary>The worker knows our own models from its start. Of the added ones it has to be told, and again after it has been restarted.</summary>

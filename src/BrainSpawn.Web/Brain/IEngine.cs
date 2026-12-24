@@ -16,7 +16,8 @@ public interface IEngine
     Task<Shortage?> ShortageAsync(ModelInfo model);
 
     /// <summary>Asks the model and passes on its text as it is written. Downloads and loads it first if need be. Returns "stop", or "length" at the limit.</summary>
-    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop);
+    /// <param name="onThought">Gets what the model reasons before it answers. Null: it is not to.</param>
+    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop);
 
     /// <summary>What it is busy with. Null when it does not say.</summary>
     Task<AiProgress?> ProgressAsync();
