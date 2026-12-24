@@ -12,7 +12,7 @@ namespace BrainSpawn.Web.Chat;
 /// </summary>
 public static class Markdown
 {
-    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Build();
+    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Use<FormulaExtension>().Build();
 
     public static MarkupString Render(string text)
     {

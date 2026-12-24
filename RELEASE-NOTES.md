@@ -9,6 +9,7 @@ More models, on more devices.
 - **Change a question** after you have asked it, or ask for another answer: the first ones stay, and the arrows below a message lead back to them.
 - **Ask ahead**: what you send while an answer is being written waits for its turn.
 - **Save a chat as a file**, from the list of chats.
+- **Formulas** in answers are drawn, no longer shown as code.
 - **Think first**, a switch beside the choice of model: Qwen3 and other models that can will reason before they answer. You can watch, and read it later. It takes longer and helps with harder questions. Other programs can ask for it too.
 - **Chat settings**, beside the choice of model: instructions for the model, how freely it picks its words, and how long an answer may get.
 - **Choose the chip** that runs the models, in the settings of the desktop app: useful on a computer with two graphics chips.

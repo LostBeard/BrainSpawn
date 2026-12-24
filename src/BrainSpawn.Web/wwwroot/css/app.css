@@ -162,6 +162,12 @@ label.switch { cursor: pointer; }
 .prose pre code { padding: 0; background: none; }
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; }
 .prose th, .prose td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
+.prose math { font-size: 1.1em; }
+.prose .formula { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; } /* a long one scrolls by itself */
+.prose mtd.left { text-align: -webkit-left; } /* a cell of a formula holds blocks, which "left" would leave where they are */
+.prose mtd.right { text-align: -webkit-right; }
+.prose .equations mtd { padding-left: 0; padding-right: 0; }
+.prose .boxed { padding: 3px 6px; border: 1px solid currentColor; }
 .prose blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--fg-2); }
 .thought { margin: 0 0 12px; font-size: 14.5px; }
 .thought summary { width: fit-content; }

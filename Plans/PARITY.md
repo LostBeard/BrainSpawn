@@ -15,7 +15,7 @@ SpawnGen on 2026-12-23.
 | Other very large MoE models (DeepSeek V4.1 and up), offload to SSD | no; Qwen4's expert cache is the groundwork | later |
 | Safetensors and MLX language models | part: Qwen3 safetensors only; MLX no | - |
 | Thinking shown and switchable, effort levels | yes: "Think first" beside the model, on every API route too; the models here know no levels | M1 |
-| Formulas in answers (LaTeX) | no: shown as they are written, seen with Qwen3 0.6B | M1 |
+| Formulas in answers (LaTeX) | yes, drawn by the browser (MathML); what is not known is shown as it is written | M1 |
 | Automatic sampling defaults per model, presets | part: the model's own parameters on the Ollama routes; instructions, choice of words and length in the chat settings; no presets | M1 |
 | Pictures, audio, PDF and DOCX in chat | part: ML has Gemma 4 with pictures and audio, the chat API is text only; document reading no | M1 pictures, M6 documents |
 | Several models loaded at once | yes: `ModelResidency` | M1 |
