@@ -277,7 +277,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await phone.Page.Locator("#models-of").SelectOptionAsync("here");
             await phone.Page.Locator("#helper-models [data-model='whisper-tiny']").GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
             await GoAsync(pc.Page, "#/models");
-            await Assertions.Expect(pc.Page.Locator("#helper-models [data-here='no']")).ToHaveCountAsync(2); // the PC was asked for nothing
+            await Assertions.Expect(pc.Page.Locator("#helper-models [data-here='no']")).ToHaveCountAsync(4); // the PC was asked for nothing: a voice, an ear and two painters
             phone.AssertClean();
             pc.AssertClean();
         });

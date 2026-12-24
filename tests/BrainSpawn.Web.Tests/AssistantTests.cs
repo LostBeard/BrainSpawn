@@ -86,7 +86,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await GoAsync(page, "#/assistants/new");
         await page.Locator("#assistant-name").FillAsync("Cal");
         await page.Locator("#assistant-model").SelectOptionAsync(Toy);
-        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly."]);
+        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user."]);
         await Assertions.Expect(permission).ToHaveCountAsync(0); // nothing to ask about
         await calculator.CheckAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");

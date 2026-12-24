@@ -140,7 +140,7 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
         await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
         await row.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("dictation-model" + (phone ? "-phone" : ""));
-        await Assertions.Expect(page.Locator("#helper-models .switch")).ToHaveCountAsync(2); // and the one that speaks. The third is for programs, which cannot ask a page
+        await Assertions.Expect(page.Locator("#helper-models .switch")).ToHaveCountAsync(4); // and the one that speaks, and two that draw. The fifth is for programs, which cannot ask a page
 
         await page.EvaluateAsync("location.hash = '#/settings'");
         await page.Locator("#dictation-language").SelectOptionAsync("de");
