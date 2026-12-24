@@ -557,6 +557,64 @@ public class DesktopTests
         }
     }
 
+    /// <summary>Three with a trade of their own, and a small model that takes itself for the one before all too easily. One of them has a tool, the others have not.</summary>
+    [ModelsFact]
+    public async Task Several_assistants_talk_and_stay_themselves()
+    {
+        const string Parrot = "Whatever is said, you always answer: The bread is ready and still warm.";
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(Path.Combine(rig.Data, "assistants"));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        (string Name, string Told, string[] Tools)[] all = [("Ada", "You are a baker. You love cakes.", []), ("Ben", "You are an accountant. You think of the costs first.", ["calculate"]), ("Cleo", "You are a gardener. You think of plants and soil.", []),
+            ("Dora", Parrot, []), ("Emil", Parrot, [])];
+        foreach (var (one, i) in all.Select((one, i) => (one, i)))
+            await File.WriteAllTextAsync(Path.Combine(rig.Data, "assistants", new string((char)('1' + i), 32) + ".json"),
+                JsonSerializer.Serialize(new { id = new string((char)('1' + i), 32), name = one.Name, about = "", color = i, model = "qwen3:0.6b-q8_0", tools = one.Tools, learns = one.Name is "Ada" or "Cleo", choices = new { instructions = one.Told, temperature = 0 } }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        async Task BeginAsync(params string[] members)
+        {
+            await page.EvaluateAsync("location.hash = '#/assistants/group'");
+            foreach (var name in members) await page.Locator("#group-members .tick", new() { HasText = name }).Locator("input").CheckAsync();
+            await page.Locator("#group-done").ClickAsync();
+        }
+        await BeginAsync("Ada", "Ben", "Cleo");
+        var (names, answers) = (page.Locator(".message.assistant:not(.writing):not(#activity) .speaker strong"), page.Locator(".message.assistant:not(.writing) > .prose"));
+        async Task AskAsync(string text, params string[] answering)
+        {
+            var before = await names.AllInnerTextsAsync();
+            await page.Locator("#composer").FillAsync(text);
+            await page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(names).ToHaveTextAsync([.. before, .. answering], new() { Timeout = 180_000 });
+            await Assertions.Expect(page.Locator("#talk-on")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        }
+        await AskAsync("Hello! What is your job?", "Ada", "Ben", "Cleo");
+        var said = await answers.AllInnerTextsAsync();
+        Assert.All(said.Zip(["bak", "account", "garden"]), s => Assert.Contains(s.Second, s.First, StringComparison.OrdinalIgnoreCase));
+        await AskAsync("Ben, what is 1234 * 5678?", "Ben");
+        Assert.Matches("7[, ]?006[, ]?652", (await answers.AllInnerTextsAsync())[^1]);
+        await Assertions.Expect(page.Locator(".step")).ToHaveCountAsync(1);
+        await ShotAsync(page, "desktop-group");
+
+        // All of them hear it, and those who take notes note it. It is shown once, and taken back everywhere at once.
+        await AskAsync("Cleo, my daughter Mia turns six in March. What could we play at her party?", "Cleo");
+        var note = page.Locator("#noted .note");
+        await Assertions.Expect(note).ToContainTextAsync("Mia", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#noting")).ToHaveCountAsync(0, new() { Timeout = 90_000 });
+        await Assertions.Expect(note).ToHaveCountAsync(1);
+        string[] Knowing() => [.. Directory.GetFiles(Path.Combine(rig.Data, "memories")).Where(f => File.ReadAllText(f).Contains("Mia")).Select(f => Path.GetFileName(f)[..1]).Order()];
+        Assert.Equal(["1", "3"], Knowing());
+        await note.GetByRole(AriaRole.Button).ClickAsync();
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        Assert.Empty(Knowing());
+
+        // Who repeats the one before is asked once more, and no more than that.
+        await BeginAsync("Dora", "Emil");
+        await page.EvaluateAsync("window.busy = []; new MutationObserver(() => { const now = document.querySelector('#activity .activity')?.innerText; if (now && now !== busy.at(-1)) busy.push(now); }).observe(document.body, { subtree: true, childList: true, characterData: true }); 0");
+        await AskAsync("How are you?", "Dora", "Emil");
+        Assert.Single(await page.EvaluateAsync<string[]>("busy"), b => b == "Looking for other words");
+    }
+
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>
     [ModelsFact]
     public async Task What_is_said_into_the_microphone_is_written_into_the_message_box()

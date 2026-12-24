@@ -69,6 +69,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
             """);
         await app.ReloadAsync(); // the worker starts anew too, and has to be told of the model again
         await Assertions.Expect(app.Page.Locator("#model")).ToHaveValueAsync(Name);
+        await app.Page.WaitForFunctionAsync("modelsSeen.at(-1) === document.querySelector('#model').value"); // it is written down with the next frame
         Assert.Equal([Name], (await app.Page.EvaluateAsync<string[]>("modelsSeen")).Where(m => m != "")); // never another one, not even for a moment
         await app.Page.Locator("#composer").FillAsync("Once upon a time");
         await app.Page.Locator("#composer").PressAsync("Enter");

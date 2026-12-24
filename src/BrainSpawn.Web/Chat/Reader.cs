@@ -19,6 +19,7 @@ public sealed class Reader : IDisposable
     readonly string _language;
     TaskCompletionSource? _said;
     int _run;
+    readonly Queue<(object Of, string Markdown, string? Voice)> _next = [];
 
     public Reader(SpawnJSRuntime js, LocalStore store)
     {
@@ -67,20 +68,36 @@ public sealed class Reader : IDisposable
     /// <summary>Reads a text to its end, or until something else is read or <see cref="Stop"/> is called.</summary>
     /// <param name="of">What <see cref="Reading"/> is meanwhile.</param>
     /// <param name="markdown">As the model wrote it.</param>
-    public async Task ReadAsync(object of, string markdown, string? voice = null)
+    public Task ReadAsync(object of, string markdown, string? voice = null)
     {
         Stop();
-        if (_speech is null || Find(voice) is not { } chosen) return;
+        return TellAsync((of, markdown, voice));
+    }
+
+    async Task TellAsync((object Of, string Markdown, string? Voice) now)
+    {
         var run = ++_run;
-        Reading = of;
-        Changed?.Invoke();
-        foreach (var part in Markdown.Spoken(markdown)) // one after the other: browsers stop in the middle of a long text
+        do
         {
-            await SayAsync(part, chosen);
-            if (run != _run) return;
-        }
+            if (_speech is null || Find(now.Voice) is not { } chosen) return;
+            Reading = now.Of;
+            Changed?.Invoke();
+            foreach (var part in Markdown.Spoken(now.Markdown)) // one after the other: browsers stop in the middle of a long text
+            {
+                await SayAsync(part, chosen);
+                if (run != _run) return;
+            }
+        } while (_next.TryDequeue(out now));
         Reading = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>As <see cref="ReadAsync"/>, but whoever is speaking may finish: in a group one speaks after the other.</summary>
+    public Task ReadAfterAsync(object of, string markdown, string? voice)
+    {
+        if (Reading is null) return ReadAsync(of, markdown, voice);
+        _next.Enqueue((of, markdown, voice));
+        return Task.CompletedTask;
     }
 
     async Task SayAsync(string text, DeviceVoice with)
@@ -108,6 +125,7 @@ public sealed class Reader : IDisposable
     public void Stop()
     {
         _run++;
+        _next.Clear();
         _said?.TrySetResult();
         _speech?.Cancel();
         if (Reading is null) return;

@@ -9,7 +9,15 @@
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
         @if (Brain.Missing is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p></div> }
-        @if (Chat.Messages.Count == 0 && Chat.With is { } with)
+        @if (Chat.Messages.Count == 0 && Chat.Group is { } fresh)
+        {
+            <div class="welcome" id="group-welcome">
+                <div class="stack">@foreach (var one in Chat.Members) { <Avatar @key="one.Id" Of="one" Large="@true" /> }</div>
+                <h1>@string.Join(", ", Chat.Members.Select(m => m.Name))</h1>
+                <p class="note">@(fresh.About.Length > 0 ? fresh.About : "They answer one after the other, and each hears what the others say.")</p>
+            </div>
+        }
+        else if (Chat.Messages.Count == 0 && Chat.With is { } with)
         {
             <div class="welcome">
                 <Avatar Of="with" Large="@true" />
@@ -53,11 +61,12 @@
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
-                        @if (!Chat.Busy && Chat.With is { } keeper) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{keeper.Name} remembers it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
+                        @if (!Chat.Busy && Chat.Members is { Count: > 0 } keepers) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
                 else
                 {
+                    @if (message.By is not null) { <Speaker Id="@message.By" Name="@message.Name" /> }
                     @foreach (var step in message.Steps ?? []) { <Step Of="step" /> }
                     @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
                     <div class="prose">@Markdown.Render(message.Text)</div>
@@ -85,6 +94,7 @@
         @if (Chat.Writing is { Length: > 0 } || Chat.Thinking is not null || Chat.Steps.Count > 0)
         {
             <article class="message assistant writing">
+                @if (Chat.Speaker is { } speaking) { <Speaker Id="@speaking.Id" Name="@speaking.Name" /> }
                 @foreach (var step in Chat.Steps) { <Step Of="step" /> }
                 @if (Chat.Thinking is { } thinking) { <Thought Text="@thinking" Seconds="@Chat.ThoughtFor" /> }
                 @if (Chat.Writing is { Length: > 0 } writing) { <div class="prose">@Markdown.Render(writing)</div> }
@@ -93,17 +103,22 @@
         @if (Chat.Asking is null && Chat.Activity is { } activity)
         {
             <article class="message assistant" id="activity">
+                @if (Chat.Speaker is { } starting && Chat.Steps.Count == 0) { <Speaker Id="@starting.Id" Name="@starting.Name" /> }
                 <div class="activity"><span class="spinner"></span><span>@activity.Text</span></div>
                 @if (activity.Percent >= 0) { <progress max="100" value="@activity.Percent" aria-label="@activity.Text"></progress> }
             </article>
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="AgainAsync">Try again</button></div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="RetryAsync">Try again</button></div>
         }
         else if (Chat.Unanswered is { } reason)
         {
-            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="AgainAsync">Try again</button></div>
+            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="RetryAsync">Try again</button></div>
+        }
+        else if (!Chat.Busy && Chat.Group is not null && Chat.Messages.Count > 0)
+        {
+            <div><button type="button" class="button" id="talk-on" title="Everyone speaks once more, without you" @onclick="TalkOnAsync">@(Chat.Speaker is { } waits ? $"Go on with {waits.Name}" : "Let them talk on")</button></div>
         }
     </div>
 
@@ -114,7 +129,7 @@
                 @if (_short is null)
                 {
                     <div>
-                        <strong id="consent-title">Download @Brain.Model.Title (@Brain.Model.Size)?</strong>
+                        <strong id="consent-title">Download @_wanted!.Title (@_wanted.Size)?</strong>
                         <p class="note">It comes from models.spawndev.com or Hugging Face, once, and is kept on this device. On a mobile connection this may cost you.</p>
                     </div>
                 }
@@ -152,22 +167,29 @@
                 @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
             </div>
         }
-        @if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
-        @if (Chat.With is { Tools.Count: > 0 } able && !Brain.Model.KnowsTools) { <p class="note" id="tools-off">@Brain.Model.Title has not learned to use tools. @able.Name answers without them.</p> }
-        @if (Chat.Lost.Count > 0 && Chat.With is { } without) { <p class="note" id="tools-lost">@without.Name answered without @string.Join(", ", Chat.Lost): not here just now. <a href="#/tools">See why</a></p> }
+        @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
+        else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
+        @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title has not learned to use tools. @able.Name answers without them.</p> }
+        @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): not here just now. <a href="#/tools">See why</a></p> }
+        @if (Chat.Group is not null)
+        {
+            <div class="ask-one" id="ask-one"><span class="note">Ask only</span>
+                @foreach (var one in Chat.Members) { <button type="button" class="chip" @key="one.Id" aria-label="@($"Ask only {one.Name}")" @onclick="() => AskOnly(one)"><Avatar Of="one" />@one.Name</button> }
+            </div>
+        }
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
-                else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="Chat settings" title="Chat settings" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
-                <label class="picker"><span class="visually-hidden">Model</span>
+                else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="@(Chat.Group is null ? "Chat settings" : "Who is here")" title="@(Chat.Group is null ? "Chat settings" : "Who is here")" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
+                <label class="picker" hidden="@(Chat.Group is not null && Chat.Members.All(m => Brain.Find(m.Model) is not null))"><span class="visually-hidden">Model</span>
                     <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">
                         @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> }
                         else { <ModelOptions Chosen="@Brain.Model.Name" /> }
                     </select>
                 </label>
-                @if (Brain.Model.Thinks && !Brain.Finding)
+                @if (Brain.Model.Thinks && !Brain.Finding && Chat.Group is null)
                 {
                     <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think">Think<span class="wide"> first</span></button>
                 }
@@ -187,6 +209,7 @@
     int? _copied, _editing; // places in the chat's list of messages
     string _text = "", _edited = "";
     Func<Task>? _then; // what goes on once the user has agreed to a download
+    ModelInfo? _wanted; // of what
     string? _short; // what is missing on the disk
     string? _chat;
     bool _settings, _offerWindowsApp, _drawing, _busy;
@@ -226,6 +249,22 @@
     }
 
     Task AgainAsync() => WhenAgreedAsync(Chat.AgainAsync);
+    Task RetryAsync() => WhenAgreedAsync(Chat.RetryAsync);
+    Task TalkOnAsync() => WhenAgreedAsync(Chat.TalkOnAsync);
+
+    /// <summary>Names one of them in the message. Then only that one answers.</summary>
+    void AskOnly(Assistant one)
+    {
+        _text = $"@{one.Name} {_text.TrimStart()}";
+        using var box = _document?.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("composer");
+        box?.Focus();
+    }
+
+    Task ChangeGroupAsync(ChatGroup group)
+    {
+        _settings = false;
+        return Chat.ChangeAsync(group);
+    }
 
     async Task EditAsync(ShownMessage shown)
     {
@@ -259,16 +298,19 @@
     {
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
         if (Chat.Busy || Brain.Missing is not null) return;
-        var agreed = await Brain.AgreedAsync();
-        if (Chat.Busy) return; // Enter was pressed twice
-        if (!agreed) { (_short, _then) = (await Brain.ShortOfRoomAsync(Brain.Model), then); return; }
+        foreach (var model in Chat.Models)
+        {
+            var agreed = await Brain.AgreedAsync(model);
+            if (Chat.Busy) return; // Enter was pressed twice
+            if (!agreed) { (_short, _wanted, _then) = (await Brain.ShortOfRoomAsync(model), model, then); return; }
+        }
         _then = null;
         await then();
     }
 
     Task AgreeAsync()
     {
-        Brain.Agree(Brain.Model);
+        Brain.Agree(_wanted!);
         return _then is { } then ? WhenAgreedAsync(then) : Task.CompletedTask;
     }
 
@@ -289,7 +331,7 @@
     void Read(ChatMessage message)
     {
         if (ReferenceEquals(Reader.Reading, message)) Reader.Stop();
-        else _ = Reader.ReadAsync(message, message.Text, Chat.With?.Voice);
+        else _ = Reader.ReadAsync(message, message.Text, Teller(message)?.Voice);
     }
 
     /// <summary>It goes into the box and not off: a word may be wrong.</summary>
@@ -303,15 +345,18 @@
 
     void OnAnswered(ChatMessage message)
     {
-        if (Chat.With is { ReadsAloud: true }) Read(message);
+        if (Teller(message) is { ReadsAloud: true } teller) _ = Reader.ReadAfterAsync(message, message.Text, teller.Voice);
     }
+
+    /// <summary>Whose words they are.</summary>
+    Assistant? Teller(ChatMessage message) => Chat.With ?? Chat.Members.FirstOrDefault(m => m.Id == message.By);
 
     /// <summary>Text arrives many times a second. Drawing it at most 15 times a second leaves the time to the model.</summary>
     async void OnChanged()
     {
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
         _busy = Chat.Busy;
-        if (_chat != Chat.Id) (_chat, _editing, _copied, _then) = (Chat.Id, null, null, null); // another chat
+        if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _settings) = (Chat.Id, null, null, null, _settings && Chat.Members.Count == 0); // another chat
         if (_drawing) return;
         _drawing = true;
         await Task.Delay(65);

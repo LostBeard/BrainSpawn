@@ -1,0 +1,13 @@
+@inject AssistantList Assistants
+
+<div class="speaker" data-speaker="@Shown">@if (One is { } one) { <Avatar Of="one" /> }<strong>@Shown</strong></div>
+
+@code {
+    /// <summary>An assistant's. It may have been deleted since.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    /// <summary>What it was called when it said this.</summary>
+    [Parameter] public string? Name { get; set; }
+
+    Assistant? One => Assistants.Find(Id);
+    string Shown => One?.Name ?? Name ?? "Assistant";
+}

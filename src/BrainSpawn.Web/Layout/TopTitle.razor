@@ -7,7 +7,7 @@
 @code {
     string _shown = "";
 
-    string Title => Nav.Current != AppNav.Chat ? Nav.Current.Title : Chat.With?.Name ?? "BrainSpawn";
+    string Title => Nav.Current != AppNav.Chat ? Nav.Current.Title : Chat.Members.Count > 0 ? string.Join(", ", Chat.Members.Select(m => m.Name)) : "BrainSpawn";
 
     protected override void OnInitialized()
     {

@@ -40,7 +40,7 @@ public static class Memories
     ];
 
     /// <summary>What a small model writes instead of NONE.</summary>
-    static readonly string[] NoNotes = ["The user ask", "The user is ask", "The user want to know", "The user wants to know", "The user request", "The user thank", "The user is thank", "The user said", "The user says", "The user wrote"];
+    static readonly string[] NoNotes = ["The user ask", "The user is ask", "The user want to know", "The user wants to know", "The user request", "The user thank", "The user is thank", "The user greet", "The user is greet", "The user said", "The user says", "The user wrote"];
 
     /// <summary>
     /// Asks a model what to note of a message. It gets the user's words only: what a model has answered may be made up, and must not become a memory.

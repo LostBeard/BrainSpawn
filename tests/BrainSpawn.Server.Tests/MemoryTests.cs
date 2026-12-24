@@ -18,7 +18,7 @@ public sealed class MemoryTests
         Assert.Empty(Memories.Read("NONE", "", []));
         Assert.Empty(Memories.Read("Paris is the capital of France.\n\n" + "The user " + new string('x', 300), "", []));
         // A small model says what was asked, or repeats an example. Neither is something about the user.
-        Assert.Empty(Memories.Read("The user asked why the sky is blue.\nThe user plays the violin.\nThe user.", "Why is the sky blue?", []));
+        Assert.Empty(Memories.Read("The user asked why the sky is blue.\nThe user is greeting me.\nThe user plays the violin.\nThe user.", "Why is the sky blue?", []));
         Assert.Equal(["The user plays the violin."], Memories.Read("The user plays the violin.", "I love my violin.", []));
         Assert.Equal(["The user's daughter Mia turns six."], Memories.Read("The user's daughter Mia turns six. What could we play? And who comes?", "", []));
         // Known already, also in other letters. And never a flood of them.

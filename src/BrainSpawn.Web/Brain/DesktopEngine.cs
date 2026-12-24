@@ -86,6 +86,12 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             json.WriteNumber("temperature", options.Temperature);
             json.WriteNumber("top_p", options.TopP);
             json.WriteNumber("repeat_penalty", options.RepetitionPenalty);
+            if (options.Stops is { Length: > 0 } stops)
+            {
+                json.WriteStartArray("stop");
+                foreach (var text in stops) json.WriteStringValue(text);
+                json.WriteEndArray();
+            }
             json.WriteEndObject();
             json.WriteEndObject();
         }

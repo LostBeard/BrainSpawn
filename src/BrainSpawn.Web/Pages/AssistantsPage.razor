@@ -8,6 +8,15 @@
 {
     <AssistantMemory @key="Argument" Id="@Argument[..^7]" />
 }
+else if (Argument == "group")
+{
+    <section class="page-body" id="new-group">
+        <h1>New group chat</h1>
+        <p class="lead">Each of them answers, one after the other, and hears what the others say. Begin a message with a name to ask only that one.</p>
+        @if (Assistants.All.Count > 1) { <div class="card"><GroupForm OnDone="BeginGroup" OnCancel="() => Nav.Go(AppNav.Assistants)" /></div> }
+        else if (Assistants.Loaded) { <div class="card" id="too-few"><strong>A group chat takes two assistants</strong><p class="note">@(Assistants.All.Count == 0 ? "You have none yet." : "You have one so far.") <a href="#/assistants">Make some first</a></p></div> }
+    </section>
+}
 else if (Argument.Length > 0)
 {
     <AssistantForm @key="Argument" Id="@Argument" />
@@ -15,7 +24,7 @@ else if (Argument.Length > 0)
 else
 {
     <section class="page-body" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
-        <div class="title-row"><h1>Assistants</h1><a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div>
+        <div class="title-row"><h1>Assistants</h1><div class="actions">@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
         <p class="lead">Someone for each task: with a name, instructions and a model of its own. Like your chats, they stay on this device.</p>
         @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>They could not be read</strong><p class="note">@problem</p></div> }
         <div class="people">
@@ -40,7 +49,7 @@ else
 }
 
 @code {
-    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor", an id, or an id and "/memory".</summary>
+    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor", "group", an id, or an id and "/memory".</summary>
     [Parameter] public string Argument { get; set; } = "";
 
     protected override void OnInitialized()
@@ -54,6 +63,12 @@ else
     void Begin(Assistant one)
     {
         Chat.Begin(one);
+        Nav.Go(AppNav.Chat);
+    }
+
+    void BeginGroup(ChatGroup group)
+    {
+        Chat.Begin(group);
         Nav.Go(AppNav.Chat);
     }
 

@@ -131,6 +131,14 @@ What exists in SpawnDev.AI, and what becomes of it:
 | `AgentRoom`: several agents, a scene, a cap on turns | Group chats |
 | Voices, cloning, VAD, turn detection, streaming STT | Talk to an assistant, hands-free |
 
+**Group chats, built (2026-12-24).** One answers after the other, once for each question; with a name first, or an @, only that one. They talk on without the user only when told to, one round at a time.
+How a model is told decides whether it stays itself. Measured with Qwen3 0.6B on the 940MX (`GroupTalk.Told`):
+
+- Everyone's words as messages, its own as its answers (the usual way): 6 of 23 answers repeat someone, 5 of 7 know their trade. The accountant became a baker.
+- The talk as one text with the question in it: 7 of 7 know who they are, but none of 8 sums was given to the calculator.
+- The talk first in the system text, then the persona, and last the question alone, as in any chat: 7 of 7, the calculator for 8 of 8 sums, and 0, 1 and 3 of 30 answers repeat someone (three seeds). All of them share the beginning, so the engine reads only what is new.
+- An answer that repeats someone is asked for once more, without that sentence in what the model reads.
+
 Memory is visible: a page lists what an assistant remembers and where it learned it; every entry can be edited, pinned or deleted, and learning can be paused.
 
 **Built (2026-12-23), one memory per assistant.** The library's `AiMemoryEntry` as the record, a JSON file per assistant (`memories` in the data folder, OPFS in a browser).

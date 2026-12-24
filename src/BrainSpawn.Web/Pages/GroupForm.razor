@@ -1,0 +1,41 @@
+@inject AssistantList Assistants
+
+<form class="form" id="group-form" @onsubmit="() => OnDone.InvokeAsync(new([.. _in], _about.Trim()))" @onsubmit:preventDefault>
+    <fieldset class="ticks" id="group-members">
+        <legend>Who is in it?</legend>
+        @foreach (var one in Assistants.All)
+        {
+            <label class="tick" @key="one.Id"><input type="checkbox" checked="@_in.Contains(one.Id)" @onchange="e => Tick(one.Id, e.Value is true)" /><Avatar Of="one" /><span>@one.Name<span class="note">@one.About</span></span></label>
+        }
+    </fieldset>
+    <p class="note" id="group-order">@(_in.Count switch { 0 => "Tick at least two.", 1 => $"{Names} and who else?", _ => $"They speak in this order: {Names}." })</p>
+    <label>What it is about, if you like<textarea id="group-about" rows="3" maxlength="@GroupTalk.LongestAbout" placeholder="All of them read it. For example: We plan a weekend in the mountains with two small children." value="@_about" @oninput="e => _about = (string?)e.Value ?? string.Empty"></textarea></label>
+    <div class="actions">
+        <button type="submit" class="button primary" id="group-done" disabled="@(_in.Count < 2)">@(Of is null ? "Begin" : "Save")</button>
+        <button type="button" class="button" @onclick="OnCancel">Cancel</button>
+    </div>
+</form>
+
+@code {
+    /// <summary>The group to change. Null: a new one.</summary>
+    [Parameter] public ChatGroup? Of { get; set; }
+    [Parameter, EditorRequired] public EventCallback<ChatGroup> OnDone { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnCancel { get; set; }
+
+    readonly List<string> _in = [];
+    string _about = "";
+
+    string Names => string.Join(", ", _in.Select(id => Assistants.Find(id)!.Name));
+
+    protected override void OnInitialized()
+    {
+        _in.AddRange((Of?.Members ?? []).Where(id => Assistants.Find(id) is not null)); // not those that were deleted
+        _about = Of?.About ?? "";
+    }
+
+    void Tick(string id, bool on)
+    {
+        _in.Remove(id);
+        if (on) _in.Add(id);
+    }
+}

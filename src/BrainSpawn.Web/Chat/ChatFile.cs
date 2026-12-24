@@ -13,7 +13,7 @@ public static class ChatFile
         var text = new StringBuilder($"# {chat.Title}\n");
         foreach (var (_, message, _, _) in new ChatTree(chat.Messages, chat.Last).Shown)
         {
-            text.Append(message.Role == "user" ? "\n## You\n\n" : "\n## Answer\n\n");
+            text.Append(message.Role == "user" ? "\n## You\n\n" : $"\n## {message.Name ?? "Answer"}\n\n");
             if (message.Thought is { } thought) text.Append($"<details><summary>Thoughts</summary>\n\n{thought.Trim()}\n\n</details>\n\n");
             text.Append(message.Text).Append('\n');
             if (message.Note is { Length: > 0 } note) text.Append($"\n*{note}*\n");

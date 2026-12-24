@@ -91,16 +91,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     }
 
     /// <summary>
-    /// Whether the chosen model can be used without asking. Nothing is downloaded before the user has agreed to that model's size, and an agreement lasts: if the browser clears its
+    /// Whether a model can be used without asking. Nothing is downloaded before the user has agreed to that model's size, and an agreement lasts: if the browser clears its
     /// storage, the same model may be fetched again. A model that is complete on this device, ours or another program's, needs none. That is looked up anew, because the file may have
     /// been deleted since.
     /// </summary>
-    public async Task<bool> AgreedAsync()
+    public async Task<bool> AgreedAsync(ModelInfo model)
     {
-        if (AgreedToDownload(Model)) return true;
+        if (AgreedToDownload(model)) return true;
         try { await OnDeviceAsync(); }
         catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); return false; }
-        return AgreedToDownload(Model) || StateOf(Model) is { Complete: true };
+        return AgreedToDownload(model) || StateOf(model) is { Complete: true };
     }
 
     bool AgreedToDownload(ModelInfo model) => (store.Get(AgreedKey) ?? "").Split('|').Contains(model.Name);
