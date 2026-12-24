@@ -721,7 +721,7 @@ public class DesktopTests
         await page.EvaluateAsync("location.hash = '#/library'");
         var card = page.Locator(".made");
         await Assertions.Expect(card.Locator(".made-foot .note")).ToContainTextAsync("George, 0:");
-        await Assertions.Expect(card.Locator("audio")).ToHaveJSPropertyAsync("readyState", 4); // it shows how long it is before it is played
+        await page.WaitForFunctionAsync("document.querySelector('.made audio').readyState > 0"); // it shows how long it is before it is played
         await ShotAsync(page, "desktop-library");
         await card.Locator("audio").EvaluateAsync("sound => sound.play()");
         await page.WaitForFunctionAsync("document.querySelector('.made audio').currentTime > 1");
