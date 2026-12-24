@@ -22,6 +22,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     /// <summary>The one for chats that prefer no other.</summary>
     public ModelInfo Chosen => _chosen;
 
+    /// <summary>The wanted model is not known yet: those that were added are known only once the device has been looked at. Until then <see cref="Model"/> is another one.</summary>
+    public bool Finding => !Looked && (_preferred ?? store.Get(ModelKey)) is { } wanted && Find(wanted) is null;
+
     /// <summary>For the open chat only. Null: the one chosen for chats.</summary>
     public void Prefer(string? name)
     {

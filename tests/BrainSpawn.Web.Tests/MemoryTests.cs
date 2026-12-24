@@ -50,13 +50,13 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea.", "The user has three cats."]);
         await app.ShotAsync("memory");
 
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea.", "The user has three cats."]);
         await Assertions.Expect(page.Locator("[data-memory] [aria-pressed=true]")).ToHaveCountAsync(1);
         await page.Locator("#forget-all").ClickAsync();
         await page.Locator("#forget-agree").ClickAsync();
         await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
         app.AssertClean();
     }
@@ -93,7 +93,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 90_000 });
         Assert.Equal(before, await page.Locator(".message.assistant .prose").Last.InnerTextAsync()); // it is in this chat anyway
 
-        await page.ReloadAsync(); // as after a restart
+        await app.ReloadAsync(); // as after a restart
         await ChatAsync("Dot");
         var told = await AskAsync(Question);
         Assert.NotEqual(before, told);

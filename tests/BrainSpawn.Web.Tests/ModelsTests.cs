@@ -60,8 +60,16 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await other.CloseAsync();
 
         await app.Page.EvaluateAsync("location.hash = '#/'");
-        await app.Page.ReloadAsync(); // the worker starts anew too, and has to be told of the model again
+        await app.Page.AddInitScriptAsync("""
+            const ask = GPU.prototype.requestAdapter; // as slow as on a slow device
+            GPU.prototype.requestAdapter = async function (...how) { await new Promise(done => setTimeout(done, 1500)); return ask.apply(this, how); };
+            const seen = window.modelsSeen = [];
+            const look = () => { const model = document.querySelector('#model'); if (model && model.value !== seen.at(-1)) seen.push(model.value); requestAnimationFrame(look); };
+            look();
+            """);
+        await app.ReloadAsync(); // the worker starts anew too, and has to be told of the model again
         await Assertions.Expect(app.Page.Locator("#model")).ToHaveValueAsync(Name);
+        Assert.Equal([Name], (await app.Page.EvaluateAsync<string[]>("modelsSeen")).Where(m => m != "")); // never another one, not even for a moment
         await app.Page.Locator("#composer").FillAsync("Once upon a time");
         await app.Page.Locator("#composer").PressAsync("Enter");
         // It would babble for 2,048 tokens, most of a minute on the emulated chip. A beginning is enough.
@@ -74,7 +82,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.Page.EvaluateAsync("location.hash = '#/models'");
         await added.GetByRole(AriaRole.Button, new() { NameRegex = new("^Delete") }).ClickAsync();
         await Assertions.Expect(added).ToHaveCountAsync(0);
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator("#models").WaitForAsync(); // a start may take a while on a busy machine
         await Assertions.Expect(app.Page.Locator("#added-models")).ToHaveCountAsync(0);
         app.AssertClean();

@@ -32,7 +32,7 @@ public class PresetTests(Site site) : IClassFixture<Site>
         await save.ClickAsync();
         await Assertions.Expect(preset.Locator("option")).ToHaveTextAsync(["The defaults", "Bard", "Teacher <b>"]);
 
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator("#chat-settings-button").ClickAsync();
         await ShowsAsync("Bard");
         await ChooseAsync("Teacher <b>");
@@ -64,7 +64,7 @@ public class PresetTests(Site site) : IClassFixture<Site>
         foreach (var broken in new[] { "{", "[null]", """[{"name":"No settings"},{"name":"Wild","choices":{"temperature":99}}]""" })
         {
             await app.Page.EvaluateAsync("text => localStorage.setItem('brainspawn.chat.presets', text)", broken);
-            await app.Page.ReloadAsync();
+            await app.ReloadAsync();
             await app.Page.Locator("#chat-settings-button").ClickAsync();
             await Assertions.Expect(app.Page.Locator("#preset option")).ToHaveTextAsync(broken.Contains("Wild") ? ["The defaults", "Wild"] : ["The defaults"]);
         }

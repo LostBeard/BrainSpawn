@@ -53,7 +53,7 @@ public class FormulaTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
         var page = app.Page;
-        await SaveAsync(page, Answer);
+        await SaveAsync(app, Answer);
         var prose = page.Locator(".message.assistant > .prose");
         var formulas = prose.Locator("math");
         await Assertions.Expect(formulas).ToHaveCountAsync(9);
@@ -88,7 +88,7 @@ public class FormulaTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site);
         var deep = string.Concat(Enumerable.Repeat("\\frac{", 3000));
-        await SaveAsync(app.Page, $$"""
+        await SaveAsync(app, $$"""
             \(<img src=x onerror="window.bad = 1">\) \(\text{<img src=x onerror="window.bad = 1">}\) \(\operatorname{<b>x</b>}\) \(\begin{<b>}\end{<b>}\) \(\unheardof<img src=x onerror="window.bad = 1">\)
 
             \({{deep}}\)
@@ -105,8 +105,9 @@ public class FormulaTests(Site site) : IClassFixture<Site>
         Assert.False(await app.Page.EvaluateAsync<bool>("'bad' in window"));
     }
 
-    static async Task SaveAsync(IPage page, string answer)
+    static async Task SaveAsync(AppRig app, string answer)
     {
+        var page = app.Page;
         await page.EvaluateAsync("""
             async text => {
                 const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
@@ -115,7 +116,7 @@ public class FormulaTests(Site site) : IClassFixture<Site>
                 await file.close();
             }
             """, JsonSerializer.Serialize(new { id = "formulas", title = "Formulas", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "Show me formulas" }, new { role = "assistant", text = answer } } }));
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator(".topbar").WaitForAsync();
         if (await page.Locator(".topbar .only-small").IsVisibleAsync()) await page.Locator(".topbar .only-small").ClickAsync();
         await page.Locator(".chats a", new() { HasText = "Formulas" }).ClickAsync();

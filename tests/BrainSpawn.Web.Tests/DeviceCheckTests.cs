@@ -32,7 +32,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
         Assert.Contains("65,536 numbers computed and checked", report);
         app.AssertClean();
 
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator("#report")).ToHaveTextAsync(report!);
         await Assertions.Expect(app.Page.Locator("#interrupted")).ToHaveCountAsync(0);
         app.AssertClean();
@@ -69,7 +69,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site, "device");
         await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }); delete window.RTCPeerConnection;");
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator("#run").ClickAsync();
         await FinishAsync(app);
         var states = await StatesAsync(app);
@@ -89,7 +89,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
             const add = RTCPeerConnection.prototype.addIceCandidate;
             RTCPeerConnection.prototype.addIceCandidate = function (c) { return c?.candidate?.includes('.local') ? Promise.resolve() : add.call(this, c); };
             """);
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator("#run").ClickAsync();
         await FinishAsync(app);
         var states = await StatesAsync(app);
@@ -111,7 +111,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
         var step = app.Page.Locator("[data-step=gpumemory]");
         await Assertions.Expect(step).ToHaveAttributeAsync("data-state", "Passed", new() { Timeout = 30_000 });
         await Assertions.Expect(step).ToContainTextAsync("384 MB or more");
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator("[data-step=gpumemory]")).ToContainTextAsync("384 MB or more");
         app.AssertClean();
     }

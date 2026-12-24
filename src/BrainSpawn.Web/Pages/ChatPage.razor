@@ -154,11 +154,12 @@
                 @if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
                 else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="Chat settings" title="Chat settings" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
                 <label class="picker"><span class="visually-hidden">Model</span>
-                    <select id="model" value="@Brain.Model.Name" disabled="@Chat.Busy" @onchange="e => ChooseModel((string)e.Value!)">
-                        <ModelOptions Chosen="@Brain.Model.Name" />
+                    <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">
+                        @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> }
+                        else { <ModelOptions Chosen="@Brain.Model.Name" /> }
                     </select>
                 </label>
-                @if (Brain.Model.Thinks)
+                @if (Brain.Model.Thinks && !Brain.Finding)
                 {
                     <button type="button" class="chip" id="think" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think">Think first</button>
                 }

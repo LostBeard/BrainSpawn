@@ -41,7 +41,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.ShotAsync($"chat-answer-{(phone ? "phone" : "desktop")}");
         var text = await answer.InnerTextAsync();
 
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator(".shell").WaitForAsync();
         if (phone) await app.Page.Locator(".topbar .only-small").ClickAsync();
         await app.Page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
@@ -101,7 +101,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(unanswered).ToContainTextAsync("You stopped it before the first word.", new() { Timeout = 30_000 });
         await app.ShotAsync("chat-unanswered");
 
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
         await Assertions.Expect(unanswered).ToContainTextAsync("This question was not answered.");
         await unanswered.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
@@ -127,7 +127,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "true");
         await app.ShotAsync($"think-first-{(phone ? "phone" : "desktop")}");
         Assert.Equal(0, await page.EvaluateAsync<int>("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "true");
         await think.ClickAsync();
         await Assertions.Expect(think).ToHaveAttributeAsync("aria-pressed", "false");
@@ -178,7 +178,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(dog);
         await Assertions.Expect(answer.Locator(".versions")).ToHaveCountAsync(0);
 
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator(".chats a").ClickAsync();
         await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog"); // the version that was shown
         await TurnAsync(question, "Later");
@@ -205,7 +205,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(answers).ToHaveCountAsync(2);
         await Assertions.Expect(consent).ToHaveCountAsync(0);
 
-        await page.ReloadAsync(); // the worker lets go of the file
+        await app.ReloadAsync(); // the worker lets go of the file
         await page.Locator("[data-looked=yes]").WaitForAsync(); // now the app believes that the model is here
         Assert.True(await page.EvaluateAsync<int>("""
             async () => {
@@ -276,7 +276,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await page.Locator("#stop").ClickAsync();
         await Assertions.Expect(page.Locator("#go-on")).ToBeVisibleAsync(new() { Timeout = 15_000 }); // who stops an answer does not want the next one at once
         await Assertions.Expect(asked).ToHaveCountAsync(1);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator("[data-looked=yes]").WaitForAsync();
         if (phone) await page.Locator(".topbar .only-small").ClickAsync();
         await page.Locator(".chats a").ClickAsync();
@@ -306,7 +306,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
                 await save('odd', 'Odd', [{ role: 'user', text: 'One', after: 7 }, { role: 'assistant', text: 'Two', after: 1 }, { role: 'user', text: 'Three', after: -5 }]);
             }
             """);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator(".chats a", new() { HasText = "Odd" }).ClickAsync();
         await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(3);
         await page.Locator(".chats a", new() { HasText = "What is" }).ClickAsync();
@@ -376,7 +376,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await page.Locator("#instructions").FillAsync("The dog is called Max. Max likes the sea.");
         var instructed = await AgainAsync();
         Assert.NotEqual(plain, instructed);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
         Assert.Equal(instructed, await AgainAsync());
         await page.Locator("#chat-settings-button").ClickAsync();
@@ -401,7 +401,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site, "", ColorScheme.Light, 390, 780, true);
         await app.Page.EvaluateAsync("saved => localStorage.setItem('brainspawn.chat.settings', saved)", saved);
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator("#chat-settings-button").ClickAsync();
         await Assertions.Expect(app.Page.Locator("#temperature")).ToHaveValueAsync(saved[0] == '{' ? "1.5" : "0.7"); // the slider ends there
         await Assertions.Expect(app.Page.Locator("#instructions")).ToHaveValueAsync("");
@@ -476,7 +476,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Task.Delay(1000); // time to save what should be gone
         await Assertions.Expect(chats).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator("[data-looked=yes]").WaitForAsync();
         await Assertions.Expect(chats).ToHaveCountAsync(0);
         app.AssertClean();
@@ -541,7 +541,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("models");
         await row.GetByRole(AriaRole.Button, new() { Name = "Delete Story toy from this device" }).ClickAsync();
         await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no");
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no");
         app.AssertClean();
@@ -585,7 +585,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site);
         await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });");
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("WebGPU");
         await AskAsync(app, "Hello");
         await Assertions.Expect(app.Page.Locator("#send")).ToBeDisabledAsync();
@@ -610,12 +610,12 @@ public class ChatTests(Site site) : IClassFixture<Site>
             Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => {{memory}} });
             Object.defineProperty(GPUSupportedLimits.prototype, 'maxBufferSize', { get: () => {{buffer:0}} });
             """);
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         var model = app.Page.Locator("#model");
         await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
         await Assertions.Expect(model).ToHaveValueAsync(expected);
         await model.SelectOptionAsync(Toy);
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
         await Assertions.Expect(model).ToHaveValueAsync(Toy);
         app.AssertClean();
@@ -637,7 +637,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
             """);
         var asked = new List<string>();
         app.Context.Request += (_, r) => { if (r.Url.Contains("example")) asked.Add(r.Url); };
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator(".chats a", new() { HasText = "Bad answer" }).ClickAsync();
         var prose = app.Page.Locator(".message.assistant .prose");
         await Assertions.Expect(prose.Locator("h1")).ToHaveTextAsync("Title");

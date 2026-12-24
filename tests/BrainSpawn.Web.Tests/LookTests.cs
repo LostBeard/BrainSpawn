@@ -43,7 +43,7 @@ public class LookTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site);
         await app.Page.GetByRole(AriaRole.Button, new() { Name = "Hide the sidebar" }).ClickAsync();
         await Assertions.Expect(app.Page.Locator(".sidebar")).ToBeHiddenAsync();
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await app.Page.Locator(".shell").WaitForAsync();
         await Assertions.Expect(app.Page.Locator(".sidebar")).ToBeHiddenAsync();
         await app.Page.GetByRole(AriaRole.Button, new() { Name = "Show the sidebar" }).ClickAsync();
@@ -58,7 +58,7 @@ public class LookTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site);
         await app.Context.AddInitScriptAsync($"Object.defineProperty(Navigator.prototype, 'userAgent', {{ get: () => '{browser}' }});");
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator("#composer")).ToBeVisibleAsync();
         await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveCountAsync(offered ? 1 : 0);
         if (offered) await Assertions.Expect(app.Page.Locator("#windows-app")).ToHaveAttributeAsync("href", "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe");

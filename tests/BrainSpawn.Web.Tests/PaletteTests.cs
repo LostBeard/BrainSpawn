@@ -22,7 +22,7 @@ public class PaletteTests(Site site) : IClassFixture<Site>
             }
             """, JsonSerializer.Serialize(new[] { Chat("bread", "How do I bake bread?", "Mix flour and water. Then let the dough rest in a warm place for an hour, and knead it again before it goes into the oven."), Chat("stars", "Why do stars twinkle?", "Because of the air."),
                 Chat("html", "A <b>bold</b> title", "Nothing.") }));
-        await app.Page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(3);
         return app;
     }

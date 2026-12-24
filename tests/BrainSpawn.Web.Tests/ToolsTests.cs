@@ -41,7 +41,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("tools" + kind);
 
         // It is still there after a reload. The key is kept and not shown, and stays when the user leaves it empty.
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
         await page.GetByRole(AriaRole.Button, new() { Name = "Change My shop" }).ClickAsync();
         await Assertions.Expect(page.Locator("#server-secrets")).ToHaveValueAsync("Authorization: ");

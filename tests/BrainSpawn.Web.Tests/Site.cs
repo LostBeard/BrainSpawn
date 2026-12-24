@@ -131,7 +131,11 @@ public sealed class AppRig : IAsyncDisposable
     public async Task OpenPageAsync(string route = "")
     {
         Page = await Context.NewPageAsync();
-        Page.Console += (_, m) => { if (m.Type is "error" or "warning") _problems.Add($"{m.Type}: {m.Text}"); };
+        Page.Console += (_, m) => { if (m.Type is "error" or "warning") _problems.Add($"{m.Type}: {m.Text}"); Tell($"{m.Type}: {m.Text}"); };
+        Page.Request += (_, r) => { lock (_story) _open[r] = _clock.Elapsed.TotalSeconds; };
+        Page.RequestFinished += (_, r) => { lock (_story) _open.Remove(r); };
+        Page.RequestFailed += (_, r) => { lock (_story) _open.Remove(r); Tell($"failed: {r.Url} {r.Failure}"); };
+        Page.Worker += (_, w) => { Tell($"worker: {w.Url}"); w.Close += (_, _) => Tell($"worker ended: {w.Url}"); };
         Page.PageError += (_, e) => _problems.Add("page error: " + e);
         Page.Response += (_, r) => { if (r.Status >= 400) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
         await Page.GotoAsync(Url + (route.Length > 0 ? "#/" + route : ""));
@@ -143,6 +147,26 @@ public sealed class AppRig : IAsyncDisposable
     {
         var browser = await Context.NewCDPSessionAsync(Page);
         await browser.SendAsync("Storage.overrideQuotaForOrigin", new() { ["origin"] = new Uri(Page.Url).GetLeftPart(UriPartial.Authority), ["quotaSize"] = bytes });
+    }
+
+    readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    readonly List<string> _story = [];
+    readonly Dictionary<IRequest, double> _open = [];
+    void Tell(string line) { lock (_story) _story.Add($"{_clock.Elapsed.TotalSeconds:0.0} s {(line.Length > 300 ? line[..300] : line)}"); }
+
+    /// <summary>Reloads the page and waits until the app is there. That takes a second or two, on a busy machine four. If it takes longer, the failure says what the page was doing.</summary>
+    public async Task ReloadAsync()
+    {
+        lock (_story) { _story.Clear(); _open.Clear(); _clock.Restart(); }
+        await Page.ReloadAsync();
+        Tell("loaded");
+        try { await Page.Locator(".shell").WaitForAsync(new() { Timeout = 15_000 }); return; }
+        catch (TimeoutException) { }
+        string story;
+        lock (_story) story = $"{string.Join('\n', _story.TakeLast(30))}\nnot answered yet: {string.Join(", ", _open.Select(o => $"{o.Key.Url} since {o.Value:0.0} s"))}";
+        try { await Page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 }); story += $"\nIt was there after {_clock.Elapsed.TotalSeconds:0.0} s."; }
+        catch (TimeoutException) { story += "\nIt was not there after 75 s either."; }
+        lock (_story) throw new TimeoutException($"The app did not start within 15 s of a reload.\n{story}\n--- all of it:\n{string.Join('\n', _story.TakeLast(60))}");
     }
 
     public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));

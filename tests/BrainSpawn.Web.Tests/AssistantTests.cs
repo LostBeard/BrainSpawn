@@ -45,7 +45,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(Card(page, "Émile <i>")).ToContainTextAsync("Explains things without technical words.");
         await Assertions.Expect(Card(page, "Émile <i>").Locator(".avatar.c4")).ToHaveTextAsync("É");
 
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.Locator("#new-assistant").ClickAsync();
         await Assertions.Expect(name).ToHaveValueAsync("");
         await name.FillAsync("Ada");
@@ -68,7 +68,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("assistant-delete");
         await page.Locator("#delete-agree").ClickAsync();
         await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Émile <i>"]);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Émile <i>"]);
         await GoAsync(page, "#/assistants/nobody");
         await Assertions.Expect(page.Locator("#assistant")).ToContainTextAsync("There is no such assistant");
@@ -110,7 +110,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
                 }
             }
             """);
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Change Cal" }).ClickAsync();
         await Assertions.Expect(calculator).ToBeCheckedAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AlwaysAsk");
@@ -197,7 +197,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         Assert.Equal(told, await AnswerAsync(page));
 
         // After a restart the first chat is still one with Dot.
-        await page.ReloadAsync();
+        await app.ReloadAsync();
         var saved = page.Locator(".chats .item", new() { Has = page.Locator(".avatar") });
         await saved.Locator("a").ClickAsync();
         await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("Dot");
