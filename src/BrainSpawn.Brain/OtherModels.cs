@@ -21,10 +21,10 @@ sealed class OtherModels
     public OtherModels(Func<IReadOnlyList<LocalModel>> find, Action<string> log)
     {
         (_find, _log) = (find, log);
-        Provider = new(Look) { Fresh = TimeSpan.Zero }; // we keep the answer ourselves, so that the switch counts at once
+        Provider = new(() => [.. All().Select(m => m.File)]) { Fresh = TimeSpan.Zero }; // we keep the answer ourselves, so that the switch counts at once
     }
 
-    /// <summary>Serves them to the engine.</summary>
+    /// <summary>Serves those that can chat to the engine. What other programs are offered works: a list with models that only fail would lead them astray.</summary>
     public LocalModelProvider Provider { get; }
 
     /// <summary>The user's switch.</summary>

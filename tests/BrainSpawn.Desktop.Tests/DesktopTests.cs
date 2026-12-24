@@ -89,7 +89,13 @@ public class DesktopTests
         var toy = page.Locator("[data-model='tinystories:260k']");
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes");
         await Assertions.Expect(page.Locator(".lead")).ToContainTextAsync("These run on this device, on ");
+        var search = page.Locator("#search-models [data-model='all-minilm']"); // for other programs: it can be downloaded, but not chosen for a chat
+        await Assertions.Expect(search).ToHaveAttributeAsync("data-here", "no");
+        await Assertions.Expect(search.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
+        await Assertions.Expect(search).Not.ToContainTextAsync("of a chat");
         await ShotAsync(page, "desktop-models");
+        await search.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-models-search");
         await toy.GetByRole(AriaRole.Button, new() { Name = "Delete Story toy from this device" }).ClickAsync();
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "no");
     }

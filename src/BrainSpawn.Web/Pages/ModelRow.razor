@@ -20,6 +20,7 @@
             @if (State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
             @if (Brain.TooLarge(Model)) { <span class="tag">Too large for this device</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Brain.DownloadAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
+            else if (Model == ModelCatalogue.ForSearch) { <span class="tag">Ready</span> }
             else if (Brain.Model.Name == Model.Name) { <span class="tag">In use</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Model)">Use</button> }
         }

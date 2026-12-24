@@ -4,6 +4,7 @@ More models, on more devices.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 - **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
+- **Embeddings** for programs that search your texts by what they mean: `ollama pull all-minilm`, then `/api/embed` or OpenAI's `/v1/embeddings`.
 - **Your other devices** can use the models of the desktop app: turn it on in *Settings, Other programs*, and make a key for each device. It is off until you do. The traffic is not encrypted, so use it only in a network you trust.
 - **Change a question** after you have asked it, or ask for another answer: the first ones stay, and the arrows below a message lead back to them.
 - **Ask ahead**: what you send while an answer is being written waits for its turn.

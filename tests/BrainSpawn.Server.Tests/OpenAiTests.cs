@@ -93,6 +93,52 @@ public sealed class OpenAiTests(ITestOutputHelper output)
         Assert.Equal(TextOf(whole), JsonDocument.Parse(completion.Body).RootElement.GetProperty("choices")[0].GetProperty("text").GetString());
     }
 
+    /// <summary>A program that searches: with OpenAI's own client and Ollama's routes. Real texts, the real model (90 MB, kept in the folder of the test models).</summary>
+    [ModelsFact]
+    public async Task Other_programs_turn_texts_into_numbers()
+    {
+        const string Model = "all-minilm";
+        string[] Kept(string folder) => [.. Directory.GetFiles(folder, "*MiniLM*")];
+        await using var rig = await ServerRig.StartAsync(Device);
+        await using var api = await ApiTests.StartAsync(rig, ApiTests.FreePort());
+        Directory.CreateDirectory(rig.Brain.Folder);
+        foreach (var file in Kept(ModelsFactAttribute.Folder!)) File.Copy(file, Path.Combine(rig.Brain.Folder, Path.GetFileName(file)));
+        using var http = new HttpClient { BaseAddress = new Uri(api.State.Address!) };
+        async Task<(int Status, JsonElement Body)> Ask(HttpMethod method, string path, object body)
+        {
+            var answer = await http.SendAsync(new(method, path) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") });
+            var text = await answer.Content.ReadAsStringAsync();
+            return ((int)answer.StatusCode, text.Length > 0 ? JsonDocument.Parse(text).RootElement : default);
+        }
+        async Task<string[]> Names() => [.. (await Ask(HttpMethod.Get, "/api/tags", new { })).Body.GetProperty("models").EnumerateArray().Select(m => m.GetProperty("name").GetString()!)];
+        Assert.Equal(200, (await Ask(HttpMethod.Post, "/api/pull", new { model = Model, stream = false })).Status);
+        if (Kept(ModelsFactAttribute.Folder!).Length == 0) foreach (var file in Kept(rig.Brain.Folder)) File.Copy(file, Path.Combine(ModelsFactAttribute.Folder!, Path.GetFileName(file)));
+        Assert.Contains(await Names(), n => n.StartsWith(Model));
+
+        string[] texts = ["A dog runs in the park", "A puppy is playing outside", "The invoice is due on Friday"];
+        var client = Client(api.State.Address!).GetEmbeddingClient(Model);
+        var made = (await client.GenerateEmbeddingsAsync(texts)).Value;
+        var numbers = made.Select(e => e.ToFloats().ToArray()).ToArray();
+        static double Like(float[] a, float[] b) => a.Zip(b, (x, y) => (double)x * y).Sum();
+        var (near, far) = (Like(numbers[0], numbers[1]), Like(numbers[0], numbers[2]));
+        output.WriteLine($"dog and puppy {near:N4}, dog and invoice {far:N4}, {made.Usage.InputTokenCount} tokens");
+        Assert.All(numbers, n => Assert.Equal((384, 1.0), (n.Length, Math.Round(Like(n, n), 3))));
+        Assert.True(near > far + 0.2, $"{near} and {far}");
+        Assert.True(made.Usage.InputTokenCount > 0);
+        var (status, body) = await Ask(HttpMethod.Post, "/api/embed", new { model = Model, input = texts });
+        Assert.Equal(200, status);
+        var same = body.GetProperty("embeddings").EnumerateArray().Select(v => v.EnumerateArray().Select(x => x.GetSingle()).ToArray()).ToArray();
+        Assert.All(numbers.Zip(same), pair => Assert.True(Like(pair.First, pair.Second) > 0.9999));
+        Assert.Equal(200, (await Ask(HttpMethod.Post, "/api/embeddings", new { model = Model, prompt = texts[0] })).Status);
+
+        var refused = await Ask(HttpMethod.Post, "/api/chat", new { model = Model, messages = new[] { new { role = "user", content = "Hello" } } });
+        Assert.Equal((400, true), (refused.Status, refused.Body.GetProperty("error").GetString()!.Contains("does not support chat")));
+        Assert.Equal(200, (await Ask(HttpMethod.Delete, "/api/delete", new { model = Model })).Status);
+        Assert.Empty(Kept(rig.Brain.Folder));
+        Assert.DoesNotContain(await Names(), n => n.StartsWith(Model));
+        Assert.Equal(404, (await Ask(HttpMethod.Post, "/api/embed", new { model = Model, input = texts })).Status);
+    }
+
     /// <summary>"ollama run" lets a model think that can, and shows it: as with Ollama, because /api/show says so.</summary>
     [OllamaModelsFact]
     public async Task Ollamas_own_program_shows_what_a_model_thinks()

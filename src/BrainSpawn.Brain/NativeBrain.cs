@@ -41,7 +41,7 @@ public sealed class NativeBrain : IAsyncDisposable
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -85,13 +85,15 @@ public sealed class NativeBrain : IAsyncDisposable
         Open();
     }
 
-    static HubModelOption Option(ModelInfo m) => new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, ModelCatalogue.ForSearch];
+
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
     {
         _source = new(_http, _store);
-        _provider = new(_source, _http, ModelCatalogue.All.Concat(_added.All).Select(Option))
+        _provider = new(_source, _http, Offered.Concat(_added.All).Select(Option))
         {
             HuggingFace = new(_http),
             OnFound = found => _added.Put(ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
@@ -142,7 +144,7 @@ public sealed class NativeBrain : IAsyncDisposable
         return model;
     }
 
-    ModelInfo? Ours(string name) => ModelCatalogue.Find(name) ?? Added(name);
+    ModelInfo? Ours(string name) => ModelCatalogue.Known(name) ?? Added(name);
 
     static readonly AcceleratorType[] Best = [AcceleratorType.Cuda, AcceleratorType.OpenCL, AcceleratorType.Velocity];
 
@@ -196,15 +198,15 @@ public sealed class NativeBrain : IAsyncDisposable
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
-        return new(Describe(chip), large, [.. ModelCatalogue.All.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
+        return new(Describe(chip), large, [.. Offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
         {
             var here = files.GetValueOrDefault(KeyOf(m));
             return !here.Complete && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
                 : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
-        }), .. others.Where(o => !ModelCatalogue.All.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
+        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Find(m.Name) is null ? m : null, _downloads.Of(m.Name));
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), m == ModelCatalogue.ForSearch ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, _downloads.Of(m.Name));
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -326,10 +328,11 @@ public sealed class NativeBrain : IAsyncDisposable
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096 };
+        var embeddings = new AiEmbeddingEngine(_source, accelerator, residency, provider.Models);
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry,
+        return new(chip, longest, residency, registry, embeddings,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
-            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion });
+            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
     }
 
     /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>
@@ -343,9 +346,11 @@ public sealed class NativeBrain : IAsyncDisposable
         if (Ours(name) is not { } model) return false;
         if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
         await _downloads.StopAsync(model.Name);
-        if (_engine is { } running) await running.Registry.EvictAsync();
+        var search = model == ModelCatalogue.ForSearch;
+        if (_engine is { } running) await (search ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : running.Registry.EvictAsync());
         await _store.RemoveAsync(KeyOf(model));
-        if (ModelCatalogue.Find(model.Name) is null)
+        if (search) await _store.RemoveAsync(_source.CacheKey(model.Repo, AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile)); // it has a file more than the others
+        if (ModelCatalogue.Known(model.Name) is null)
         {
             _added.Remove(model.Name);
             _provider.Remove(model.Name);

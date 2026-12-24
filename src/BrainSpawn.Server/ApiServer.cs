@@ -20,8 +20,8 @@ public sealed class ApiServer : IAsyncDisposable
     /// <summary>What other programs may ask. The engine knows more, which is for the hive and for our own window.</summary>
     static readonly string[] Routes =
     [
-        "/", "/api/version", "/api/tags", "/api/ps", "/api/show", "/api/chat", "/api/generate", "/api/pull", "/api/delete",
-        "/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens",
+        "/", "/api/version", "/api/tags", "/api/ps", "/api/show", "/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/api/delete",
+        "/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/messages/count_tokens",
     ];
 
     /// <summary>What is not for other devices.</summary>

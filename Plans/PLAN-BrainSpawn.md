@@ -243,9 +243,9 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 
 | Need | Today |
 |---|---|
-| Ollama: `/api/copy`, `/api/embed`, `/api/embeddings` | Missing. `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
+| Ollama: `/api/copy` | Missing. `/api/embed` and `/api/embeddings` come after 1.5.6 (ours). `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
 | One tool result that is longer than the context | The decoder cuts the beginning of the prompt, system prompt included. The result should be shortened instead. |
-| OpenAI: `/v1/embeddings`, `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing. `/v1/responses` and `/v1/completions` come after 1.5.6 (ours). |
+| OpenAI: `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing. `/v1/responses`, `/v1/completions` and `/v1/embeddings` come after 1.5.6 (ours). |
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |

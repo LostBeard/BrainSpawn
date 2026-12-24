@@ -24,6 +24,11 @@
         <div class="card list" id="models">
             @foreach (var model in ModelCatalogue.All) { <ModelRow @key="model.Name" Model="model" /> }
         </div>
+        @if (Brain.StateOf(ModelCatalogue.ForSearch) is not null)
+        {
+            <h2>Not for chat</h2>
+            <div class="card list" id="search-models"><ModelRow Model="ModelCatalogue.ForSearch" /></div>
+        }
         @if (Brain.FromOthers.Count > 0)
         {
             <h2>From other programs</h2>

@@ -129,7 +129,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store)
     /// <summary>Starts the download the user has just asked for, of one of our models or of another one from Hugging Face. Throws an <see cref="IOException"/> with a sentence when it cannot.</summary>
     public async Task DownloadAsync(ModelInfo model)
     {
-        if (ModelCatalogue.Find(model.Name) is null) await engine.AddAsync(model);
+        if (ModelCatalogue.Known(model.Name) is null) await engine.AddAsync(model);
         if (await ShortOfRoomAsync(model) is { } shortage) { await OnDeviceAsync(); throw new IOException(shortage); }
         Agree(model);
         await engine.DownloadAsync(model);

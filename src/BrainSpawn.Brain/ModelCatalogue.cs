@@ -55,6 +55,13 @@ public static class ModelCatalogue
         new("tinystories:260k", "Story toy", "A 1 MB toy that only babbles children's stories. It shows whether chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
 
+    /// <summary>
+    /// Not for chat: it turns texts into numbers that are close together when the texts mean something similar. Other programs search with it. Only the desktop app offers it, because
+    /// nothing else can ask a page.
+    /// </summary>
+    public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Other programs use it to search your texts by what they mean. In English.",
+        AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens);
+
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
 
@@ -67,6 +74,9 @@ public static class ModelCatalogue
     public static ModelInfo Default => All[0];
     public static ModelInfo ForLargeDevices => All[2];
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
+
+    /// <summary>One of ours, for chat or not.</summary>
+    public static ModelInfo? Known(string? name) => name == ForSearch.Name ? ForSearch : Find(name);
 
     public static void Register(AiWorkerServerOptions options)
     {
