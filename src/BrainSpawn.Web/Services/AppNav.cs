@@ -47,16 +47,21 @@ public sealed class AppNav : IDisposable
 
     public event Action? Changed;
 
-    void OnHashChange(HashChangeEvent e)
+    void OnHashChange(HashChangeEvent e) => Follow();
+
+    void Follow()
     {
-        (Current, Argument) = Read();
+        var now = Read();
+        if (now == (Current, Argument)) return;
+        (Current, Argument) = now;
         Changed?.Invoke();
     }
 
+    /// <summary>The browser reports the new address only later. Whoever goes somewhere is there at once.</summary>
     public void Go(AppPage page, string argument = "")
     {
-        using var location = _window.Location;
-        location.JSRef!.Set("hash", "#/" + page.Path + (argument.Length > 0 ? "/" + argument : ""));
+        using (var location = _window.Location) location.JSRef!.Set("hash", "#/" + page.Path + (argument.Length > 0 ? "/" + argument : ""));
+        Follow();
     }
 
     (AppPage, string) Read()

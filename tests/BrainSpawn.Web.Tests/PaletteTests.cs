@@ -7,6 +7,24 @@ namespace BrainSpawn.Web.Tests;
 /// <summary>The search over chats, pages and models, and the keys that work everywhere.</summary>
 public class PaletteTests(Site site) : IClassFixture<Site>
 {
+    /// <summary>A page that takes long to draw still gets the cursor into the message box.</summary>
+    [Fact]
+    public async Task On_a_slow_device_the_keyboard_is_enough_too()
+    {
+        await using var app = await OpenWithChatsAsync(site);
+        var (page, box, composer) = (app.Page, app.Page.Locator("#palette-box"), app.Page.Locator("#composer"));
+        var processor = await app.Context.NewCDPSessionAsync(page);
+        await page.Keyboard.PressAsync("Control+,");
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("#/settings$"));
+        await page.Keyboard.PressAsync("Control+k");
+        await box.FillAsync("twinkle");
+        await processor.SendAsync("Emulation.setCPUThrottlingRate", new() { ["rate"] = 20 });
+        await box.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".message.assistant")).ToContainTextAsync("Because of the air.", new() { Timeout = 60_000 });
+        await Assertions.Expect(composer).ToBeFocusedAsync(new() { Timeout = 30_000 });
+        app.AssertClean();
+    }
+
     static async Task<AppRig> OpenWithChatsAsync(Site site, bool phone = false)
     {
         var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);

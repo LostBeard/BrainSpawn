@@ -26,13 +26,14 @@ public sealed class Shortcuts : IDisposable
     /// <summary>Whoever works with the keyboard goes on writing at once. A phone would only open its keyboard, so a tap does not lead here.</summary>
     public async Task FocusAsync(string id)
     {
-        for (var i = 0; i < 20; i++) // the page may have to be drawn first
+        // The page may have to be drawn first, which takes seconds on a slow device, and as long as a dialog is open nothing behind it can be focused. So it is done when it has worked.
+        for (var i = 0; i < 200; i++)
         {
             await Task.Delay(50);
+            using var active = _document.ActiveElement;
+            if (active?.Id == id) return;
             using var element = _document.GetElementById<HTMLElement>(id);
-            if (element is null) continue;
-            element.Focus();
-            return;
+            element?.Focus();
         }
     }
 
