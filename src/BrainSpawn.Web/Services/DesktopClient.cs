@@ -30,11 +30,13 @@ sealed partial class DesktopJson : JsonSerializerContext;
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
 public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IWorkshop, IDisposable
 {
+    readonly SpawnJSRuntime _js;
     readonly HttpClient _http;
     readonly Document? _document;
 
     public DesktopClient(SpawnJSRuntime js)
     {
+        _js = js;
         _http = new HttpClient { BaseAddress = new Uri(js.AppBaseUri) };
         if (!js.IsWindow) return;
         using var document = js.Get<Document>("document");
@@ -80,6 +82,12 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     Task IWorkshop.StartAsync(Creation wish) => DoneAsync(_http.PostAsJsonAsync("brain/made", wish, BrainJson.Default.Creation));
     Task IWorkshop.StopAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made/work?id=" + Uri.EscapeDataString(id)));
     Task IWorkshop.DeleteAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made?id=" + Uri.EscapeDataString(id)));
+    async Task<Creation> IWorkshop.KeepAsync(Blob picture, string name, int width, int height)
+    {
+        using var response = await _js.Fetch(_js.AppBaseUri + "brain/made/given?name=" + Uri.EscapeDataString(name), new FetchOptions { Method = "POST", Body = picture });
+        var text = await response.Text();
+        return response.Ok ? JsonSerializer.Deserialize(text, BrainJson.Default.Creation)! : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
+    }
     Task<string> IWorkshop.AddressAsync(Creation made) => Task.FromResult("brain/made/file?id=" + Uri.EscapeDataString(made.Id));
 
     // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.

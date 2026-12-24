@@ -153,9 +153,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
 
     /// <summary>Draws a picture with a model that has to be here. It comes as a PNG file, packed by the browser; its pixels stay outside .NET on this side.</summary>
-    public async Task<(Blob File, int Seed)> DrawAsync(AiImageRequest request, CancellationToken stop)
+    /// <param name="pictures">The pixels of those it is made from. They are handed over.</param>
+    public async Task<(Blob File, int Seed)> DrawAsync(AiImageRequest request, ArrayBuffer? pictures, CancellationToken stop)
     {
-        var made = await worker.DrawAsync(request, stop);
+        var made = await worker.DrawAsync(request, pictures, stop);
         using var bytes = made.Rgba;
         using var pixels = new Uint8ClampedArray(bytes);
         using var image = new ImageData(pixels, made.Width, made.Height);

@@ -1,23 +1,39 @@
+@using SpawnDev.SpawnJS.JSObjects
 @implements IDisposable
 @inject BrainClient Brain
 @inject Library Library
 
 @if (Brain.Looked && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
-else if (Brain.Looked && Ready.Count == 0)
+else if (Brain.Looked && Fitting.Count == 0)
 {
-    <p>First, a model that draws has to be on this device. One is enough:</p>
-    <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
+    <p>@(Library.From.Count > 0 ? ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }) ? "First, the model that changes pictures has to be on this device:" : "This device is too small for the model that changes pictures:" : "First, a model that draws has to be on this device. One is enough:")</p>
+    <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters.Where(m => Library.From.Count == 0 || Changes(m)).ToList()) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-    <label>What should it show?
-        <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="A red fox in the snow, in the light of early morning." value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
+    @if (Library.From.Count > 0 || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }))
+    {
+        <div class="labelled" id="create-from">Make it from your pictures (optional)
+            <div class="sources">
+                @foreach (var source in Sources)
+                {
+                    <span class="source" @key="source.Id">@if (_addresses.TryGetValue(source.Id, out var address)) { <img src="@address" alt="@source.Prompt" /> }<button type="button" class="icon-button" aria-label="@($"Leave out: {source.Prompt}")" title="Leave it out" @onclick="() => LeaveOut(source)"><Icon Name="cross" /></button></span>
+                }
+                @if (Library.From.Count < Creation.MostSources)
+                {
+                    <label><input type="file" id="create-bring" accept="image/*" multiple @ref="_file" @onchange="BringAsync" /><span class="button">@(Library.From.Count == 0 ? "Choose a picture" : "Another one")</span></label>
+                }
+            </div>
+        </div>
+    }
+    <label>@(Library.From.Count > 0 ? "What should be different?" : "What should it show?")
+        <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="@(Library.From.Count > 0 ? "Make it winter, with snow on the roofs." : "A red fox in the snow, in the light of early morning.")" value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
     </label>
     <div class="choices">
-        @if (Ready.Count > 1)
+        @if (Fitting.Count > 1)
         {
             <label>Model
                 <select class="select" id="create-painter" @onchange="e => Library.Painter = (string?)e.Value">
-                    @foreach (var one in Ready) { <option @key="one.Name" value="@one.Name" selected="@(one == Painter)">@one.Title</option> }
+                    @foreach (var one in Fitting) { <option @key="one.Name" value="@one.Name" selected="@(one == Painter)">@one.Title</option> }
                 </select>
             </label>
         }
@@ -52,9 +68,20 @@ else if (Brain.Looked && Ready.Count == 0)
 
     string? _error;
 
+    readonly Dictionary<string, string> _addresses = [];
+    ElementRef<HTMLInputElement> _file;
+
     List<ModelInfo> Ready => [.. ModelCatalogue.Painters.Where(m => Brain.StateOf(m) is { Complete: true, TooLarge: false })];
-    ModelInfo? Painter => Ready.Find(m => m.Name == Library.Painter) ?? Ready.FirstOrDefault();
-    List<PictureSize> Sizes => [.. Common.Where(s => ModelCatalogue.Painting((Painter ?? ModelCatalogue.Painters[0]).Name)!.WrongSize(s.Width, s.Height) is null)];
+
+    static bool Changes(ModelInfo model) => ModelCatalogue.Painting(model.Name)!.MaxReferences > 0;
+
+    /// <summary>Those that can do what is asked for: not every one can change pictures.</summary>
+    List<ModelInfo> Fitting => Library.From.Count > 0 ? Ready.FindAll(Changes) : Ready;
+    ModelInfo? Painter => Fitting.Find(m => m.Name == Library.Painter) ?? Fitting.FirstOrDefault();
+    List<Creation> Sources => [.. Library.From.Select(id => Library.Made?.Find(c => c.Id == id)).OfType<Creation>()];
+
+    /// <summary>The first one is chosen as long as the user has said nothing: with a picture to change, the size of that.</summary>
+    List<PictureSize> Sizes => [.. Sources.Take(1).Select(s => Creation.SizeLike(s.Width, s.Height)).Select(s => new PictureSize(s.Width, s.Height)).Concat(Common).Distinct().Where(s => ModelCatalogue.Painting((Painter ?? ModelCatalogue.Painters[0]).Name)!.WrongSize(s.Width, s.Height) is null)];
     PictureSize Size => Sizes.Find(s => s.ToString() == Library.Size) is { Width: > 0 } chosen ? chosen : Sizes[0];
     bool SeedIsFine => Library.Seed.Length == 0 || Library.Seed.All(char.IsAsciiDigit) && int.TryParse(Library.Seed, out _);
 
@@ -62,18 +89,49 @@ else if (Brain.Looked && Ready.Count == 0)
     {
         Brain.Changed += OnChanged;
         Library.Changed += OnChanged;
+        OnChanged();
     }
 
-    void OnChanged() => InvokeAsync(StateHasChanged);
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        foreach (var source in Sources.Where(s => !_addresses.ContainsKey(s.Id)))
+            try { _addresses[source.Id] = await Library.AddressAsync(source); }
+            catch (Exception ex) { _error = ex.Message; }
+        StateHasChanged();
+    });
+
+    async Task BringAsync()
+    {
+        _error = null;
+        using var input = _file.Get();
+        using var files = input?.Files;
+        if (files is null) return;
+        try
+        {
+            foreach (var file in files.ToArray())
+                using (file)
+                    if (Library.From.Count < Creation.MostSources) await Library.BringAsync(file, file.Name);
+            Library.Size = null;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    void LeaveOut(Creation source)
+    {
+        Library.From.Remove(source.Id);
+        Library.Size = null;
+    }
 
     async Task StartAsync()
     {
         try
         {
             int? seed = Library.Seed.Length > 0 ? int.Parse(Library.Seed) : null;
-            var (words, painter, size) = (Library.Words, Painter!.Name, Size);
-            for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter, size.Width, size.Height, (seed + i) & int.MaxValue));
+            var (words, painter, size, from) = (Library.Words, Painter!.Name, Size, Library.From.Count > 0 ? string.Join(' ', Library.From) : null);
+            for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter, size.Width, size.Height, (seed + i) & int.MaxValue) with { From = from });
             (Library.Words, Library.Seed, _error) = ("", "", null);
+            Library.From.Clear();
         }
         catch (Exception ex) { _error = ex.Message; }
     }

@@ -8,6 +8,7 @@ using BrainSpawn.Brain;
 using BrainSpawn.TestTools;
 using OpenAI;
 using OpenAI.Images;
+using SpawnDev.AI.Server;
 using Xunit.Abstractions;
 
 namespace BrainSpawn.Server.Tests;
@@ -37,6 +38,24 @@ public sealed class PictureTests(ITestOutputHelper output)
         Creation[] bad = [good with { Width = 1000 }, good with { Width = 2048 }, good with { Height = 0 }, good with { Model = Turbo }, good with { Model = "kokoro-82m" }, good with { Prompt = " " },
             good with { Prompt = new string('a', Creation.LongestDescription + 1) }, good with { FileName = "fox.wav" }, good with { FileName = "../fox.png" }];
         Assert.All(bad, one => Assert.Null(Creation.Checked(one)));
+
+        // From other pictures: only the one that can, and not from too many.
+        string[] ids = [.. Enumerable.Range(0, Creation.MostSources + 1).Select(_ => Guid.NewGuid().ToString("N"))];
+        var changed = good with { From = $"{ids[0]} {ids[1]}" };
+        Assert.Equal(changed, Creation.Checked(changed));
+        Assert.Equal(ids[..2], changed.Sources());
+        Assert.Null(Creation.Checked(changed with { From = string.Join(' ', ids) }));
+        Assert.Null(Creation.Checked(changed with { From = "../fox" }));
+        Assert.Null(Creation.Checked(changed with { Model = Turbo, Width = 512, Height = 512 }));
+        var given = Creation.Bring(@"C:\holiday\The old boat.jpeg", 900, 1200);
+        Assert.Equal(("The old boat", "Your picture"), (given.Prompt, Creation.Bring(null, 9, 9).Prompt));
+        Assert.Null(Creation.Checked(given)); // without a file it is nothing
+        Assert.NotNull(Creation.Checked(given with { FileName = given.NameOfFile() }));
+        Assert.All(new[] { (900, 1200, 768, 1024), (512, 512, 512, 512), (4000, 3000, 1024, 768), (16, 16, 256, 256), (3000, 100, 1024, 256), (100, 3000, 256, 1024), (700, 501, 704, 496) }, s =>
+        {
+            Assert.Equal((s.Item3, s.Item4), Creation.SizeLike(s.Item1, s.Item2));
+            Assert.Null(ModelCatalogue.Painting("flux2-klein")!.WrongSize(s.Item3, s.Item4));
+        });
         Assert.All(ModelCatalogue.Painters, m => Assert.True(m.Needs > 2_000_000_000 && m.MemoryWith(ModelCatalogue.ShortestChat) == m.Needs));
     }
 
@@ -91,6 +110,40 @@ public sealed class PictureTests(ITestOutputHelper output)
         Assert.Empty((await rig.Brain.ActivityAsync()).Loaded);
         Assert.True(await rig.Brain.DeleteAsync(Turbo));
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder, "*sd-turbo*"));
+    }
+
+    /// <summary>A picture of the user's lies in the library like the others. What is to be made from it is told in words when it cannot be.</summary>
+    [Fact]
+    public async Task A_picture_of_the_users_is_kept_and_can_be_changed()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        var png = PngEncoder.EncodeRgba([.. Enumerable.Range(0, 40 * 30 * 4).Select(i => (byte)(i % 4 == 3 ? 255 : i / 20))], 40, 30);
+        using (var refused = await window.PostAsync("/brain/made/given?name=fox.gif", new ByteArrayContent("GIF89a, and nothing that could be read as a picture"u8.ToArray())))
+            Assert.Equal((HttpStatusCode.BadRequest, "a picture has to be a PNG file"), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        Creation given;
+        using (var answer = await window.PostAsync("/brain/made/given?name=" + Uri.EscapeDataString("../The old boat.png"), new ByteArrayContent(png)))
+            given = (await answer.Content.ReadFromJsonAsync(BrainJson.Default.Creation))!;
+        Assert.Equal((Creation.Given, "The old boat", 40, 30, png.Length), (given.Kind, given.Prompt, given.Width, given.Height, given.Bytes));
+        Assert.Equal(given, Assert.Single((await rig.Workshop.LookAsync()).Made));
+        Assert.Equal(png, await window.GetByteArrayAsync("/brain/made/file?id=" + given.Id));
+        Assert.Equal(given.FileName, Path.GetFileName(Assert.Single(Directory.GetFiles(rig.Workshop.Folder, "*.png"))));
+
+        async Task<string?> WhyNotAsync(Creation wish)
+        {
+            using (var answer = await window.PostAsJsonAsync("/brain/made", wish, BrainJson.Default.Creation)) Assert.Equal(HttpStatusCode.Accepted, answer.StatusCode);
+            Making failed;
+            while ((failed = Assert.Single((await rig.Workshop.LookAsync()).Making)).State.Error is null) await Task.Delay(50);
+            await rig.Workshop.StopAsync(wish.Id);
+            return failed.State.Error;
+        }
+        var winter = Creation.Draw("Make it winter", "flux2-klein", 512, 384) with { From = given.Id };
+        Assert.Equal("FLUX.2 klein is not on this device yet.", await WhyNotAsync(winter));
+        await rig.Workshop.DeleteAsync(given.Id);
+        Assert.Equal("A picture it was to be made from is not in the library any more.", await WhyNotAsync(winter with { Id = Guid.NewGuid().ToString("N") }));
+        using (var nothing = await window.PostAsJsonAsync("/brain/made", given, BrainJson.Default.Creation)) Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode); // nothing is made that way
+        Assert.Empty(Directory.GetFiles(rig.Workshop.Folder));
     }
 
     /// <summary>What an assistant asks for is drawn and kept like what the user asks for, and it reads what came of it.</summary>
@@ -152,5 +205,29 @@ public sealed class PictureTests(ITestOutputHelper output)
         var several = (await client.GenerateImagesAsync(Fox, 3)).Value;
         Assert.All(several, picture => Assert.Equal((512, 512), SizeOf(picture.ImageBytes.ToArray())));
         Assert.Equal(3, several.Select(picture => Convert.ToBase64String(picture.ImageBytes.ToArray())).Distinct().Count());
+
+        // Changing them. The one that is here cannot, so the refusals show what has arrived.
+        var file = one.ImageBytes.ToArray();
+        foreach (var (model, content, status, why) in new[] { (Turbo, file, 400, "sd-turbo cannot change pictures."), ("dall-e-2", file, 404, "No model that changes pictures is on this device yet."), ("dall-e-2", file[..200], 400, "this PNG file cannot be read") })
+        {
+            using var stream = new MemoryStream(content);
+            var other = new OpenAIClient(new ApiKeyCredential("anything"), new OpenAIClientOptions { Endpoint = new Uri(api.Address + "/v1") }).GetImageClient(model);
+            var refused = await Assert.ThrowsAsync<ClientResultException>(() => other.GenerateImageEditAsync(stream, "fox.png", "Make it winter"));
+            Assert.Equal(status, refused.Status);
+            Assert.Contains(why, refused.Message);
+        }
+        async Task<(HttpStatusCode Status, string Why)> ChangeAsync(object body)
+        {
+            using var response = await http.PostAsJsonAsync("/v1/images/edits", body);
+            return (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("message").GetString()!);
+        }
+        var url = "data:image/png;base64," + Convert.ToBase64String(file);
+        Assert.Equal((HttpStatusCode.NotFound, "No model that changes pictures is on this device yet. Download it in BrainSpawn: Create."), await ChangeAsync(new { prompt = Fox, images = new[] { new { image_url = url } } }));
+        Assert.Equal((HttpStatusCode.BadRequest, "'images' is missing: the pictures to change."), await ChangeAsync(new { prompt = Fox }));
+        Assert.Equal((HttpStatusCode.BadRequest, "flux2-klein takes up to 10 pictures."), await ChangeAsync(new { prompt = Fox, image = Enumerable.Repeat(url, 10).Append("no picture") })); // counted before any is decoded
+        Assert.Equal((HttpStatusCode.BadRequest, "'mask' is not supported. Say in the prompt what should change."), await ChangeAsync(new { prompt = Fox, image = url, mask = url }));
+        Assert.Equal((HttpStatusCode.BadRequest, "Pictures are not fetched from an address. Send them as data URLs."), await ChangeAsync(new { prompt = Fox, image = "https://example.com/fox.png" }));
+        Assert.Equal((HttpStatusCode.BadRequest, "A picture is no valid base64."), await ChangeAsync(new { prompt = Fox, image = "fox!" }));
+        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(new { prompt = Fox, image = Convert.ToBase64String("GIF89a, and nothing that could be read"u8) })).Status);
     }
 }

@@ -24,7 +24,7 @@ static class BrainRoutes
         app.MapPost("/brain/models", (ModelInfo model) =>
         {
             try { brain.Add(model); return Results.NoContent(); }
-            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+            catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         });
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
@@ -34,7 +34,7 @@ static class BrainRoutes
             using var sound = new MemoryStream();
             await context.Request.Body.CopyToAsync(sound, context.RequestAborted);
             var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(sound.GetBuffer().AsSpan(0, (int)sound.Length)).ToArray();
-            if (samples.Length == 0 || rate is <= 0) return Results.BadRequest("There is no sound in this request.");
+            if (samples.Length == 0 || rate is <= 0) return Results.Text("There is no sound in this request.", statusCode: StatusCodes.Status400BadRequest);
             try { return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted)); }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
@@ -71,6 +71,12 @@ static class BrainRoutes
     {
         app.MapGet("/brain/made", async () => Results.Json(await workshop.LookAsync(), BrainJson.Default.WorkshopState));
         app.MapPost("/brain/made", (Creation wish) => TryAsync(() => { workshop.Start(wish); return Task.FromResult(Results.Accepted()); }));
+        app.MapPost("/brain/made/given", (string? name, HttpContext context) => TryAsync(async () =>
+        {
+            using var png = new MemoryStream();
+            await context.Request.Body.CopyToAsync(png, context.RequestAborted);
+            return Results.Json(await workshop.KeepAsync(png.ToArray(), name), BrainJson.Default.Creation);
+        }));
         app.MapDelete("/brain/made", (string id) => TryAsync(async () => { await workshop.DeleteAsync(id); return Results.NoContent(); }));
         app.MapDelete("/brain/made/work", async (string id) => { await workshop.StopAsync(id); return Results.NoContent(); });
         app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file.Path, file.MediaType, enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps
@@ -108,7 +114,7 @@ static class BrainRoutes
     static async Task<IResult> TryAsync(Func<Task<IResult>> work)
     {
         try { return await work(); }
-        catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+        catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         catch (JsonException) { return Results.Text("The file with these notes is damaged. It was left as it is.", statusCode: StatusCodes.Status409Conflict); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
     }

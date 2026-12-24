@@ -4,7 +4,7 @@ using SpawnDev.AI.Server;
 namespace BrainSpawn.Brain;
 
 /// <summary>Something a model makes for the user. In the library it is kept with all that is needed to make it again.</summary>
-/// <param name="Kind"><see cref="Speech"/> or <see cref="Picture"/>.</param>
+/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, or <see cref="Given"/>, which nothing here has made.</param>
 /// <param name="Prompt">What the user has written.</param>
 /// <param name="Model">The name of the model.</param>
 /// <param name="At">When it was made, or asked for.</param>
@@ -14,9 +14,13 @@ namespace BrainSpawn.Brain;
 /// <param name="Seconds">How long it plays.</param>
 /// <param name="Width">Of a picture, like <paramref name="Height"/>.</param>
 /// <param name="Seed">The same one draws the same picture again. Null: any, and once it is made, this says which it was.</param>
-public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null)
+/// <param name="From">The pictures it is made from: their ids, with a space between.</param>
+public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null)
 {
-    public const string Speech = "speech", Picture = "picture";
+    public const string Speech = "speech", Picture = "picture", Given = "given";
+
+    /// <summary>Of the pictures that one can be made from. The models take more, but each costs time and memory.</summary>
+    public const int MostSources = 4;
 
     /// <summary>In letters. It is about an hour of speech.</summary>
     public const int LongestPrompt = 50_000;
@@ -30,32 +34,56 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public static Creation Draw(string description, string painter, int width, int height, int? seed = null)
         => new(Guid.NewGuid().ToString("N"), Picture, description.Trim(), painter, DateTimeOffset.Now, Width: width, Height: height, Seed: seed);
 
+    /// <summary>A picture that the user has brought.</summary>
+    /// <param name="name">Of its file.</param>
+    public static Creation Bring(string? name, int width, int height)
+    {
+        var words = Path.GetFileNameWithoutExtension(name)?.Trim();
+        return new(Guid.NewGuid().ToString("N"), Given, words is { Length: > 0 } ? words[..Math.Min(words.Length, LongestDescription)] : "Your picture", "", DateTimeOffset.Now, Width: width, Height: height);
+    }
+
+    /// <summary>A size like that of another picture, as the models can draw it: multiples of 16, from 256 to 1024.</summary>
+    public static (int Width, int Height) SizeLike(int width, int height)
+    {
+        var scale = Math.Clamp(1, 256.0 / Math.Min(width, height), Math.Max(256.0 / Math.Min(width, height), 1024.0 / Math.Max(width, height)));
+        if (Math.Max(width, height) * scale > 1024) scale = 1024.0 / Math.Max(width, height);
+        return (Fit(width), Fit(height));
+
+        int Fit(int side) => Math.Clamp((int)Math.Round(side * scale / 16) * 16, 256, 1024);
+    }
+
     /// <summary>What was read from a file or sent by a page. Null when it is nothing that can be made here.</summary>
     public static Creation? Checked(Creation? read) =>
         read is { Prompt: not null, Id: not null } && !string.IsNullOrWhiteSpace(read.Prompt) && Assistant.IsId(read.Id) && read.Kind switch
         {
             Speech => read.Prompt.Length <= LongestPrompt && NaturalVoice.Find(read.Voice) is not null,
-            Picture => read.Prompt.Length <= LongestDescription && ModelCatalogue.Painting(read.Model) is { } painter && painter.WrongSize(read.Width, read.Height) is null,
+            Picture => read.Prompt.Length <= LongestDescription && ModelCatalogue.Painting(read.Model) is { } painter && painter.WrongSize(read.Width, read.Height) is null
+                && read.Sources() is var sources && sources.Count <= Math.Min(MostSources, painter.MaxReferences) && sources.All(Assistant.IsId),
+            Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
-    string Ending => Kind == Picture ? ".png" : ".wav";
+    string Ending => Kind == Speech ? ".wav" : ".png";
+
+    /// <summary>The ids of the pictures it is made from.</summary>
+    public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
     /// <summary>What a browser has to know about its file.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind == Picture ? "image/png" : "audio/wav";
+    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind == Speech ? "audio/wav" : "image/png";
 
     /// <summary>How much there is to do, as <see cref="JobState.Total"/> counts it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind == Picture ? (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1 : Prompt.Length;
 
     /// <summary>The picture as the engine wants to be asked for it.</summary>
-    public AiImageRequest ToDraw(JobReport report) => new(Prompt)
+    /// <param name="sources">Those of <see cref="Sources"/>.</param>
+    public AiImageRequest ToDraw(JobReport report, IReadOnlyList<AiImageInput> sources) => new(Prompt)
     {
-        Model = Model, Width = Width, Height = Height, Seed = Seed,
+        Model = Model, Width = Width, Height = Height, Seed = Seed, References = sources,
         // The pixels at the end count like one more step.
         Progress = p => report(p.Stage switch { AiImageStage.Drawing => p.Step - 1, AiImageStage.Finishing => p.Steps, _ => 0 }, p.Steps + 1, p.Stage switch
         {
-            AiImageStage.Reading => "Reading your words", AiImageStage.Loading => "Getting the model ready", AiImageStage.Finishing => "Finishing",
+            AiImageStage.Reading => sources.Count > 0 ? "Looking at your picture" : "Reading your words", AiImageStage.Loading => "Getting the model ready", AiImageStage.Finishing => "Finishing",
             _ => p.Steps == 1 ? "Drawing" : $"Drawing, step {p.Step} of {p.Steps}",
         }),
     };
@@ -65,7 +93,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     {
         var words = string.Join(' ', string.Concat(Prompt.Take(60).Select(c => char.IsLetterOrDigit(c) ? c : c is '\'' or '-' ? c : ' ')).Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (Prompt.Length > 60 && words.LastIndexOf(' ') is > 20 and var end) words = words[..end]; // no half word
-        return $"{(words.Length > 0 ? words : Kind == Picture ? "Picture" : "Speech")} {Id[..6]}{Ending}";
+        return $"{(words.Length > 0 ? words : Kind == Speech ? "Speech" : "Picture")} {Id[..6]}{Ending}";
     }
 }
 

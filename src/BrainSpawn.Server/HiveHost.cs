@@ -69,7 +69,7 @@ public static class HiveHost
                 return Results.NoContent();
             }
             catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
-            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+            catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         });
         app.MapPost("/brain/hive/choose", async (string model, List<string> without, HttpContext context) =>
         {

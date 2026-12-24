@@ -1,4 +1,5 @@
 using BrainSpawn.Brain;
+using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
 
@@ -34,11 +35,37 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public int Count { get; set; } = 1;
     public string Seed { get; set; } = "";
 
+    /// <summary>The ids of the pictures it is to be made from.</summary>
+    public List<string> From { get; } = [];
+
+    /// <summary>Puts a picture of the user's into the library, and among those the next one is made from.</summary>
+    public async Task BringAsync(Blob file, string name)
+    {
+        var (png, width, height) = await PictureFile.ReadAsync(file);
+        using (png)
+        {
+            var given = await workshop.KeepAsync(png, name, width, height);
+            await LookAsync();
+            From.Add(given.Id);
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The next picture is made from this one.</summary>
+    public void Change(Creation picture)
+    {
+        Kind = Creation.Picture;
+        if (!From.Contains(picture.Id)) From.Add(picture.Id);
+        if (From.Count > Creation.MostSources) From.RemoveAt(0);
+        Size = null; // like it
+    }
+
     /// <summary>Puts what something was made of on the Create page again.</summary>
     public void TakeAgain(Creation made)
     {
         Kind = made.Kind;
         if (made.Kind == Creation.Picture) (Words, Painter, Size, Seed) = (made.Prompt, made.Model, $"{made.Width}x{made.Height}", "");
+        if (made.Kind == Creation.Picture) { From.Clear(); From.AddRange(made.Sources().Where(id => Made?.Exists(c => c.Id == id) == true)); }
         else (Text, Voice) = (made.Prompt, made.Voice);
     }
 
@@ -80,6 +107,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public async Task DeleteAsync(Creation made)
     {
         await workshop.DeleteAsync(made.Id);
+        From.Remove(made.Id);
         await LookAsync();
     }
 

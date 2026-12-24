@@ -770,6 +770,25 @@ public class DesktopTests
         var third = await DesktopRig.RetryAsync(() => Task.FromResult(Directory.GetFiles(folder, "*.png").Except(first).Single()), "The third picture was not made. " + rig.Log, 60);
         var bytes = await File.ReadAllBytesAsync(third);
         Assert.Contains(before, one => one.SequenceEqual(bytes));
+
+        // One of them is to be changed, together with a photo of the user's. The model for that is not here, and the page says which one it is.
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.Locator(".made").First.GetByLabel("Change this picture").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#create-needs [data-model]")).ToHaveCountAsync(1);
+        var photo = Convert.FromBase64String(await page.EvaluateAsync<string>("""
+            async () => {
+                const canvas = new OffscreenCanvas(1600, 1200), paint = canvas.getContext('2d');
+                paint.fillStyle = '#24557a'; paint.fillRect(0, 0, 1600, 1200);
+                return btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())));
+            }
+            """));
+        await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "The old boat.jpg", MimeType = "image/jpeg", Buffer = photo });
+        await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(2);
+        await page.WaitForFunctionAsync("[...document.querySelectorAll('#create-from img')].map(i => i.naturalWidth).join() === '512,1182'");
+        await ShotAsync(page, "desktop-change-picture");
+        var kept = await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(folder, "The old boat *.png")));
+        Assert.Equal((1182, 886), (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(kept.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(kept.AsSpan(20))));
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

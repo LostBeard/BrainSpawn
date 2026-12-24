@@ -1,5 +1,6 @@
 using BrainSpawn.Brain;
 using BrainSpawn.Web.Chat;
+using SpawnDev.AI.Server;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
 
@@ -63,11 +64,29 @@ public sealed class BrowserWorkshop : IWorkshop
     public Task StartAsync(Creation wish)
     {
         _ = Room.KeepAsync();
-        _queue.Start((Creation.Checked(wish) ?? throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
+        _queue.Start((Creation.Checked(wish) is { Kind: not Creation.Given } good ? good : throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
         return Task.CompletedTask;
     }
 
     public Task StopAsync(string id) => _queue.StopAsync(id);
+
+    public async Task<Creation> KeepAsync(Blob picture, string name, int width, int height)
+    {
+        _ = Room.KeepAsync();
+        var given = Creation.Bring(name, width, height) with { Bytes = picture.Size };
+        var file = given.NameOfFile();
+        given = given with { FileName = file };
+        using var folder = await FolderAsync();
+        using var entry = await folder.GetFileHandle(file, true);
+        using (var stream = await entry.CreateWritable())
+        {
+            await stream.Write(picture);
+            await stream.Close();
+        }
+        await _about.SaveAsync(given.Id, given);
+        _made = null;
+        return given;
+    }
 
     public async Task DeleteAsync(string id)
     {
@@ -115,13 +134,28 @@ public sealed class BrowserWorkshop : IWorkshop
 
     async Task<Creation> DrawAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)
     {
-        var (picture, seed) = await _engine.DrawAsync(wish.ToDraw(report), stop);
-        using (picture)
+        var sources = new List<Blob>();
+        try
         {
-            stop.ThrowIfCancellationRequested();
-            await file.Write(picture);
-            return wish with { Bytes = picture.Size, Seed = seed };
+            foreach (var id in wish.Sources()) sources.Add(await FileOfAsync(id));
+            var (pixels, sizes) = sources.Count > 0 ? await PictureFile.PixelsAsync(sources) : (null, []);
+            var (picture, seed) = await _engine.DrawAsync(wish.ToDraw(report, [.. sizes.Select(s => new AiImageInput(s.Width, s.Height, []))]), pixels, stop);
+            using (picture)
+            {
+                stop.ThrowIfCancellationRequested();
+                await file.Write(picture);
+                return wish with { Bytes = picture.Size, Seed = seed };
+            }
         }
+        finally { foreach (var source in sources) source.Dispose(); }
+    }
+
+    async Task<Blob> FileOfAsync(string id)
+    {
+        if (Creation.Checked(await _about.ReadAsync(id))?.FileName is not { } name) throw new IOException("A picture it was to be made from is not in the library any more.");
+        using var folder = await FolderAsync();
+        using var entry = await folder.GetFileHandle(name);
+        return await entry.GetFile();
     }
 
     async Task<Creation> SayAsync(Creation wish, FileSystemWritableFileStream file, JobReport report, CancellationToken stop)

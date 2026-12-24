@@ -186,12 +186,14 @@ Steps:
    and keeps them in the site's private storage, as WAV with 32-bit samples: that way the sound never passes through .NET. Downloads and creations share one queue class (`JobQueue`), each has its own queue.
 3. **Pictures** with FLUX.2 klein. The engine library's picture service knows SD-Turbo only, shows no steps and cannot be stopped: that is fixed there first. Then `/v1/images/generations`,
    and an assistant's tool that draws.
-4. **Changing pictures**, with up to ten of them as a model for the new one.
+4. **Changing pictures**: up to four of the library are the model for a new one, and what the user brings goes into the library first. The page turns any kind of picture into a PNG of at most 1024 x 1024 dots
+   (the browser reads it, no pixel passes through .NET), so the engine needs to read only that.
 5. **Create on another device of the hive**: the phone asks, the PC draws.
 6. **Video** (LTX-Video), then voices from a recording (ZipVoice, only with the consent of whoever speaks), then 3D.
 
-PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests need a toy with the same three files, as the Story toy is one for chats; the real models are tried on
-BrowserStack's Macs and on a PC with 12 GB.
+PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
+BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
+these models need a normal one.
 
 ## Training
 

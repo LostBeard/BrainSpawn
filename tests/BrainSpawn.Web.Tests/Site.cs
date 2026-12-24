@@ -116,11 +116,21 @@ public sealed class AppRig : IAsyncDisposable
     public required string Url { get; init; }
     public IPage Page { get; private set; } = null!;
     string? _profile;
+    bool _shared;
 
-    /// <summary>With a profile on the disk (<see cref="Site.OpenOnDiskAsync"/>). A remote Mac has memory enough for a private window.</summary>
+    /// <summary>With a profile on the disk (<see cref="Site.OpenOnDiskAsync"/>). On a remote Mac that is the window which is open there already: private ones take no file above 2 GB.</summary>
     public static async Task<AppRig> OpenOnDiskAsync(Site site)
     {
-        if (BrowserStack.Wanted) return await OpenAsync(site);
+        if (BrowserStack.Wanted)
+        {
+            var window = new AppRig { Context = site.Browser.Contexts[0], Url = site.Url, _shared = true };
+            var empty = await window.Context.NewPageAsync();
+            await (await window.Context.NewCDPSessionAsync(empty)).SendAsync("Storage.clearDataForOrigin", new() { ["origin"] = new Uri(site.Url).GetLeftPart(UriPartial.Authority), ["storageTypes"] = "all" }); // what another test has left
+            await empty.CloseAsync();
+            await window.OpenPageAsync();
+            await window.Page.SetViewportSizeAsync(1280, 860);
+            return window;
+        }
         var profile = Path.Combine(Site.RepositoryRoot(), "_testresults", "profiles", Guid.NewGuid().ToString("N"));
         var rig = new AppRig { Context = await site.OpenOnDiskAsync(profile), Url = site.Url, _profile = profile };
         await rig.OpenPageAsync();
@@ -212,6 +222,7 @@ public sealed class AppRig : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_shared) { await Page.CloseAsync(); return; } // the browser would go with its own window
         await Context.DisposeAsync();
         if (_profile is not null) Directory.Delete(_profile, recursive: true);
     }
@@ -238,7 +249,7 @@ static class BrowserStack
         var caps = JsonSerializer.Serialize(wanted);
         try
         {
-            return await playwright.Chromium.ConnectAsync("wss://cdp.browserstack.com/playwright?caps=" + Uri.EscapeDataString(caps), new() { Timeout = 180_000 });
+            return await playwright.Chromium.ConnectOverCDPAsync("wss://cdp.browserstack.com/puppeteer?caps=" + Uri.EscapeDataString(caps), new() { Timeout = 180_000 }); // Chrome's own protocol: Playwright's knows private windows only
         }
         catch (PlaywrightException ex)
         {

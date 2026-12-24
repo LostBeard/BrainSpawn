@@ -69,11 +69,11 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M4 |
+| Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
 | Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M4 |
 | Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as WAV or PCM; MP3: open); the rest is in the engine: ZipVoice, Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
-| Gallery / library, queue | yes, for speech: one after the other, with progress and stop; each is kept with its text, voice and model; a folder in the desktop app, the browser's storage in the web app | M4 |
+| Gallery / library, queue | yes, for pictures and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
 | Translate page | no | - |
 | *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M4 |
 

@@ -3,7 +3,7 @@
 @inject AppNav Nav
 
 <article @ref="_card" class="@(_large ? "card made large" : "card made")" data-made="@Of.Id" data-kind="@Of.Kind">
-    @if (Of.Kind == Creation.Picture && _address is not null)
+    @if (Of.Kind != Creation.Speech && _address is not null)
     {
         <button type="button" class="look" title="@(_large ? "Show it small" : "Show it large")" aria-pressed="@(_large ? "true" : "false")" @onclick="Resize"><img src="@_address" alt="@Of.Prompt" width="@Of.Width" height="@Of.Height" loading="lazy" /></button>
     }
@@ -13,7 +13,11 @@
         <span class="note">@Facts</span>
         <span class="actions">
             @if (_address is not null) { <a class="icon-button" href="@_address" download="@Of.FileName" title="Save" aria-label="Save as a file"><Icon Name="save" /></a> }
+            @if (Of.Kind != Creation.Speech) { <button type="button" class="icon-button" title="Change this picture" aria-label="Change this picture" @onclick="Change"><Icon Name="edit" /></button> }
+            @if (Of.Kind != Creation.Given)
+            {
             <button type="button" class="icon-button" title="Use the words again" aria-label="Use the words again" @onclick="Again"><Icon Name="again" /></button>
+            }
             <button type="button" class="icon-button" title="Delete" aria-label="Delete" @onclick="DeleteAsync"><Icon Name="trash" /></button>
         </span>
     </div>
@@ -27,7 +31,7 @@
 
     [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
 
-    string Facts => (Of.Kind == Creation.Picture ? $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, seed {Of.Seed}" : $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}")
+    string Facts => (Of.Kind == Creation.Given ? $"Yours, {Of.Width} x {Of.Height}" : Of.Kind == Creation.Picture ? $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, seed {Of.Seed}" : $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}")
         + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
 
     protected override async Task OnInitializedAsync()
@@ -45,6 +49,12 @@
         _follow = false;
         using var card = _card.Get();
         card?.JSRef!.CallVoid("scrollIntoView", true);
+    }
+
+    void Change()
+    {
+        Library.Change(Of);
+        Nav.Go(AppNav.Create);
     }
 
     void Again()

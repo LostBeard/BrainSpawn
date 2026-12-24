@@ -107,7 +107,7 @@ public static class ModelCatalogue
     /// <summary>They draw pictures. The first one is the better one, and the second is for devices with less memory.</summary>
     public static readonly IReadOnlyList<ModelInfo> Painters =
     [
-        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Draws pictures from your words, up to 1024 x 1024. Its licence (Apache 2.0) allows any use."),
+        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Draws pictures from your words and changes yours, up to 1024 x 1024. Its licence (Apache 2.0) allows any use."),
         Painter(AiImageEngine.SdTurbo, "SD-Turbo", "Draws pictures from your words, 512 x 512 at most. Its licence (Stability AI) does not allow commercial use."),
     ];
 

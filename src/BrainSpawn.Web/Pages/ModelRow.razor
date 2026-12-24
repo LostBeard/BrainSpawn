@@ -59,7 +59,8 @@
             };
             var chat = State is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
-            return Model.Size + place + chat + ((There is null ? Brain.Memory : There.Offer!.Memory) == 0 && Model.Bytes > 2_600_000_000 ? ". Larger than anything tried in a browser so far" : "");
+            return Model.Size + place + chat + ((There is null ? Brain.Memory : There.Offer!.Memory) == 0 && Model.Bytes > 2_600_000_000
+                ? ModelCatalogue.Painting(Model.Name) is not null ? ". It has worked in a browser on a Mac with 16 GB of memory" : ". Larger than any chat model tried in a browser so far" : "");
         }
     }
 

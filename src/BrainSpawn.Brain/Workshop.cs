@@ -31,7 +31,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
     string PathOf(Creation made) => Path.Combine(Folder, made.FileName!);
 
     /// <summary>Starts it, or puts it behind the others. Throws an <see cref="ArgumentException"/> when that is nothing it can make.</summary>
-    public void Start(Creation wish) => _queue.Start((Creation.Checked(wish) ?? throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
+    public void Start(Creation wish) => _queue.Start((Creation.Checked(wish) is { Kind: not Creation.Given } good ? good : throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
 
     public async Task<string?> PainterAsync() => (await _brain.PainterAsync())?.Name;
 
@@ -46,6 +46,21 @@ public sealed class Workshop : IPictures, IAsyncDisposable
 
     /// <summary>The path of its file, and what is in it. Null when it is not there.</summary>
     public async Task<(string Path, string MediaType)?> FileOfAsync(string id) => (await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } made && File.Exists(PathOf(made)) ? (PathOf(made), made.MediaType) : null;
+
+    /// <summary>Puts a picture of the user's into the library, so that others can be made from it.</summary>
+    /// <param name="png">The file.</param>
+    /// <param name="name">What it was called.</param>
+    /// <exception cref="ArgumentException">It is no picture that can be read. The message says why.</exception>
+    public async Task<Creation> KeepAsync(byte[] png, string? name)
+    {
+        var picture = AiImageInput.FromPng(png);
+        var given = Creation.Bring(name, picture.Width, picture.Height) with { Bytes = png.Length };
+        given = given with { FileName = given.NameOfFile() };
+        Directory.CreateDirectory(Folder);
+        await File.WriteAllBytesAsync(PathOf(given), png);
+        await _made.SaveAsync(given);
+        return given;
+    }
 
     public async Task DeleteAsync(string id)
     {
@@ -73,7 +88,10 @@ public sealed class Workshop : IPictures, IAsyncDisposable
 
     async Task<Creation> DrawAsync(Creation wish, string path, JobReport report, CancellationToken stop)
     {
-        var made = await _brain.DrawAsync(wish.ToDraw(report), stop);
+        var sources = new List<AiImageInput>();
+        foreach (var id in wish.Sources())
+            sources.Add(AiImageInput.FromPng(await FileOfAsync(id) is { } one ? await File.ReadAllBytesAsync(one.Path, stop) : throw new IOException("A picture it was to be made from is not in the library any more.")));
+        var made = await _brain.DrawAsync(wish.ToDraw(report, sources), stop);
         var file = await Task.Run(() => PngEncoder.EncodeRgba(made.Rgba, made.Width, made.Height), stop);
         await File.WriteAllBytesAsync(path, file, stop);
         return wish with { Bytes = file.Length, Seed = made.Seed };

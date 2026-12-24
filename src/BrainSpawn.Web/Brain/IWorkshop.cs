@@ -1,4 +1,5 @@
 using BrainSpawn.Brain;
+using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
 
@@ -13,6 +14,11 @@ public interface IWorkshop
     /// <summary>Ends it, or forgets why it has failed.</summary>
     Task StopAsync(string id);
     Task DeleteAsync(string id);
+
+    /// <summary>Puts a picture of the user's into the library (<see cref="Creation.Given"/>).</summary>
+    /// <param name="picture">As a PNG file, not larger than <see cref="PictureFile"/> makes it.</param>
+    /// <param name="name">What its file was called.</param>
+    Task<Creation> KeepAsync(Blob picture, string name, int width, int height);
 
     /// <summary>Where the page finds the file of something that was made.</summary>
     Task<string> AddressAsync(Creation made);
