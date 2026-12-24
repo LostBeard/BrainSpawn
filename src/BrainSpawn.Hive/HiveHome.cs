@@ -528,7 +528,12 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         catch (Exception ex) when (!stop.IsCancellationRequested && ex is OperationCanceledException or IOException or JsonException) { return null; }
     }
 
-    public async Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop)
+    public Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop) =>
+        RelayAsync(device, method, path, body, frame => { if (HiveLines.From(frame) is { } line) onLine(line); }, stop);
+
+    /// <summary>The same, with the answer as it comes from there: for a program that expects it in its own form.</summary>
+    /// <exception cref="IOException">With a sentence: it is not here, or it has gone meanwhile.</exception>
+    public async Task RelayAsync(string device, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
         var name = NameOf(device);
         Neighbour? one;
@@ -542,7 +547,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             stop.ThrowIfCancellationRequested();
         }
         if (one is null) throw new IOException($"{name} is not connected. Open BrainSpawn there, or choose another model.");
-        try { await one.Client.SendAsync(method, path, body, frame => { if (HiveLines.From(frame) is { } line) onLine(line); }, stop); }
+        try { await one.Client.SendAsync(method, path, body, onFrame, stop); }
         catch (HiveChannelClosedException ex)
         {
             log($"hive: {name} went away during {path}: {ex.Message}");

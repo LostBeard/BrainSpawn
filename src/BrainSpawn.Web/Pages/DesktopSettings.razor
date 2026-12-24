@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject DesktopClient Desktop
+@inject IHive Hive
 
 @if (_state is { } state)
 {
@@ -57,6 +58,10 @@
                 </span>
                 <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
             </div>
+            @if (Hive.State.In || state.Api.Hive)
+            {
+                <label class="switch"><span><strong>Offer them the models of your hive, too</strong><span class="note">Only to programs on this computer. On their lists the names begin with hive/. What they write goes to the device that has the model, encrypted.</span></span><input type="checkbox" id="api-hive" checked="@state.Api.Hive" @onchange="e => ChangeAsync(new(ApiHive: (bool)e.Value!))" /></label>
+            }
             <label class="switch"><span><strong>Also for other devices in your network</strong><span class="note">Each needs a key. With it, a device can chat with your models, but not download or delete any. What it sends is not encrypted, so only in a network you trust.</span></span><input type="checkbox" id="api-network" checked="@state.Api.Network" @onchange="e => ChangeAsync(new(ApiNetwork: (bool)e.Value!))" /></label>
             @if (state.Api.Network)
             {

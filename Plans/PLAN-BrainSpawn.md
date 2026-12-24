@@ -243,7 +243,8 @@ Steps, each with tests over real connections:
 4. **Done:** a device downloads a model for another one, where its user has allowed that with a switch of its own. "Fastest device" in the choice of models has the hive find the
    device for each answer: SpawnDev.Hive's planner decides on the device that asks, from how busy and how fast the others say they are. When one goes away during an answer, the next one
    goes on where it stopped.
-5. The hive's models for other programs, through the desktop app's Ollama address.
+5. **Done:** the hive's models for other programs on the same computer, through the desktop app's Ollama address: `hive/<name>`, each once, however many devices have it. Not for
+   devices that come in with a key: they are not in the hive, and nobody has lent them anything.
 6. A second owner, so that a hive survives the loss of the first. Waits for SpawnDev.Swarm: a new device refuses a list that a second owner has signed (0.3.16, reported).
 
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has

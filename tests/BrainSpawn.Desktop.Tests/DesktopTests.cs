@@ -211,6 +211,19 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync($"Ready at http://127.0.0.1:{free}");
         Assert.Contains("0.40.25", await program.GetStringAsync($"http://127.0.0.1:{free}/api/version"));
 
+        // The models of the hive: offered where there is a hive, and where the user has once wanted them.
+        var fromHive = page.Locator("#api-hive");
+        await Assertions.Expect(page.Locator("#api-network")).ToBeVisibleAsync();
+        await Assertions.Expect(fromHive).ToHaveCountAsync(0);
+        await page.EvaluateAsync("fetch('/brain/desktop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiHive: true }) }).then(r => r.status)");
+        await page.ReloadAsync();
+        await Assertions.Expect(fromHive).ToBeCheckedAsync();
+        await fromHive.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-api-hive");
+        await fromHive.UncheckAsync();
+        await Assertions.Expect(fromHive).ToHaveCountAsync(0);
+        Assert.DoesNotContain("\"apiHive\":true", File.ReadAllText(Path.Combine(rig.Data, "settings.json")).Replace(" ", ""));
+
         // Other devices: off until the user turns it on, and then with a key only.
         await Assertions.Expect(page.Locator("#api-network")).Not.ToBeCheckedAsync();
         await page.Locator("#api-network").CheckAsync();

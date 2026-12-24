@@ -17,6 +17,8 @@ public sealed class HostSettings
     /// <summary>Answer other devices in the network too, those that have one of the <see cref="ApiKeys"/>.</summary>
     public bool ApiNetwork { get; set; }
     public List<ApiKey> ApiKeys { get; set; } = [];
+    /// <summary>Offer them the models of the hive's other devices, too.</summary>
+    public bool ApiHive { get; set; }
     /// <summary>What the models run on, in the words of <see cref="BrainSpawn.Brain.NativeBrain.Chips"/>. Null: the best there is.</summary>
     public string? Chip { get; set; }
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the graphics chip has room for.</summary>

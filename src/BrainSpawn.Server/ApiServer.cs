@@ -1,9 +1,11 @@
 using System.Net;
+using System.Text.Json;
 using BrainSpawn.Brain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Server;
 
@@ -27,6 +29,9 @@ public sealed class ApiServer : IAsyncDisposable
     /// <summary>What is not for other devices.</summary>
     static readonly string[] Changes = ["/api/pull", "/api/delete"];
 
+    /// <summary>Answers a request, given who asks, the method, the path and the body. False: there is no such route.</summary>
+    public delegate Task<bool> Handler(string from, string method, string path, JsonElement? body, IAiServerTransport answer);
+
     readonly WebApplication _app;
 
     ApiServer(WebApplication app, string address) => (_app, Address) = (app, address);
@@ -37,8 +42,10 @@ public sealed class ApiServer : IAsyncDisposable
     /// <summary>Throws an <see cref="IOException"/> when the port is taken, for example by Ollama itself.</summary>
     /// <param name="network">Also listen here: <see cref="IPAddress.Any"/> for every network there is, or the address of one. Null: only this machine is answered.</param>
     /// <param name="nameOf">The name of the device that has a key, or null: then it may not come in. Without this, none may.</param>
-    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, string?>? nameOf = null)
+    /// <param name="handle">Answers the programs of this machine in the place of the engine.</param>
+    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, string?>? nameOf = null, Handler? handle = null)
     {
+        handle ??= brain.HandleProgramAsync;
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.WebHost.ConfigureKestrel(k =>
@@ -72,7 +79,7 @@ public sealed class ApiServer : IAsyncDisposable
             }
             if (!Routes.Contains(path)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             var program = NameOf(request.Headers.UserAgent.ToString());
-            await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(program, method, route, body, answer));
+            await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => handle(program, method, route, body, answer));
         });
         try { await app.StartAsync(); }
         catch { await app.DisposeAsync(); throw; }

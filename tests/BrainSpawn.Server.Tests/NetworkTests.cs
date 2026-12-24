@@ -24,7 +24,7 @@ public sealed class NetworkTests(ITestOutputHelper output)
     const string Toy = "tinystories:260k", OtherDevice = "127.0.0.2";
     static readonly string? Device = Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } name ? name : null;
 
-    static HttpClient From(string address, string server) => new(new SocketsHttpHandler
+    internal static HttpClient From(string address, string server) => new(new SocketsHttpHandler
     {
         ConnectCallback = async (context, stop) =>
         {

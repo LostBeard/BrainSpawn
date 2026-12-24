@@ -123,6 +123,9 @@ public static class HivePaths
     public const string Work = "/hive/work";
     /// <summary>To download a model, and to stop that.</summary>
     public const string Take = "/hive/take", StopTaking = "/hive/stop-taking";
+
+    /// <summary>What can be asked of a model that is lent, in the words of Ollama, OpenAI and Anthropic. None of it changes anything there.</summary>
+    public static readonly IReadOnlySet<string> Chats = new HashSet<string> { "/api/chat", "/api/generate", "/api/show", "/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens" };
 }
 
 /// <summary>Where the <see cref="HiveRecord"/> is kept.</summary>

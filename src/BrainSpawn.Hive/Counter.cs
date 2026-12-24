@@ -37,7 +37,7 @@ public interface ILender
 sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task<DeviceOffer>> offer, Func<Task> changed, Action<string> log) : IAiFrameChannel
 {
     static readonly TimeSpan Look = TimeSpan.FromSeconds(30), LookAtDownload = TimeSpan.FromSeconds(1.5); // a model may have come or gone without a word
-    static readonly HashSet<(string, string)> Open = [("POST", "/api/chat"), ("GET", "/ai/progress")];
+    static bool IsOpen(string method, string path) => method == "POST" ? HivePaths.Chats.Contains(path) : (method, path) is ("GET", "/ai/progress" or HivePaths.Work);
     readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _wishes = []; // tools that wait for the user over there
 
     public async Task SendAsync(string method, string path, string? bodyJson, Action<AiWireFrame> onFrame, CancellationToken ct = default)
@@ -46,7 +46,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, Func<Task
         else if ((method, path) == ("POST", AssistantDesk.Allow)) Allow();
         else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
         else if ((method, path) is ("POST", HivePaths.Take or HivePaths.StopTaking)) await TakeAsync();
-        else if ((method, path) != ("GET", HivePaths.Work) && !Open.Contains((method, path))) Refuse(404, "This is not for other devices.");
+        else if (!IsOpen(method, path)) Refuse(404, "This is not for other devices.");
         else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
         else if (path == HivePaths.Work) Say(JsonSerializer.Serialize(await lender.WorkAsync(), HiveJson.Default.DeviceWork));
         else if (method == "POST" && !now.Models.Any(m => m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");

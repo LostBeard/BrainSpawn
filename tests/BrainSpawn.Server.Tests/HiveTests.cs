@@ -206,7 +206,7 @@ public sealed class HiveTests
             await laptop.Hive.AskAsync(id, method, path, body, lines.Add, default);
             return Assert.Single(lines);
         }
-        foreach (var (method, path) in new[] { ("GET", "/api/tags"), ("POST", "/api/pull"), ("DELETE", "/api/delete"), ("GET", "/hive/other"), ("POST", HivePaths.Work), ("GET", HivePaths.Take), ("POST", "/v1/chat/completions"), ("GET", "/ai/progress?x=1"), ("POST", "/ai/hive/load") })
+        foreach (var (method, path) in new[] { ("GET", "/api/tags"), ("POST", "/api/pull"), ("DELETE", "/api/delete"), ("GET", "/hive/other"), ("POST", HivePaths.Work), ("GET", HivePaths.Take), ("POST", "/api/embed"), ("POST", "/v1/embeddings"), ("POST", "/api/transcribe"), ("GET", "/api/chat"), ("GET", "/api/ps"), ("POST", "/ai/hive/directive"), ("GET", "/ai/progress?x=1"), ("POST", "/ai/hive/load") })
             Assert.Equal("{\"error\":\"This is not for other devices.\"}", await TryAsync(method, path, method == "GET" ? null : $$"""{"model":"{{Toy}}"}"""));
         Assert.StartsWith("ERROR That model is no longer on the other device", await laptop.AskAsync(pc, model: "qwen3:0.6b-q8_0")); // and it is not fetched
         Assert.Single((await pc.Models.Brain.StateAsync()).Models, m => m.Bytes > 0 || m.Download is not null);
@@ -328,6 +328,99 @@ public sealed class HiveTests
         await pc.Hive.LendAsync(false);
         await tablet.UntilAsync(_ => tablet.Sees(pc)!.Offer is { Lends: false }, "the end of the lending");
         Assert.Equal(second, await ChooseAsync(tablet));
+    }
+
+    /// <summary>A program made for Ollama, OpenAI or Claude on the laptop, and the model on the PC.</summary>
+    [Fact]
+    public async Task Other_programs_use_the_models_of_the_hive()
+    {
+        const string There = "hive/" + Toy;
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, toy: true);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Models.Count > 0, "a model on the PC");
+        Environment.SetEnvironmentVariable("BRAINSPAWN_NETWORK", "127.0.0.2");
+        laptop.Data.Change(s => (s.ApiPort, s.ApiNetwork) = (ApiTests.FreePort(), true));
+        await using var api = new ApiHost(laptop.Models.Brain, laptop.Data, _ => { }, laptop.Hive);
+        await api.ApplyAsync();
+        using var program = new HttpClient { BaseAddress = new Uri(api.State.Address!) };
+        async Task<(int Status, string Body)> AskAsync(string path, object body, HttpMethod? method = null)
+        {
+            using var request = new HttpRequestMessage(method ?? HttpMethod.Post, path) { Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json") };
+            using var response = await program.SendAsync(request);
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+        object Question(bool stream, string model = There) =>
+            new { model, stream, temperature = 0, max_tokens = 20, options = new { temperature = 0, num_predict = 20 }, messages = new[] { new { role = "user", content = "Once upon a time" } } };
+
+        // Off until the user wants it.
+        Assert.DoesNotContain("hive/", await program.GetStringAsync("/api/tags"));
+        Assert.Equal(404, (await AskAsync("/api/chat", Question(false))).Status);
+        laptop.Data.Change(s => s.ApiHive = true);
+        Assert.Contains($"\"name\":\"{There}\"", await program.GetStringAsync("/api/tags"));
+        Assert.Contains($"\"id\":\"{There}\"", await program.GetStringAsync("/v1/models"));
+
+        // The words of the PC, in the form of each protocol, in one piece and as they are written.
+        var words = await laptop.AskAsync(pc, words: 20);
+        Assert.NotEmpty(words);
+        static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+        Assert.Equal(words, Parse((await AskAsync("/api/chat", Question(false))).Body).GetProperty("message").GetProperty("content").GetString());
+        var lines = (await AskAsync("/api/chat", Question(true))).Body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(words, string.Concat(lines.Select(l => Parse(l).GetProperty("message").GetProperty("content").GetString())));
+        Assert.True(lines.Length > 3, $"{lines.Length} lines");
+        Assert.Equal(words, Parse((await AskAsync("/v1/chat/completions", Question(false))).Body).GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString());
+        var openAi = (await AskAsync("/v1/chat/completions", Question(true))).Body;
+        Assert.EndsWith("data: [DONE]", openAi.TrimEnd());
+        var claude = (await AskAsync("/v1/messages?beta=true", Question(true))).Body;
+        Assert.Contains("event: content_block_delta", claude);
+        Assert.Contains("event: message_stop", claude);
+        Assert.Contains("\"capabilities\"", (await AskAsync("/api/show", new { model = There })).Body);
+
+        // It can be used from here, not changed. And what is not there is said in the program's own form.
+        await AskAsync("/api/delete", new { model = There }, HttpMethod.Delete);
+        Assert.Contains((await pc.Models.Brain.StateAsync()).Models, m => m.Name == Toy && m.Bytes > 0);
+        var none = await AskAsync("/api/chat", Question(false, "hive/nothing:1b"));
+        Assert.Equal((404, "model 'hive/nothing:1b' not found"), (none.Status, Parse(none.Body).GetProperty("error").GetString()));
+        none = await AskAsync("/v1/messages", Question(false, "hive/nothing:1b"));
+        Assert.Equal((404, "not_found_error"), (none.Status, Parse(none.Body).GetProperty("error").GetProperty("type").GetString()));
+
+        // Another device with a key is not in the hive: the PC lends it nothing.
+        using var phone = NetworkTests.From("127.0.0.2", api.State.Addresses[0]);
+        phone.DefaultRequestHeaders.Authorization = new("Bearer", api.Keys.Add("Phone"));
+        Assert.DoesNotContain("hive/", await phone.GetStringAsync("/api/tags"));
+        using var asked = await phone.PostAsync("/api/chat", new StringContent(JsonSerializer.Serialize(Question(false)), System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(404, (int)asked.StatusCode);
+
+        await pc.Hive.LendAsync(false);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false }, "the end of the lending");
+        Assert.DoesNotContain("hive/", await program.GetStringAsync("/api/tags"));
+        Assert.Equal(404, (await AskAsync("/api/chat", Question(false))).Status);
+    }
+
+    /// <summary>The program asked once, and does not learn that the first device could not.</summary>
+    [Fact]
+    public async Task A_program_gets_its_answer_from_the_next_device_when_the_first_cannot()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, toy: true);
+        await using var tablet = new Device("The tablet", hub, toy: true);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, tablet);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(s => s.Devices.Count(d => d is { Here: true, Offer.Models.Count: 1 }) == 2, "both with a model");
+        laptop.Data.Change(s => (s.ApiPort, s.ApiHive) = (ApiTests.FreePort(), true));
+        await using var api = new ApiHost(laptop.Models.Brain, laptop.Data, _ => { }, laptop.Hive);
+        await api.ApplyAsync();
+        using var program = new HttpClient { BaseAddress = new Uri(api.State.Address!) };
+
+        // The model's file goes from the disk of the one that would answer, and nobody has noticed yet.
+        var (first, next) = await laptop.Hive.ChooseAsync(Toy, [], default) == laptop.Sees(pc)!.Id ? (pc, tablet) : (tablet, pc);
+        foreach (var file in Directory.EnumerateFiles(first.Models.State.Folder, "*", SearchOption.AllDirectories).ToList()) File.Delete(file);
+        using var answer = await program.PostAsync("/api/chat", new StringContent($$$"""{"model":"hive/{{{Toy}}}","stream":false,"messages":[{"role":"user","content":"Once"}],"options":{"num_predict":5}}"""));
+        Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
+        Assert.Single((await next.Models.Brain.ActivityAsync()).Requests);
+        Assert.DoesNotContain((await first.Models.Brain.ActivityAsync()).Requests, r => r.State == "done");
     }
 
     [Fact]

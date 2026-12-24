@@ -40,9 +40,9 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     {
         NativeBrain.KeepCompiled(Path.Combine(_data.Path, "compiled"));
         _models = new ModelsHost(_data, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
-        _api = new ApiHost(_models.Brain, _data, DesktopLog.Write);
         _assistants = new AssistantsHost(_data.Path, DesktopLog.Write);
         _hive = HiveHost.Create(_data, _models.Brain, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_HUB"), _assistants);
+        _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
         _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants).GetAwaiter().GetResult();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
@@ -129,6 +129,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.Api = change.Api ?? s.Api;
             s.ApiPort = change.ApiPort ?? s.ApiPort;
             s.ApiNetwork = change.ApiNetwork ?? s.ApiNetwork;
+            s.ApiHive = change.ApiHive ?? s.ApiHive;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
             s.OtherModels = change.OtherModels ?? s.OtherModels;
             s.Chip = change.Chip is { } chip ? (chip.Length > 0 ? chip : null) : s.Chip;

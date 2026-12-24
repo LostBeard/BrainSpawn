@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using BrainSpawn.Brain;
+using BrainSpawn.Hive;
 
 namespace BrainSpawn.Server;
 
@@ -11,14 +12,16 @@ namespace BrainSpawn.Server;
 /// <param name="Problem">Why it does not, although the user wants it.</param>
 /// <param name="Network">The user wants other devices to be answered too.</param>
 /// <param name="Addresses">Where those find it now. Empty when they do not.</param>
-public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, IReadOnlyList<string> Addresses, IReadOnlyList<ApiKeyState> Keys);
+/// <param name="Hive">The user wants the models of the hive's other devices to be offered, too.</param>
+public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, IReadOnlyList<string> Addresses, IReadOnlyList<ApiKeyState> Keys, bool Hive = false);
 
 /// <summary>A key as the settings page shows it.</summary>
 public sealed record ApiKeyState(string Start, string Name, DateTime Added);
 
 /// <summary>Keeps the <see cref="ApiServer"/> as the settings want it. While its port is taken, by Ollama for example, it says so and tries again by itself.</summary>
-public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> log) : IAsyncDisposable
+public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> log, HiveHome? hive = null) : IAsyncDisposable
 {
+    readonly HiveModels? _others = hive is null ? null : new(brain, hive);
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
     readonly SemaphoreSlim _changing = new(1, 1);
     readonly CancellationTokenSource _stop = new();
@@ -37,7 +40,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
     public ApiKeys Keys { get; } = new(data);
 
     public ApiState State => new(data.Settings.Api, data.Settings.ApiPort, _server?.Address, _problem, data.Settings.ApiNetwork,
-        _server is not null && _network ? [.. Addresses().Select(a => $"http://{a}:{_port}")] : [], [.. Keys.All.Select(k => new ApiKeyState(k.Start, k.Name, k.Added))]);
+        _server is not null && _network ? [.. Addresses().Select(a => $"http://{a}:{_port}")] : [], [.. Keys.All.Select(k => new ApiKeyState(k.Start, k.Name, k.Added))], data.Settings.ApiHive);
 
     /// <summary>Those of the networks that lead somewhere: a virtual one without a gateway is of no use to a phone.</summary>
     static IEnumerable<IPAddress> Addresses() => !IPAddress.Any.Equals(NetworkAddress) ? [NetworkAddress]
@@ -79,7 +82,8 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
         try
         {
-            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.NameOf);
+            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.NameOf,
+                (from, method, path, body, answer) => _others is not null && data.Settings.ApiHive ? _others.HandleAsync(from, method, path, body, answer) : brain.HandleProgramAsync(from, method, path, body, answer));
             (_port, _network) = (port, network);
             return null;
         }
