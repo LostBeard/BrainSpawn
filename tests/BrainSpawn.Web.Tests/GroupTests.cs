@@ -153,7 +153,8 @@ public sealed class GroupTests(Site site) : IClassFixture<Site>
             async () => { // written to the disk
                 const chats = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats');
                 for (let i = 0; i < 100; i++) {
-                    for await (const file of chats.values()) if (JSON.parse(await (await file.getFile()).text() || '{}').group?.members.length === 3) return true;
+                    try { for await (const file of chats.values()) if (JSON.parse(await (await file.getFile()).text() || '{}').group?.members.length === 3) return true; }
+                    catch (e) { if (e.name !== 'NotReadableError' && e.name !== 'NotFoundError') throw e; } // the app was just writing it
                     await new Promise(done => setTimeout(done, 100));
                 }
                 return false;

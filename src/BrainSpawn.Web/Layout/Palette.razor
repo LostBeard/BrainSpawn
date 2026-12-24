@@ -63,11 +63,11 @@
 
     void OnPressed(Shortcut _) => Close();
 
-    /// <summary>The browser closes it, gives the keyboard back to where it was, and says so.</summary>
+    /// <summary>The browser closes it and gives the keyboard back to where it was. It says so only later: whoever presses Ctrl+K again before that would get nothing.</summary>
     void Close()
     {
-        using var dialog = _dialog.Get();
-        dialog?.JSRef!.CallVoid("close");
+        using (var dialog = _dialog.Get()) dialog?.JSRef!.CallVoid("close");
+        Closed();
     }
 
     void Closed() => InvokeAsync(OnClose.InvokeAsync);

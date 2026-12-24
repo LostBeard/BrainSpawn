@@ -78,6 +78,30 @@ public class PaletteTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(palette).ToHaveCountAsync(0);
     }
 
+    /// <summary>Both keys in one go, before the browser says that the first one has closed it.</summary>
+    [Fact]
+    public async Task It_opens_again_right_after_a_command()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        var page = app.Page;
+        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#palette-box").FillAsync("light");
+        await Assertions.Expect(page.Locator("#palette [aria-selected=true]")).ToContainTextAsync("Light colors");
+        await page.EvaluateAsync("""
+            () => {
+                const press = (at, key, ctrlKey) => at.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }));
+                press(document.querySelector('#palette-box'), 'Enter', false);
+                press(document.body, 'k', true);
+            }
+            """);
+        await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", "light");
+        await page.WaitForTimeoutAsync(500);
+        await Assertions.Expect(page.Locator("#palette")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#palette-box")).ToHaveValueAsync("");
+        await Assertions.Expect(page.Locator("#palette-box")).ToBeFocusedAsync();
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task The_keyboard_is_enough()
     {
