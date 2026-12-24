@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Authors>LostBeard</Authors>
     <Product>BrainSpawn</Product>
     <Copyright>Copyright (c) 2026 Todd Tanner (LostBeard)</Copyright>

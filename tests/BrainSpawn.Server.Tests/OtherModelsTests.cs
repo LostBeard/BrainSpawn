@@ -86,6 +86,7 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal(answer, await AnswerAsync(programs.Client, "/api/chat", Theirs));
         async Task<string[]> Names() => [.. (await programs.Client.GetFromJsonAsync<JsonElement>("/api/tags")).GetProperty("models").EnumerateArray().Select(m => m.GetProperty("name").GetString()!)];
         Assert.Contains(Theirs, await Names());
+        Assert.Single(await Names(), n => n.StartsWith("hf.co/some-one/")); // the broken one and the one for a search would only fail
         using (var delete = await AskAsync(programs.Client, "/api/delete", new { model = Theirs }, "DELETE"))
         {
             Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
