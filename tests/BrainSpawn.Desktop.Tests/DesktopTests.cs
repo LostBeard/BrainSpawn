@@ -268,7 +268,7 @@ public class DesktopTests
         await Assertions.Expect(fromHive).ToBeCheckedAsync();
         await fromHive.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-api-hive");
-        await fromHive.UncheckAsync();
+        await fromHive.ClickAsync(); // and not UncheckAsync, which looks at it once more: without a hive it is gone then
         await Assertions.Expect(fromHive).ToHaveCountAsync(0);
         Assert.DoesNotContain("\"apiHive\":true", File.ReadAllText(Path.Combine(rig.Data, "settings.json")).Replace(" ", ""));
 
