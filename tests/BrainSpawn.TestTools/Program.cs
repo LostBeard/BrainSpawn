@@ -1,15 +1,17 @@
 using System.ComponentModel;
+using BrainSpawn.TestTools;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 // "http" [port]: at an address, which is the first line it writes. With KEY in its environment it wants that key. Otherwise it speaks through its input and output.
 if (args is ["http", ..])
 {
+    var how = Environment.GetEnvironmentVariable("SIGNIN");
     var builder = WebApplication.CreateSlimBuilder();
     builder.Logging.ClearProviders();
     builder.WebHost.UseUrls("http://127.0.0.1:" + (args.Length > 1 ? args[1] : "0"));
     builder.Services.AddMcpServer().WithHttpTransport().WithTools<TestTools>();
-    builder.Services.AddCors(c => c.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Mcp-Session-Id")));
+    builder.Services.AddCors(c => c.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(["Mcp-Session-Id", .. how == "hidden" ? Array.Empty<string>() : ["WWW-Authenticate"]])));
     var app = builder.Build();
     app.UseCors();
     if (Environment.GetEnvironmentVariable("KEY") is { Length: > 0 } key)
@@ -18,6 +20,7 @@ if (args is ["http", ..])
             if (context.Request.Headers.Authorization != "Bearer " + key) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             else await next();
         });
+    if (how is { Length: > 0 }) app.MapDesk(how);
     app.MapMcp("/mcp");
     await app.StartAsync();
     Console.WriteLine(app.Urls.First() + "/mcp");

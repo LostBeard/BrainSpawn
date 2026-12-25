@@ -3,12 +3,22 @@ using BrainSpawn.Brain;
 namespace BrainSpawn.Server;
 
 /// <summary>The assistants of this computer with their notes and tools: the same for the window and for the other devices of the hive.</summary>
-/// <param name="data">The data folder.</param>
-public sealed class AssistantsHost(string data, Action<string> log) : IAsyncDisposable
+public sealed class AssistantsHost : IAsyncDisposable
 {
-    public IAssistantStore Assistants { get; } = new AssistantFiles(Path.Combine(data, "assistants"), log);
-    public IMemoryStore Memories { get; } = new MemoryFiles(Path.Combine(data, "memories"));
-    public McpTools Tools { get; } = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log);
+    /// <param name="data">The data folder.</param>
+    public AssistantsHost(string data, Action<string> log)
+    {
+        Assistants = new AssistantFiles(Path.Combine(data, "assistants"), log);
+        Memories = new MemoryFiles(Path.Combine(data, "memories"));
+        Tools = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log, Back);
+    }
+
+    public IAssistantStore Assistants { get; }
+    public IMemoryStore Memories { get; }
+    public McpTools Tools { get; }
+
+    /// <summary>For users who sign in to a server with tools. The window's server takes them in, once it runs.</summary>
+    public WayBack Back { get; } = new();
 
     /// <summary>Ends the programs that were started for their tools.</summary>
     public ValueTask DisposeAsync() => Tools.DisposeAsync();

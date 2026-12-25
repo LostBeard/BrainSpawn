@@ -53,14 +53,14 @@ SpawnGen on 2026-12-23.
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
 | Characters with voice and speaking style, group chats | voices yes: those of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; those that you let share have one memory together | M2 |
-| MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth), pictures as results, prompts and resources: open | M2 |
+| MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth): yes, where a server takes new clients by itself; pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |
 | Skills | no | M6 |
 | Web search, deep research | no | M6 |
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | - |
-| Connected apps (26 services) | through MCP, for those that take a key; those that want OAuth: open | M2 |
+| Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
 | Scheduled tasks | no | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
 | Projects with linked folders, document search | part: search in the files of a chat, by words | M6 |

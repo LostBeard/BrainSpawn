@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject IToolServers Servers
 @inject AssistantList Assistants
 
@@ -16,8 +17,20 @@
                 <input type="checkbox" checked="@server.On" aria-label="@($"Use {server.Name}")" @onchange="e => TryAsync(() => SwitchAsync(server, e.Value is true))" />
             </label>
             @if (!server.On) { <p class="note">Off</p> }
+            else if (_signingIn.GetValueOrDefault(server.Id) is { } to)
+            {
+                <p class="note" role="status">You sign in at @HostOf(to), in @(Servers.CanStartPrograms ? "your browser" : "another tab"). Then BrainSpawn goes on here.</p>
+                <div class="actions">
+                    <a class="button primary" id="sign-in-page" href="@to" target="_blank" rel="noopener noreferrer">Go to @HostOf(to)</a>
+                    <button type="button" class="button" id="sign-in-stop" @onclick="() => TryAsync(() => SignOutAsync(server))">Cancel</button>
+                </div>
+            }
             else if (state is null) { <p class="note" role="status">Connecting</p> }
-            else if (state.Problem is { } trouble) { <p class="note" role="alert">@trouble</p> }
+            else if (state.Problem is { } trouble)
+            {
+                <p class="note" role="alert">@trouble</p>
+                @if (state.SignIn) { <div class="actions"><button type="button" class="button primary" aria-label="@($"Sign in to {server.Name}")" @onclick="() => SignInAsync(server)">Sign in</button></div> }
+            }
             else
             {
                 <details>
@@ -32,11 +45,12 @@
                     <div class="actions"><button type="button" class="button" @onclick="() => _removing = null">Keep</button><button type="button" class="button primary" id="remove-agree" @onclick="() => TryAsync(() => RemoveAsync(server))">Remove</button></div>
                 </div>
             }
-            else
+            else if (!_signingIn.ContainsKey(server.Id))
             {
                 <div class="actions">
                     @if (server.On) { <button type="button" class="button" aria-label="@($"Look again at {server.Name}")" disabled="@(state is null)" @onclick="() => LookAsync(server, true)">Look again</button> }
                     <button type="button" class="button" aria-label="@($"Change {server.Name}")" @onclick="() => _form = server">Change</button>
+                    @if (server.Pass is not null) { <button type="button" class="button" aria-label="@($"Sign out of {server.Name}")" @onclick="() => TryAsync(() => SignOutAsync(server))">Sign out</button> }
                     <button type="button" class="button" aria-label="@($"Remove {server.Name}")" @onclick="() => _removing = server.Id">Remove</button>
                 </div>
             }
@@ -48,6 +62,8 @@
     static readonly ToolServer New = new("", "");
     List<ToolServer>? _servers;
     readonly Dictionary<string, ToolServerState> _states = [];
+    readonly Dictionary<string, string> _signingIn = []; // where
+    readonly CancellationTokenSource _left = new();
     ToolServer? _form;
     string? _removing, _problem;
 
@@ -72,6 +88,41 @@
         catch (Exception ex) { _states[server.Id] = new(server.Id, [], ex.Message); }
         StateHasChanged();
     }
+
+    async Task SignInAsync(ToolServer server)
+    {
+        _states.Remove(server.Id);
+        StateHasChanged();
+        try
+        {
+            var to = (await Servers.SignInAsync(server.Id)).Address;
+            if (to is not null) _signingIn[server.Id] = to;
+            StateHasChanged();
+            var state = await Servers.SignedInAsync(server.Id, _left.Token);
+            if (to is not null && !_signingIn.Remove(server.Id)) return; // it was cancelled here
+            _states[server.Id] = state;
+            _servers = await Servers.ServersAsync(); // it can be signed out of now
+        }
+        catch (OperationCanceledException) when (_left.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            _signingIn.Remove(server.Id);
+            _states[server.Id] = new(server.Id, [], ex.Message, SignIn: true);
+        }
+        StateHasChanged();
+    }
+
+    async Task SignOutAsync(ToolServer server)
+    {
+        _signingIn.Remove(server.Id);
+        await Servers.SignOutAsync(server.Id);
+        await DoneAsync([server.Id]);
+    }
+
+    /// <summary>As the internet knows it. In other scripts there are letters that look like those of a well-known name.</summary>
+    static string HostOf(string address) => new Uri(address).IdnHost;
+
+    public void Dispose() => _left.Cancel();
 
     async Task DoneAsync(IReadOnlyList<string> saved)
     {

@@ -9,7 +9,8 @@ namespace BrainSpawn.Brain;
 /// <param name="Program">What to start, on the desktop only: a browser cannot.</param>
 /// <param name="Secrets">HTTP headers for an address, environment variables for a program: keys, mostly. A page is told their names only.</param>
 /// <param name="On">Off: it is neither started nor asked.</param>
-public sealed record ToolServer(string Id, string Name, string? Address = null, string? Program = null, IReadOnlyList<string>? Arguments = null, IReadOnlyDictionary<string, string>? Secrets = null, bool On = true)
+/// <param name="Pass">After the user has signed in there. A page is told an empty one.</param>
+public sealed record ToolServer(string Id, string Name, string? Address = null, string? Program = null, IReadOnlyList<string>? Arguments = null, IReadOnlyDictionary<string, string>? Secrets = null, bool On = true, Pass? Pass = null)
 {
     public const int LongestName = 40, LongestId = 24;
 
@@ -50,7 +51,10 @@ public sealed record ToolServer(string Id, string Name, string? Address = null, 
     public bool Outside => Address is not null && !(Uri.TryCreate(Address, UriKind.Absolute, out var uri) && uri.IsLoopback);
 
     /// <summary>As a page may see it.</summary>
-    public ToolServer WithoutSecrets() => this with { Secrets = Secrets?.ToDictionary(s => s.Key, _ => "") };
+    public ToolServer WithoutSecrets() => this with { Secrets = Secrets?.ToDictionary(s => s.Key, _ => ""), Pass = Pass is null ? null : new() };
+
+    /// <summary>It is asked with a key of the user's. Then there is no signing in.</summary>
+    public bool HasKey => Secrets?.Keys.Any(k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase)) == true;
 
     /// <summary>What was left empty is what it was.</summary>
     public ToolServer WithSecretsOf(ToolServer? before) => Secrets is null ? this : this with
@@ -112,7 +116,8 @@ public sealed record ToolServer(string Id, string Name, string? Address = null, 
 }
 
 /// <param name="Problem">Why its tools are not here. Null when they are, or when it is off.</param>
-public sealed record ToolServerState(string Id, IReadOnlyList<ToolInfo> Tools, string? Problem = null);
+/// <param name="SignIn">Signing in may help.</param>
+public sealed record ToolServerState(string Id, IReadOnlyList<ToolInfo> Tools, string? Problem = null, bool SignIn = false);
 
 /// <summary>A tool a page wants to have used.</summary>
 public sealed record ToolCall(string Name, string Arguments);
@@ -138,6 +143,12 @@ public interface IToolServers : IToolBox
     /// <summary>Adds it, or replaces the one with its id. A secret without a value is left as it was. Throws an <see cref="ArgumentException"/> when it is none.</summary>
     Task SaveAsync(ToolServer server);
     Task RemoveAsync(string id);
+    /// <summary>Begins to sign in, and says where the user does it. Throws an <see cref="ArgumentException"/> that says why not.</summary>
+    Task<SignInPage> SignInAsync(string id);
+    /// <summary>Waits until they have, or have not. What it then has, as <see cref="LookAsync"/> says it.</summary>
+    Task<ToolServerState> SignedInAsync(string id, CancellationToken stop = default);
+    /// <summary>Forgets what the server gave, and ends a sign-in that has begun.</summary>
+    Task SignOutAsync(string id);
 }
 
 /// <summary>BrainSpawn's own tools, and those of the servers.</summary>

@@ -1,0 +1,16 @@
+@* The whole app in a tab in which the user has just signed in somewhere. The one they came from goes on. *@
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<main class="signed-in" id="signed-in" data-brought="@(_brought switch { null => "", true => "yes", false => "no" })">
+    @if (_brought is null) { <p role="status">One moment</p> }
+    else if (_brought == true) { <h1>You can close this tab</h1><p>BrainSpawn goes on in the tab you came from.</p> }
+    else { <h1>Nobody waits for this any more</h1><p>The tab with BrainSpawn was closed, or it took too long. <a href="@JS.AppBaseUri#/tools">Open BrainSpawn</a> and sign in once more.</p> }
+</main>
+
+@code {
+    /// <summary>Set before the app starts.</summary>
+    public static string Query { get; set; } = "";
+    bool? _brought;
+
+    protected override async Task OnInitializedAsync() => _brought = await TabWayBack.BringAsync(Query, TimeSpan.FromSeconds(8)); // a phone wakes the other tab first
+}

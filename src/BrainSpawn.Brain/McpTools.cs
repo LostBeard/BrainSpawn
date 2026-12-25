@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -7,14 +8,20 @@ namespace BrainSpawn.Brain;
 
 /// <summary>The client side of MCP: connects to servers when their tools are asked for, and gives each tool a name no other has.</summary>
 /// <param name="programs">Whether programs can be started. A browser cannot.</param>
-public sealed class McpTools(IToolServerStore store, HttpClient http, bool programs, Action<string> log) : IToolServers, IAsyncDisposable
+/// <param name="back">Where users come back to after they have signed in somewhere. Null: they cannot.</param>
+public sealed class McpTools(IToolServerStore store, HttpClient http, bool programs, Action<string> log, WayBack? back = null) : IToolServers, IAsyncDisposable
 {
     sealed record Connected(McpClient Client, List<(ToolInfo Info, string Name)> Tools);
     sealed record Connection(Task<Connected> Task, long Since);
 
+    /// <param name="Done">When the user has signed in, and its tools are here.</param>
+    sealed record SigningIn(Task Done, CancellationTokenSource Stop);
+
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(60); // npx downloads a program at its first start
+    static readonly TimeSpan ForUsers = TimeSpan.FromMinutes(10); // they may have to look for a password, or make an account
     const long NotAgain = 90_000; // milliseconds after the start of one that failed, so that a server that is gone does not hold up every question
     readonly Dictionary<string, Connection> _connections = [];
+    readonly Dictionary<string, SigningIn> _signingIn = []; // apart from the connections: a chat does not wait for it
     readonly Lock _lock = new();
     readonly SemaphoreSlim _turn = new(1);
 
@@ -29,7 +36,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         if (await FindAsync(id) is not { On: true } server) return new(id, []);
         if (again) await CloseAsync(id);
         try { return new(id, [.. (await ConnectAsync(server)).Tools.Select(t => t.Info)]); }
-        catch (Exception ex) { return new(id, [], Why(server, ex)); }
+        catch (Exception ex) { return new(id, [], Why(server, ex), WantsSignIn(server, ex)); }
     }
 
     public async Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null)
@@ -55,14 +62,17 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         finally { if (over is not null) _ = CloseAsync(over); }
     }
 
-    async Task<Connected> OpenAsync(ToolServer server)
+    /// <param name="ask">Sends the user to the page where they sign in, and brings back what it says. Null: nobody is asked now.</param>
+    async Task<Connected> OpenAsync(ToolServer server, Func<AuthorizationCallbackContext, CancellationToken, Task<AuthorizationResult?>>? ask = null, CancellationToken stop = default)
     {
         await Task.Yield(); // not while others wait for the lock
+        var longest = ask is null ? Patience : ForUsers;
         IClientTransport transport = server.Address is { } address
-            ? new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(address), Name = server.Name, AdditionalHeaders = server.Secrets?.ToDictionary(), EnableStandaloneGetStream = false }, http, ownsHttpClient: false)
+            ? new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(address), Name = server.Name, AdditionalHeaders = server.Secrets?.ToDictionary(), EnableStandaloneGetStream = false, OAuth = Passes(server, ask) }, http, ownsHttpClient: false)
             : programs ? new StdioClientTransport(Start(server)) : throw new NotSupportedException("A browser cannot start programs. The desktop app can.");
-        using var patience = new CancellationTokenSource(Patience);
-        var client = await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "BrainSpawn", Version = typeof(McpTools).Assembly.GetName().Version?.ToString(3) ?? "0" }, InitializationTimeout = Patience }, cancellationToken: patience.Token);
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        patience.CancelAfter(longest);
+        var client = await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "BrainSpawn", Version = typeof(McpTools).Assembly.GetName().Version?.ToString(3) ?? "0" }, InitializationTimeout = longest }, cancellationToken: patience.Token);
         try
         {
             var (tools, taken) = (await client.ListToolsAsync(cancellationToken: patience.Token), new HashSet<string>());
@@ -71,6 +81,142 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         }
         catch { await client.DisposeAsync(); throw; }
     }
+
+    /// <summary>Null: it is asked without. The client would introduce itself to every server that says no, before anybody wants to sign in there.</summary>
+    ClientOAuthOptions? Passes(ToolServer server, Func<AuthorizationCallbackContext, CancellationToken, Task<AuthorizationResult?>>? ask) =>
+        back?.Address is not { } address || server.HasKey || ask is null && server.Pass is null ? null : new()
+        {
+            RedirectUri = address,
+            TokenCache = new PassOf(this, server, had: ask is null),
+            DynamicClientRegistration = new() { ClientName = "BrainSpawn", ClientUri = new Uri("https://github.com/LostBeard/BrainSpawn") },
+            AuthorizationCallbackHandler = ask ?? ((_, _) => throw new SignInException($"{server.Name} wants you to sign in again.")),
+        };
+
+    /// <summary>Another tab may have got the next one meanwhile, and one that was used already is worth nothing. So it is read each time.</summary>
+    sealed class PassOf(McpTools tools, ToolServer server, bool had) : ITokenCache
+    {
+        bool _had = had;
+
+        public async ValueTask<TokenContainer?> GetTokensAsync(CancellationToken stop) => _had && (await tools.FindAsync(server.Id))?.Pass is { Token: { } token } pass ? new()
+        {
+            AccessToken = token, TokenType = pass.Type ?? "Bearer", RefreshToken = pass.Refresh, ExpiresIn = pass.Lasts, ObtainedAt = pass.Since, Scope = pass.Scope,
+            ClientId = pass.Client, ClientSecret = pass.ClientSecret, TokenEndpointAuthMethod = pass.ClientMethod, AuthorizationServer = pass.Issuer,
+        } : null;
+
+        public async ValueTask StoreTokensAsync(TokenContainer tokens, CancellationToken stop)
+        {
+            await tools.KeepAsync(server, _had, new(tokens.AccessToken, tokens.TokenType, tokens.RefreshToken, tokens.ExpiresIn, tokens.ObtainedAt, tokens.Scope,
+                tokens.ClientId, tokens.ClientSecret, tokens.TokenEndpointAuthMethod, tokens.AuthorizationServer));
+            _had = true;
+        }
+    }
+
+    /// <param name="had">It is the next one. Then there has to be one: the user may have signed out.</param>
+    async Task KeepAsync(ToolServer server, bool had, Pass pass)
+    {
+        await _turn.WaitAsync();
+        try { if (await FindAsync(server.Id) is { } now && SameTarget(now, server) && !(had && now.Pass is null)) await store.SaveAsync(now with { Pass = pass }); }
+        finally { _turn.Release(); }
+    }
+
+    public async Task<SignInPage> SignInAsync(string id)
+    {
+        if (await FindAsync(id) is not { On: true, Address: not null } server) throw new ArgumentException("There is nothing to sign in to.");
+        if (back?.Address is null || server.HasKey) throw new ArgumentException($"{server.Name} is asked with the key in its headers. Take that out to sign in.");
+        var (page, stop) = (new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously), new CancellationTokenSource(ForUsers));
+        SigningIn? before;
+        SigningIn now;
+        lock (_lock)
+        {
+            _signingIn.Remove(id, out before);
+            _signingIn[id] = now = new(SignInAsync(server, page, stop.Token), stop);
+        }
+        before?.Stop.Cancel();
+        if (await Task.WhenAny(page.Task, now.Done) == page.Task) return new((await page.Task).AbsoluteUri);
+        try { await now.Done; }
+        catch (Exception ex)
+        {
+            log($"[tools] {server.Name}, signing in: {ex}");
+            throw new ArgumentException(WhyNot(server, ex));
+        }
+        return new((string?)null);
+    }
+
+    async Task SignInAsync(ToolServer server, TaskCompletionSource<Uri> page, CancellationToken stop)
+    {
+        var connected = await OpenAsync(server, (asked, over) => AskAsync(server, asked, page, over), stop);
+        Connection? over = null;
+        lock (_lock)
+        {
+            if (!stop.IsCancellationRequested)
+            {
+                _connections.Remove(server.Id, out over);
+                _connections[server.Id] = new(Task.FromResult(connected), Environment.TickCount64);
+                connected = null;
+            }
+        }
+        if (over is not null) await CloseAsync(over);
+        if (connected is null) return;
+        await connected.Client.DisposeAsync();
+        stop.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>The server says where the user signs in. It becomes a link that they press, so it has to be a website, and no less private than the server itself.</summary>
+    public static bool IsSafe(Uri page, Uri server) => page.Scheme == Uri.UriSchemeHttps || page.Scheme == Uri.UriSchemeHttp && server.Scheme == Uri.UriSchemeHttp;
+
+    async Task<AuthorizationResult?> AskAsync(ToolServer server, AuthorizationCallbackContext asked, TaskCompletionSource<Uri> page, CancellationToken stop)
+    {
+        var to = asked.AuthorizationUri;
+        if (!IsSafe(to, new Uri(server.Address!))) throw new SignInException($"{server.Name} names a page to sign in that is not safe to open.");
+        var answer = back!.WaitAsync(WayBack.Read(to.Query).GetValueOrDefault("state") ?? throw new SignInException($"{server.Name} cannot be signed in to safely."), stop);
+        page.TrySetResult(to);
+        var said = await answer;
+        if (said.GetValueOrDefault("error") is { } error)
+            throw new SignInException(error == "access_denied" ? $"{to.IdnHost} says that you did not agree." : $"{to.IdnHost} says: {About(said.GetValueOrDefault("error_description") ?? error)}");
+        return new AuthorizationResult { Code = said["code"], State = said["state"], Iss = said.GetValueOrDefault("iss") };
+    }
+
+    public async Task<ToolServerState> SignedInAsync(string id, CancellationToken stop = default)
+    {
+        SigningIn? waiting;
+        lock (_lock) _signingIn.TryGetValue(id, out waiting);
+        if (waiting is null || await FindAsync(id) is not { } server) return await LookAsync(id);
+        try { await waiting.Done.WaitAsync(stop); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; } // the page is gone, the user may still come back
+        catch (Exception ex)
+        {
+            log($"[tools] {server.Name}, signing in: {ex}");
+            return new(id, [], WhyNot(server, ex), SignIn: true);
+        }
+        finally { if (waiting.Done.IsCompleted) lock (_lock) if (_signingIn.GetValueOrDefault(id) == waiting) _signingIn.Remove(id); }
+        return await LookAsync(id);
+    }
+
+    public async Task SignOutAsync(string id)
+    {
+        await _turn.WaitAsync();
+        try { if (await FindAsync(id) is { Pass: not null } server) await store.SaveAsync(server with { Pass = null }); }
+        finally { _turn.Release(); }
+        await CloseAsync(id);
+    }
+
+    static T? Inside<T>(Exception? ex) where T : Exception
+    {
+        for (; ex is not null; ex = ex.InnerException) if (ex is T it) return it;
+        return null;
+    }
+
+    static bool IsNo(Exception ex) => Inside<HttpRequestException>(ex) is { StatusCode: System.Net.HttpStatusCode.Unauthorized };
+
+    bool WantsSignIn(ToolServer server, Exception ex) => back?.Address is not null && server is { Address: not null, HasKey: false } && (Inside<SignInException>(ex) is not null || IsNo(ex));
+
+    /// <summary>Why signing in did not work.</summary>
+    static string WhyNot(ToolServer server, Exception ex) => Inside<SignInException>(ex)?.Message ?? ex switch
+    {
+        OperationCanceledException or TimeoutException => $"Nobody has signed in to {server.Name}.",
+        _ when Inside<HttpRequestException>(ex) is { StatusCode: null } => Why(server, Inside<HttpRequestException>(ex)!),
+        _ => $"{server.Name} does not let BrainSpawn sign in. If it gives you a key, put that in: \"Change\", then \"Headers it needs\".",
+    };
 
     StdioClientTransportOptions Start(ToolServer server)
     {
@@ -120,6 +266,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         catch (Exception ex)
         {
             log($"[tools] {server.Name}, {tool ?? name}: {ex}");
+            if (connected is not null && WantsSignIn(server, ex)) Forget(server.Id, connected); // or its tools would look as if they were here
             if (ex is not IOException || connected is null) return new(Why(server, ex), Failed: true); // not tried again: it may have been done
             Forget(server.Id, connected); // it has ended, also when its client takes a moment to notice: the next call begins anew
             return new($"{server.Name} has ended: {ex.Message}", Failed: true);
@@ -141,9 +288,10 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         return text.ToString().Trim() is { Length: > 0 } some ? some : "Done.";
     }
 
-    static string Why(ToolServer server, Exception ex) => ex switch
+    static string Why(ToolServer server, Exception ex) => Inside<SignInException>(ex)?.Message ?? ex switch
     {
         OperationCanceledException or TimeoutException => $"{server.Name} did not answer in time.",
+        _ when !server.HasKey && IsNo(ex) => $"{server.Name} wants you to sign in, or a key.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden } => $"{server.Name} wants a key, or another one.",
         HttpRequestException { StatusCode: { } code } => $"{server.Name} answered {(int)code}. The address may be wrong: many end in /mcp.",
         HttpRequestException => $"{server.Name} cannot be reached at {server.Address}." + (OperatingSystem.IsBrowser() ? " Or it does not let websites ask it: then the desktop app can still use it." : ""),
@@ -180,7 +328,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
             var whole = good.WithSecretsOf(before is not null && SameTarget(before, good) ? before : null);
             if (good.Secrets?.Keys.FirstOrDefault(k => !whole.Secrets!.ContainsKey(k)) is { } empty)
                 throw new ArgumentException(before?.Secrets?.ContainsKey(empty) == true ? $"Give {empty} again: it would go to somebody else now." : $"{empty} has no value.");
-            await store.SaveAsync(whole);
+            await store.SaveAsync(whole with { Pass = before is not null && SameTarget(before, whole) && !whole.HasKey ? before.Pass : null }); // the page has not seen it
         }
         finally { _turn.Release(); }
         await CloseAsync(good.Id);
@@ -203,7 +351,13 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     Task CloseAsync(string id)
     {
         Connection? closing;
-        lock (_lock) _connections.Remove(id, out closing);
+        SigningIn? waiting;
+        lock (_lock)
+        {
+            _connections.Remove(id, out closing);
+            _signingIn.Remove(id, out waiting);
+        }
+        waiting?.Stop.Cancel();
         return closing is null ? Task.CompletedTask : CloseAsync(closing);
     }
 
@@ -227,7 +381,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     public async ValueTask DisposeAsync()
     {
         string[] all;
-        lock (_lock) all = [.. _connections.Keys];
+        lock (_lock) all = [.. _connections.Keys.Union(_signingIn.Keys)];
         await Task.WhenAll(all.Select(CloseAsync));
     }
 }

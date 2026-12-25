@@ -117,6 +117,7 @@ public sealed class AppServer : IAsyncDisposable
         app.MapAssistants(assistants.Assistants, coach);
         app.MapMemories(assistants.Memories, coach);
         app.MapTools(assistants.Tools);
+        app.MapWayBack(assistants.Back, new Uri(address + "/signed-in"));
         if (desktop is not null)
         {
             app.MapGet("/brain/desktop", () => desktop.State);

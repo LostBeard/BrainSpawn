@@ -28,7 +28,7 @@
     {
         <label>Address<input type="url" id="server-address" autocomplete="off" spellcheck="false" placeholder="https://example.com/mcp" value="@_address" @oninput="e => _address = Text(e)" /></label>
         <label>Headers it needs, one in a line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="Authorization: Bearer ..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
-        <p class="note">What an assistant asks there leaves this device.@(Servers.CanStartPrograms ? "" : " Programs on your own computer can lend their tools to BrainSpawn's Windows app.")</p>
+        <p class="note">Leave the headers empty when you sign in there with an account. What an assistant asks there leaves this device.@(Servers.CanStartPrograms ? "" : " Programs on your own computer can lend their tools to BrainSpawn's Windows app.")</p>
     }
     @if (Of.Secrets is { Count: > 0 }) { <p class="note">What you leave empty after a name stays as it is.</p> }
     @if (_problem is not null) { <p class="note" role="alert" id="server-problem">@_problem</p> }

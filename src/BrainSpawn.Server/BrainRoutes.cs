@@ -157,11 +157,35 @@ static class BrainRoutes
         app.MapPut("/brain/tools/servers", (ToolServer server) => TryAsync(async () => { await tools.SaveAsync(server); return Results.NoContent(); }));
         app.MapDelete("/brain/tools/servers", (string id) => TryAsync(async () => { await tools.RemoveAsync(id); return Results.NoContent(); }));
         app.MapPost("/brain/tools/servers/look", async (string id, bool? again) => Results.Json(await tools.LookAsync(id, again == true), BrainJson.Default.ToolServerState));
+        app.MapPost("/brain/tools/servers/signin", (string id) => TryAsync(async () => Results.Json(await tools.SignInAsync(id), BrainJson.Default.SignInPage)));
+        app.MapPost("/brain/tools/servers/signedin", async (string id, HttpContext context) =>
+        {
+            try { return Results.Json(await tools.SignedInAsync(id, context.RequestAborted), BrainJson.Default.ToolServerState); }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; } // the user went to another page
+        });
+        app.MapPost("/brain/tools/servers/signout", async (string id) => { await tools.SignOutAsync(id); return Results.NoContent(); });
         app.MapPost("/brain/tools", async (List<string>? only) => Results.Json([.. await tools.ListAsync(only)], BrainJson.Default.ListToolInfo));
         app.MapPost("/brain/tools/use", async (ToolCall call, HttpContext context) =>
         {
             try { return Results.Json(await tools.UseAsync(call.Name, call.Arguments, context.RequestAborted), BrainJson.Default.ToolResult); }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; } // the user pressed stop
+        });
+    }
+
+    /// <summary>
+    /// The user comes back here in their own browser, which has no key of this app. What they bring says for itself whether anybody waits for it: it holds a secret that only the page
+    /// they were sent to knows.
+    /// </summary>
+    public static void MapWayBack(this WebApplication app, WayBack back, Uri address)
+    {
+        back.Address = address;
+        app.MapGet(address.AbsolutePath, (HttpContext context) =>
+        {
+            var (title, text) = back.Arrived(context.Request.QueryString.Value ?? "") ? ("You can close this page", "BrainSpawn goes on by itself.") : ("Nobody waits for this any more", "It may have taken too long. Sign in once more in BrainSpawn, under Tools.");
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'";
+            return Results.Content($"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>BrainSpawn</title>"
+                + $"<style>:root {{ color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }} body {{ display: grid; place-content: center; min-height: 90vh; margin: 0; padding: 20px; text-align: center }}</style></head><body><h1>{title}</h1><p>{text}</p></body></html>", "text/html");
         });
     }
 

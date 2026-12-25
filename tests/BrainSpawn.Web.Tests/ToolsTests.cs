@@ -87,6 +87,67 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         }
     }
 
+    /// <summary>With real tabs: the user goes to the server's page, agrees there, and finds BrainSpawn as they left it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_user_signs_in_to_a_server_in_another_tab(bool phone)
+    {
+        var desk = Path.GetTempFileName();
+        await using var shop = await ToolsRig.ServeAsync(signIn: "yes", desk: desk);
+        await using var app = await AppRig.OpenAsync(site, "tools", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, kind, card) = (app.Page, phone ? "-phone" : "", app.Page.Locator("[data-server=Shop]"));
+        await page.Locator("#add-server").ClickAsync();
+        await page.Locator("#server-name").FillAsync("Shop");
+        await page.Locator("#server-address").FillAsync(shop.Address);
+        await page.Locator("#server-save").ClickAsync();
+        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("Shop wants you to sign in, or a key.", new() { Timeout = 30_000 });
+        await app.ShotAsync("tools-sign-in" + kind);
+        Assert.Equal("", await File.ReadAllTextAsync(desk)); // nobody has introduced themselves for the user
+
+        // They change their mind, first here and then there.
+        var (button, link) = (page.GetByRole(AriaRole.Button, new() { Name = "Sign in to Shop" }), page.Locator("#sign-in-page"));
+        await button.ClickAsync();
+        await Assertions.Expect(link).ToHaveTextAsync("Go to 127.0.0.1", new() { Timeout = 30_000 });
+        await app.ShotAsync("tools-sign-in-there" + kind);
+        await page.Locator("#sign-in-stop").ClickAsync();
+        await Assertions.Expect(button).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await button.ClickAsync();
+        await AnswerAsync("#refuse");
+        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("127.0.0.1 says that you did not agree.", new() { Timeout = 30_000 });
+
+        await button.ClickAsync();
+        var there = await AnswerAsync("#agree", close: false);
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        Assert.DoesNotContain("code=", there.Url);
+        await there.ReloadAsync(); // it is the app itself, and the answer is no longer in its address
+        await Assertions.Expect(there.Locator("#composer")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await there.CloseAsync();
+        await app.ShotAsync("tools-signed-in" + kind);
+
+        // It stays, until the user signs out.
+        await app.ReloadAsync();
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
+        Assert.Equal(1, (await File.ReadAllLinesAsync(desk)).Count(l => l == "signed in"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out of Shop" }).ClickAsync();
+        await Assertions.Expect(button).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out of Shop" })).ToHaveCountAsync(0);
+
+        // Who comes back when nobody waits is told so.
+        var late = await app.Context.NewPageAsync();
+        await late.GotoAsync(page.Url.Split('#')[0] + "?code=1&state=2");
+        await Assertions.Expect(late.Locator("#signed-in")).ToContainTextAsync("Nobody waits for this any more", new() { Timeout = 60_000 });
+
+        async Task<IPage> AnswerAsync(string what, bool close = true)
+        {
+            var other = await app.Context.RunAndWaitForPageAsync(() => link.ClickAsync(new() { Timeout = 30_000 }));
+            await other.Locator(what).ClickAsync();
+            await Assertions.Expect(other.Locator("#signed-in[data-brought=yes]")).ToContainTextAsync("You can close this tab", new() { Timeout = 60_000 });
+            if (close) await other.CloseAsync();
+            return other;
+        }
+    }
+
     /// <summary>The server is called like one of BrainSpawn's own tools. That must not matter anywhere.</summary>
     [Fact]
     public async Task What_cannot_be_reached_says_why_and_can_be_tried_again()

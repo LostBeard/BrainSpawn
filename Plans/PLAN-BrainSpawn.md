@@ -213,6 +213,11 @@ Open: pictures in chats, scanned pages, tables of Excel files, and a folder that
 
 - **MCP client** (new): Streamable HTTP everywhere; stdio servers on the desktop only, since a browser cannot start a process. A web page can also only reach servers that allow
   cross-origin calls. The UI says so per server, and a hive member can use the desktop's connections instead.
+- **Signing in** (OAuth 2.1, as the MCP specification has it): a server that wants it gets a *Sign in* button on the Tools page. The user's own browser opens the server's page, and comes back to the
+  desktop app at `/signed-in` on its own port, or to the web app in a second tab that hands the answer to the first. Nothing introduces itself to a server and no window opens before the user presses
+  the button, also not in the middle of a chat. What the server gives is kept beside the keys, renewed when it is over, never told to a page, and gone when the user signs out or changes the address.
+  Open: servers that take no new clients by themselves. They want a client ID that was agreed before, or one that is the address of a file on our website; that needs a release first. And servers that show their tools to
+  everybody and want somebody signed in only when one is used: the library signs in only where a server says no at the start.
 - **MCP server** (exists): `/mcp` offers our tools, images included, to other agents.
 - **Permissions:** ask / ask only for risky / automatic / full access, per assistant. Reading, writing, network and running code are separate grants.
 - Text that arrives through a tool is data. It cannot grant itself a permission.

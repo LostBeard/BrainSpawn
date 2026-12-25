@@ -76,6 +76,22 @@ public class LookTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(app.Page.Locator("main h1")).ToHaveTextAsync("Settings");
         app.AssertClean();
     }
+
+    /// <summary>On a phone a button that was tapped looks as if the mouse were still on it.</summary>
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public async Task A_button_can_be_read_with_the_mouse_on_it(ColorScheme scheme)
+    {
+        await using var app = await AppRig.OpenAsync(site, "tools", scheme, 1280, 860, false);
+        var button = app.Page.Locator("#add-server");
+        var before = await ColorAsync();
+        await button.HoverAsync();
+        await Task.Delay(400); // it may change slowly
+        Assert.Equal(before, await ColorAsync());
+
+        Task<string> ColorAsync() => button.EvaluateAsync<string>("b => { const s = getComputedStyle(b); return s.backgroundColor + ' under ' + s.color; }");
+    }
 }
 
 static class Contrast

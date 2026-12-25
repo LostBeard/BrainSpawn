@@ -133,6 +133,10 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
         await ReadAsync(_http.PostAsync($"brain/tools/servers/look?id={Uri.EscapeDataString(id)}&again={(again ? "true" : "false")}", null), BrainJson.Default.ToolServerState);
     async Task IToolServers.SaveAsync(ToolServer server) => await DoneAsync(_http.PutAsJsonAsync("brain/tools/servers", server, BrainJson.Default.ToolServer));
     async Task IToolServers.RemoveAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/tools/servers?id=" + Uri.EscapeDataString(id)));
+    async Task<SignInPage> IToolServers.SignInAsync(string id) => await ReadAsync(_http.PostAsync("brain/tools/servers/signin?id=" + Uri.EscapeDataString(id), null), BrainJson.Default.SignInPage);
+    async Task<ToolServerState> IToolServers.SignedInAsync(string id, CancellationToken stop) =>
+        await ReadAsync(_http.PostAsync("brain/tools/servers/signedin?id=" + Uri.EscapeDataString(id), null, stop), BrainJson.Default.ToolServerState);
+    async Task IToolServers.SignOutAsync(string id) => await DoneAsync(_http.PostAsync("brain/tools/servers/signout?id=" + Uri.EscapeDataString(id), null));
     async Task<IReadOnlyList<ToolInfo>> IToolBox.ListAsync(IReadOnlyCollection<string>? only) => await ReadAsync(_http.PostAsJsonAsync("brain/tools", only?.ToList()!, BrainJson.Default.ListString), BrainJson.Default.ListToolInfo);
     async Task<ToolResult> IToolBox.UseAsync(string name, string arguments, CancellationToken stop) =>
         await ReadAsync(_http.PostAsJsonAsync("brain/tools/use", new ToolCall(name, arguments), BrainJson.Default.ToolCall, stop), BrainJson.Default.ToolResult);

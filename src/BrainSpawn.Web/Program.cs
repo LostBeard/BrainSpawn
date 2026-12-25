@@ -4,6 +4,7 @@ using BrainSpawn.Web;
 using BrainSpawn.Web.Brain;
 using BrainSpawn.Web.Chat;
 using BrainSpawn.Web.Device;
+using BrainSpawn.Web.Pages;
 using BrainSpawn.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using SpawnDev.AI.Server;
@@ -14,7 +15,12 @@ using SpawnDev.SpawnJS.WebWorkers;
 
 // The same program runs in the page and in every worker; root components only render in the page.
 var builder = SpawnJSAppBuilder.CreateDefault(args, out var JS);
-builder.RootComponents.Add<App>("#app");
+if (JS.IsWindow && TabWayBack.Take(JS) is { } answer)
+{
+    SignedIn.Query = answer;
+    builder.RootComponents.Add<SignedIn>("#app");
+}
+else builder.RootComponents.Add<App>("#app");
 builder.Services.AddRazorRenderer();
 builder.Services.AddWebWorkerService();
 builder.Services.AddSingleton<LocalStore>();
@@ -46,14 +52,22 @@ builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredS
 builder.Services.AddSingleton<AssistantList>();
 builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserMemories());
 builder.Services.AddSingleton<MemoryBook>();
+builder.Services.AddSingleton<WayBack>();
+builder.Services.AddSingleton<TabWayBack>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop
-    ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine));
+    ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine, WayBackHere(services)));
 builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>()), services.GetRequiredService<IToolServers>()));
 builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();
 builder.Services.AddSingleton<Dictation>();
+
+static WayBack WayBackHere(IServiceProvider services)
+{
+    services.GetRequiredService<TabWayBack>(); // listens from now on
+    return services.GetRequiredService<WayBack>();
+}
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 await builder.Build().RunAsync();
