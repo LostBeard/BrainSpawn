@@ -525,19 +525,22 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         for (var i = 0; i < 21; i++) await page.Keyboard.PressAsync("ArrowRight"); // half a turn
         await Task.Delay(500);
         await app.ShotAsync("library-mushroom-back");
-        List<byte[]> files = [];
-        foreach (var card in new[] { cards.Last, cards.First })
-        {
-            var download = await page.RunAndWaitForDownloadAsync(() => card.GetByLabel("Save as a file").ClickAsync());
-            using var copy = new MemoryStream();
-            await using (var stream = await download.CreateReadStreamAsync()) await stream.CopyToAsync(copy);
-            files.Add(copy.ToArray());
-        }
-        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await File.WriteAllBytesAsync(Path.Combine(folder, "mushroom.glb"), files[0]);
-        output.WriteLine($"{files[0].Length:N0} and {files[1].Length:N0} bytes, {(files[0].AsSpan().SequenceEqual(files[1]) ? "the same" : "not the same")}");
+        // From the page itself: what a browser on another computer downloads stays there.
+        var files = (await page.EvaluateAsync<string[]>("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('made-files'), files = [];
+                for await (const [name, file] of folder.entries()) if (name.endsWith('.glb')) files.push(await file.getFile());
+                files.sort((a, b) => a.lastModified - b.lastModified);
+                return await Promise.all(files.map(file => new Promise(done => { const reader = new FileReader(); reader.onload = () => done(reader.result.split(',')[1]); reader.readAsDataURL(file); })));
+            }
+            """)).Select(Convert.FromBase64String).ToList();
+        Assert.Equal(2, files.Count);
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) foreach (var (file, i) in files.Select((f, i) => (f, i + 1))) await File.WriteAllBytesAsync(Path.Combine(folder, $"mushroom-{i}.glb"), file);
+        var (one, two) = (Outline.Of(files[0]), Outline.Of(files[1]));
+        output.WriteLine($"{files[0].Length:N0} and {files[1].Length:N0} bytes{(files[0].AsSpan().SequenceEqual(files[1]) ? ", the same" : "")}; {one.Triangles:N0} and {two.Triangles:N0} triangles; widths of 0 to {one.Widths.Max():0.000}, at most {one.From(two):0.0000} apart");
         Assert.Equal("glTF"u8.ToArray(), files[0][..4]);
         Assert.InRange(int.Parse((await view.GetAttributeAsync("data-triangles"))!), 10_000, 165_000);
-        Assert.Equal(files[0], files[1]);
+        Assert.InRange(one.From(two), 0, 0.03f); // with the same seed. The files are not the same: 6,591,640 and 6,584,448 bytes on 24 December 2026
         app.AssertClean();
     }
 

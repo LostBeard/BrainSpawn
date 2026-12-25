@@ -215,7 +215,8 @@ Steps:
      to another device of the hive the same way, and is not kept there.
    - Other programs do not get these voices (`/v1/audio/speech` knows the 28 natural ones). Every sound file of the library says in itself that it was made by AI.
    - After each part Whisper hears what was said, if it is there, and a part with wrong words is said again: with some seeds the model says others.
-8. **3D** from a picture or from words: TRELLIS.2 in ML (`Trellis2ImageTo3D`, MIT; 10 GB; 3 GB peak on CUDA and 40 s on an RTX 4070, 148 s in Chrome there). It gives a GLB file with its colours.
+8. **3D** from a picture or from words: TRELLIS.2 in ML (`Trellis2ImageTo3D`; 11 GB with what it needs; 3 GB peak on CUDA and 40 s on an RTX 4070, 148 s in Chrome there). It gives a GLB file with its
+   colours. TRELLIS.2 itself is MIT, the model that looks at the picture has the DINOv3 licence, and the one that cuts out the object (RMBG-1.4) is not for commercial use: the page shows the terms.
 
 PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
 BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
@@ -394,6 +395,16 @@ the next visit. The AI libraries are only added once there are reports from real
 Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
 BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
 and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.
+
+### Where step 8 (3D objects) stands, 2026-12-24
+
+- **It works in the app**, branch `objects`, with SpawnDev.AI `worf/3d` (packages `1.5.6-local.worf31`). In Chrome on a Mac with 16 GB (WebGPU, BrowserStack) an object takes 12 to 13 minutes: rough
+  shape 288 s, surface 270 to 290 s, colouring 160 to 173 s, the rest a few seconds. It has 149,250 triangles and 7 MB. The 11 GB are there after 2 to 16 minutes.
+- **The same seed gives nearly the same object, not the same file** (6,591,640 and 6,584,448 bytes on that Mac). The page says so.
+- What the cut-out leaves of a shadow becomes a plate under the object. SpawnDev.AI clears what is fainter than 26 of 255: the mushroom of the second run stands free.
+- The view in the library is three.js, vendored, with its own light and shadow. It turns with the pointer, the wheel and the arrow keys.
+- **Not checked:** the desktop app with the real model (it needs a chip with more than this PC's 2 GB), and Safari.
+- Open: from words in one step (today: draw a picture first, then make the object from it), other formats than GLB, a preview while it is made.
 
 ### Where step 7 (own voices) stands, 2026-12-24
 

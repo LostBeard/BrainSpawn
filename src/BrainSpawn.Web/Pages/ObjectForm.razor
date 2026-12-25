@@ -25,7 +25,7 @@ else if (Brain.Looked && Sculptor is null)
         <summary>The same object again</summary>
         <label>Seed
             <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
-            <span class="note">Each object in the library shows its seed. With the same seed and picture the same object is made.</span>
+            <span class="note">Each object in the library shows its seed. With the same seed and picture the object comes out nearly the same.</span>
         </label>
     </details>
     @if (Brain.NameOf(Sculptor?.On) is { } there) { <p class="note" id="create-where">@there makes it. The object is kept on this device.</p> }
