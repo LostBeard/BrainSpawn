@@ -32,7 +32,7 @@ public sealed record ChatGroup(List<string> Members, string About = "");
 
 /// <summary>A file that the user has added to a chat. Its text is in the <see cref="FileShelf"/>.</summary>
 /// <param name="Cut">There was more in it than is kept.</param>
-public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = false);
+public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = false, bool Sheets = false);
 
 /// <param name="Messages">In the order they were written, with every version.</param>
 /// <param name="Last">The last message shown. Null: the last of the list.</param>

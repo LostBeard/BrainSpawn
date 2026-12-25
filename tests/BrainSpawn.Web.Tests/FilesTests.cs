@@ -217,6 +217,65 @@ public class FilesTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>As Excel writes it: the words in a list of their own, dates and money as bare numbers with a format.</summary>
+    static byte[] Workbook(int customers)
+    {
+        const string Links = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var words = new List<string> { "Rent of the shop", "Customers of the year", "Name", "Since", "Boxes", "Paid" };
+        var rows = new StringBuilder("<row r=\"1\"><c r=\"A1\" t=\"s\"><v>1</v></c></row><row r=\"3\"><c r=\"A3\" t=\"s\"><v>2</v></c><c r=\"B3\" t=\"s\"><v>3</v></c><c r=\"C3\" t=\"s\"><v>4</v></c><c r=\"D3\" t=\"s\"><v>5</v></c></row>");
+        for (var i = 1; i <= customers; i++)
+        {
+            rows.Append($"<row r=\"{i + 3}\"><c r=\"A{i + 3}\" t=\"s\"><v>{words.Count}</v></c><c r=\"B{i + 3}\" s=\"1\"><v>{46000 + i}</v></c><c r=\"C{i + 3}\"><v>{i * 7}</v></c><c r=\"D{i + 3}\" s=\"2\"><f>C{i + 3}*12.5</f><v>{i * 87.5}</v></c></row>");
+            words.Add(i == 150 ? "Zebra & Sons" : $"Customer {i}");
+        }
+        return Zip(("[Content_Types].xml", "<Types/>"),
+            ("xl/workbook.xml", $"<workbook xmlns:r=\"{Links}\"><sheets><sheet name=\"Costs\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Old prices\" sheetId=\"2\" state=\"hidden\" r:id=\"rId2\"/><sheet name=\"Customers\" sheetId=\"3\" r:id=\"rId3\"/></sheets></workbook>"),
+            ("xl/_rels/workbook.xml.rels", "<Relationships>" + string.Concat(new[] { "worksheets/sheet1", "worksheets/sheet2", "worksheets/sheet3", "styles", "sharedStrings" }.Select((part, i) => $"<Relationship Id=\"rId{i + 1}\" Type=\"{Links}/{(i < 3 ? "worksheet" : part)}\" Target=\"{part}.xml\"/>")) + "</Relationships>"),
+            ("xl/styles.xml", "<styleSheet><numFmts><numFmt numFmtId=\"164\" formatCode=\"#,##0.00\\ &quot;€&quot;\"/></numFmts><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"164\"/></cellXfs></styleSheet>"),
+            ("xl/sharedStrings.xml", "<sst>" + string.Concat(words.Select(w => $"<si><t>{System.Net.WebUtility.HtmlEncode(w)}</t></si>")) + "</sst>"),
+            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" s=\"2\"><v>900</v></c></row></sheetData></worksheet>"),
+            ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>"),
+            ("xl/worksheets/sheet3.xml", $"<worksheet><sheetData>{rows}</sheetData></worksheet>"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_question_about_a_table_brings_its_rows_and_the_titles_of_the_columns(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone);
+        var page = app.Page;
+        await ToyAsync(page);
+        await page.Locator("#add-files").SetInputFilesAsync(
+        [
+            Of("shop.xlsx", Workbook(300)),
+            Of("list.ods", Zip(("mimetype", "application/vnd.oasis.opendocument.spreadsheet"), ("content.xml", "<office:document-content><office:body><office:spreadsheet><table:table table:name=\"Tasks\"><table:table-row><table:table-cell><text:p>Paint</text:p></table:table-cell>"
+                + "<table:table-cell office:value-type=\"date\" office:date-value=\"2026-12-25\"><text:p>25.12.26</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"))),
+        ]);
+        await Assertions.Expect(Chips(page)).ToHaveTextAsync(["shop.xlsx", "list.ods"], new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("[data-file='shop.xlsx'] .note")).ToHaveTextAsync("2 sheets"); // and nothing of the hidden one
+        await Assertions.Expect(page.Locator("[data-file='list.ods'] .note")).ToHaveCountAsync(0);
+        await AskAsync(page, "How many boxes did Zebra take?");
+        var read = page.Locator(".message.user .from-file").Filter(new() { HasText = "shop.xlsx" });
+        await Assertions.Expect(read.Locator("summary")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Read (a part|\\d+ parts) of shop.xlsx, sheet Customers$"));
+        await read.Locator("summary").ClickAsync();
+        foreach (var words in new[] { "Name | Since | Boxes | Paid", "Zebra & Sons | 2026-05-08 | 1050 | 13125.00 €" }) await Assertions.Expect(read.Locator(".prose")).ToContainTextAsync(words);
+        await read.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("files-table" + (phone ? "-phone" : ""));
+        var kept = await KeptAsync(page);
+        Assert.Equal("Rent of the shop | 900.00 €", kept["shop.xlsx"][0]);
+        Assert.Equal(302, kept["shop.xlsx"][1].Split('\n').Length);
+        Assert.Equal(["Paint | 2026-12-25"], kept["list.ods"]);
+
+        // From the device again, after a reload.
+        await app.ReloadAsync();
+        await page.Locator(".chats .item a").First.DispatchEventAsync("click"); // on a phone the list is out of sight
+        await Assertions.Expect(page.Locator("[data-file='shop.xlsx'] .note")).ToHaveTextAsync("2 sheets");
+        await AskAsync(page, "And Customer 77?");
+        await Assertions.Expect(page.Locator(".message.user .from-file").Filter(new() { HasText = "shop.xlsx" }).Last.Locator("summary")).ToContainTextAsync("sheet Customers");
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task What_cannot_be_read_is_said()
     {
@@ -226,12 +285,13 @@ public class FilesTests(Site site) : IClassFixture<Site>
             + $"4 0 obj<</Filter/Standard/V 1/R 2/P -4/O<{new string('a', 64)}>/U<{new string('b', 64)}>>>endobj\ntrailer<</Root 1 0 R/Encrypt 4 0 R/ID[<00><00>]/Size 5>>\n%%EOF";
         (FilePayload File, string Says)[] files =
         [
-            (Of("table.xlsx", Zip(("xl/workbook.xml", "<workbook/>"))), "Save the table as CSV"),
+            (Of("nothing.xlsx", Zip(("xl/workbook.xml", "<workbook/>"))), "It is empty."),
+            (Of("table.xlsb", Zip(("xl/workbook.bin", "?"))), "Save it as XLSX"),
             (Of("things.zip", Zip(("a.txt", "a"))), "This is a ZIP file."),
             (Of("photo.jpg", [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 74, 70, 73, 70, 0]), "This is none of them."),
             (Of("empty.txt", ""), "It is empty."),
             (Of("half.docx", Zip(("word/document.xml", "<w:t>Text</w:t>"))[..60]), "The file is damaged, or it has a password."),
-            (Of("old.doc", [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), "Save it as DOCX or PDF"),
+            (Of("old.doc", [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), "Save it as DOCX, XLSX or PDF"),
             (Of("scan.pdf", await PdfAsync("<div style='width:200px;height:200px;background:teal'></div>")), "A scanned page is a picture"),
             (Of("locked.pdf", locked), "It has a password."),
             (Of("broken.pdf", "%PDF-1.7\nnothing of the kind"), "It is damaged, or no real PDF file."),

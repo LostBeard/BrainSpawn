@@ -17,7 +17,7 @@ SpawnGen on 2026-12-23.
 | Thinking shown and switchable, effort levels | yes: "Think first" beside the model, on every API route too; the models here know no levels | M1 |
 | Formulas in answers (LaTeX) | yes, drawn by the browser (MathML); what is not known is shown as it is written | M1 |
 | Automatic sampling defaults per model, presets | part: the model's own parameters on the Ollama routes; instructions, choice of words and length in the chat settings, kept under names as presets | M1 |
-| Pictures, audio, PDF and DOCX in chat | PDF, DOCX, ODT, PPTX and text: yes, with the passages that each question used. Pictures and audio: part, ML has Gemma 4 with both, the chat API is text only | M1 pictures |
+| Pictures, audio, PDF and DOCX in chat | PDF, DOCX, XLSX, PPTX, OpenDocument and text: yes, with the passages that each question used. Pictures and audio: part, ML has Gemma 4 with both, the chat API is text only | M1 pictures |
 | Several models loaded at once | yes: `ModelResidency` | M1 |
 | Repair of malformed tool calls | part: several call formats parsed | M2 |
 | Compare models side by side | yes | M5 |

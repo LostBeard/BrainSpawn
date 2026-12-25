@@ -92,6 +92,9 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.Equal("Read 3 parts of a.pdf, pages 2, 7 and 8", new FileRead("1", "a.pdf", "", [1, 2, 3], [2, 7, 8]).InShort());
         Assert.Equal("Read 9 parts of a.pdf, from page 1 to 9", new FileRead("1", "a.pdf", "", [.. Enumerable.Range(0, 9)], [.. Enumerable.Range(1, 9)]).InShort());
         Assert.Equal("Read 2 parts of a.txt", new FileRead("1", "a.txt", "", [1, 2]).InShort());
+        Assert.Equal("Read a part of a.xlsx, sheet Costs", new FileRead("1", "a.xlsx", "", [1], [2], ["Costs"]).InShort());
+        Assert.Equal("Read 3 parts of a.xlsx, sheets Costs and Rent", new FileRead("1", "a.xlsx", "", [1, 2, 3], [2, 3], ["Costs", "Rent"]).InShort());
+        Assert.Equal("Read 5 parts of a.xlsx, from 5 sheets", new FileRead("1", "a.xlsx", "", [1, 2, 3, 4, 5], [1, 2, 3, 4, 5], ["A", "B", "C", "D", "E"]).InShort());
         Assert.Contains("zebras", first[2].Text);
         Assert.Null(first[2].Pages); // it has none
 
@@ -105,6 +108,37 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.All(FileRead.For(files, ["Where are the zebras?"], 100_000, []), r => Assert.Null(r.Places));
         foreach (var room in new[] { -500, 0, 40, 200, 700 }) Assert.InRange(FileRead.For(files, ["Where are the zebras?"], room, []).Sum(r => Gist.Tokens(r.Text)), 0, Math.Max(0, room));
         Assert.Empty(FileRead.For([File("empty", "")], ["What is this?"], 1300, []));
+    }
+
+    /// <summary>What stands in the middle of a long table says little without the titles of its columns.</summary>
+    [Fact]
+    public void Parts_of_a_table_come_with_the_titles_of_its_columns()
+    {
+        string Table(string titles, string between) => titles + "\n" + string.Join('\n', Enumerable.Range(1, 300).Select(i => string.Join(between, $"Customer{i}", $"Town{i}", $"{i * 7}")));
+        var file = new TextFile("1", "sales.xlsx", ["Notes\nNothing here", "Sales of the year\n" + Table("Name | Town | Boxes", " | ")], Sheets: ["Notes", "Sales"]);
+        var passages = new Passages(file.Pages, file.HasTables);
+        var read = Assert.Single(FileRead.For([(file, passages)], ["How many boxes did Customer200 take?"], 400, []));
+        Assert.StartsWith("The user has added the file \"sales.xlsx\" with 2 sheets. It is long. These parts of it fit best to what the user writes:\n\n[Sheet \"Sales\"]\n", read.Text);
+        Assert.Contains("Customer200 | Town200 | 1400\n", read.Text);
+        Assert.Equal(2, read.Text.Split("Name | Town | Boxes\n").Length); // once, however many parts there are
+        Assert.True(read.Text.IndexOf("Boxes", StringComparison.Ordinal) < read.Text.IndexOf("Customer200", StringComparison.Ordinal));
+        Assert.InRange(Gist.Tokens(read.Text), 100, 400);
+        Assert.Equal(["Sales"], read.Sheets);
+        // The part with the titles has them already.
+        Assert.Null(passages.All[1].Titles);
+        Assert.All(passages.All.Skip(2), p => Assert.Equal("Name | Town | Boxes", p.Titles));
+
+        // CSV files have no other sign of it than their name.
+        foreach (var (name, between, shown) in new[] { ("a.csv", ",", ","), ("a.CSV", ";", ";"), ("a.tsv", "\t", " | ") })
+        {
+            file = new("2", name, [Table(string.Join(between, "Name", "Town", "Boxes"), between)]);
+            read = Assert.Single(FileRead.For([(file, new(file.Pages, file.HasTables))], ["Customer200"], 400, []));
+            Assert.Contains($"writes:\n\nName{shown}Town{shown}Boxes\n...\n", read.Text);
+            Assert.Contains($"Customer200{shown}Town200{shown}1400", read.Text);
+        }
+        Assert.All(new Passages(["Dear Zo\u00EB,\n" + Table("Hello", ", ")]).All, p => Assert.Null(p.Titles)); // a letter
+        Assert.All(new Passages([Table("1 | 2 | 3", " | ")], tables: true).All, p => Assert.Null(p.Titles)); // no titles there
+        Assert.Equal("Item | 2025 | 2026", new Passages(["Item | 2025 | 2026\n" + Table("a | 1 | 2", " | ")], tables: true).All[^1].Titles);
     }
 
     [Fact]

@@ -101,6 +101,17 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   not hidden.
   Done for Hugging Face (`HubSearch`, on the library's `HuggingFaceModels`): results that do not chat and files in formats the engine cannot read are left out and counted. The library is asked which
   formats those are (`FusedDequantMatMul.Accepts`), because each version reads more: 5.8.62 refuses Q5_K, and with it Q4_K_S. Still open: models behind an account, the Ollama registry.
+- **More models, and easier to install (TJ, 2026-12-25):** version 0.2.1 has five fixed models and no search. Wanted: a longer list of checked ones, a search with the versions (quantizations) of each model, and for each
+  a sign whether it works with our engine and how well it fits the device. To do, in this order:
+  1. Models can be looked through without a word to search for: the checked ones by size, then the most downloaded on Hugging Face, with filters (works here, fits, thinks, uses tools, reads pictures).
+  2. One sign for "works": *checked*, *should work, not tried*, *not supported*. Not supported kinds cannot be downloaded: the library builds something for a kind it does not know, and the answers can be nonsense. ML will say
+     it from the header alone (Tuvok); until then our own list: checked are qwen2, qwen3, llama, gemma3 (270M), qwen35 (0.8B), lfm2 (1.2B) and gemma4 12B (slow); mistral is not tried; phi, gemma2, granite, deepseek2, qwen3moe
+     and the rest are not to be offered.
+  3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
+     header alone), which comes with ML's next version.
+  4. With ML's next version: Qwen4 35B-A3B (UD-Q2_K_XL, 27.7 GB: answers right on an RTX 2060 with 12 GB, 35 to 46 ms a token on the desktop and 110 to 127 in Chrome; Apple M6 with 16 GB 68 to 71; not on phones), Gemma 4 E2B and
+     E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI cannot open yet (Data), and the page has to be cross-origin isolated.
+  5. Models behind an account, and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
   Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.
@@ -197,7 +208,11 @@ The user adds a file with the paper clip or drops it on the page, and asks about
 
 - **Read in the page**, in the desktop app too, and never by the engine's process: a damaged file can harm only the page. PDF goes to Mozilla's pdf.js (Apache-2.0, vendored in `wwwroot/pdfjs`, 1.9 MB and
   loaded with the first PDF file). DOCX, ODT, ODP and PPTX are ZIP files with XML: the browser unpacks the one part with the text, in pieces, and `OfficeText` takes the text out of it. Plain text of
-  every kind is UTF-8, UTF-16 or, from older programs, Windows-1252. What cannot be read says why: a scan, a password, an Excel file (save it as CSV), a file of Word 2003 and before.
+  every kind is UTF-8, UTF-16 or, from older programs, Windows-1252. What cannot be read says why: a scan, a password, a file of Word or Excel 2003 and before, XLSB.
+- **Tables** (XLSX, XLSM and ODS, `SheetText`): each sheet is a page, a row is a line with " | " between the cells. In an Excel file the 25th of December 2026 is 46381 and 19 % is 0.19, so `NumberFormat` shows numbers as the
+  table does, with their currency or unit, and dates as 2026-12-25, which cannot be mistaken. Of a formula it takes what was worked out when the file was saved. Hidden sheets, remarks and charts are left out. Parts from the middle of a table
+  come with the titles of its columns, of CSV files, too: "Miller | 43" says little alone. Checked with the 368 files of Apache POI's tests (2026-12-25): all 343 that a plain XML reader can open have every cell, and the others,
+  damaged on purpose, do no harm. It does not add up columns of a long table: a model sees only parts of it. That needs a tool that works on the whole table (M6, with the sandbox).
 - **A short file is read as a whole**, once. Of a longer one each question gets the passages that share the most telling words with it (`Passages`, BM25 over passages of about 700 characters, with word
   beginnings, so that "invoice" finds "invoices"). No other model is needed for that, and it works in every language. The questions before help a little, for "And how much is that?". When nothing fits, as
   with "What is this about?", it gets the beginning and passages from everywhere.
@@ -212,7 +227,7 @@ Measured on this plan as it was on 2026-12-25 (`tests/texts/plan.md`, 78 passage
 itself?", because the text says Velopack and Setup there. An embedding model would find that; it is a second model in a memory that is small already, so it waits until somebody misses it. Qwen3 0.6B then
 answers 4 of 6 such questions right, and none of them without the file, in 8 to 20 s each on a GeForce 940MX. The two others are its own mistakes or missing passages, and what it read is there to check.
 
-Open: pictures in chats, scanned pages, tables of Excel files, and a folder that several chats share (M6).
+Open: pictures in chats, scanned pages, a tool that works something out from a whole table, and a folder that several chats share (M6).
 
 ## Tools and MCP
 

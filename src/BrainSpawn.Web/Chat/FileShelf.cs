@@ -12,9 +12,9 @@ public sealed class FileShelf
     /// <summary>Takes it in without saving it: a chat that nothing is written in leaves nothing behind.</summary>
     public async Task<AddedFile> AddAsync(TextFile file)
     {
-        _open[file.Id] = (file, await Passages.OfAsync(file.Pages, PauseAsync));
+        _open[file.Id] = (file, await Passages.OfAsync(file.Pages, PauseAsync, file.HasTables));
         _unsaved.Add(file.Id);
-        return new(file.Id, file.Name, file.Pages.Count, file.Cut);
+        return new(file.Id, file.Name, file.Pages.Count, file.Cut, file.Sheets is not null);
     }
 
     static Task PauseAsync() => Task.Delay(1);
@@ -39,7 +39,7 @@ public sealed class FileShelf
                 try { saved = await _files.ReadAsync(file.Id); }
                 catch (System.Text.Json.JsonException) { saved = null; }
                 if (saved is null) throw new IOException($"{file.Name} is not on this device any more. Take it out of this chat, and add it again.");
-                _open[file.Id] = open = (saved, await Passages.OfAsync(saved.Pages, PauseAsync));
+                _open[file.Id] = open = (saved, await Passages.OfAsync(saved.Pages, PauseAsync, saved.HasTables));
             }
             all.Add(open);
         }

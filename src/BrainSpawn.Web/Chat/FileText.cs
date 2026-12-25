@@ -21,18 +21,19 @@ public static class FileText
     public static async Task<TextFile> ReadAsync(SpawnJSRuntime js, File file, Action<int, int> progress)
     {
         List<string> pages;
+        List<string>? sheets = null;
         bool cut;
         try
         {
             var head = await BytesAsync(file, 0, Head);
-            (pages, cut) = head.AsSpan(0, Math.Min(head.Length, 1024)).IndexOf("%PDF-"u8) >= 0 ? await PdfAsync(js, file, progress)
-                : head.AsSpan().StartsWith("PK\u0003\u0004"u8) ? await OfficeAsync(file)
-                : head.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? throw new IOException("It is a file of an old office program. Save it as DOCX or PDF there, and add that.")
+            if (head.AsSpan().StartsWith("PK\u0003\u0004"u8)) (pages, cut, sheets) = await OfficeAsync(file);
+            else (pages, cut) = head.AsSpan(0, Math.Min(head.Length, 1024)).IndexOf("%PDF-"u8) >= 0 ? await PdfAsync(js, file, progress)
+                : head.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? throw new IOException("It has a password, or an old office program made it. Save it as DOCX, XLSX or PDF without a password, and add that.")
                 : await PlainAsync(file, head);
         }
         catch (JSException ex) { throw new IOException("The browser could not read it: " + ex.Message, ex); }
         if (pages.TrueForAll(string.IsNullOrWhiteSpace)) throw new IOException(pages.Count > 0 && file.Size > 0 ? "There is no text in it. A scanned page is a picture, which BrainSpawn cannot read yet." : "It is empty.");
-        return new(Guid.NewGuid().ToString("N"), file.Name, pages, cut);
+        return new(Guid.NewGuid().ToString("N"), file.Name, pages, cut, sheets);
     }
 
     static async Task<byte[]> BytesAsync(Blob file, long from, long to)
@@ -47,7 +48,7 @@ public static class FileText
     {
         const long Most = TextFile.Longest * 3L; // bytes, in most languages
         var wide = head is [0xFF, 0xFE, ..] ? "utf-16le" : head is [0xFE, 0xFF, ..] ? "utf-16be" : null;
-        if (wide is null && head.Contains((byte)0)) throw new IOException("BrainSpawn reads PDF, Word, OpenDocument and PowerPoint files, and all kinds of plain text. This is none of them.");
+        if (wide is null && head.Contains((byte)0)) throw new IOException("BrainSpawn reads PDF, Word, Excel, PowerPoint and OpenDocument files, and all kinds of plain text. This is none of them.");
         using var part = file.Slice(0, Math.Min(file.Size, Most));
         var text = wide is null ? await part.TextAsString() ?? "" : await AsAsync(wide);
         if (wide is null && text.AsSpan(0, Math.Min(text.Length, 200_000)).Contains('\uFFFD')) text = await AsAsync("windows-1252"); // from an older program
@@ -64,23 +65,52 @@ public static class FileText
 
     // ------------------------------------------------------------------ office files
 
-    static async Task<(List<string>, bool)> OfficeAsync(File file)
+    static async Task<(List<string> Pages, bool Cut, List<string>? Sheets)> OfficeAsync(File file)
     {
         var entries = await EntriesAsync(file);
-        if (entries.ContainsKey("xl/workbook.xml")) throw new IOException("BrainSpawn does not read Excel files yet. Save the table as CSV, and add that.");
+        var tables = new SheetText();
+        if (SheetText.IsExcel(entries.Keys))
+        {
+            foreach (var (part, into, most) in tables.Excel(entries.Keys)) await UnpackAsync(file, entries[part], into, most);
+            return (tables.Pages, tables.Cut, tables.Names);
+        }
+        if (entries.ContainsKey("xl/workbook.bin")) throw new IOException("BrainSpawn cannot read this kind of Excel file. Save it as XLSX, and add that.");
         var parts = OfficeText.PartsOf(entries.Keys);
         if (parts.Count == 0) throw new IOException("This is a ZIP file. Unpack it, and add the files that matter.");
+        if (parts is ["content.xml"] && await IsOpenTableAsync(file, entries))
+        {
+            await UnpackAsync(file, entries["content.xml"], tables.OpenDocument(), TextFile.Longest);
+            tables.End();
+            return (tables.Pages, tables.Cut, tables.Names);
+        }
         var (pages, letters) = (new List<string>(), 0);
         foreach (var name in parts)
         {
             var text = new OfficeText();
-            var whole = await UnpackAsync(file, entries[name], text, TextFile.Longest - letters);
+            await UnpackAsync(file, entries[name], text, TextFile.Longest - letters);
             if (name.StartsWith("word/", StringComparison.Ordinal) && pages.Count > 0) pages[^1] += "\n\n" + string.Join('\n', text.End()); // footnotes are no page of their own
             else pages.AddRange(text.End());
-            if (!whole) return (pages, true);
+            if (text.Stopped) return (pages, true, null);
             letters += text.Length;
         }
-        return (pages, false);
+        return (pages, false, null);
+    }
+
+    /// <summary>An OpenDocument file says in the part "mimetype" what it is.</summary>
+    static async Task<bool> IsOpenTableAsync(File file, Dictionary<string, Entry> entries)
+    {
+        var kind = new KindXml();
+        await UnpackAsync(file, entries["mimetype"], kind, 200);
+        return kind.Said.Contains("opendocument.spreadsheet", StringComparison.Ordinal);
+    }
+
+    sealed class KindXml : OfficeXml
+    {
+        public string Said { get; private set; } = "";
+        public override int Length => Said.Length;
+        protected override bool Takes => true;
+        protected override void Text(string text) => Said += text;
+        protected override void Mark(ReadOnlySpan<char> name, ReadOnlySpan<char> mark, bool closes, bool empty) { }
     }
 
     sealed record Entry(int Method, long Packed, long Size, long At);
@@ -95,22 +125,22 @@ public static class FileText
         var (length, from) = (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 12)), BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 16)));
         if (length > 16 << 20 || from + (long)length > size) throw Damaged();
         var list = await BytesAsync(file, from, from + (long)length);
-        var entries = new Dictionary<string, Entry>();
+        var entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase); // as office programs take the names
         for (var at = 0; at + 46 <= list.Length && list.AsSpan(at).StartsWith("PK\u0001\u0002"u8);)
         {
             int Short(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(list.AsSpan(at + offset));
             long Long(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(list.AsSpan(at + offset));
             var name = Short(28);
             if (at + 46 + name > list.Length) throw Damaged();
-            entries[Encoding.UTF8.GetString(list, at + 46, name)] = new(Short(10), Long(20), Long(24), Long(42));
+            entries[Encoding.UTF8.GetString(list, at + 46, name).Replace('\\', '/')] = new(Short(10), Long(20), Long(24), Long(42));
             at += 46 + name + Short(30) + Short(32);
         }
         return entries;
     }
 
     /// <summary>Piece by piece: the XML is many times as large as the text in it.</summary>
-    /// <returns>False: there is more than <paramref name="most"/> characters of text in it.</returns>
-    static async Task<bool> UnpackAsync(File file, Entry entry, OfficeText text, int most)
+    /// <param name="most">In characters. When there is more, it says so in <see cref="OfficeXml.Stopped"/>.</param>
+    static async Task UnpackAsync(File file, Entry entry, OfficeXml text, int most)
     {
         var head = await BytesAsync(file, entry.At, entry.At + 30);
         if (head.Length < 30 || !head.AsSpan().StartsWith("PK\u0003\u0004"u8)) throw Damaged();
@@ -126,11 +156,12 @@ public static class FileText
         while (true)
         {
             using var read = await reader.Read();
-            if (read.Done) return true;
+            if (read.Done) return;
             text.Add(read.JSRef!.Get<string?>("value") ?? "");
             if (text.Length <= most) continue;
             await reader.Cancel();
-            return false;
+            text.Stopped = true;
+            return;
         }
     }
 

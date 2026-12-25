@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace BrainSpawn.Brain;
@@ -8,15 +9,20 @@ namespace BrainSpawn.Brain;
 /// <param name="Id">32 hexadecimal digits.</param>
 /// <param name="Pages">Its text. A file without pages has one.</param>
 /// <param name="Cut">There was more in it than is kept.</param>
-public sealed record TextFile(string Id, string Name, List<string> Pages, bool Cut = false)
+/// <param name="Sheets">The names of its tables: each is a page. Null: it is no file with tables.</param>
+public sealed record TextFile(string Id, string Name, List<string> Pages, bool Cut = false, List<string>? Sheets = null)
 {
+    /// <summary>Its pages are tables, with the titles of the columns at the beginning.</summary>
+    [JsonIgnore] public bool HasTables => Sheets is not null || Path.GetExtension(Name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab";
+
     /// <summary>In characters: about a thousand pages.</summary>
     public const int Longest = 3_000_000;
 }
 
 /// <param name="Page">From 1. 0: the file has no pages.</param>
 /// <param name="Place">Its place among all passages of its file.</param>
-public sealed record Passage(int Page, int Place, string Text);
+/// <param name="Titles">Those of the columns, when it is from the middle of a table: "Miller | 43" says little without them.</param>
+public sealed record Passage(int Page, int Place, string Text, string? Titles = null);
 
 /// <summary>
 /// What a model gets of a file. One that is short enough it reads as a whole. Of a longer one it gets with each question the passages that share the most telling words with it (BM25), in the order in
@@ -37,18 +43,19 @@ public sealed partial class Passages
 
     Passages() { }
 
-    public Passages(IReadOnlyList<string> pages)
+    /// <param name="tables">See <see cref="TextFile.HasTables"/>.</param>
+    public Passages(IReadOnlyList<string> pages, bool tables = false)
     {
-        foreach (var _ in Take(pages)) { }
+        foreach (var _ in Take(pages, tables)) { }
     }
 
     /// <summary>The same, with pauses: in a browser nothing else happens meanwhile, and a thousand pages take seconds.</summary>
     /// <param name="pause">Called every now and then. The page can draw and listen in it.</param>
-    public static async Task<Passages> OfAsync(IReadOnlyList<string> pages, Func<Task> pause)
+    public static async Task<Passages> OfAsync(IReadOnlyList<string> pages, Func<Task> pause, bool tables = false)
     {
         const int Longest = 25; // ms: one picture of the page may be left out for it
         var (made, since) = (new Passages(), Environment.TickCount64);
-        foreach (var _ in made.Take(pages))
+        foreach (var _ in made.Take(pages, tables))
         {
             if (Environment.TickCount64 - since < Longest) continue;
             await pause();
@@ -58,9 +65,9 @@ public sealed partial class Passages
     }
 
     /// <summary>Takes in one passage after the other.</summary>
-    IEnumerable<Passage> Take(IReadOnlyList<string> pages)
+    IEnumerable<Passage> Take(IReadOnlyList<string> pages, bool tables)
     {
-        foreach (var passage in Of(pages))
+        foreach (var passage in Of(pages, tables))
         {
             _all.Add(passage);
             Tokens += Size(passage);
@@ -79,23 +86,40 @@ public sealed partial class Passages
 
     static int Size(Passage passage) => Gist.Tokens(passage.Text) + 4; // with its page
 
-    static IEnumerable<Passage> Of(IReadOnlyList<string> pages)
+    static IEnumerable<Passage> Of(IReadOnlyList<string> pages, bool tables)
     {
         var place = 0;
         for (var p = 0; p < pages.Count; p++)
         {
-            var text = new StringBuilder();
-            foreach (var block in Blocks(pages[p]).Append(null)) // null: the page ends
+            var (text, page) = (new StringBuilder(), tables ? pages[p].Replace("\t", " | ") : pages[p]);
+            var (titles, passed) = (tables ? Titles(page) : null, false);
+            foreach (var block in Blocks(page).Append(null)) // null: the page ends
             {
                 if (text.Length > 0 && (block is null || text.Length + block.Length > Usual))
                 {
-                    yield return new(pages.Count > 1 ? p + 1 : 0, place++, text.ToString());
+                    var made = text.ToString();
+                    yield return new(pages.Count > 1 ? p + 1 : 0, place++, made, passed ? titles : null);
+                    passed |= titles is not null && made.Contains(titles, StringComparison.Ordinal);
                     text.Clear();
                 }
                 if (text.Length > 0) text.Append('\n');
                 text.Append(block);
             }
         }
+    }
+
+    /// <summary>The titles of the columns: the first line that fills most of them, with words. Above it there may be what the table is about. Null: it has none, or so many that they take the room of the rows.</summary>
+    static string? Titles(string page)
+    {
+        const int Beginning = 20; // lines
+        var lines = page.Split('\n', Beginning + 1).Take(Beginning).Select(l => Spaces().Replace(l, " ").Trim()).Where(l => l.Length > 0).ToList();
+        if (lines.Count == 0) return null;
+        var between = lines.Exists(l => l.Contains(" | ", StringComparison.Ordinal)) ? '|' : ";,".MaxBy(sign => lines[0].Count(c => c == sign));
+        var rows = lines.ConvertAll(l => l.Split(between, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        var first = rows.FindIndex(r => r.Length > 1 && r.Length * 2 > rows.Max(other => other.Length));
+        return first >= 0 && lines[first].Length <= Usual && rows[first].Count(IsTitle) * 2 > rows[first].Length ? lines[first] : null;
+
+        static bool IsTitle(string cell) => cell.Any(char.IsLetter) || cell.Length == 4 && int.TryParse(cell, out var year) && year is > 1900 and < 2100;
     }
 
     /// <summary>The lines of a page. One that is too long is taken apart where a sentence ends, or else between two words.</summary>
@@ -136,7 +160,7 @@ public sealed partial class Passages
         foreach (var i in ranked)
         {
             if (known?.Contains(i) == true) continue;
-            var size = Size(All[i]);
+            var size = Size(All[i]) + (All[i].Titles is { } titles && !chosen.Exists(c => c.Page == All[i].Page) ? Gist.Tokens(titles) : 0);
             if (size > room) { if (chosen.Count > 0) break; continue; }
             room -= size;
             chosen.Add(All[i]);
@@ -191,13 +215,16 @@ public sealed partial class Passages
     /// <param name="all">Whether these are all passages of the file.</param>
     public static string Told(TextFile file, IReadOnlyList<Passage> passages, bool all)
     {
-        var text = new StringBuilder($"The user has added the file \"{file.Name.Replace('"', '\'')}\"{(file.Pages.Count > 1 ? $" with {file.Pages.Count} pages" : "")}. ");
+        var text = new StringBuilder($"The user has added the file \"{file.Name.Replace('"', '\'')}\"{(file.Pages.Count > 1 ? $" with {file.Pages.Count} {(file.Sheets is null ? "pages" : "sheets")}" : "")}. ");
         text.Append(all ? "This is all of it:" : "It is long. These parts of it fit best to what the user writes:");
-        var page = 0;
+        var page = -1;
         foreach (var passage in passages)
         {
-            text.Append(all && passage.Page == page && passage != passages[0] ? "\n" : "\n\n");
-            if (passage.Page != page) text.Append($"[Page {page = passage.Page}]\n");
+            var begins = passage.Page != page;
+            text.Append(all && !begins ? "\n" : "\n\n");
+            page = passage.Page;
+            if (begins && page > 0) text.Append(file.Sheets is { } sheets ? $"[Sheet \"{sheets[page - 1]}\"]\n" : $"[Page {page}]\n");
+            if (begins && passage.Titles is { } titles) text.Append(titles).Append("\n...\n");
             text.Append(passage.Text);
         }
         return text.Append(all ? "\n\n[End of the file]" : "\n\n[End of these parts]").ToString();
@@ -220,13 +247,21 @@ public sealed record PdfPiece(string? Str, bool HasEOL);
 /// <param name="Text">What the model is told.</param>
 /// <param name="Places">Of the passages. Null: it got the whole file.</param>
 /// <param name="Pages">On which those are. Null: the file has no pages, or all of it was read.</param>
-public sealed record FileRead(string File, string Name, string Text, List<int>? Places = null, List<int>? Pages = null)
+/// <param name="Sheets">The names of those pages, when they are tables.</param>
+public sealed record FileRead(string File, string Name, string Text, List<int>? Places = null, List<int>? Pages = null, List<string>? Sheets = null)
 {
     /// <summary>For the user: "Read 3 parts of lease.pdf, pages 2, 7 and 8".</summary>
     public string InShort()
     {
         if (Places is null) return $"Read all of {Name}";
         var parts = $"Read {(Places.Count == 1 ? "a part" : $"{Places.Count} parts")} of {Name}";
+        if (Sheets is { } sheets)
+            return sheets switch
+            {
+                [var one] => $"{parts}, sheet {one}",
+                { Count: <= 4 } => $"{parts}, sheets {string.Join(", ", sheets.SkipLast(1))} and {sheets[^1]}",
+                _ => $"{parts}, from {sheets.Count} sheets",
+            };
         return Pages switch
         {
             null => parts,
@@ -261,7 +296,8 @@ public sealed record FileRead(string File, string Name, string Text, List<int>? 
             var (file, text, places) = longer[i];
             var found = text.Find(asked, room / (longer.Count - i) - Around, places);
             if (found.Count == 0) continue;
-            read[file.Id] = new(file.Id, file.Name, Passages.Told(file, found, all: false), found.ConvertAll(p => p.Place), file.Pages.Count > 1 ? [.. found.Select(p => p.Page).Distinct()] : null);
+            var pages = file.Pages.Count > 1 ? found.Select(p => p.Page).Distinct().ToList() : null;
+            read[file.Id] = new(file.Id, file.Name, Passages.Told(file, found, all: false), found.ConvertAll(p => p.Place), pages, file.Sheets is { } sheets ? pages?.ConvertAll(p => sheets[p - 1]) : null);
             room -= Gist.Tokens(read[file.Id].Text);
         }
         return [.. files.Where(f => read.ContainsKey(f.File.Id)).Select(f => read[f.File.Id])];

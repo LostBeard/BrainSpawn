@@ -33,7 +33,7 @@
     /// <summary>A file is being read, or no longer. A question that is sent meanwhile would not know it.</summary>
     [Parameter] public EventCallback<bool> OnReading { get; set; }
 
-    static string? Size(AddedFile file) => file.Cut ? "the first part" : file.Pages > 1 ? $"{file.Pages} pages" : null;
+    static string? Size(AddedFile file) => file.Cut ? "the first part" : file.Pages > 1 ? $"{file.Pages} {(file.Sheets ? "sheets" : "pages")}" : null;
 
     protected override void OnInitialized()
     {
