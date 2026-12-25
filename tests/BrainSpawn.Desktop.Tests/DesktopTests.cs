@@ -58,6 +58,53 @@ public class DesktopTests
         Assert.StartsWith("http://127.0.0.1", page.Url);
     }
 
+    /// <summary>The page to sign in opens in the user's own browser, where they are signed in at most places already, and that one comes back to the app without any key of it.</summary>
+    [OpensBrowserFact]
+    public async Task A_user_signs_in_to_a_server_in_their_own_browser()
+    {
+        var desk = Path.GetTempFileName();
+        await using var shop = await ToolsRig.ServeAsync(signIn: "yes", desk: desk);
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/tools'");
+        await page.Locator("#add-server").ClickAsync();
+        await page.Locator("#is-address").ClickAsync();
+        await page.Locator("#server-name").FillAsync("Shop");
+        await page.Locator("#server-address").FillAsync(shop.Address);
+        await page.Locator("#server-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to Shop" }).ClickAsync(new() { Timeout = 30_000 });
+        var link = page.Locator("#sign-in-page");
+        await Assertions.Expect(link).ToHaveTextAsync("Go to 127.0.0.1", new() { Timeout = 30_000 });
+        var there = (await link.GetAttributeAsync("href"))!;
+        await ShotAsync(page, "desktop-sign-in-there");
+        await link.ClickAsync();
+        await DesktopRig.RetryAsync(() => rig.Log.Contains("opened 127.0.0.1 in the browser") ? Task.FromResult(true) : throw new InvalidOperationException(), "The page to sign in was not opened. " + rig.Log);
+        Assert.Single(page.Context.Pages); // no bare window beside the app
+        Assert.EndsWith("#/tools", page.Url);
+
+        // The user agrees there. This is another browser, which knows nothing of the app.
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        var other = await browser.NewPageAsync();
+        await other.GotoAsync(there);
+        await other.Locator("#agree").ClickAsync();
+        await Assertions.Expect(other.Locator("body")).ToContainTextAsync("You can close this page", new() { Timeout = 30_000 });
+        await ShotAsync(other, "desktop-signed-in-there");
+        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await ShotAsync(page, "desktop-signed-in");
+        Assert.DoesNotContain("code=", rig.Log);
+
+        // It is still so when the app is started again.
+        rig.Start("--quit").WaitForExit(10_000);
+        await rig.WindowGoneAsync();
+        rig.Start();
+        page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/tools'");
+        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        Assert.Equal(1, (await File.ReadAllLinesAsync(desk)).Count(l => l == "signed in"));
+    }
+
     /// <summary>Waits for a good piece of an answer and stops it there: a toy that finds no end writes thousands of words.</summary>
     static async Task AnswerAsync(IPage page)
     {
