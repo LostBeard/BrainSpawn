@@ -2,7 +2,7 @@
 
 Run, serve, train and share AI models on your own devices. One app, in a browser tab or on the desktop.
 
-> **Status: early preview.** Chats, assistants, the hive of your own devices, pictures, short videos and speech work, in the browser and on the Windows desktop, with small and middle-sized models.
+> **Status: early preview.** Chats, assistants, the hive of your own devices, pictures, short videos, 3D objects and speech work, in the browser and on the Windows desktop, with small and middle-sized models.
 > Models can learn in the desktop app. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
 ## Get it
@@ -24,6 +24,8 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. It needs a graphics chip with about 3 GB of memory, or 6 GB
   for the better model, which is also the one that changes pictures. In the desktop app, another PC of your hive can make them for you.
 - **Short videos**, up to five seconds and without sound, from your words or beginning with a picture of yours. The model is a download of 10 GB and needs a graphics chip with about 5 GB of memory.
+- **3D objects** from a picture: turn it on the page, and save it as a GLB file for games, films and 3D programs. The model is a download of 11 GB and needs a graphics chip with about 4 GB of memory.
+  One part of it may not be used commercially.
 - **Models that learn** from your examples, in the desktop app: a table with questions and answers, or your own chats. You see what the model sees and which part of it it learns, watch how well it does
   on examples it has never seen, compare it with the model it was made of, and chat with it. What it has learned is a small file that other programs can use, too (PEFT).
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
