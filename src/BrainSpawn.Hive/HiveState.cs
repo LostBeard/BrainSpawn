@@ -15,8 +15,15 @@ namespace BrainSpawn.Hive;
 /// <param name="Wrong">It was not what the user wanted.</param>
 /// <param name="Name">What this device could be called.</param>
 /// <param name="Version">Another number after every change.</param>
+/// <param name="Claims">Two devices have each taken the place of the one that began the hive. The user has to say which one counts, and until then nothing can be changed. Null: no such thing.</param>
 public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice> Devices, HiveInvite? Invite = null, HiveJoining? Joining = null, bool Elsewhere = false, string? Said = null, bool Wrong = false, string Name = "", int Version = 0,
-    bool LendsAssistants = false, bool TakesModels = false);
+    bool LendsAssistants = false, bool TakesModels = false, List<HiveClaim>? Claims = null);
+
+/// <summary>A device that says it has the first place now.</summary>
+/// <param name="Name">As the hive knows it. Null: it does not belong to the hive any more.</param>
+/// <param name="Code">What the user compares: every device shows the same letters for it.</param>
+/// <param name="Me">It is this device.</param>
+public sealed record HiveClaim(string Id, string? Name, string Code, bool Me);
 
 /// <param name="Id">Its public key, in hexadecimal digits.</param>
 /// <param name="Me">It is this device.</param>
@@ -123,6 +130,9 @@ public interface IHive
 
     /// <summary>Lets another device add and remove devices too, so that the hive survives the loss of this one.</summary>
     Task MakeOwnerAsync(string id);
+
+    /// <summary>The user has said which of the two in <see cref="HiveState.Claims"/> has the first place. It counts for this device only.</summary>
+    Task SettleAsync(string id);
 
     /// <summary>Whether the others may use this device's models.</summary>
     Task LendAsync(bool lends);

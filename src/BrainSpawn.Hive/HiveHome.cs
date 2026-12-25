@@ -78,10 +78,14 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 {
                     var (id, near) = (Id(m.DevicePublicKey), _near.GetValueOrDefault(Id(m.DevicePublicKey)));
                     return new HiveDevice(id, m.Label, list.IsActiveOwner(m.DevicePublicKey), IsMe(m.DevicePublicKey), near is not null || IsMe(m.DevicePublicKey), near?.Relayed ?? false, _record.Offers?.GetValueOrDefault(id) is { } offer ? offer with { Coming = near?.Coming } : null);
-                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version, _record?.LendsAssistants ?? false, _record?.TakesModels ?? false);
+                }).OrderByDescending(d => d.Me).ThenByDescending(d => d.Here).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], _invite, _join, false, _said, _wrong, name, _version, _record?.LendsAssistants ?? false, _record?.TakesModels ?? false, Claims(list));
             }
         }
     }
+
+    /// <summary>To be called with the lock.</summary>
+    List<HiveClaim>? Claims(SwarmRegistry? list) => _member?.Conflict is not { } conflict ? null : [.. new[] { conflict.Accepted, conflict.Rival }.Select(r =>
+        new HiveClaim(Id(r.NewRoot), list?.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(r.NewRoot))?.Label, r.ComparisonCode, IsMe(r.NewRoot))).OrderBy(c => c.Code, StringComparer.Ordinal)];
 
     /// <summary>Who belongs to the hive. Before the hub has answered: as it was saved. To be called with the lock.</summary>
     SwarmRegistry? List() => _member?.Registry ?? (_record is { } record ? SwarmRegistry.FromWire(record.Registry) : null);
@@ -199,15 +203,22 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             RtcConfig = Connections(record.Tracker),
             UseTrackerTurn = true,
             OnTurnWarning = line => log("hive: " + line),
+            OnMember = Listen,
         });
-        member.SessionsChanged += _ => Quietly(() => { });
-        member.RemovedFromHive += () => _ = RemovedAsync(member);
-        member.RegistryForked += fork => _ = LostAsync(member, fork);
-        member.HandshakeFailed += result => log($"hive: a device was turned away ({result.Failure}: {result.Detail})");
-        member.KeepRegistryFailed += ex => log($"hive: the list of devices could not be saved: {ex.Message}");
         Quietly(() => _member = member);
         log($"hive: in, {member.Registry?.Members.Count} devices belong to it");
         if (record.Lost is not null) _ = ChangeAgainAsync(member);
+
+        // Before it meets anybody: some of this is told only once, and a session can be there before the start has returned. What needs this device's turn waits until it is in.
+        void Listen(HiveMember member)
+        {
+            member.SessionsChanged += _ => Quietly(() => { });
+            member.RemovedFromHive += () => _ = RemovedAsync(member);
+            member.RegistryForked += fork => _ = LostAsync(member, fork);
+            member.RotationConflicted += _ => { log("hive: two devices have taken the place of the one that began it. The user has to choose"); Change(); };
+            member.HandshakeFailed += result => log($"hive: a device was turned away ({result.Failure}: {result.Detail})");
+            member.KeepRegistryFailed += ex => log($"hive: the list of devices could not be saved: {ex.Message}");
+        }
     }
 
     /// <summary>Changes what is kept for the next start, one change at a time.</summary>
@@ -413,6 +424,25 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         finally { _turn.Release(); }
     }
 
+    public async Task SettleAsync(string id)
+    {
+        await _turn.WaitAsync();
+        try
+        {
+            if (_member is not { Conflict: { } conflict } member) return;
+            if (new[] { conflict.Accepted, conflict.Rival }.FirstOrDefault(r => Id(r.NewRoot) == id) is not { } chosen) throw new IOException("That device is not one of the two.");
+            var name = Claims(member.Registry)!.Find(c => c.Id == id)!.Name ?? "The other device";
+            try { await member.ResolveConflictAsync(chosen); }
+            catch (InvalidOperationException ex) { throw new IOException($"This cannot be settled here. Leave the hive with this device, and invite it again. ({ex.Message})", ex); }
+            // The list falls back to the one before the two parted when it is the other one that counts. What was changed here since then is made again on top of that one's.
+            if (member.Registry?.Seq is { } common) await KeepAsync(r => (r.Changes ?? []).Exists(c => c.List > common) ? r with { Lost = [.. r.Lost ?? [], .. r.Changes!.Where(c => c.List > common)], Changes = r.Changes!.Where(c => c.List <= common).ToList() } : r);
+            log($"hive: the user has chosen {name} for the first place");
+            Change(IsMe(chosen.NewRoot) ? "This device has the first place in the hive now." : $"{name} has the first place in the hive now.");
+        }
+        finally { _turn.Release(); }
+        if (_record?.Lost is not null && _member is { } now) await ChangeAgainAsync(now);
+    }
+
     static SwarmOwner Promoted(SwarmMember chosen) => new(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
     /// <summary>An invitation has signed its own list, on top of the one that was there when it began.</summary>
@@ -533,6 +563,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         {
             if (_member is not { } member || _record is not { } record) throw new IOException("This device is in no hive.");
             if (!Owns(member.Registry)) throw new IOException("Only an owner of the hive can do that.");
+            if (member.Conflict is not null) throw new IOException("Two devices have taken the first place in the hive. Choose one of them first.");
             return (member, record);
         }
     }

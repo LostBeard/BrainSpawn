@@ -585,6 +585,64 @@ public sealed partial class HiveTests
         }
     }
 
+    /// <summary>The first device is lost, and two owners take its place without knowing of each other. No rule can say which one is right, as one of them may be a thief. The user can.</summary>
+    [Fact]
+    public async Task Two_owners_take_the_first_place_and_the_user_chooses()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await using var mini = new Device("The mini", hub);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        await using var watch = new Device("The watch", hub);
+        await using var screen = new Device("The TV", hub);
+        foreach (var device in new[] { laptop, mini, tablet, phone }) await LetInAsync(pc, device);
+        foreach (var device in new[] { laptop, mini }) await pc.Hive.MakeOwnerAsync(pc.Sees(device)!.Id);
+        foreach (var device in new[] { laptop, mini, tablet }) await device.UntilAsync(s => s.Devices.Count(d => d.Owner) == 3 && s.Devices.Count == 5, "three owners of five");
+        foreach (var device in new[] { pc, laptop, mini, tablet, phone }) await device.StopAsync();
+
+        laptop.Start();
+        await laptop.UntilAsync(s => s.In, "its hive");
+        await laptop.Hive.RemoveAsync(laptop.Sees(pc)!.Id);
+        await laptop.StopAsync();
+        mini.Start();
+        tablet.Start();
+        await mini.UntilAsync(_ => mini.Sees(tablet) is { Here: true }, "the tablet");
+        await mini.Hive.RemoveAsync(mini.Sees(pc)!.Id);
+        await mini.Hive.RemoveAsync(mini.Sees(phone)!.Id);
+        await tablet.UntilAsync(s => s.Devices.Count == 3, "what the mini has changed");
+        Assert.All(new[] { laptop, mini, tablet }, d => Assert.Null(d.Hive.State.Claims));
+
+        laptop.Start();
+        foreach (var device in new[] { laptop, mini }) await device.UntilAsync(s => s.Claims is not null, "a question for the user");
+        var claims = laptop.Hive.State.Claims!;
+        Assert.Equal(["The laptop", "The mini"], claims.Select(c => c.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(claims.Select(c => (c.Id, c.Name, c.Code)), mini.Hive.State.Claims!.Select(c => (c.Id, c.Name, c.Code)));
+        Assert.Equal(("The laptop", "The mini"), (claims.Single(c => c.Me).Name, mini.Hive.State.Claims!.Single(c => c.Me).Name));
+        Assert.NotEqual(claims[0].Code, claims[1].Code);
+        Assert.Contains("Choose one of them first", (await Assert.ThrowsAsync<IOException>(laptop.Hive.InviteAsync)).Message);
+        Assert.Contains("not one of the two", (await Assert.ThrowsAsync<IOException>(() => laptop.Hive.SettleAsync(laptop.Sees(tablet)!.Id))).Message);
+
+        var chosen = claims.Single(c => c.Me).Id;
+        await laptop.Hive.SettleAsync(chosen);
+        Assert.Equal("This device has the first place in the hive now.", laptop.Hive.State.Said);
+        await mini.Hive.SettleAsync(chosen);
+        await tablet.UntilAsync(s => s.Claims is not null, "the same question: it had followed the mini");
+        await tablet.Hive.SettleAsync(chosen);
+        Assert.Equal("The laptop has the first place in the hive now.", tablet.Hive.State.Said);
+
+        // All follow the laptop, and what the mini had changed meanwhile was made again.
+        foreach (var device in new[] { laptop, mini, tablet })
+            await device.UntilAsync(s => s.Claims is null && s.Devices.TrueForAll(d => d.Here) && s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(["The laptop", "The mini", "The tablet"]), "one hive of three");
+        await LetInAsync(mini, watch); // and both owners can go on
+        await LetInAsync(laptop, screen);
+        await tablet.UntilAsync(s => s.Devices.Count == 5, "two new ones");
+        pc.Start();
+        phone.Start();
+        foreach (var device in new[] { pc, phone }) await device.UntilAsync(s => !s.In, "its removal");
+    }
+
     [Fact]
     public async Task Who_goes_in_the_middle_of_an_answer_is_missed_in_words()
     {

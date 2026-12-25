@@ -353,6 +353,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .invite .actions { margin-top: 14px; }
 .qr { flex: none; display: block; width: min(300px, 100%); height: auto; border-radius: 10px; }
 .code { margin: 14px 0; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.letters { font-family: ui-monospace, Consolas, monospace; font-size: 15px; letter-spacing: 1px; }
 #joining .actions { margin-top: 14px; }
 #hive > * + * { margin-top: 14px; }
 #hive .card > .note + .actions { margin-top: 14px; }

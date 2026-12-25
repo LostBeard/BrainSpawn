@@ -62,6 +62,7 @@ public static class HiveHost
                     "leave" => hive.LeaveAsync(),
                     "remove" => hive.RemoveAsync(wish.Id ?? ""),
                     "make-owner" => hive.MakeOwnerAsync(wish.Id ?? ""),
+                    "settle" => hive.SettleAsync(wish.Id ?? ""),
                     "lend" => hive.LendAsync(wish.Yes),
                     "lend-assistants" => hive.LendAssistantsAsync(wish.Yes),
                     "take-models" => hive.TakeModelsAsync(wish.Yes),

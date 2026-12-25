@@ -84,6 +84,21 @@
                 </div>
             </div>
         }
+        @if (Now.Claims is { } claims)
+        {
+            <div class="card" id="claims" role="alertdialog" aria-labelledby="claims-title">
+                <strong id="claims-title">Which device has the first place now?</strong>
+                <p class="note">Two devices removed the one that began the hive, each without knowing of the other, and only one can take its place. Choose the same one on all your devices. Until then nobody can be added or removed.</p>
+                <p class="note">Did you do that on one device only? Then somebody else has the other one. The Hive page of yours shows letters beside "This device": choose the one with the same letters here.</p>
+                @foreach (var claim in claims)
+                {
+                    <div class="switch" @key="claim.Id" data-claim="@claim.Name">
+                        <span><strong>@(claim.Name ?? "A device that was removed here")@if (claim.Me) { <span class="tag">This device</span> }</strong><span class="note letters">@claim.Code</span></span>
+                        <button type="button" class="button" disabled="@_busy" aria-label="@($"Choose {claim.Name ?? "the device that was removed here"}")" @onclick="() => TryAsync(() => Hive.SettleAsync(claim.Id))">Choose</button>
+                    </div>
+                }
+            </div>
+        }
         <div class="card list" id="devices">
             @foreach (var device in Now.Devices)
             {
@@ -107,7 +122,7 @@
                             <button type="button" class="button primary" id="owner-agree" @onclick="() => TryAsync(() => Hive.MakeOwnerAsync(device.Id))">Make it an owner</button>
                         </span>
                     }
-                    else if (Now.Owner && !device.Me && !Now.Elsewhere)
+                    else if (Now is { Owner: true, Elsewhere: false, Claims: null } && !device.Me)
                     {
                         <span class="actions">
                             @if (!device.Owner) { <button type="button" class="button" aria-label="@($"Make {device.Name} an owner")" @onclick="() => (_promoting, _removing) = (device.Id, null)">Make owner</button> }
@@ -117,7 +132,7 @@
                 </div>
             }
         </div>
-        @if (Now is { Owner: true, Invite: null })
+        @if (Now is { Owner: true, Invite: null, Claims: null })
         {
             <div class="card form">
                 <div class="actions"><button type="button" class="button primary" id="invite" disabled="@_busy" @onclick="() => TryAsync(Hive.InviteAsync)">Add a device</button></div>
