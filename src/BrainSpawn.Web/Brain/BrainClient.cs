@@ -38,6 +38,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>Models from Hugging Face that the user has added. Known after <see cref="LookAsync"/>, as the next ones.</summary>
     public IReadOnlyList<ModelInfo> Added { get; private set; } = [];
 
+    /// <summary>What assistants of this device, and of the others, have learned. It is not on any list, and answers only for them.</summary>
+    IReadOnlyList<ModelInfo> _private = [], _privateThere = [];
+
     /// <summary>Models that other programs have downloaded to this device. In the desktop app only.</summary>
     public IReadOnlyList<ModelInfo> FromOthers { get; private set; } = [];
 
@@ -62,21 +65,22 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>It is on this device, or on one that is connected.</summary>
     public bool IsHere(ModelInfo model) => model.On is null || (model.IsAnywhere ? IsOurs(model.NameThere) || With(model).Any(d => d.Here) : Place(model) is { Here: true });
 
-    public ModelInfo? Find(string? name) => ModelInfo.AnywhereName(name) is { } wherever ? Anywhere.FirstOrDefault(m => m.Name == name) ?? (Ours(wherever) ?? OnOthers.FirstOrDefault(m => m.NameThere == wherever))?.Anywhere // one of its devices may be gone just now
-        : Ours(name) ?? OnOthers.FirstOrDefault(m => m.Name == name);
+    public ModelInfo? Find(string? name) => ModelInfo.AnywhereName(name) is { } wherever ? Anywhere.FirstOrDefault(m => m.Name == name) ?? (Ours(wherever) ?? OnOthers.FirstOrDefault(m => m.NameThere == wherever))?.AtAny() // one of its devices may be gone just now
+        : Ours(name) ?? OnOthers.Concat(_privateThere).FirstOrDefault(m => m.Name == name);
 
-    ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).FirstOrDefault(m => m.Name == name);
+    ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).Concat(_private).FirstOrDefault(m => m.Name == name);
 
     void OnHive()
     {
-        OnOthers = [.. hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Models ?? []).Select(m => m.At(d.Id, d.Name)))];
+        var there = hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Models ?? []).Select(m => m.At(d.Id, d.Name))).ToLookup(m => m.Private);
+        (OnOthers, _privateThere) = ([.. there[false]], [.. there[true]]);
         FindAnywhere();
         FindChosen();
         Changed?.Invoke();
     }
 
     void FindAnywhere() => Anywhere = [.. OnOthers.GroupBy(m => m.NameThere).Where(g => g.Count() > 1 || IsOurs(g.Key))
-        .Select(g => g.First().Anywhere with { LongestChat = g.Select(m => m.LongestChat).Concat(StateOf(g.Key) is { Chat: > 0 } here ? [here.Chat] : []).Min() })];
+        .Select(g => g.First().AtAny() with { LongestChat = g.Select(m => m.LongestChat).Concat(StateOf(g.Key) is { Chat: > 0 } here ? [here.Chat] : []).Min() })];
 
     ModelState? StateOf(string name) => _states.GetValueOrDefault(name);
     public ModelState? StateOf(ModelInfo model) => StateOf(model.Name);
@@ -84,6 +88,18 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model)?.TooLarge ?? IsTooLarge(model, Memory));
 
     static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
+
+    /// <summary>Where something can be made with this model now: on this device, and on those of the hive that are connected and do so for others.</summary>
+    public IEnumerable<ModelInfo> Makers(ModelInfo model)
+    {
+        if (IsOurs(model.Name)) yield return model;
+        if (!hive.TakesFiles) yield break;
+        foreach (var device in hive.State.Devices)
+            if (device is { Me: false, Here: true, Offer.Makes: { } makes } && makes.Contains(model.Name)) yield return model.At(device.Id, device.Name);
+    }
+
+    /// <summary>What another device of the hive is called. Null when it is none, or not any more.</summary>
+    public string? NameOf(string? device) => device is null ? null : hive.State.Devices.Find(d => d.Id == device)?.Name;
 
     // ------------------------------------------------------------------ models on their way to another device
 
@@ -106,7 +122,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         if (Shown is not { Offer: { } offer }) return StateOf(model);
         if (offer.Models.Find(m => m.Name == model.Name) is { } there) return new(model.Name, there.Bytes, true, true, Chat: there.LongestChat);
-        return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Bytes, false, true, Download: coming.State) : null;
+        return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Done, false, true, Download: coming.State) : null;
     }
 
     public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory) : TooLarge(model);
@@ -290,6 +306,12 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <inheritdoc cref="IEngine.HearAsync"/>
     public Task<string> HearAsync(SpawnDev.SpawnJS.JSObjects.Float32Array sound, string language) => engine.HearAsync(sound, language);
 
+    /// <inheritdoc cref="IEngine.SpeakAsync"/>
+    public Task<SpawnDev.SpawnJS.JSObjects.Float32Array> SpeakAsync(string text, NaturalVoice voice) => engine.SpeakAsync(text, voice);
+
+    /// <inheritdoc cref="IEngine.SaidAtOnce"/>
+    public int SaidAtOnce => engine.SaidAtOnce;
+
     /// <summary>What the engine is doing, in words, while no text has arrived yet. Null when it does not say.</summary>
     public async Task<(string Text, int Percent)?> ProgressAsync(ModelInfo model)
     {
@@ -327,13 +349,30 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         _states = await engine.OnDeviceAsync();
-        Added = [.. _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>()];
+        var added = _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>().ToLookup(m => m.Private);
+        (Added, _private) = ([.. added[false]], [.. added[true]]);
         FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
         FindAnywhere();
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
         FindChosen();
         Changed?.Invoke();
+        if (Downloading) _ = FollowAsync();
         return _states;
+    }
+
+    bool _following;
+
+    /// <summary>A download goes on by itself. Whoever has seen one keeps asking until it has ended, whatever page is open: reading aloud and dictation wait for theirs, too.</summary>
+    async Task FollowAsync()
+    {
+        if (_following) return;
+        _following = true;
+        while (Downloading)
+        {
+            await Task.Delay(500);
+            try { await OnDeviceAsync(); } catch (Exception) { } // the next look may tell
+        }
+        _following = false;
     }
 
     void FindChosen()
@@ -342,13 +381,17 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         else if (Find(_chosen.Name) is null) _chosen = ModelCatalogue.Default;
     }
 
+    /// <summary><see cref="DownloadAsync"/> on the device that is looked at.</summary>
+    public Task DownloadThereAsync(ModelInfo model) => Shown is { } other ? TellAsync(other, HivePaths.Take, model) : DownloadAsync(model);
+
+    public Task StopDownloadThereAsync(ModelInfo model) => Shown is { } other ? TellAsync(other, HivePaths.StopTaking, model) : StopDownloadAsync(model);
+
     /// <summary>
-    /// Starts the download the user has just asked for, of one of our models or of another one from Hugging Face, on the device that is looked at. Throws an <see cref="IOException"/>
-    /// with a sentence when it cannot.
+    /// Starts the download the user has just asked for, of one of our models or of another one from Hugging Face, on this device. Throws an <see cref="IOException"/> with a sentence
+    /// when it cannot.
     /// </summary>
     public async Task DownloadAsync(ModelInfo model)
     {
-        if (Shown is { } other) { await TellAsync(other, HivePaths.Take, model); return; }
         if (ModelCatalogue.Known(model.Name) is null) await engine.AddAsync(model);
         if (await ShortOfRoomAsync(model) is { } shortage) { await OnDeviceAsync(); throw new IOException(shortage); }
         Agree(model);
@@ -358,7 +401,6 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     public async Task StopDownloadAsync(ModelInfo model)
     {
-        if (Shown is { } other) { await TellAsync(other, HivePaths.StopTaking, model); return; }
         await engine.StopDownloadAsync(model);
         await OnDeviceAsync();
     }

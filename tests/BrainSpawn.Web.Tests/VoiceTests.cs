@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Playwright;
+using Xunit.Abstractions;
 
 namespace BrainSpawn.Web.Tests;
 
@@ -10,7 +11,7 @@ public sealed class VoiceFactAttribute : FactAttribute
 }
 
 /// <summary>Reading aloud, with the real voices of this device. They speak at volume 0: they do not go through the browser's sound, which the tests mute.</summary>
-public sealed class VoiceTests(Site site) : IClassFixture<Site>
+public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Answer = """
         ## Bread, *simply*
@@ -47,6 +48,13 @@ public sealed class VoiceTests(Site site) : IClassFixture<Site>
                 return all;
             };
             """);
+        await PutChatAsync(app, Answer);
+        return app;
+    }
+
+    /// <summary>A chat with one answer.</summary>
+    static async Task PutChatAsync(AppRig app, string answer)
+    {
         await app.Page.EvaluateAsync("""
             async chat => {
                 const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
@@ -54,9 +62,8 @@ public sealed class VoiceTests(Site site) : IClassFixture<Site>
                 await file.write(chat);
                 await file.close();
             }
-            """, JsonSerializer.Serialize(new { id = "bread", title = "Bread", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "How do I bake bread?" }, new { role = "assistant", text = Answer } } }));
+            """, JsonSerializer.Serialize(new { id = "bread", title = "Bread", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "How do I bake bread?" }, new { role = "assistant", text = answer } } }));
         await app.ReloadAsync();
-        return app;
     }
 
     sealed record Said(string Text, string? Voice);
@@ -133,7 +140,8 @@ public sealed class VoiceTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
         await row.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("dictation-model" + (phone ? "-phone" : ""));
-        await Assertions.Expect(page.Locator("#helper-models .switch")).ToHaveCountAsync(1); // the other one is for programs, which cannot ask a page
+        string[] helpers = ["flux2-klein", "sd-turbo", "ltx-video", "kokoro-82m", "zipvoice-distill", "whisper-tiny"]; // not the one that searches: only other programs use that, and they cannot ask a page
+        Assert.Equal(helpers, await page.Locator("#helper-models .switch").EvaluateAllAsync<string[]>("all => all.map(one => one.dataset.model)"));
 
         await page.EvaluateAsync("location.hash = '#/settings'");
         await page.Locator("#dictation-language").SelectOptionAsync("de");
@@ -141,6 +149,85 @@ public sealed class VoiceTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#dictation-language")).ToHaveValueAsync("de");
         app.AssertClean();
     }
+
+    /// <summary>They are offered where a voice is chosen. Until their model is here, no list has them and nothing of it is downloaded.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Natural_voices_are_offered_and_downloaded_only_when_asked(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone);
+        var page = app.Page;
+        await app.GiveRoomAsync(2_000_000_000);
+        var asked = new List<string>();
+        page.Context.Request += (_, r) => { lock (asked) if (r.Url.Contains("Kokoro", StringComparison.OrdinalIgnoreCase)) asked.Add(r.Url); };
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await app.ReloadAsync(); // whoever begins with this page finds them, too
+        var row = page.Locator("#natural-voices .switch");
+        await Assertions.Expect(row).ToContainTextAsync("340 MB");
+        await Assertions.Expect(page.Locator("#voice optgroup[label='Natural voices']")).ToHaveCountAsync(0);
+        await row.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("natural-voices" + (phone ? "-phone" : ""));
+        lock (asked) Assert.Empty(asked);
+
+        await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+        await Assertions.Expect(row.Locator("[role=status]")).ToContainTextAsync(new System.Text.RegularExpressions.Regex("[1-9][0-9]* (MB )?of 340 MB"), new() { Timeout = 60_000 });
+        await row.GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+        await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
+    /// <summary>The engine of the browser itself says a sentence, and the page plays it. That the words can be understood is checked in the desktop app, where Whisper writes them down.</summary>
+    [RealChipFact]
+    public async Task A_natural_voice_says_a_sentence_in_the_browser()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        const string Bread = "Mix the flour with the water and a little salt. Let the dough rest for half an hour, and clean the table while you wait. Then fold it four times, cover it with a cloth, and leave it in a warm place until it is twice as large.";
+        await PutChatAsync(app, Bread + "\n\n" + Bread.Replace("flour", "second flour"));
+        var page = app.Page;
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        var row = page.Locator("#natural-voices .switch");
+        await row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") }).ClickAsync();
+        await UntilAsync(app, "document.querySelector('#natural-voices .switch').dataset.here === 'yes'", 600);
+        await page.EvaluateAsync(Played + "; 0");
+        await page.Locator("#voice").SelectOptionAsync("kokoro:bf_emma");
+        await page.Locator("#voice-try").ClickAsync();
+        await Assertions.Expect(page.Locator("#voice-try")).ToHaveTextAsync("Stop");
+        await UntilAsync(app, "document.querySelector('#voice-try').innerText === 'Listen'", 240);
+        Assert.InRange(await page.EvaluateAsync<double>("played.reduce((n, p) => n + p.length, 0) / 24000"), 1.5, 8);
+        await Assertions.Expect(page.Locator("#voices [role=alert]")).ToHaveCountAsync(0);
+        await app.ShotAsync("natural-voice-chosen");
+
+        await page.EvaluateAsync("played.length = playedAt.length = 0; 0");
+        await page.Locator(".chats a").ClickAsync();
+        var read = page.Locator(".read-button");
+        await page.EvaluateAsync("window.asked = performance.now(); 0");
+        await read.ClickAsync();
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Stop reading");
+        await UntilAsync(app, "document.querySelector('.read-button').ariaLabel === 'Read the answer aloud'", 240);
+        await Assertions.Expect(page.Locator(".message [role=alert]")).ToHaveCountAsync(0);
+        output.WriteLine(await page.EvaluateAsync<string>("""
+            played.map((p, i) => `part ${i + 1}: ${(p.length / 24000).toFixed(1)} s of sound, ${((playedAt[i] - (i ? playedAt[i - 1] + played[i - 1].length / 24 : asked)) / 1000).toFixed(1)} s of silence before it`).join('\n') + '\npace ' + localStorage['brainspawn.voice.pace']
+            """));
+        foreach (var line in app.Story.Split('\n').Where(l => l.Contains("[voice] kokoro '"))) output.WriteLine(line[..Math.Min(line.Length, 200)]);
+        Assert.InRange(await page.EvaluateAsync<double>("played.reduce((n, p) => n + p.length, 0) / 24000"), 20, 45);
+        app.AssertClean();
+    }
+
+    /// <summary>Looks again and again: a remote browser is closed when nothing is asked of it for some minutes. A failure tells what the page has said.</summary>
+    internal static async Task UntilAsync(AppRig app, string right, int seconds)
+    {
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); !await app.Page.EvaluateAsync<bool>(right); await Task.Delay(1000))
+            Assert.True(clock.Elapsed.TotalSeconds < seconds, $"Not after {seconds} s: {right}\n{await app.Page.EvaluateAsync<string>("document.querySelector('main')?.innerText ?? document.body.innerText")}\n{app.Story}");
+    }
+
+    /// <summary>Keeps what the page plays. It is still heard, unless the test's browser is muted.</summary>
+    const string Played = """
+        window.played = [];
+        window.playedAt = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...when) { played.push(this.buffer.getChannelData(0).slice()); playedAt.push(performance.now()); return start.apply(this, when); }
+        """;
 
     /// <summary>The engine of the browser itself, with a microphone that plays a recording. A blocked microphone is said in words.</summary>
     [RealChipFact]

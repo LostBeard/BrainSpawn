@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject ChatSession Chat
+@inject Coaching Coach
 @inject DesktopClient Desktop
 @inject Reader Reader
 @inject Dictation Dictation
@@ -65,6 +66,16 @@
                         @if (!Chat.Busy && Chat.Members is { Count: > 0 } keepers && keepers.All(k => k.On is null)) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
+                else if (_editing == index)
+                {
+                    <form class="edit" @onsubmit="KeepBetterAsync" @onsubmit:preventDefault>
+                        <textarea id="better-box" aria-label="What it should have said" @bind="_edited" @bind:event="oninput" @onkeydown="OnEditKeyAsync"></textarea>
+                        <div class="actions">
+                            <button type="button" class="button" @onclick="() => _editing = null">Cancel</button>
+                            <button type="submit" class="button primary" id="better-keep" disabled="@(Chat.Busy || string.IsNullOrWhiteSpace(_edited))">This is better</button>
+                        </div>
+                    </form>
+                }
                 else
                 {
                     @if (message.By is not null) { <Speaker Id="@message.By" Name="@message.Name" /> }
@@ -80,8 +91,17 @@
                             <button type="button" class="icon-button read-button" aria-label="@(reading ? "Stop reading" : "Read the answer aloud")" title="@(reading ? "Stop reading" : "Read aloud")" @onclick="() => Read(message)"><Icon Name="@(reading ? "stop" : "speaker")" /></button>
                         }
                         @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
+                        @if (message.Told is { } told && !Chat.Busy && Learner is { } learner)
+                        {
+                            var mark = Coach.Find(learner.Id, Chat.Id, index);
+                            @if (!told.Cut) { <button type="button" class="icon-button good-button" aria-label="Good answer" aria-pressed="@(mark is null ? "false" : "true")" title="@(mark is null ? $"Good: {learner.Name} is to learn it" : $"{learner.Name} is not to learn it")" disabled="@_marking" @onclick="() => MarkAsync(learner, shown, mark)"><Icon Name="good" /></button> }
+                            <button type="button" class="icon-button better-button" aria-label="Write it better" title="@($"Write what {learner.Name} should have said")" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button>
+                            @if (mark is not null) { <a class="note marked-link" href="@($"#/assistants/{learner.Id}/learning")" title="@($"What {learner.Name} learns")">Marked</a> }
+                        }
                         <span class="note">@message.Note</span>
                     </div>
+                    @if (_unmarked is { } trouble && trouble.Index == index) { <p class="note" role="alert">It could not be marked. @trouble.Why</p> }
+                    @if (Reader.Failed is { } unread && ReferenceEquals(unread.Of, message)) { <p class="note" role="alert">It could not be read aloud. @unread.Why</p> }
                 }
             </article>
         }
@@ -189,7 +209,7 @@
                 <label class="picker" hidden="@(Chat.Group is not null && Chat.Members.All(m => Brain.Find(m.Model) is not null))"><span class="visually-hidden">Model</span>
                     <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">
                         @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> }
-                        else { <ModelOptions Chosen="@Brain.Model.Name" On="@Chat.With?.On" /> }
+                        else { <ModelOptions Chosen="@Brain.Model.Name" Own="@Chat.With?.Model" On="@Chat.With?.On" /> }
                     </select>
                 </label>
                 @if (Brain.Model.Thinks && !Brain.Finding && Chat.Group is null)
@@ -207,7 +227,7 @@
 </section>
 
 @code {
-    const string Installer = "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe";
+    public const string Installer = "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe";
     SpawnDev.SpawnJS.JSObjects.Document? _document;
     int? _copied, _editing; // places in the chat's list of messages
     string _text = "", _edited = "";
@@ -215,7 +235,12 @@
     ModelInfo? _wanted; // of what
     string? _short; // what is missing on the disk
     string? _chat;
-    bool _settings, _offerWindowsApp, _drawing, _busy;
+    bool _settings, _offerWindowsApp, _drawing, _busy, _marking;
+    (int Index, string Why)? _unmarked;
+    string? _marksOf; // the assistant whose marks were read
+
+    /// <summary>The one of this chat, if it learns from the answers that the user marks.</summary>
+    Assistant? Learner => Chat.With is { Coached: true, On: null } with && Coach.Available ? with : null;
 
     protected override void OnInitialized()
     {
@@ -224,7 +249,9 @@
         Chat.Changed += OnChanged;
         Brain.Changed += OnChanged;
         Reader.Changed += OnChanged;
+        Coach.Changed += OnChanged;
         Chat.Answered += OnAnswered;
+        LookForMarks();
         Dictation.Said += OnSaid;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
         _document.OnKeyDown += KeepEnterOut;
@@ -273,14 +300,49 @@
     {
         (_editing, _edited) = (shown.Index, shown.Message.Text);
         await Task.Delay(1); // the box is drawn meanwhile
-        using var box = _document?.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("edit-box");
+        using var box = _document?.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>(shown.Message.Role == "user" ? "edit-box" : "better-box");
         box?.Focus();
+    }
+
+    async void LookForMarks()
+    {
+        if (Learner?.Id is not { } id || id == _marksOf) return;
+        _marksOf = id;
+        try { await Coach.LoadAsync(id); }
+        catch (Exception ex) { Console.WriteLine($"[marks] {ex.Message}"); } // its page says it
+    }
+
+    Task MarkAsync(Assistant who, ShownMessage shown, Mark? mark) => MarkAsync(shown.Index, () => mark is not null ? Coach.UnmarkAsync(mark) : Coach.MarkAsync(who, Chat.Id, [.. Chat.Messages.TakeWhile(m => m.Index <= shown.Index)]));
+
+    /// <summary>The user's words take the place of the answer, and are what is to be learned.</summary>
+    Task KeepBetterAsync()
+    {
+        if (Chat.Busy || string.IsNullOrWhiteSpace(_edited) || Learner is not { } who || Chat.Messages.FirstOrDefault(m => m.Index == _editing) is not { } shown) return Task.CompletedTask;
+        (_editing, var before) = (null, Coach.Find(who.Id, Chat.Id, shown.Index));
+        if (_edited.Trim() == shown.Message.Text && !shown.Message.Told!.Cut) return before is null ? MarkAsync(who, shown, null) : Task.CompletedTask; // it was good
+        var written = Chat.WriteAsync(shown, _edited);
+        return MarkAsync(Chat.Messages[^1].Index, async () =>
+        {
+            await written;
+            await Coach.MarkAsync(who, Chat.Id, Chat.Messages);
+            if (before is not null) await Coach.UnmarkAsync(before); // not so good after all
+        });
+    }
+
+    async Task MarkAsync(int index, Func<Task> work)
+    {
+        if (_marking) return;
+        (_marking, _unmarked) = (true, null);
+        try { await work(); }
+        catch (Exception ex) { _unmarked = (index, ex.Message); }
+        finally { _marking = false; }
     }
 
     Task OnEditKeyAsync(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") _editing = null;
-        return e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendEditedAsync() : Task.CompletedTask;
+        var isQuestion = Chat.Messages.FirstOrDefault(m => m.Index == _editing)?.Message.Role == "user"; // an answer may have several paragraphs
+        return isQuestion && e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendEditedAsync() : Task.CompletedTask;
     }
 
     Task SendEditedAsync() => Chat.Busy || string.IsNullOrWhiteSpace(_edited) ? Task.CompletedTask : WhenAgreedAsync(() =>
@@ -359,7 +421,8 @@
     {
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
         _busy = Chat.Busy;
-        if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _settings) = (Chat.Id, null, null, null, _settings && Chat.Members.Count == 0); // another chat
+        if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _unmarked, _settings) = (Chat.Id, null, null, null, null, _settings && Chat.Members.Count == 0); // another chat
+        LookForMarks();
         if (_drawing) return;
         _drawing = true;
         await Task.Delay(65);
@@ -376,6 +439,7 @@
         Chat.Changed -= OnChanged;
         Brain.Changed -= OnChanged;
         Reader.Changed -= OnChanged;
+        Coach.Changed -= OnChanged;
         Chat.Answered -= OnAnswered;
         Dictation.Said -= OnSaid;
         Dictation.Cancel(); // nobody would see that the microphone is on

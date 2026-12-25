@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+@inject Reader Reader
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+@if (Brain.Looked && Speaker is null && Brain.StateOf(Needed) is null) { <p class="note" id="create-not-here">Speech needs a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && Speaker is null)
+{
+    <p>@(Person is { } person ? $"First, the model that speaks with the voice of {person.Voice} has to be on this device:" : "First, the voices have to be on this device:")</p>
+    <div class="card list" id="create-needs"><ModelRow @key="Needed.Name" Model="Needed" Here /></div>
+}
+@if (_adding) { <VoiceCard OnDone="() => _adding = false" /> }
+<form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    <label>What should be said? In English.
+        <textarea id="create-text" rows="6" maxlength="@Creation.LongestPrompt" placeholder="Good morning, and welcome to the show." value="@Library.Text" @oninput="e => Library.Text = (string?)e.Value ?? string.Empty"></textarea>
+    </label>
+    <div class="labelled">Voice
+        <div class="voice-choice">
+            <select class="select" id="create-voice" aria-label="Voice" @onchange="e => { Library.Voice = (string?)e.Value; OnChanged(); }">
+                @if (Library.Voices is { Count: > 0 } people)
+                {
+                    <optgroup label="Recorded">
+                        @foreach (var one in people) { <option @key="one.Id" value="@one.Id" selected="@(one.Id == Person?.Id)">@one.Voice</option> }
+                    </optgroup>
+                }
+                @foreach (var accent in NaturalVoice.All.GroupBy(v => v.Language).ToList())
+                {
+                    <optgroup @key="accent.Key" label="@(accent.Key == "en-GB" ? "British" : "American")">
+                        @foreach (var voice in accent) { <option @key="voice.Id" value="@voice.Id" selected="@(Person is null && voice == Voice)">@voice.Name</option> }
+                    </optgroup>
+                }
+            </select>
+            @if (Person is not null) { if (_recording is { } recording && recording.Id == Person.Id) { <audio controls preload="metadata" id="create-recording" src="@recording.Address" aria-label="@($"The recording of {Person.Voice}")"></audio> } }
+            else if (Ready || Speaker is null) { <button type="button" class="button" id="create-listen" disabled="@(!Ready)" @onclick="Listen">@(Reader.Reading == this ? "Stop" : "Listen")</button> }
+            @if (CanAdd && !_adding) { <button type="button" class="button" id="create-add-voice" @onclick="() => _adding = true">Add your voice</button> }
+        </div>
+    </div>
+    @if (Speakers.Count > 1)
+    {
+        <label>Made on
+            <select class="select" id="create-speaker" @onchange="e => Library.Speaker = Speakers.Find(s => s.Name == (string?)e.Value)?.On">
+                @foreach (var one in Speakers) { <option @key="one.Name" value="@one.Name" selected="@(one == Speaker)">@(Brain.NameOf(one.On) ?? "This device")</option> }
+            </select>
+        </label>
+    }
+    @if (Brain.NameOf(Speaker?.On) is { } there) { <p class="note" id="create-where">@there makes it. The sound is kept on this device.@(Person is null ? "" : " The recording goes there for this, and is not kept there.")</p> }
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Speaker is null || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</form>
+
+@code {
+    string? _error;
+    bool _adding;
+    (string Id, string Address)? _recording;
+
+    /// <summary>The recording whose voice is chosen. Null: a natural voice is.</summary>
+    Creation? Person => Library.Voices.Find(c => c.Id == Library.Voice);
+    ModelInfo Needed => Person is null ? ModelCatalogue.ForSpeaking : ModelCatalogue.ForOwnVoices;
+
+    /// <summary>A voice can be recorded here, and there is something that can speak with it.</summary>
+    bool CanAdd => Brain.StateOf(ModelCatalogue.ForListening) is { TooLarge: false } && (Brain.StateOf(ModelCatalogue.ForOwnVoices) is { TooLarge: false } || Brain.Makers(ModelCatalogue.ForOwnVoices).Any()) && Microphone.Exists(JS);
+
+    NaturalVoice Voice => NaturalVoice.Find(Library.Voice) ?? NaturalVoice.Find(Reader.Voice) ?? NaturalVoice.Default;
+    bool Ready => Brain.StateOf(ModelCatalogue.ForSpeaking) is { Complete: true };
+    List<ModelInfo> Speakers => [.. Brain.Makers(Needed)];
+    ModelInfo? Speaker => Speakers.Find(s => s.On == Library.Speaker) ?? Speakers.FirstOrDefault();
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Library.Changed += OnChanged;
+        Reader.Changed += OnChanged;
+        OnChanged();
+    }
+
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (Person is not { } person || _recording?.Id == person.Id) return;
+        try { _recording = (person.Id, await Library.AddressAsync(person)); }
+        catch (Exception ex) { _error = "The recording could not be opened: " + ex.Message; }
+        StateHasChanged();
+    });
+
+    async Task StartAsync()
+    {
+        try
+        {
+            await Library.StartAsync((Person is { } person ? Creation.SayAs(Library.Text, person) : Creation.Say(Library.Text, Voice)) with { On = Speaker!.On });
+            (Library.Text, _error) = ("", null);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void Listen() { if (Reader.Reading == this) Reader.Stop(); else _ = Reader.ReadAsync(this, "Hello. This is how I read your text.", Voice.Id); }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Library.Changed -= OnChanged;
+        Reader.Changed -= OnChanged;
+        if (Reader.Reading == this) Reader.Stop();
+    }
+}

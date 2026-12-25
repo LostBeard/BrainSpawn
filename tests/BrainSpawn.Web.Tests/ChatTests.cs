@@ -292,6 +292,41 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>For a moment a browser refuses to read a file that is being written.</summary>
+    [Fact]
+    public async Task Chats_are_all_there_while_another_tab_writes_them()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        var other = await app.Context.NewPageAsync();
+        await other.GotoAsync(new Uri(new Uri(app.Page.Url), "favicon.svg").ToString());
+        await other.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const save = async i => {
+                    const file = await (await folder.getFileHandle(`c${i}.json`, { create: true })).createWritable();
+                    await file.write(JSON.stringify({ id: `c${i}`, title: `Chat ${i}`, updated: '2026-12-20T10:00:00Z', messages: [{ role: 'user', text: 'Hello' }] }));
+                    await file.close();
+                };
+                for (let i = 0; i < 20; i++) await save(i);
+                window.writes = 0;
+                window.write = on => {
+                    window.on = on;
+                    if (on) for (let i = 0; i < 20; i++) (async () => { while (window.on) { await save(i); window.writes++; } })();
+                };
+            }
+            """);
+        // Only from its first words on: the start itself takes all that a small computer has.
+        app.Page.Console += (_, said) => { if (said.Text.StartsWith("[brainspawn]")) _ = other.EvaluateAsync("write(true)"); };
+        for (var i = 0; i < 4; i++)
+        {
+            var before = await other.EvaluateAsync<int>("window.writes");
+            await app.ReloadAsync();
+            await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(20);
+            Assert.True(await other.EvaluateAsync<int>("() => { write(false); return window.writes; }") > before + 20);
+        }
+        app.AssertClean();
+    }
+
     /// <summary>As version 0.2.0 saves them, without versions. One of them says something impossible about its place.</summary>
     [Fact]
     public async Task A_chat_from_before_opens_and_is_saved_as_a_file()
@@ -603,7 +638,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     [InlineData("Linux; Android 16; K", 16, 4e9, "qwen3:0.6b-q8_0")]
     public async Task The_first_model_fits_the_device_and_a_choice_is_kept(string system, int memory, double buffer, string expected, int roomMB = 4000)
     {
-        await using var app = BrowserStack.Wanted ? await AppRig.OpenAsync(site) : await AppRig.OpenOnDiskAsync(site);
+        await using var app = await AppRig.OpenOnDiskAsync(site);
         await app.GiveRoomAsync(roomMB * 1_000_000L);
         await app.Context.AddInitScriptAsync($$"""
             Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 ({{system}})' });

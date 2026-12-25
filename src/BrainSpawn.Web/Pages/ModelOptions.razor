@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject BrainClient Brain
 
+@foreach (var own in new[] { Chosen, Own }.Distinct().Select(Brain.Find).OfType<ModelInfo>().Where(m => m.Private)) { <option @key="own.Name" value="@own.Name" selected="@(own.Name == Chosen)">@own.Title, as it has learned</option> }
 @if (On is null)
 {
 @foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
@@ -29,6 +30,9 @@
 
 @code {
     [Parameter] public string? Chosen { get; set; }
+
+    /// <summary>The model of the assistant that it is about. What that one has learned is on no other list.</summary>
+    [Parameter] public string? Own { get; set; }
 
     /// <summary>Only those of this device of the hive, by its id.</summary>
     [Parameter] public string? On { get; set; }

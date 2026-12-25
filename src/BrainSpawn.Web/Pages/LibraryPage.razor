@@ -1,0 +1,44 @@
+@implements IDisposable
+@inject Library Library
+@inject DesktopClient Desktop
+
+<section class="page-body" id="library" data-looked="@(Library.Made is null ? "no" : "yes")">
+    <div class="title-row"><h1>Library</h1><div class="actions">@if (Desktop.Available) { <button type="button" class="button" id="show-folder" @onclick="ShowAsync">Show the folder</button> }<a class="button primary" href="#/create">Create</a></div></div>
+    <p class="lead">@(Desktop.Available ? "What you have made, and the pictures and voices you have brought. It stays on this computer." : "What you have made, and the pictures and voices you have brought. It stays in this browser. Save what you want to keep for good: browsers can clear their storage.")</p>
+    @if ((Library.Problem ?? _error) is { } problem) { <div class="card" role="alert"><strong>That did not work</strong><p class="note">@problem</p></div> }
+    <MakingList />
+    @if (Library.Made is { Count: 0 }) { <div class="card" id="nothing-yet"><strong>Nothing yet</strong><p class="note">What you make on the <a href="#/create">Create</a> page is kept here.</p></div> }
+    @if (Library.Made is { } made)
+    {
+        var kinds = made.Select(c => c.Kind).ToHashSet();
+        if (kinds.Count > 1)
+        {
+            <div class="segments kinds" role="group" aria-label="What to show">
+                @foreach (var (kind, name) in Kinds.Where(k => k.Kind is null || kinds.Contains(k.Kind)).ToList()) { <button @key="name" type="button" aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => _kind = kind">@name</button> }
+            </div>
+        }
+        <MadeList Of="@(made.Exists(c => c.Kind == _kind) ? made.Where(c => c.Kind == _kind) : made)" />
+    }
+</section>
+
+@code {
+    static readonly (string? Kind, string Name)[] Kinds = [(null, "All"), (Creation.Picture, "Pictures"), (Creation.Given, "Yours"), (Creation.Video, "Videos"), (Creation.Object, "3D"), (Creation.Speech, "Speech"), (Creation.Recording, "Voices")];
+
+    string? _error, _kind;
+
+    protected override void OnInitialized()
+    {
+        Library.Changed += OnChanged;
+        _ = Library.LookAsync();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task ShowAsync()
+    {
+        try { await Desktop.ShowLibraryAsync(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose() => Library.Changed -= OnChanged;
+}

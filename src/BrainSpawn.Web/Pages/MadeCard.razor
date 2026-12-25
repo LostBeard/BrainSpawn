@@ -1,0 +1,125 @@
+@using SpawnDev.SpawnJS.JSObjects
+@inject BrainClient Brain
+@inject Library Library
+@inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<article @ref="_card" class="@(_large || IsTurning ? "card made large" : "card made")" data-made="@Of.Id" data-kind="@Of.Kind">
+    @if (IsPicture && _address is not null)
+    {
+        <button type="button" class="look" title="@(_large ? "Show it small" : "Show it large")" aria-pressed="@(_large ? "true" : "false")" @onclick="Resize"><img src="@_address" alt="@Of.Prompt" width="@Of.Width" height="@Of.Height" loading="lazy" /></button>
+    }
+    @if (Of.Kind == Creation.Video && _address is not null) { <video controls loop playsinline preload="metadata" src="@_address" width="@Of.Width" height="@Of.Height" aria-label="@Of.Prompt"></video> }
+    @if (Of.Kind == Creation.Object && _address is not null)
+    {
+        @if (IsTurning) { <ObjectView Address="@_address" Name="@Of.Prompt" /> }
+        else { <button type="button" class="look turn" title="Look at it from all sides" aria-label="Look at it from all sides" @onclick="() => Turn(Of.Id)">@if (_still is not null) { <img src="@_still" alt="" loading="lazy" /> }<span class="badge"><Icon Name="cube" />3D</span></button> }
+    }
+    <p class="said">@Of.Prompt</p>
+    @if (Of.Kind is Creation.Speech or Creation.Recording && _address is not null) { <audio controls preload="metadata" src="@_address" aria-label="@Of.FileName"></audio> }
+    <div class="made-foot">
+        <span class="note">@Facts</span>
+        <span class="actions">
+            @if (_address is not null) { <a class="icon-button" href="@_address" download="@Of.FileName" title="Save" aria-label="Save as a file"><Icon Name="save" /></a> }
+            @if (IsPicture) { <button type="button" class="icon-button" title="Change this picture" aria-label="Change this picture" @onclick="() => Take(Creation.Picture)"><Icon Name="edit" /></button> }
+            @if (IsPicture && (Brain.StateOf(ModelCatalogue.ForVideo) is { TooLarge: false } || Brain.Makers(ModelCatalogue.ForVideo).Any())) { <button type="button" class="icon-button" title="Make a video that begins with it" aria-label="Make a video that begins with it" @onclick="() => Take(Creation.Video)"><Icon Name="film" /></button> }
+            @if (IsPicture && (Brain.StateOf(ModelCatalogue.ForObjects) is { TooLarge: false } || Brain.Makers(ModelCatalogue.ForObjects).Any())) { <button type="button" class="icon-button" title="Make a 3D object of it" aria-label="Make a 3D object of it" @onclick="() => Take(Creation.Object)"><Icon Name="cube" /></button> }
+            @if (IsTurning) { <button type="button" class="icon-button" title="Close" aria-label="Close the 3D object" @onclick="() => Turn(null)"><Icon Name="cross" /></button> }
+            @if (Of.Kind == Creation.Recording) { <button type="button" class="icon-button" title="Speak with this voice" aria-label="Speak with this voice" @onclick="Speak"><Icon Name="speaker" /></button> }
+            @if (!Of.IsBrought && (Of.Kind != Creation.Object || Library.Made?.Exists(c => c.Id == Of.From) == true))
+            {
+            <button type="button" class="icon-button" title="@AgainTitle" aria-label="@AgainTitle" @onclick="Again"><Icon Name="again" /></button>
+            }
+            <button type="button" class="icon-button" title="Delete" aria-label="Delete" @onclick="DeleteAsync"><Icon Name="trash" /></button>
+        </span>
+    </div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</article>
+
+@code {
+    string? _address, _still, _error;
+    bool _large, _follow;
+    ElementRef<HTMLElement> _card;
+
+    [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
+
+    bool IsPicture => Of.Kind is Creation.Picture or Creation.Given;
+
+    bool IsTurning => Of.Kind == Creation.Object && Library.Turning == Of.Id;
+
+    string AgainTitle => Of.Kind == Creation.Object ? "Make another one from its picture" : "Use the words again";
+
+    string Facts => Of.Kind switch
+        {
+            Creation.Object => $"{ModelCatalogue.Known(Of.Model)?.Title}, seed {Of.Seed}",
+            Creation.Given => $"Yours, {Of.Width} x {Of.Height}",
+            Creation.Recording => $"The voice of {Of.Voice}, {Length}",
+            Creation.Speech => $"{(Of.IsInOwnVoice ? $"The voice of {Of.Voice}" : NaturalVoice.Find(Of.Voice)?.Name)}, {Length}",
+            _ => $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, {(Of.Kind == Creation.Video ? $"{Of.Seconds:0} s, " : "")}seed {Of.Seed}",
+        }
+        + (Brain.NameOf(Of.On) is { } there ? $", made by {there}" : "")
+        + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
+
+    string Length => $"{(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _address = await Library.AddressAsync(Of);
+            if (Of.Kind == Creation.Object && Library.Made?.Find(c => c.Id == Of.From) is { } picture) _still = await Library.AddressAsync(picture);
+        }
+        catch (Exception ex) { _error = "Its file could not be opened: " + ex.Message; }
+    }
+
+    void Turn(string? id)
+    {
+        _follow = true;
+        Library.Turn(id);
+    }
+
+    void Resize() => (_large, _follow) = (!_large, true);
+
+    /// <summary>Its place on the page is another one afterwards.</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_follow) return;
+        _follow = false;
+        using var card = _card.Get();
+        card?.JSRef!.CallVoid("scrollIntoView", true);
+    }
+
+    void Take(string kind)
+    {
+        Library.Take(Of, kind);
+        ShowForm();
+    }
+
+    void Speak()
+    {
+        Library.TakeVoice(Of);
+        ShowForm();
+    }
+
+    void Again()
+    {
+        Library.TakeAgain(Of);
+        ShowForm();
+    }
+
+    /// <summary>This card may be on the same page, far below the form.</summary>
+    void ShowForm()
+    {
+        Nav.Go(AppNav.Create);
+        using var document = JS.Get<Document>("document");
+        using var page = document.GetElementById<HTMLElement>("create");
+        page?.JSRef!.CallVoid("scrollIntoView", true);
+    }
+
+    async Task DeleteAsync()
+    {
+        if (IsTurning) Library.Turn(null);
+        try { await Library.DeleteAsync(Of); }
+        catch (Exception ex) { _error = "It could not be deleted: " + ex.Message; }
+    }
+}

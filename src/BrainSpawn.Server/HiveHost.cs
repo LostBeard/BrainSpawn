@@ -16,13 +16,14 @@ public static class HiveHost
 {
     /// <param name="hub">Where a hive that begins here meets. Null: the usual one.</param>
     /// <param name="assistants">Those the others may talk with once the user has allowed it. The caller owns them.</param>
+    /// <param name="pictures">What draws for them.</param>
     /// <param name="notesAfter">How long nobody must have asked anything before notes are taken of what was. Null: the usual time.</param>
-    public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null, AssistantsHost? assistants = null, TimeSpan? notesAfter = null)
+    public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null, AssistantsHost? assistants = null, IPictures? pictures = null, TimeSpan? notesAfter = null)
     {
         var lender = new BrainLender(brain);
-        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System), assistants.Tools), lender, log);
+        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures), assistants.Tools), lender, log);
         if (desk is not null && notesAfter is { } wait) desk.NotesAfter = wait;
-        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub);
+        var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub, new BytesWire());
         brain.ModelsChanged += home.OfferChanged;
         lender.ModelsChanged += home.OfferChanged;
         if (desk is not null) desk.Changed += home.OfferChanged;
@@ -69,7 +70,7 @@ public static class HiveHost
                 return Results.NoContent();
             }
             catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
-            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+            catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         });
         app.MapPost("/brain/hive/choose", async (string model, List<string> without, HttpContext context) =>
         {
@@ -108,12 +109,15 @@ public static class HiveHost
 /// <summary>What this computer lends to the hive.</summary>
 sealed class BrainLender(NativeBrain brain) : ILender
 {
+    public IMaker? Maker => new NativeMaker(brain);
+
     public async Task<DeviceOffer> OfferAsync()
     {
         var state = await brain.StateAsync();
         return new(state.Device, true, [.. state.Models.Where(m => m is { Complete: true, TooLarge: false, Chat: > 0 })
             .Select(m => (m.Other ?? ModelCatalogue.Find(m.Name)) is { } model ? model with { LongestChat = m.Chat } : null).OfType<ModelInfo>()],
-            Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()]);
+            Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()],
+            Makes: [.. state.Models.Where(m => m is { Complete: true, TooLarge: false } && ModelCatalogue.Makers.Any(maker => maker.Name == m.Name)).Select(m => m.Name)]);
     }
 
     public Task<DeviceWork> WorkAsync() => brain.WorkAsync();
@@ -153,7 +157,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         try
         {
             // As another program, it uses only what is on the disk. How far a model is loaded, only our own window is told otherwise.
-            var known = method == "GET" ? await brain.HandleAsync(method, path, null, answer) : await brain.HandleProgramAsync(from, method, path, AiWireFrameTransport.ParseBody(body), answer);
+            var known = method == "GET" ? await brain.HandleAsync(method, path, null, answer) : await brain.HandleDeviceAsync(from, method, path, AiWireFrameTransport.ParseBody(body), answer);
             if (!known) await answer.WriteJsonAsync(404, new { error = "This is not for other devices." });
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; } // nobody waits for more

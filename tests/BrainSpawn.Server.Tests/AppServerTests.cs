@@ -18,6 +18,8 @@ public sealed class ServerRig : IAsyncDisposable
     public List<string> Log { get; } = [];
     public ModelsHost Models { get; private set; } = null!;
     public NativeBrain Brain => Models.Brain;
+    public Workshop Workshop { get; private set; } = null!;
+    public School School { get; private set; } = null!;
     public string DataPath => Path.Combine(_folder, "data");
     string Web => Path.Combine(_folder, "web");
 
@@ -34,9 +36,14 @@ public sealed class ServerRig : IAsyncDisposable
     {
         var rig = new ServerRig();
         rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device, others ?? (() => []));
-        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig.Brain);
+        rig.Workshop = new(rig.Brain, Path.Combine(rig.DataPath, "library"), line => { lock (rig.Log) rig.Log.Add(line); });
+        rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig.Brain, workshop: rig.Workshop, school: rig.School = rig.OpenSchool());
+        await rig.School.OpenAsync();
         return rig;
     }
+
+    /// <summary>One for the same folder, as after a new start of the app.</summary>
+    public School OpenSchool() => new(Brain, Path.Combine(DataPath, "lessons"), line => { lock (Log) Log.Add(line); });
 
     public async Task RestartAsync()
     {
@@ -55,6 +62,8 @@ public sealed class ServerRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Server.DisposeAsync();
+        await Workshop.DisposeAsync();
+        await School.DisposeAsync();
         await Models.DisposeAsync();
         Directory.Delete(_folder, recursive: true);
     }
@@ -74,6 +83,7 @@ public sealed class ServerRig : IAsyncDisposable
         public bool RestartToUpdate() => false;
         public List<Uri> Opened { get; } = [];
         public void OpenLink(Uri address) => Opened.Add(address);
+        public void ShowLibrary() { }
     }
 }
 

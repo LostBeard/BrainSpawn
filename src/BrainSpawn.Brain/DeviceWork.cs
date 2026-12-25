@@ -45,3 +45,6 @@ public sealed class WorkLog
         lock (_lock) return new(power, _waiting, _last is null ? [] : [_last], new(_speeds));
     }
 }
+
+/// <summary>It cannot be done just now, because the device is busy. The message says with what, for the user.</summary>
+public sealed class BusyException(string message) : IOException(message);

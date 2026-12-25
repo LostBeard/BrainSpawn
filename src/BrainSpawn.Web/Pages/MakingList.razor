@@ -1,0 +1,33 @@
+@* What is being made now, on every page that has to do with it. *@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+
+@if (Library.Making.Count > 0)
+{
+    <h2>In work</h2>
+    <div class="card list" id="making">
+        @foreach (var (what, state) in Library.Making)
+        {
+            <div class="switch" @key="what.Id" data-state="@(state.Error is not null ? "failed" : state.Waiting ? "waits" : "runs")">
+                <span>
+                    <strong class="one-line">@what.Prompt</strong>
+                    @if (state is { Error: null, Waiting: false }) { <progress max="1000" value="@(state.Total > 0 ? state.Done * 1000 / state.Total : 0)" aria-label="How much is done"></progress> }
+                    @if (state.Error is { } error) { <span class="note" role="alert">@error</span> }
+                    else { <span class="note" role="status">@(state.Waiting ? "Waits for the one before it" : state.Doing is { } doing ? doing + (Brain.NameOf(what.On) is { } there ? $", on {there}" : "") + BrainClient.Left(state.SecondsLeft) : state.Done == 0 ? "Starting" : $"{state.Done * 100 / Math.Max(1, state.Total)} %{BrainClient.Left(state.SecondsLeft)}")</span> }
+                </span>
+                <span class="actions">
+                    @if (state.Error is not null) { <button type="button" class="button" @onclick="() => Library.StartAsync(what)">Try again</button> }
+                    <button type="button" class="button" aria-label="@($"{(state.Error is null ? "Stop" : "Remove")}: {what.Prompt[..Math.Min(40, what.Prompt.Length)]}")" @onclick="() => Library.StopAsync(what.Id)">@(state.Error is null ? "Stop" : "Remove")</button>
+                </span>
+            </div>
+        }
+    </div>
+    @if (Library.NeedsPage) { <p class="note">Keep this page open until it is done. You can go on chatting meanwhile.</p> }
+}
+
+@code {
+    protected override void OnInitialized() => Library.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Library.Changed -= OnChanged;
+}

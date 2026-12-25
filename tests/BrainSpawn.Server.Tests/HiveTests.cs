@@ -8,7 +8,7 @@ using SpawnDev.Swarm.Identity;
 namespace BrainSpawn.Server.Tests;
 
 /// <summary>Several devices on this computer, each with its own data, key and engine, and real connections between them. Only the hub that introduces them is our own.</summary>
-public sealed class HiveTests
+public sealed partial class HiveTests
 {
     const string Toy = "tinystories:260k";
     static readonly string? Chip = Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } name ? name : null;
@@ -18,6 +18,7 @@ public sealed class HiveTests
     {
         readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
         readonly string _hub;
+        readonly ILender? _lender;
         public string Name { get; }
         public DataFolder Data { get; }
         public ModelsHost Models { get; private set; } = null!;
@@ -26,8 +27,10 @@ public sealed class HiveTests
         public List<string> Log { get; } = [];
 
         /// <param name="real">With the models of <see cref="ModelsFactAttribute"/>.</param>
-        public Device(string name, LocalHub hub, bool toy = false, bool real = false)
+        /// <param name="lender">Lends this to the others, and nothing of its own.</param>
+        public Device(string name, LocalHub hub, bool toy = false, bool real = false, ILender? lender = null)
         {
+            _lender = lender;
             if (real)
             {
                 Directory.CreateDirectory(Path.Combine(_folder, "data"));
@@ -43,7 +46,8 @@ public sealed class HiveTests
             void Write(string line) { lock (Log) Log.Add(line); }
             Models = new ModelsHost(Data, Write, Chip, () => []);
             People = new AssistantsHost(Data.Path, Write);
-            Hive = HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1));
+            Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
+                : new HiveHome(new DotNetCrypto(), new Records(), _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
         }
 
         public async Task StopAsync()
@@ -82,10 +86,10 @@ public sealed class HiveTests
 
         /// <summary>Asks an assistant of the other one, as the page does.</summary>
         /// <param name="wished">Gets what it asks the user, and says whether it may.</param>
-        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user")
+        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user", string? model = null)
         {
             var (words, lines, there) = (new System.Text.StringBuilder(), new List<AssistantLine>(), Sees(other)!.Id);
-            var question = new AssistantQuestion(assistant, chat ?? Guid.NewGuid().ToString("N"), [new(role, text)]);
+            var question = new AssistantQuestion(assistant, chat ?? Guid.NewGuid().ToString("N"), [new(role, text)]) { Model = model };
             using var stop = new CancellationTokenSource();
             var allowing = new List<Task>();
             var asking = Hive.AskAsync(there, "POST", AssistantDesk.Ask, JsonSerializer.Serialize(question, DeskJson.Default.AssistantQuestion), json =>

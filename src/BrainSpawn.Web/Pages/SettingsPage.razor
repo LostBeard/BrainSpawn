@@ -1,5 +1,7 @@
 @inject ThemeService Theme
+@implements IDisposable
 @inject Reader Reader
+@inject BrainClient Brain
 @inject Dictation Dictation
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
@@ -28,6 +30,10 @@
         </div>
         <VoiceChoice Id="voice" Value="@Reader.Voice" ValueChanged="v => Reader.Voice = v" Otherwise="What suits your language" />
     </div>
+    @if (Brain.Missing is null && Brain.StateOf(ModelCatalogue.ForSpeaking) is not null)
+    {
+        <div class="card list" id="natural-voices"><ModelRow Model="ModelCatalogue.ForSpeaking" Here /></div>
+    }
     <div class="card row">
         <div>
             <strong>Dictation</strong>
@@ -59,3 +65,15 @@
         </dl>
     </div>
 </section>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        _ = Brain.LookAsync();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Brain.Changed -= OnChanged;
+}

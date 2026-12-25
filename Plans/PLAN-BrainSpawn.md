@@ -116,6 +116,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
   about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
 - **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
+- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again. To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
 
 ## Assistants
 
@@ -169,7 +170,60 @@ are the export format, so moving an assistant between devices is a copy.
 Images, video, audio and 3D are jobs in one queue: progress, live preview, cancel, and a gallery that keeps prompt, seed and model with each result. They run on
 SpawnDev.ILGPU.ML's pipelines, so BrainSpawn adds no model code. SpawnGen stays the node editor; "Open in SpawnGen" is the way to go further.
 
-Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so it is never the default; SD-Turbo's and FLUX.2 klein's terms are checked at M3 before one is chosen.
+Licences are shown before download. A model whose licence limits commercial use may be offered, and may be a default (decided 2026-12-24): BrainSpawn is not commercial, and whoever uses a model
+answers for keeping to its licence. So each such model says what it does not allow, with a link, before it is downloaded.
+
+| Model | Licence | Download | Graphics memory |
+|---|---|---|---|
+| Kokoro 82M (speech, English) | Apache-2.0 | 340 MB with 28 voices | 700 MB, saying long texts in parts (GeForce 940MX) |
+| ZipVoice, with a vocoder of its own (speech with a recorded voice, English) | CC BY-NC: nothing commercial. The page says so before the download. | 184 MB | 710 MB after a short sentence (GeForce 940MX), 1 GB declared |
+| FLUX.2 klein 4B, 4 bits (pictures, and changing them) | Apache-2.0 | 4.6 GB | 2.6 GB of weights at a time, and room to work |
+| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: for research only, nothing commercial. The page says so before the download. | 2.5 GB | all three parts at once |
+
+Steps:
+
+1. **Natural voices** (Kokoro), in the desktop app and in the browser: for reading aloud, for each assistant, and for other programs (`/v1/audio/speech`).
+2. **The Create page, the queue and the library**, with speech as the first kind: a text becomes a sound file. In the desktop app the library is a folder (`library` in the data folder, not in Documents,
+   which many PCs copy to a cloud), with names that people can read; how each was made lies beside it in `about`. The app makes things itself, so its window may be closed. In the browser the page makes them
+   and keeps them in the site's private storage, as WAV with 32-bit samples: that way the sound never passes through .NET. Downloads and creations share one queue class (`JobQueue`), each has its own queue.
+3. **Pictures** with FLUX.2 klein. The engine library's picture service knows SD-Turbo only, shows no steps and cannot be stopped: that is fixed there first. Then `/v1/images/generations`,
+   and an assistant's tool that draws.
+4. **Changing pictures**: up to four of the library are the model for a new one, and what the user brings goes into the library first. The page turns any kind of picture into a PNG of at most 1024 x 1024 dots
+   (the browser reads it, no pixel passes through .NET), so the engine needs to read only that.
+5. **Create on another device of the hive**: the phone asks, the PC draws.
+   - A device says in its offer which of its models make things (`DeviceOffer.Makes`). Whoever lends models lends these, too. Create names the device beside the model, and what is made is kept where it was asked for;
+     the device that makes it keeps nothing.
+   - `POST /hive/make` takes the `Creation` and answers with lines: how far it is, and at the end what it has become. Pictures to change are announced in the request, with their sizes, and refused if they are
+     too many or too large before one is sent.
+   - The files go beside that, as messages of their own on the session's bulk channel, in pieces, each with the id of its file. A sound is written while it is still being spoken. A piece that nobody expects is dropped.
+   - In a browser no piece may pass through .NET. SpawnDev.Swarm gets calls for that in 0.3.18 (`SendAsync(Uint8Array)`, `RegisterInJS`; agreed with Seven), so the hive's code never looks into a piece, and the
+     desktop side comes first.
+6. **Video**.
+   - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
+     come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
+     a year to buy one, and the uses it forbids (Attachment A) bind whoever uses the model: Create says both, with a link to it, before the download. Wan 2.2 5B (Apache-2.0) may follow.
+   - The file: `VideoFileEncoderGpu` of SpawnDev.Codecs makes VP9 in MP4 from frames on the chip, in the browser and on the desktop, with sound if there is any. No frame passes through .NET.
+   - An `AiVideoEngine` in SpawnDev.AI beside the picture engine: one gate, room by `NeededBytes`, progress by stage, stop between steps, frames that stay on the device. SpawnDev.AI gets no codec
+     (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
+   - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
+     phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
+   - SpawnDev.Codecs also writes MP3: speech as MP3 for `/v1/audio/speech` and for the library.
+7. **Speech with a voice of one's own** (ZipVoice). Nobody's voice is to be used without their knowing, so:
+   - The voice comes from a recording that is made in the app, never from a file. What is read aloud says "This is my own voice, and I agree that this device may speak with it", and Whisper listens
+     whether it was said: in the desktop app on the server's side, in the web app in the page.
+   - The recording is a thing in the library like the others (kind `recording`): it can be heard, and deleted. Speech names it as its source, as a changed picture names the first one, so it goes
+     to another device of the hive the same way, and is not kept there.
+   - Other programs do not get these voices (`/v1/audio/speech` knows the 28 natural ones). Every sound file of the library says in itself that it was made by AI.
+   - After each part Whisper hears what was said, if it is there, and a part with wrong words is said again: with some seeds the model says others.
+8. **3D** from a picture or from words: TRELLIS.2 in ML (`Trellis2ImageTo3D`; 11 GB with what it needs; 3 GB peak on CUDA and 40 s on an RTX 4070, 148 s in Chrome there). It gives a GLB file with its
+   colours. TRELLIS.2 itself is MIT, the model that looks at the picture has the DINOv3 licence, and the one that cuts out the object (RMBG-1.4) is not for commercial use: the page shows the terms.
+
+PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
+BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
+these models need a normal one.
+
+**SpawnDev.ILGPU.ML 5.8.84 is the least for a release with pictures** (Tuvok, 2026-12-24): readers before it did not survive every file. `Files_that_are_made_to_hurt_do_not` sends the server four such
+files, and it still answers afterwards.
 
 ## Training
 
@@ -177,8 +231,13 @@ Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so
 your own chats), preview the exact tokens and which are learned, start, watch loss and memory, stop and save, resume, compare base and tuned side by side, and use the adapter in chat or
 export it as PEFT.
 
-Said plainly in the UI: LoRA only, and only the llama family is proven today. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not exist
-in our libraries yet. Training takes the whole card (about 11 GB of 12 for llama3.1:8b), so the server says it is busy, or the hive serves chat meanwhile.
+Said plainly in the UI: LoRA only. Llama, SmolLM2 and Qwen3 have been seen to learn. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not
+exist in our libraries yet. Training takes the whole card, so no model answers on that device meanwhile.
+
+**Where it stands.** The desktop app teaches models from files and from the user's chats: `AiTrainingEngine` in SpawnDev.AI (which part of an example is learned, a tenth kept aside, the best round
+comes back), `School` in BrainSpawn.Brain (one lesson after the other, what came of them), and the Train page. A GeForce 940MX with 2 GB teaches Qwen3 0.6B short examples of up to about 400 tokens.
+Open: longer examples there (the loss is worked out for a whole example at once; ILGPU.ML does it in parts after 5.8.85), and training in a browser, for which the same version reads the model
+from a stream.
 
 ### Assistants that learn
 
@@ -190,7 +249,7 @@ half the size of the full tool list's.
 |---|---|---|---|
 | In the moment | What just failed or was corrected in this chat | `DangerLearner` | Chat context |
 | Memory | Facts, episodes, lessons, searched by meaning | `VertexMemory` over `AiMemoryStore` | M2 |
-| Adapter | How to behave: which tool, what form, what tone | v2.2, live | M5, started by the user |
+| Adapter | How to behave: which tool, what form, what tone | v2.2, live | Built in M5, started by the user |
 | Nightly | The day's examples trained in, tested before use | Planned there, not built | After M5, off by default |
 
 What Vertex learned the hard way, taken over as rules:
@@ -209,6 +268,21 @@ What Vertex learned the hard way, taken over as rules:
 - Learning from chats is off until switched on, per assistant, and the examples can be read and deleted before a run.
 - Deleting a chat or memory that was trained on marks the adapter out of date and offers to rebuild it without that data. Deleting only the text would not make the assistant forget it.
 - Exporting or sharing an assistant leaves its adapter and memory out unless the user adds them.
+
+**How it is built (first version, desktop app only).**
+
+- *Marks* (`Mark`, one file each in the data folder): the user presses "good" under an answer, or writes a better one, which then stands in the chat as a version of its own. A mark holds the very
+  words the model got (instructions, notes, tools, the chat until then) and which of its own earlier answers are only there to be read. The chat remembers what an answer was given with, because
+  notes and tools change. An answer that was cut off can only be rewritten: as an example it would teach to stop in the middle.
+- *Whole chats are the test.* About one chat in five is kept aside, and never changes sides. It takes 8 answers to learn from and 2 for the test.
+- *The coach* (`Coach`) always teaches the model as it was downloaded, from all marks, so nothing is forgotten from one time to the next (rule 6), and no assistant learns from an assistant.
+- *The gate.* The best round is compared with the model as it was, and with what the assistant has now, on the answers kept aside. If it is not better than both, it is thrown away, and the page
+  says so with the numbers. Otherwise the assistant answers with it, and "as it was before" is one press away.
+- *When to stop.* A lesson ends when three rounds have not made a noticeable difference with the test: what a small model learns by heart after that, it pays for with other things it knew.
+- *Forgetting.* A mark goes with its chat, and with its assistant. A note that is deleted is cut out of the marks. A version that has learned from something deleted is named as such, and goes on request.
+- *What was learned is a copy of private words.* It is on no list for other programs, nor on the list of models to choose from. Only the assistant answers with it, also for the user's other devices.
+
+Not in it yet: groups, assistants of other devices, "that was wrong" without a better answer, tools' results as a judge, the nightly run, and shortening what is too long for the chip.
 
 ## Hive
 
@@ -230,8 +304,8 @@ there without a window; in a browser one tab has it for all of them (`PageHive`)
   nothing at all is served while lending is off. Requests are in Ollama's words, so both engines answer them with what they have.
 - **Offers are kept.** A device that is away stays in the list with its models, marked as not connected. A question to it waits up to 15 seconds after a start, then says what to do.
 - **A phone without WebGPU** starts with a model of another device, and sees those first on its Models page.
-- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). The web app leaves it out: `keep.xml` names what must stay whole, because its messages are
-  written by the names of their properties; `leave-out.xml` two sample files. The hive's browser tests run against the trimmed app, and fail when a message loses a field.
+- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). Since 2.5.21 the package leaves it out of a published web app by itself. The hive's browser tests run
+  against the trimmed app, and fail when a message loses a field.
 
 Steps, each with tests over real connections:
 
@@ -341,3 +415,37 @@ the next visit. The AI libraries are only added once there are reports from real
 Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
 BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
 and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.
+
+### Where step 8 (3D objects) stands, 2026-12-24
+
+- **It works in the app**, branch `objects`, with SpawnDev.AI `worf/3d` (packages `1.5.6-local.worf31`). In Chrome on a Mac with 16 GB (WebGPU, BrowserStack) an object takes 12 to 13 minutes: rough
+  shape 288 s, surface 270 to 290 s, colouring 160 to 173 s, the rest a few seconds. It has 149,250 triangles and 7 MB. The 11 GB are there after 2 to 16 minutes.
+- **The same seed gives nearly the same object, not the same file** (6,591,640 and 6,584,448 bytes on that Mac). The page says so.
+- What the cut-out leaves of a shadow becomes a plate under the object. SpawnDev.AI clears what is fainter than 26 of 255: the mushroom of the second run stands free.
+- The view in the library is three.js, vendored, with its own light and shadow. It turns with the pointer, the wheel and the arrow keys.
+- **Not checked:** the desktop app with the real model (it needs a chip with more than this PC's 2 GB), and Safari.
+- Open: from words in one step (today: draw a picture first, then make the object from it), other formats than GLB, a preview while it is made.
+
+### Where step 7 (own voices) stands, 2026-12-24
+
+- **It works in the app**, branch `own-voices`, with SpawnDev.AI `worf/own-voice` and `worf/video` together (packages `1.5.6-local.worf29`). In Chrome on a Mac with 16 GB (BrowserStack, one of
+  Kokoro's voices played into its microphone): 7 s of speech were ready after 13 s with loading, all words right. Intel HD 620, OpenCL: 5.6 s of work for each second of sound, and
+  text for 21 s with 1% of the words wrong, at the pitch of the person (115 and 121 Hz; another voice has 197).
+- **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
+  every update for every output. Tuvok has rewritten it, for the version after 5.8.85. **No release with own voices before that version is in, and own-voice-test is green on that chip.**
+- The same day showed why Kokoro lost the driver with long texts: too much work queued without a wait, not one long kernel. When ML waits in time, SpawnDev.AI's short parts for slow chips can go. They cut
+  sentences: "and put the butter" was heard as "input the butter".
+- What a voice may be used for is not checked beyond the consent and the note in each file. Whoever records somebody else has to have them read the sentences.
+- Open: assistants that read aloud with such a voice, Chinese (the model knows it, the parts and the listening are for English), ZipVoice for other programs (`/v1/audio/speech`).
+
+### Where step 6 (video) stands, 2026-12-24
+
+- **It works in the app**, branch `video`, with SpawnDev.AI `worf/video` (packages `1.5.6-local.worf28`, with `data/ai-next` merged in). Made in Chrome on a Mac with 16 GB (WebGPU, BrowserStack), 704x480:
+  49 frames in 90 s with loading and 68 s the second time, byte for byte the same file; 25 frames from a picture in 42 to 46 s. The whole model is there after about 100 s.
+- **A flat drawing stands still.** The same drawing as a JPEG file of low quality moves, and so does the clean one when three sentences describe the movement. LTX-Video has learned from frames of
+  compressed videos. Tuvok builds that step into `LtxPipeline` (a number on `LtxCondition`, done on the chip); the app takes it over with that version and does nothing of its own until then.
+- **Size of the web app**: SpawnDev.Codecs brings 29 MB, 22 of them shaders for all of its codecs. `leave-out.xml` leaves those out, and the library is trimmed: 27 MB with video, 32 MB before it.
+- In the hive a PC makes the video and the other desktop app keeps it. The web app's side waits for SpawnDev.Swarm 0.3.18, as for pictures.
+- **Not checked:** a real video in the desktop app (this PC's chip has 2 GB; `video-test ltx-video cuda` is for a PC with 12 GB), and how much memory the encoder takes beside the model.
+- Open: a route for other programs (`/v1/videos`), a live preview, sound.
+- Tuvok, for pictures: with ML's next version `Flux2ReferencePrep.PrepareDeviceAsync` and the new `Flux2ReferenceImage.FromPrepared` let AiImageEngine shrink each picture as it arrives. The limit of 4096x4096 for all together then becomes one for each.

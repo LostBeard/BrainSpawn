@@ -1,0 +1,72 @@
+@* The pictures that something is made from. They are in the library, too. *@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject Library Library
+
+<div class="labelled" id="create-from">@Label
+    <div class="sources">
+        @foreach (var source in Library.Sources)
+        {
+            <span class="source" @key="source.Id">@if (_addresses.TryGetValue(source.Id, out var address)) { <img src="@address" alt="@source.Prompt" /> }<button type="button" class="icon-button" aria-label="@($"Leave out: {source.Prompt}")" title="Leave it out" @onclick="() => LeaveOut(source)"><Icon Name="cross" /></button></span>
+        }
+        @if (Library.From.Count < Most)
+        {
+            <label><input type="file" id="create-bring" accept="image/*" multiple="@(Most - Library.From.Count > 1)" @ref="_file" @onchange="BringAsync" /><span class="button">@(Library.From.Count == 0 ? "Choose a picture" : Next)</span></label>
+        }
+    </div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</div>
+
+@code {
+    string? _error;
+    readonly Dictionary<string, string> _addresses = [];
+    ElementRef<HTMLInputElement> _file;
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public int Most { get; set; }
+
+    /// <summary>What the button says when there is one already.</summary>
+    [Parameter] public string Next { get; set; } = "Another one";
+
+    /// <summary>There is one more, or one less.</summary>
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Library.Changed += OnChanged;
+        OnChanged();
+    }
+
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        foreach (var source in Library.Sources.Where(s => !_addresses.ContainsKey(s.Id)))
+            try { _addresses[source.Id] = await Library.AddressAsync(source); }
+            catch (Exception ex) { _error = ex.Message; }
+        StateHasChanged();
+    });
+
+    async Task BringAsync()
+    {
+        _error = null;
+        using var input = _file.Get();
+        using var files = input?.Files;
+        if (files is null) return;
+        try
+        {
+            foreach (var file in files.ToArray())
+                using (file)
+                    if (Library.From.Count < Most) await Library.BringAsync(file, file.Name);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        input!.Value = ""; // the same one can be chosen again
+        await OnChange.InvokeAsync();
+    }
+
+    async Task LeaveOut(Creation source)
+    {
+        Library.From.Remove(source.Id);
+        await OnChange.InvokeAsync();
+    }
+
+    public void Dispose() => Library.Changed -= OnChanged;
+}

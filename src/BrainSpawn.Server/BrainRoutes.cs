@@ -24,7 +24,7 @@ static class BrainRoutes
         app.MapPost("/brain/models", (ModelInfo model) =>
         {
             try { brain.Add(model); return Results.NoContent(); }
-            catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+            catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         });
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
@@ -34,10 +34,32 @@ static class BrainRoutes
             using var sound = new MemoryStream();
             await context.Request.Body.CopyToAsync(sound, context.RequestAborted);
             var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(sound.GetBuffer().AsSpan(0, (int)sound.Length)).ToArray();
-            if (samples.Length == 0 || rate is <= 0) return Results.BadRequest("There is no sound in this request.");
+            if (samples.Length == 0 || rate is <= 0) return Results.Text("There is no sound in this request.", statusCode: StatusCodes.Status400BadRequest);
             try { return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted)); }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
+        });
+        // The other way round: a text comes in, and its sound goes out while it is being made.
+        app.MapPost("/brain/speak", async (string? voice, HttpContext context) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            var text = await reader.ReadToEndAsync(context.RequestAborted);
+            if (string.IsNullOrWhiteSpace(text) || NaturalVoice.Find(voice) is not { } chosen) { context.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
+            context.Response.ContentType = "application/octet-stream";
+            try
+            {
+                await brain.SpeakAsync(text, chosen, async sound =>
+                {
+                    await context.Response.Body.WriteAsync(System.Runtime.InteropServices.MemoryMarshal.AsBytes(sound.AsSpan()).ToArray(), context.RequestAborted);
+                    await context.Response.Body.FlushAsync(context.RequestAborted);
+                }, context.RequestAborted);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+            catch (Exception ex) when (!context.Response.HasStarted)
+            {
+                (context.Response.StatusCode, context.Response.ContentType) = (ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError, "text/plain; charset=utf-8");
+                await context.Response.WriteAsync(ex.Message);
+            }
         });
         app.MapGet("/brain/activity", async () => Results.Json(await brain.ActivityAsync(), BrainJson.Default.ActivityState));
         app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it is done.", statusCode: StatusCodes.Status409Conflict));
@@ -45,18 +67,81 @@ static class BrainRoutes
     }
 
     /// <summary>The assistants of this computer, for BrainSpawn's own window.</summary>
-    public static void MapAssistants(this WebApplication app, IAssistantStore assistants)
+    public static void MapWorkshop(this WebApplication app, Workshop workshop)
+    {
+        app.MapGet("/brain/made", async () => Results.Json(await workshop.LookAsync(), BrainJson.Default.WorkshopState));
+        app.MapPost("/brain/made", (Creation wish) => TryAsync(() => { workshop.Start(wish); return Task.FromResult(Results.Accepted()); }));
+        app.MapPost("/brain/made/given", (string? name, HttpContext context) => TryAsync(async () =>
+        {
+            using var png = new MemoryStream();
+            await context.Request.Body.CopyToAsync(png, context.RequestAborted);
+            return Results.Json(await workshop.KeepAsync(png.ToArray(), name), BrainJson.Default.Creation);
+        }));
+        app.MapPost("/brain/made/voice", (string? name, HttpContext context) => TryAsync(async () =>
+        {
+            using var wave = new MemoryStream();
+            await context.Request.Body.CopyToAsync(wave, context.RequestAborted);
+            return Results.Json(await workshop.KeepVoiceAsync(wave.ToArray(), name, context.RequestAborted), BrainJson.Default.Creation);
+        }));
+        app.MapDelete("/brain/made", (string id) => TryAsync(async () => { await workshop.DeleteAsync(id); return Results.NoContent(); }));
+        app.MapDelete("/brain/made/work", async (string id) => { await workshop.StopAsync(id); return Results.NoContent(); });
+        app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file.Path, file.MediaType, enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps
+    }
+
+    /// <summary>Models that learn from the user's examples. For BrainSpawn's own window only.</summary>
+    public static void MapSchool(this WebApplication app, School school)
+    {
+        app.MapGet("/brain/lessons", async () => Results.Json(await school.LookAsync(), BrainJson.Default.SchoolState));
+        app.MapPost("/brain/lessons/examples", (string? name, HttpContext context) => TryAsync(async () =>
+        {
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = 1L << 30; // it is read as it comes, and only the user's own window sends it
+            return Results.Json(await school.BringAsync(context.Request.Body, name, context.RequestAborted), BrainJson.Default.LessonExamples);
+        }));
+        app.MapGet("/brain/lessons/examples", (string id, string model, int? from, int? count, int? longest, HttpContext context) => TryAsync(async () =>
+            Results.Json(await school.PreviewAsync(id, model, from ?? 0, count ?? 3, longest ?? 1024, context.RequestAborted), BrainJson.Default.ListAiTrainingPreview)));
+        app.MapPost("/brain/lessons", (Lesson wish, HttpContext context) => TryAsync(async () => { await school.StartAsync(wish, context.RequestAborted); return Results.Accepted(); }));
+        app.MapDelete("/brain/lessons/work", (string id, bool? keep) => TryAsync(async () => { await school.StopAsync(id, keep == true); return Results.NoContent(); }));
+        app.MapDelete("/brain/lessons", (string id) => TryAsync(async () => await school.DeleteAsync(id) ? Results.NoContent() : Results.NotFound()));
+        app.MapGet("/brain/lessons/file", (string id, HttpContext context) => TryAsync(async () =>
+        {
+            var zip = new MemoryStream(); // a few megabytes
+            return await school.PackAsync(id, zip, context.RequestAborted) is { } name ? Results.File(zip.ToArray(), "application/zip", name) : Results.NotFound();
+        }));
+    }
+
+    /// <summary>What assistants learn from. For BrainSpawn's own window only, like the lessons: it is what the user has said and heard.</summary>
+    public static void MapCoach(this WebApplication app, Coach coach)
+    {
+        app.MapGet("/brain/marks", (string assistant) => TryAsync(async () => Results.Json(await coach.MarksAsync(assistant), BrainJson.Default.ListMark)));
+        app.MapPost("/brain/marks", (Mark mark) => TryAsync(async () => Results.Json(await coach.MarkAsync(mark), BrainJson.Default.Mark)));
+        app.MapDelete("/brain/marks", (string assistant, string id) => TryAsync(async () => { await coach.UnmarkAsync(assistant, id); return Results.NoContent(); }));
+        app.MapDelete("/brain/marks/chat", (string chat) => TryAsync(async () => { await coach.ForgetChatAsync(chat); return Results.NoContent(); }));
+        app.MapPost("/brain/marks/learn", (string assistant, string? model, HttpContext context) => TryAsync(async () => { await coach.StartAsync(assistant, model, context.RequestAborted); return Results.Accepted(); }));
+        app.MapPost("/brain/marks/forget", (string assistant) => TryAsync(async () => { await coach.ForgetDeletedAsync(assistant); return Results.NoContent(); }));
+    }
+
+    public static void MapAssistants(this WebApplication app, IAssistantStore assistants, Coach? coach)
     {
         app.MapGet("/brain/assistants", async () => Results.Json(await assistants.ListAsync(), BrainJson.Default.ListAssistant));
         app.MapPut("/brain/assistants", (Assistant assistant) => TryAsync(async () => { await assistants.SaveAsync(assistant); return Results.NoContent(); }));
-        app.MapDelete("/brain/assistants", async (string id) => { await assistants.DeleteAsync(id); return Results.NoContent(); });
+        app.MapDelete("/brain/assistants", (string id) => TryAsync(async () =>
+        {
+            await assistants.DeleteAsync(id);
+            if (coach is not null && Assistant.IsId(id)) await coach.ForgetAsync(id);
+            return Results.NoContent();
+        }));
     }
 
     /// <summary>What an assistant remembers, all of it at once: it is a page of text at most.</summary>
-    public static void MapMemories(this WebApplication app, IMemoryStore memories)
+    public static void MapMemories(this WebApplication app, IMemoryStore memories, Coach? coach)
     {
         app.MapGet("/brain/memories", (string assistant) => TryAsync(async () => Results.Json(await memories.ReadAsync(assistant), BrainJson.Default.ListAiMemoryEntry)));
-        app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () => { await memories.WriteAsync(assistant, entries); return Results.NoContent(); }));
+        app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () =>
+        {
+            await memories.WriteAsync(assistant, entries);
+            if (coach is not null) await coach.NotesAsync(assistant, entries.Select(e => e.Text));
+            return Results.NoContent();
+        }));
     }
 
     /// <summary>Other people's tools. For BrainSpawn's own window only: the listener for other programs has nothing of this.</summary>
@@ -77,9 +162,9 @@ static class BrainRoutes
     static async Task<IResult> TryAsync(Func<Task<IResult>> work)
     {
         try { return await work(); }
-        catch (ArgumentException ex) { return Results.BadRequest(ex.Message); }
+        catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
         catch (JsonException) { return Results.Text("The file with these notes is damaged. It was left as it is.", statusCode: StatusCodes.Status409Conflict); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InsufficientMemoryException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
     }
 
     public static async Task AnswerAsync(HttpContext context, string path, Func<string, string, JsonElement?, IAiServerTransport, Task<bool>> handle)
@@ -149,6 +234,6 @@ static class BrainRoutes
         }
 
         /// <summary>An error before the answer is an error status. In the middle of one it is one last line, as Ollama does it.</summary>
-        public Task FailAsync(Exception ex) => context.Response.HasStarted ? WriteEventAsync(null, new { error = ex.Message }) : WriteJsonAsync(500, new { error = ex.Message });
+        public Task FailAsync(Exception ex) => context.Response.HasStarted ? WriteEventAsync(null, new { error = ex.Message }) : WriteJsonAsync(ex is BusyException ? 503 : 500, new { error = ex.Message });
     }
 }

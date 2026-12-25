@@ -29,12 +29,16 @@ builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(JS.App
 builder.Services.AddSingleton(services => new HubModelSource(services.GetRequiredService<SpawnJSRuntime>(), services.GetRequiredService<HttpClient>()));
 builder.Services.AddSingleton<IModelSource>(services => services.GetRequiredService<HubModelSource>());
 builder.Services.AddSpawnDevAI(ModelCatalogue.Register);
+builder.Services.AddSingleton<SpawnDev.AI.Server.IAiVideoEncoder, VideoFile>(); // for the worker
 builder.Services.AddSingleton<DeviceFit>();
 builder.Services.AddSingleton<WorkerEngine>();
 builder.Services.AddSingleton<DesktopEngine>();
 builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<DesktopClient>().Available ? services.GetRequiredService<DesktopEngine>() : services.GetRequiredService<WorkerEngine>());
 builder.Services.AddSingleton<IHive>(services => services.GetRequiredService<DesktopClient>().Available ? ActivatorUtilities.CreateInstance<DesktopHive>(services) : ActivatorUtilities.CreateInstance<PageHive>(services));
 builder.Services.AddSingleton<BrainClient>();
+builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserWorkshop(services.GetRequiredService<WorkerEngine>()) { Elsewhere = device => ((PageHive)services.GetRequiredService<IHive>()).MakerOn(device) });
+builder.Services.AddSingleton<Library>();
+builder.Services.AddSingleton<Classroom>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserAssistants());
@@ -43,7 +47,8 @@ builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredServ
 builder.Services.AddSingleton<MemoryBook>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop
     ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine));
-builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System), services.GetRequiredService<IToolServers>()));
+builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>()), services.GetRequiredService<IToolServers>()));
+builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();

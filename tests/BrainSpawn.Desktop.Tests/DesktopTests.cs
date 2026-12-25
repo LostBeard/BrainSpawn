@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrainSpawn.TestTools;
 using Microsoft.Playwright;
 using Microsoft.Win32;
 
@@ -626,6 +627,206 @@ public class DesktopTests
         await page.EvaluateAsync("window.busy = []; new MutationObserver(() => { const now = document.querySelector('#activity .activity')?.innerText; if (now && now !== busy.at(-1)) busy.push(now); }).observe(document.body, { subtree: true, childList: true, characterData: true }); 0");
         await AskAsync("How are you?", "Dora", "Emil");
         Assert.Single(await page.EvaluateAsync<string[]>("busy"), b => b == "Looking for other words");
+    }
+
+    /// <summary>An answer is read with a natural voice. What the window plays is kept, and Whisper writes it down: the same words in the same order, and none of the code.</summary>
+    [ModelsFact]
+    public async Task A_natural_voice_reads_an_answer_so_that_it_can_be_understood()
+    {
+        await using var rig = new DesktopRig { BrowserArguments = "--mute-audio" };
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        const string Answer = """
+            ## The bread
+
+            Good morning. The bread is **ready**, and it is still warm.
+
+            ```python
+            print("not a word of this")
+            ```
+
+            - Put the butter on the table.
+            - Call the children.
+            """;
+        await page.EvaluateAsync("""
+            async chat => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await folder.getFileHandle('bread.json', { create: true })).createWritable();
+                await file.write(chat);
+                await file.close();
+            }
+            """, JsonSerializer.Serialize(new { id = "bread", title = "Bread", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "Is it ready?" }, new { role = "assistant", text = Answer } } }));
+        await page.ReloadAsync();
+        await page.EvaluateAsync("""
+            window.played = [];
+            const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...when) { played.push(this.buffer.getChannelData(0).slice()); return start.apply(this, when); };
+            0
+            """);
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.Locator("#voice optgroup[label='Natural voices'] option").Nth(27).WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 });
+        await page.Locator("#voice").SelectOptionAsync("kokoro:af_heart");
+        await page.Locator("#natural-voices").ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-natural-voices");
+
+        await page.Locator(".chats a").ClickAsync();
+        var read = page.Locator(".read-button");
+        await read.ClickAsync();
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Stop reading");
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Read the answer aloud", new() { Timeout = 300_000 });
+        await Assertions.Expect(page.Locator(".message [role=alert]")).ToHaveCountAsync(0);
+        var heard = await page.EvaluateAsync<string>("""
+            async () => {
+                const all = new Float32Array(played.reduce((n, p) => n + p.length, 0));
+                played.reduce((at, p) => { all.set(p, at); return at + p.length; }, 0);
+                return await (await fetch('/brain/hear?rate=24000&language=en', { method: 'POST', body: all })).text();
+            }
+            """);
+        Assert.Matches("(?i)^the bread[.,]? good morning[.,]? the bread is ready,? and it is still warm[.,]? put the butter on the table[.,]? call the children", heard);
+        Assert.DoesNotContain("word", heard);
+
+        await read.ClickAsync(); // stopped in the middle: nothing more is played
+        await page.WaitForFunctionAsync("count => played.length > count", await page.EvaluateAsync<int>("played.length"), new() { Timeout = 60_000 });
+        await read.ClickAsync();
+        await Assertions.Expect(read).ToHaveAttributeAsync("aria-label", "Read the answer aloud");
+        var count = await page.EvaluateAsync<int>("played.length");
+        await page.WaitForTimeoutAsync(5_000);
+        Assert.Equal(count, await page.EvaluateAsync<int>("played.length"));
+    }
+
+    /// <summary>The app makes it, not the page: the window is closed at once, and the file is in the library's folder and on its page all the same.</summary>
+    [ModelsFact]
+    public async Task A_sound_file_is_made_while_the_window_is_closed()
+    {
+        await using var rig = new DesktopRig { BrowserArguments = "--mute-audio" };
+        Directory.CreateDirectory(rig.Data);
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, modelsFolder = ModelsFactAttribute.Folder }));
+        var app = rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-speech").ClickAsync();
+        await page.Locator("#create-text").FillAsync("Good morning. The bread is ready, and it is still warm. Put the butter on the table, and call the children before it gets cold.");
+        await page.Locator("#create-voice").SelectOptionAsync("kokoro:bm_george");
+        await page.Locator("#create-start").ClickAsync();
+        await Assertions.Expect(page.Locator("#making [data-state=runs]")).ToHaveCountAsync(1);
+        await ShotAsync(page, "desktop-create");
+        Assert.True(app.CloseMainWindow());
+        await rig.WindowGoneAsync();
+
+        var folder = Path.Combine(rig.Data, "library");
+        var file = await DesktopRig.RetryAsync(() => Task.FromResult(Directory.GetFiles(folder, "*.wav").Single()), "No file was made. " + rig.Log, 120);
+        Assert.StartsWith("Good morning The bread is ready", Path.GetFileName(file));
+        rig.Start(); // shows the window again
+        page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/library'");
+        var card = page.Locator(".made");
+        await Assertions.Expect(card.Locator(".made-foot .note")).ToContainTextAsync("George, 0:");
+        await page.WaitForFunctionAsync("document.querySelector('.made audio').readyState > 0"); // it shows how long it is before it is played
+        await ShotAsync(page, "desktop-library");
+        await card.Locator("audio").EvaluateAsync("sound => sound.play()");
+        await page.WaitForFunctionAsync("document.querySelector('.made audio').currentTime > 1");
+        Assert.InRange(await card.Locator("audio").EvaluateAsync<double>("sound => sound.duration"), 6, 12);
+        await card.GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        Assert.Empty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)); // also while it was playing
+    }
+
+    /// <summary>With a toy that lies where SD-Turbo would: two pictures at once, one of them again by its seed, and the files are in the library's folder.</summary>
+    [PicturesFact]
+    public async Task Pictures_are_drawn_from_words_and_shown()
+    {
+        await using var rig = new DesktopRig();
+        Directory.CreateDirectory(rig.Data);
+        await ToyPainter.PutAsync(Path.Combine(rig.Data, "models"));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#create-words").FillAsync("A red fox in the snow, in the light of early morning.");
+        await page.Locator("#create-count").SelectOptionAsync("2");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeEnabledAsync();
+        await ShotAsync(page, "desktop-create-picture");
+        await page.Locator("#create-start").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("");
+        await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(2, new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.WaitForFunctionAsync("document.querySelectorAll('.made img').length === 2 && [...document.querySelectorAll('.made img')].every(i => i.naturalWidth === 512 && i.naturalHeight === 512)");
+        await ShotAsync(page, "desktop-library-pictures");
+        var folder = Path.Combine(rig.Data, "library");
+        var first = Directory.GetFiles(folder, "*.png");
+        Assert.All(first, file => Assert.StartsWith("A red fox in the snow", Path.GetFileName(file)));
+        var before = await Task.WhenAll(first.Select(file => File.ReadAllBytesAsync(file)));
+        Assert.NotEqual(before[0], before[1]); // each has a seed of its own
+
+        var seed = Regex.Match(await page.Locator(".made").First.Locator(".made-foot .note").InnerTextAsync(), "seed (\\d+)").Groups[1].Value;
+        await page.Locator(".made").First.GetByLabel("Use the words again").ClickAsync();
+        await page.GetByText("The same picture again").ClickAsync();
+        await page.Locator("#create-seed").FillAsync("7a");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await page.Locator("#create-seed").FillAsync(seed);
+        await page.Locator("#create-count").SelectOptionAsync("1");
+        await page.Locator("#create-start").ClickAsync();
+        var third = await DesktopRig.RetryAsync(() => Task.FromResult(Directory.GetFiles(folder, "*.png").Except(first).Single()), "The third picture was not made. " + rig.Log, 60);
+        var bytes = await File.ReadAllBytesAsync(third);
+        Assert.Contains(before, one => one.SequenceEqual(bytes));
+
+        // One of them is to be changed, together with a photo of the user's. The model for that is not here, and the page says which one it is.
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.Locator(".made").First.GetByLabel("Change this picture").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#create-needs [data-model]")).ToHaveCountAsync(1);
+        var photo = Convert.FromBase64String(await page.EvaluateAsync<string>("""
+            async () => {
+                const canvas = new OffscreenCanvas(1600, 1200), paint = canvas.getContext('2d');
+                paint.fillStyle = '#24557a'; paint.fillRect(0, 0, 1600, 1200);
+                return btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())));
+            }
+            """));
+        await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "The old boat.jpg", MimeType = "image/jpeg", Buffer = photo });
+        await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(2);
+        await page.WaitForFunctionAsync("[...document.querySelectorAll('#create-from img')].map(i => i.naturalWidth).join() === '512,1182'");
+        await ShotAsync(page, "desktop-change-picture");
+        var kept = await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(folder, "The old boat *.png")));
+        Assert.Equal((1182, 886), (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(kept.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(kept.AsSpan(20))));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool CreateHardLinkW(string file, string existing, nint nothing);
+
+    /// <summary>A real chat model asks for the picture, the toy draws it, and the answer shows it: also after a restart, until the user deletes it from the library.</summary>
+    [PicturesFact(chat: true)]
+    public async Task An_assistant_draws_what_it_is_asked_for()
+    {
+        await using var rig = new DesktopRig();
+        var models = Path.Combine(rig.Data, "models");
+        await ToyPainter.PutAsync(models);
+        foreach (var file in Directory.GetFiles(ModelsFactAttribute.Folder!, "*Qwen3-0.6B-Q8_0.gguf*"))
+            if (file.EndsWith(".meta") || !CreateHardLinkW(Path.Combine(models, Path.GetFileName(file)), file, 0)) File.Copy(file, Path.Combine(models, Path.GetFileName(file)));
+        Directory.CreateDirectory(Path.Combine(rig.Data, "assistants"));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "assistants", new string('a', 32) + ".json"), JsonSerializer.Serialize(new { id = new string('a', 32), name = "Ann", about = "", model = "qwen3:0.6b-q8_0",
+            choices = new { instructions = "Use your tools. Answer in one sentence.", temperature = 0 }, tools = new[] { "draw_picture" }, permission = "AskWhenRisky" }));
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Ann" }).ClickAsync();
+        await page.Locator("#composer").FillAsync("Draw a red fox in the snow, please.");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 240_000 });
+        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync(new Regex("^Drew a picture: .*fox", RegexOptions.IgnoreCase));
+        await page.WaitForFunctionAsync("document.querySelector('.drawn img')?.naturalWidth === 512");
+        await ShotAsync(page, "desktop-assistant-draws");
+        var folder = Path.Combine(rig.Data, "library");
+        Assert.Contains("fox", Path.GetFileName(Assert.Single(Directory.GetFiles(folder, "*.png"))), StringComparison.OrdinalIgnoreCase); // named after what the model asked for
+
+        await page.ReloadAsync();
+        await page.Locator(".chats a", new() { HasText = "fox" }).First.ClickAsync();
+        await page.WaitForFunctionAsync("document.querySelector('.drawn img')?.naturalWidth === 512");
+        await page.Locator(".drawn").ClickAsync();
+        await page.Locator(".made").GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        await page.Locator(".chats a", new() { HasText = "fox" }).First.ClickAsync();
+        await Assertions.Expect(page.Locator(".drawn-elsewhere")).ToBeVisibleAsync();
     }
 
     /// <summary>A microphone that plays a recording, the real model, and nobody who has to allow anything: the window shows no page but ours.</summary>

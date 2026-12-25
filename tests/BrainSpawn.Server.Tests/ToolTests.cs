@@ -98,7 +98,7 @@ public sealed class ToolTests
         Assert.EndsWith("(cut short: this is the beginning of 50,000 characters)", Tools.Tame(new string('x', 50_000)));
 
         var told = Tools.Told(new("calculate", "Calculator", """{"expression":"1+1"}""", "2", Before: "Let me see.")).ToList();
-        Assert.Equal(("assistant", "Let me see.\n<tool_call>\n{\"name\":\"calculate\",\"arguments\":{\"expression\":\"1+1\"}}\n</tool_call>"), (told[0].Role, told[0].Content));
+        Assert.Equal(("assistant", "Let me see.\n<tool_call>\n{\"name\": \"calculate\", \"arguments\": {\"expression\": \"1+1\"}}\n</tool_call>"), (told[0].Role, told[0].Content));
         Assert.Equal(("user", "<tool_response>\n2\n</tool_response>"), (told[1].Role, told[1].Content));
     }
 }

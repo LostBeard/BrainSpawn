@@ -51,7 +51,7 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
-| Characters with voice and speaking style, group chats | voices yes: those of the device, one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
+| Characters with voice and speaking style, group chats | voices yes: those of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth), pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
@@ -69,26 +69,26 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Images: create, edit, inpaint, reference pictures | yes in ML: SD 1.x to SDXL, SD-Turbo, FLUX.2, FLUX 3 | M4 |
-| Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M4 |
-| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); the rest is in the engine: Kokoro, ZipVoice, Parakeet, Nemotron streaming | M4 |
+| Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
+| Video with live preview | videos of 1 to 5 seconds from words and from pictures (first, or first and last): yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
+| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as WAV or PCM; MP3: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
-| Gallery / library, queue | no (UI) | M4 |
+| Gallery / library, queue | yes, for pictures, videos, 3D objects and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
 | Translate page | no | - |
-| *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M4 |
+| *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | an object from a picture: yes, with TRELLIS.2, on the Create page, to turn and to save as GLB; from words by drawing the picture first; the engine also has SkinTokens (rigging) and Kimodo (animation) | M4 |
 
 ## Train
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| LoRA on GGUF language models | yes: llama family proven, others untested | M5 |
+| LoRA on GGUF language models | yes, in the desktop app: Llama's family and Qwen3 have been seen to learn; the web app: open, the engine reads the model from a file on a disk only | M5 |
 | QLoRA, full fine-tuning, GRPO, QAT | no | - |
 | Vision, audio, embedding, diffusion training | no | - |
-| Data recipes (documents to datasets) | no | later |
-| Token preview before training | part: the trainer takes explicit labels | M5 |
-| Live loss charts, stop and save, resume, history | part: steps and saving; UI no | M5 |
-| Export: PEFT / merged safetensors / GGUF | part: PEFT only | M5 |
-| *(ours)* An assistant that trains its own adapter from use, tested before it goes live | part: proven by hand in Vertex | M5 |
+| Data recipes (documents to datasets) | no; files (CSV, JSON, JSON Lines as OpenAI, ShareGPT and Alpaca write them) and the user's own chats: yes | later |
+| Token preview before training | yes, with the part that is learned marked | M5 |
+| Live loss charts, stop and save, resume, history | yes: also on examples kept aside, and the best round is kept; a new lesson goes on from an earlier one; one that was cut off by the end of the app starts anew | M5 |
+| Export: PEFT / merged safetensors / GGUF | PEFT: yes; the others: no | M5 |
+| *(ours)* An assistant that trains its own adapter from use, tested before it goes live | yes, in the desktop app: from the answers that the user marks or rewrites, started by the user; one that does no better on chats kept aside is refused | M5 |
 
 ## App
 
@@ -101,5 +101,5 @@ SpawnGen on 2026-12-23.
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
-| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer | M3, done |
+| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures, videos, 3D objects and speech can be made by another desktop app of the hive, from the web app: open | M3, done; M4 |
 | *(ours)* Tray icon, start with Windows | no | M0 |

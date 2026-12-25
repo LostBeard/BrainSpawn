@@ -16,11 +16,11 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     const string AddedKey = "brainspawn.models.added";
     const long SpareRoom = 100_000_000; // for chats, and because a browser clears everything when it runs out
 
-    Downloads? _downloads;
+    JobQueue<ModelInfo>? _downloads;
     string? _saved;
     List<ModelInfo> _added = [];
 
-    Downloads Downloads => _downloads ??= new(FetchAsync, line => Console.WriteLine("[models] " + line));
+    JobQueue<ModelInfo> Downloads => _downloads ??= new(m => m.Name, m => m.Bytes, FetchAsync, line => Console.WriteLine("[models] " + line));
 
     /// <summary>One of our downloads is complete, or a model was deleted.</summary>
     public event Action? ModelsChanged;
@@ -46,14 +46,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return new(fit.CanCompute ? null : "This browser cannot use the graphics chip for computing (WebGPU), which the models need. A current Chrome or Edge can, on most devices.", fit.Large);
     }
 
+    /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>
+    static readonly IReadOnlyList<ModelInfo> ForPages = [.. ModelCatalogue.NotForChat.Where(m => m != ModelCatalogue.ForSearch)];
+
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var states = new Dictionary<string, ModelState>();
-        foreach (var m in ModelCatalogue.All.Append(ModelCatalogue.ForListening).Concat(Added))
+        foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || m == ModelCatalogue.ForListening) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
+            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
         }
         return states;
     }
@@ -105,7 +108,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         if (frame.T == "error" || frame.Status >= 400) throw new IOException(frame.Data);
     }
 
-    async Task FetchAsync(ModelInfo model, Action<long, long> report, CancellationToken stop)
+    async Task FetchAsync(ModelInfo model, JobReport report, CancellationToken stop)
     {
         await IntroduceAsync(model);
         string? error = null;
@@ -140,16 +143,59 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task DeleteAsync(ModelInfo model)
     {
         await Downloads.StopAsync(model.Name);
-        foreach (var file in model.Files) await source.Store.RemoveAsync(source.CacheKey(model.Repo, file));
+        foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file));
         if (Added.Any(m => m.Name == model.Name)) Added = [.. Added.Where(m => m.Name != model.Name)];
         ModelsChanged?.Invoke();
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
 
+    public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
+
+    /// <summary>Gets the voice of a person ready for <see cref="SpeakLikeAsync"/>.</summary>
+    /// <param name="id">What it is to be called until <see cref="ForgetVoiceAsync"/>.</param>
+    /// <param name="sound">The recording, <see cref="NaturalVoice.Rate"/> samples for a second. It is handed over.</param>
+    /// <param name="words">What is said in it.</param>
+    public Task PrepareVoiceAsync(string id, Float32Array sound, string words, CancellationToken stop) => worker.PrepareVoiceAsync(id, "", words, sound, NaturalVoice.Rate, stop);
+    public Task ForgetVoiceAsync(string id) => worker.ForgetVoiceAsync(id);
+
+    /// <summary>Says a short text with such a voice.</summary>
+    /// <param name="listens"><see cref="ModelCatalogue.ForListening"/>, which has to be here for that, hears what was said, and wrong words are said again.</param>
+    public async Task<Float32Array> SpeakLikeAsync(string text, string id, bool listens, CancellationToken stop) => (await worker.SpeakInVoicePcmJsAsync(text, id, listenBack: listens, ct: stop)).Item1;
+
+    /// <summary>Draws a picture with a model that has to be here. It comes as a PNG file, packed by the browser; its pixels stay outside .NET on this side.</summary>
+    /// <param name="pictures">The pixels of those it is made from. They are handed over.</param>
+    public async Task<(Blob File, int Seed)> DrawAsync(AiImageRequest request, ArrayBuffer? pictures, CancellationToken stop)
+    {
+        var made = await worker.DrawAsync(request, pictures, stop);
+        using var bytes = made.Rgba;
+        using var pixels = new Uint8ClampedArray(bytes);
+        using var image = new ImageData(pixels, made.Width, made.Height);
+        using var canvas = new OffscreenCanvas(made.Width, made.Height);
+        using var context = canvas.Get2DContext();
+        context.PutImageData(image, 0, 0);
+        return (await canvas.ConvertToBlob(), made.Seed); // a PNG, unless one asks for something else
+    }
+
+    /// <summary>Makes a video with a model that has to be here. Its file stays outside .NET.</summary>
+    /// <param name="pictures">The pixels of those it begins and ends with. They are handed over.</param>
+    public async Task<(ArrayBuffer File, int Seed)> FilmAsync(AiVideoRequest request, ArrayBuffer? pictures, CancellationToken stop)
+    {
+        var made = await worker.MakeVideoAsync(request, pictures, stop);
+        return (made.File.Outside!, made.Seed);
+    }
+
+    /// <summary>Makes a 3D object with a model that has to be here. Its file stays outside .NET.</summary>
+    /// <param name="picture">The pixels of what it is made from. They are handed over.</param>
+    public async Task<(ArrayBuffer File, int Seed)> ShapeAsync(AiMeshRequest request, ArrayBuffer picture, CancellationToken stop)
+    {
+        var made = await worker.MakeMeshAsync(request, picture, stop);
+        return (made.Glb, made.Seed);
+    }
+
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {
-        var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(model.Repo, f))).ToList();
+        var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(f.Repo, f.File))).ToList();
         return (parts.Sum(p => p.SizeBytes), parts.All(p => p.Complete));
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.Json;
@@ -31,22 +32,34 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Action<string> _log;
     readonly OtherModels _others;
     readonly AddedModels _added;
-    readonly Downloads _downloads;
+    readonly JobQueue<ModelInfo> _downloads;
     HttpClientModelSource _source = null!;
     HubModelProvider _provider = null!;
     Accelerator? _accelerator;
     Engine? _engine;
     int _answering;
+    volatile string? _learning;
+
+    /// <summary>Models with something they have learned (<see cref="Lesson"/>), and the folder where that is.</summary>
+    readonly ConcurrentDictionary<string, (ModelInfo Model, string From, string Folder)> _learned = new(StringComparer.OrdinalIgnoreCase);
 
     // One for the whole process, never disposed. Looking for devices starts every driver, and on a computer with an older Intel and an older NVIDIA driver (31.0.101.2145
     // and 430.63) the NVIDIA one stops working after the Intel one was started a few times: the next engine would find only the processor.
     static readonly Lazy<Context> Devices = new(() => MLContext.Create().ToContext());
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    /// <summary>The chips of this computer. Whoever needs one takes it from here: an NVIDIA driver may not show itself a second time in the same process.</summary>
+    public static Context OfThisComputer => Devices.Value;
+
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiTrainingEngine Teacher, AiApiRouter Window, AiApiRouter Devices, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Ears.Dispose();
+            Mouth.Dispose();
+            Hand.Dispose();
+            Camera.Dispose();
+            Chisel.Dispose();
+            Teacher.Dispose();
             await Registry.DisposeAsync();
             await Residency.DisposeAsync();
         }
@@ -87,7 +100,7 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         _others = new(others ?? LocalModels.FindAll, log);
         _added = new(added, log);
-        _downloads = new(async (model, report, stop) =>
+        _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
         {
             await _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
             ModelsChanged?.Invoke();
@@ -99,17 +112,23 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+
+    static HubModelOption Option((ModelInfo Model, string From, string Folder) learned) => Option(learned.Model) with { FilesOf = learned.From };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
     {
         _source = new(_http, _store);
-        _provider = new(_source, _http, Offered.Concat(_added.All).Select(Option))
+        _provider = new(_source, _http, [.. Offered.Concat(_added.All).Select(Option), .. _learned.Values.Select(Option)])
         {
             HuggingFace = new(_http),
             OnFound = found => _added.Put(ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
-            OnDeleted = name => { if (_added.Find(name) is not null) { _added.Remove(name); _provider.Remove(name); } }, // by another program: our own way is DeleteAsync
+            OnDeleted = name => // by another program: our own way is DeleteAsync
+            {
+                if (_added.Find(name) is not null) { _added.Remove(name); _provider.Remove(name); }
+                if (_learned.ContainsKey(name)) _ = LearnedGone?.Invoke(name);
+            },
             RefusePull = (model, missing, _) => Task.FromResult(new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
                 ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
                 : null),
@@ -158,7 +177,7 @@ public sealed class NativeBrain : IAsyncDisposable
         return model;
     }
 
-    ModelInfo? Ours(string name) => ModelCatalogue.Known(name) ?? Added(name);
+    ModelInfo? Ours(string name) => ModelCatalogue.Known(name) ?? Added(name) ?? (_learned.TryGetValue(name, out var learned) ? learned.Model : null);
 
     static readonly AcceleratorType[] Best = [AcceleratorType.Cuda, AcceleratorType.OpenCL, AcceleratorType.Velocity];
 
@@ -212,12 +231,12 @@ public sealed class NativeBrain : IAsyncDisposable
         var files = (await _store.ListAsync()).ToDictionary(f => f.Key);
         var free = new DriveInfo(_folder).AvailableFreeSpace;
         var large = chip.AcceleratorType != AcceleratorType.Velocity && chip.MemorySize >= 3_900_000_000 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 15_000_000_000;
-        var offered = Offered.Where(m => m != ModelCatalogue.ForListening || chip.AcceleratorType != AcceleratorType.Velocity); // without a graphics chip it takes minutes for a sentence
-        return new(Describe(chip), large, [.. offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Select(m =>
+        var offered = Offered.Where(m => chip.AcceleratorType != AcceleratorType.Velocity || m == ModelCatalogue.ForSearch || !ModelCatalogue.NotForChat.Contains(m)); // without a graphics chip it takes minutes for a sentence
+        return new(Describe(chip), large, [.. offered.Concat(_added.All.Select(m => Added(m.Name) ?? m)).Concat(_learned.Values.Select(l => l.Model)).Select(m =>
         {
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
             var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
-            return !here.Complete && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
+            return !here.Complete && m.Taught is null && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
                 : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
 
@@ -228,6 +247,114 @@ public sealed class NativeBrain : IAsyncDisposable
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
     ModelInfo? Find(string name) => Ours(name) ?? _others.Find(name);
+
+    /// <summary>All about a model of ours, for chat or not.</summary>
+    public ModelInfo? Known(string name) => Ours(name);
+
+    /// <summary>What a new model must not be called.</summary>
+    public IEnumerable<string> Names => [.. Offered.Concat(_added.All).Select(m => m.Name), .. _others.All().Select(o => o.File.Name), .. _learned.Keys];
+
+    /// <summary>Told when another program has deleted one of the models with something they have learned. They are the <see cref="School"/>'s.</summary>
+    internal Func<string, Task>? LearnedGone { get; set; }
+
+    /// <summary>Offers a model with what it has learned beside it, to the window and to other programs.</summary>
+    /// <param name="from">The name of the model whose files it needs.</param>
+    /// <param name="folder">Where the adapter is.</param>
+    internal async Task OfferLearnedAsync(ModelInfo model, string from, string folder)
+    {
+        await _starting.WaitAsync();
+        try
+        {
+            _provider.Add(Option((model, from, folder))); // the registry wants to know it before it takes what belongs to it
+            try { if (_engine is { } engine) await engine.Registry.SetAdapterAsync(model.Name, folder); }
+            catch { _provider.Remove(model.Name); throw; }
+            _learned[model.Name] = (model, from, folder);
+        }
+        finally { _starting.Release(); }
+        ModelsChanged?.Invoke();
+    }
+
+    internal async Task WithdrawLearnedAsync(string name)
+    {
+        _learned.TryRemove(name, out _);
+        try
+        {
+            if (_engine is { } engine)
+            {
+                await engine.Registry.EvictAsync(name);
+                await engine.Registry.SetAdapterAsync(name, (string?)null);
+            }
+        }
+        finally { _provider.Remove(name); }
+        ModelsChanged?.Invoke();
+    }
+
+    readonly ConcurrentDictionary<string, bool> _learners = [];
+
+    /// <summary>The models that can learn: ours that are on the disk, and of a kind that the engine can teach. The first time it reads the start of each file.</summary>
+    public async Task<List<string>> LearnersAsync()
+    {
+        var files = (await _store.ListAsync()).Where(f => f.Complete).ToDictionary(f => f.Key);
+        var most = Chip.AcceleratorType == AcceleratorType.Velocity ? 10_000_000 : long.MaxValue; // the processor takes days for a model that is of any use
+        return await Task.Run(() => ModelCatalogue.All.Concat(_added.All).Where(m => files.ContainsKey(KeyOf(m)) && m.Bytes <= most && _learners.GetOrAdd(KeyOf(m), key =>
+        {
+            try
+            {
+                using var file = File.OpenRead(Path.Combine(_folder, key));
+                return AiTrainingEngine.Known.Contains(SpawnDev.ILGPU.ML.GGUF.GGUFParser.ParseHeader(file).Architecture);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _log($"{key} could not be read: {ex.Message}"); return false; }
+        })).Select(m => m.Name).ToList());
+    }
+
+    /// <summary>Examples as a model will see them, and what of them it learns.</summary>
+    public async Task<IReadOnlyList<AiTrainingPreview>> PreviewAsync(string name, IReadOnlyList<AiTrainingExample> examples, int longest, CancellationToken stop = default)
+    {
+        if (Ours(name) is not { } model) throw new ArgumentException("There is no such model.");
+        await NeedAsync(model, stop);
+        await using var file = await _provider.OpenAsync(model.Name, stop);
+        return await AiTrainingEngine.PreviewAsync(file, examples, longest, stop);
+    }
+
+    /// <summary>
+    /// Has a model learn. It waits for the answers that are being written, and until the end the chip does nothing else: whoever asks meanwhile gets a <see cref="BusyException"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">There is nothing to learn. The message says why.</exception>
+    public async Task<AiTrainedAdapter> TeachAsync(AiTrainingRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        if (Ours(request.Model) is not { } model) throw new ArgumentException("There is no such model.");
+        await NeedAsync(model, both.Token);
+        _learning = model.Name;
+        try
+        {
+            while (Volatile.Read(ref _answering) > 0) await Task.Delay(50, both.Token);
+            AiTrainedAdapter? made = null;
+            await UseAsync(async engine =>
+            {
+                try { made = await engine.Teacher.TrainAsync(request, both.Token); }
+                catch (Exception ex) when (IsOutOfMemory(ex))
+                {
+                    _log($"out of memory: {ex.Message}");
+                    throw new InsufficientMemoryException($"{Describe(Chip)} has too little memory to teach {model.Title} with examples this long. Close other programs that use the graphics chip, or choose shorter examples or a smaller model.", ex);
+                }
+                return true;
+            });
+            return made!;
+        }
+        finally { _learning = null; }
+    }
+
+    /// <summary>What is asked for needs the chip, and that is taken.</summary>
+    void MakeSureItIsFree()
+    {
+        if (_learning is { } name) throw new BusyException($"{Find(name)?.Title ?? name} is learning on this device, and needs all of it. Try again when that is done, or stop it on the page \"Train\".");
+    }
+
+    /// <summary>Whether the chip had no room left. The engine puts its own words around that, which name the step at which it happened.</summary>
+    public static bool IsOutOfMemory(Exception ex) => (ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
+        || ex is CLException { Error: CLError.CL_OUT_OF_HOST_MEMORY or CLError.CL_MEM_OBJECT_ALLOCATION_FAILURE or CLError.CL_OUT_OF_RESOURCES or CLError.CL_INVALID_BUFFER_SIZE } or OutOfMemoryException
+        || (ex is InvalidOperationException && ex.Message.StartsWith("GPU out of memory", StringComparison.Ordinal)) || ex is ModelRoomException || (ex.InnerException is { } cause && IsOutOfMemory(cause));
 
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
@@ -246,7 +373,7 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     string KeyOf(ModelInfo model) => _source.CacheKey(model.Repo, model.File);
-    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(model.Repo, f));
+    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
 
     /// <summary>
     /// Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>. That has to be on the disk: only the user may start a download.
@@ -256,10 +383,11 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="language">What is spoken, as Whisper's short code.</param>
     public async Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default)
     {
-        foreach (var key in KeysOf(ModelCatalogue.ForListening))
-            if (!await _store.ExistsAsync(key, stop)) throw new IOException($"{ModelCatalogue.ForListening.Title} is not on this device yet.");
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        await NeedAsync(ModelCatalogue.ForListening, stop);
         var text = "";
-        await UseAsync(engine => InWordsAsync(HearAsync(engine), null, ModelCatalogue.ForListening));
+        await UseAsync(engine => InWordsAsync(HearAsync(engine), null, ModelCatalogue.ForListening), chip: true);
         return text;
 
         async Task<bool> HearAsync(Engine engine)
@@ -267,6 +395,131 @@ public sealed class NativeBrain : IAsyncDisposable
             text = (await engine.Ears.TranscribeAsync(samples, rate, stop, language)).Text.Trim();
             return true;
         }
+    }
+
+    async Task NeedAsync(ModelInfo model, CancellationToken stop)
+    {
+        foreach (var key in KeysOf(model))
+            if (!await _store.ExistsAsync(key, stop)) throw new IOException($"{model.Title} is not on this device yet.");
+    }
+
+    /// <summary>Says a text with <see cref="ModelCatalogue.ForSpeaking"/>, which has to be on the disk, part by part (<see cref="NaturalVoice.Parts"/>).</summary>
+    /// <param name="onSound">Gets the sound of each part as soon as it is there, <see cref="NaturalVoice.Rate"/> samples for a second.</param>
+    public async Task SpeakAsync(string text, NaturalVoice voice, Func<float[], Task> onSound, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        await NeedAsync(ModelCatalogue.ForSpeaking, stop);
+        foreach (var part in NaturalVoice.Parts(text, NaturalVoice.ShortPart))
+        {
+            stop.ThrowIfCancellationRequested();
+            float[] sound = [];
+            await UseAsync(engine => InWordsAsync(SayAsync(engine), null, ModelCatalogue.ForSpeaking), chip: true);
+            await onSound(sound);
+
+            async Task<bool> SayAsync(Engine engine)
+            {
+                sound = (await engine.Mouth.SpeakWithVoiceAsync(part, voice.Id, ct: stop)).Samples;
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The same with a person's own voice and <see cref="ModelCatalogue.ForOwnVoices"/>, in parts of <see cref="NaturalVoice.LongestPart"/>. The voice is forgotten at the end. If
+    /// <see cref="ModelCatalogue.ForListening"/> is on the disk, it hears what was said, and a part with wrong words is said again.
+    /// </summary>
+    public async Task SpeakAsync(string text, RecordedVoice voice, Func<float[], Task> onSound, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        await NeedAsync(ModelCatalogue.ForOwnVoices, stop);
+        var listens = true;
+        foreach (var key in KeysOf(ModelCatalogue.ForListening)) listens &= await _store.ExistsAsync(key, stop);
+        var (id, last) = ("own:" + Guid.NewGuid().ToString("N"), (Engine?)null);
+        try
+        {
+            foreach (var part in NaturalVoice.Parts(text))
+            {
+                stop.ThrowIfCancellationRequested();
+                float[] sound = [];
+                await UseAsync(engine => InWordsAsync(SayAsync(engine), null, ModelCatalogue.ForOwnVoices), chip: true);
+                await onSound(sound);
+
+                async Task<bool> SayAsync(Engine engine)
+                {
+                    last = engine; // it may be another one than for the part before
+                    if (!engine.Mouth.HasVoice(id)) await engine.Mouth.PrepareVoiceAsync(id, "", voice.Words, voice.Sound, voice.Rate, stop);
+                    sound = (await engine.Mouth.SpeakWithVoiceAsync(part, id, transcribe: listens ? async (said, rate) => (await engine.Ears.TranscribeAsync(said, rate, stop, "en")).Text : null, ct: stop)).Samples;
+                    return true;
+                }
+            }
+        }
+        finally { last?.Mouth.ForgetVoice(id); }
+    }
+
+    /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>
+    /// <exception cref="FileNotFoundException">There is no such model.</exception>
+    /// <exception cref="ArgumentException">The model cannot draw this. The message says why.</exception>
+    public async Task<AiGeneratedImage> DrawAsync(AiImageRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        var model = request.Model is { } name ? ModelCatalogue.Painters.FirstOrDefault(m => IsSame(m.Name, name)) ?? throw new FileNotFoundException($"The model '{name}' does not draw. Use {string.Join(" or ", ModelCatalogue.Painters.Select(m => m.Name))}.")
+            : await PainterAsync(request.References.Count, stop) ?? throw new IOException(request.References.Count > 0 ? "No model that changes pictures is on this device yet." : "No model that draws is on this device yet.");
+        await NeedAsync(model, stop);
+        AiGeneratedImage? made = null;
+        await UseAsync(engine => InWordsAsync(DrawAsync(engine), null, model), chip: true);
+        return made!;
+
+        async Task<bool> DrawAsync(Engine engine)
+        {
+            made = await engine.Hand.GenerateAsync(request with { Model = model.Name }, stop);
+            return true;
+        }
+    }
+
+    /// <summary>Makes a video with <see cref="ModelCatalogue.ForVideo"/>, which has to be on the disk.</summary>
+    /// <exception cref="ArgumentException">The model cannot make this. The message says why.</exception>
+    public async Task<AiGeneratedVideo> FilmAsync(AiVideoRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        await NeedAsync(ModelCatalogue.ForVideo, both.Token);
+        AiGeneratedVideo? made = null;
+        await UseAsync(engine => InWordsAsync(FilmAsync(engine), null, ModelCatalogue.ForVideo), chip: true);
+        return made!;
+
+        async Task<bool> FilmAsync(Engine engine)
+        {
+            made = await engine.Camera.GenerateAsync(request, both.Token);
+            return true;
+        }
+    }
+
+    /// <summary>Makes a 3D object with <see cref="ModelCatalogue.ForObjects"/>, which has to be on the disk.</summary>
+    /// <exception cref="ArgumentException">Nothing can be made of this picture. The message says why.</exception>
+    public async Task<AiGeneratedMesh> ShapeAsync(AiMeshRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        await NeedAsync(ModelCatalogue.ForObjects, both.Token);
+        AiGeneratedMesh? made = null;
+        await UseAsync(engine => InWordsAsync(ShapeAsync(engine), null, ModelCatalogue.ForObjects), chip: true);
+        return made!;
+
+        async Task<bool> ShapeAsync(Engine engine)
+        {
+            made = await engine.Chisel.GenerateAsync(request, both.Token);
+            return true;
+        }
+    }
+
+    /// <summary>The best of <see cref="ModelCatalogue.Painters"/> that are on the disk and fit the chip. Null: there is none.</summary>
+    /// <param name="sources">How many pictures it has to make one from.</param>
+    public async Task<ModelInfo?> PainterAsync(int sources = 0, CancellationToken stop = default)
+    {
+        foreach (var one in ModelCatalogue.Painters.Where(m => m.Needs <= MemoryFor(Chip) && ModelCatalogue.Painting(m.Name)!.MaxReferences >= sources))
+            if ((await Task.WhenAll(KeysOf(one).Select(key => _store.ExistsAsync(key, stop)))).All(there => there)) return one;
+        return null;
     }
 
     /// <summary>
@@ -308,19 +561,26 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, a), body)));
+        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
 
-    /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
+    /// <summary>The same for another device of the hive. It uses only what is on the disk. A lent assistant answers with what it has learned, too: the hive's counter sees to it that nobody else does.</summary>
+    public Task<bool> HandleDeviceAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Devices.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
+
+    /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull"). What assistants have learned is not for them.</summary>
     public async Task<bool> HandleProgramAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer)
     {
         // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
         if (method == "GET" && path == "/api/version") { await answer.WriteJsonAsync(200, new { version = OllamaVersion }); return true; }
         if (method is "GET" or "HEAD" && path == "/") { await answer.WriteTextAsync(200, method == "GET" ? "Ollama is running (BrainSpawn)" : ""); return true; } // Ollama's own words, which some look for
-        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, a), body)));
+        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
     }
 
     /// <summary>What is asked of the models. Programs also ask for lists, some of them every few seconds, and nobody wants to read about that.</summary>
     static readonly HashSet<string> Worth = ["/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/responses"];
+
+    /// <summary>A download does not, and neither does a list.</summary>
+    static bool NeedsChip(string method, string path) => method == "POST" && path.Split('?')[0] is var route && route != "/api/pull" && Worth.Contains(route);
 
     public Activity Activity { get; } = new();
 
@@ -341,7 +601,13 @@ public sealed class NativeBrain : IAsyncDisposable
             if (_engine is not { } engine) return new(null, 0, [], Activity.Requests);
             var memory = engine.Chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes : engine.Chip.MemorySize;
             return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0)),
-                .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
+                .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Mouth.IsBuiltInLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Mouth.IsRecordedLoaded ? [new LoadedModel(ModelCatalogue.ForOwnVoices.Name, AiVoiceEngine.ZipVoiceNeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Hand.IsLoaded ? [new LoadedModel(engine.Hand.LoadingModel, engine.Hand.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Camera.IsLoaded ? [new LoadedModel(ModelCatalogue.ForVideo.Name, engine.Camera.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Chisel.IsLoaded ? [new LoadedModel(ModelCatalogue.ForObjects.Name, engine.Chisel.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Teacher.IsLoaded && _learning is { } learning ? [new LoadedModel(learning, engine.Teacher.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
         finally { _starting.Release(); }
     }
@@ -351,7 +617,7 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         var now = await ActivityAsync();
         var power = Chip.AcceleratorType == AcceleratorType.Velocity ? 0.1 : Chip.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? 0.4 : 1;
-        return new(power, now.Requests.Count(r => r.State == "running"), [.. now.Loaded.Select(m => m.Name)],
+        return new(power, now.Requests.Count(r => r.State == "running") + (_learning is null ? 0 : 1000), [.. now.Loaded.Select(m => m.Name)],
             now.Requests.Where(r => r is { Model: not null, WriteSpeed: > 0, Written: >= DeviceWork.Enough }).GroupBy(r => r.Model!).ToDictionary(g => g.Key, g => g.First().WriteSpeed!.Value)); // the newest come first
     }
 
@@ -366,6 +632,10 @@ public sealed class NativeBrain : IAsyncDisposable
             await engine.Registry.EvictAsync();
             await engine.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm);
             await engine.Ears.EvictAsync();
+            await engine.Mouth.EvictAsync();
+            await engine.Hand.EvictAsync();
+            await engine.Camera.EvictAsync();
+            await engine.Chisel.EvictAsync();
             return true;
         }
         finally { _starting.Release(); }
@@ -375,8 +645,7 @@ public sealed class NativeBrain : IAsyncDisposable
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body, ModelInfo? known = null)
     {
         try { return await answering; }
-        catch (Exception ex) when ((ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
-            || ex is CLException { Error: CLError.CL_OUT_OF_HOST_MEMORY or CLError.CL_MEM_OBJECT_ALLOCATION_FAILURE or CLError.CL_OUT_OF_RESOURCES or CLError.CL_INVALID_BUFFER_SIZE } or OutOfMemoryException)
+        catch (Exception ex) when (IsOutOfMemory(ex))
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : known?.Name ?? "The model";
@@ -385,19 +654,22 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     /// <summary>Starts the engine for the first request, and again when the settings have changed and nobody is waiting for an answer of the old one.</summary>
-    async Task<bool> UseAsync(Func<Engine, Task<bool>> use)
+    /// <param name="chip">It cannot be done while a model learns.</param>
+    async Task<bool> UseAsync(Func<Engine, Task<bool>> use, bool chip = false)
     {
         Engine engine;
+        if (chip) MakeSureItIsFree();
         await _starting.WaitAsync();
         try
         {
+            ObjectDisposedException.ThrowIf(_closed.IsCancellationRequested, this);
             if (Moving is { } share) throw new IOException($"The models are being moved to another folder ({share:P0} done). Try again when that is finished.");
             if (_engine is { } old && Volatile.Read(ref _answering) == 0 && (old.LongestChat != LongestChat || old.Chip != Chip))
             {
                 _engine = null;
                 await old.DisposeAsync();
             }
-            engine = _engine ??= await Task.Run(Start);
+            engine = _engine ??= await Task.Run(StartAsync);
             Interlocked.Increment(ref _answering);
         }
         finally { _starting.Release(); }
@@ -405,7 +677,7 @@ public sealed class NativeBrain : IAsyncDisposable
         finally { Interlocked.Decrement(ref _answering); }
     }
 
-    Engine Start()
+    async Task<Engine> StartAsync()
     {
         var clock = Stopwatch.StartNew();
         var (chip, longest) = (Chip, LongestChat);
@@ -424,10 +696,31 @@ public sealed class NativeBrain : IAsyncDisposable
         var ears = new AiSpeechEngine(_source, _http, accelerator);
         residency.Register("speech", () => ears.IsLoaded, () => ears.NeededBytes, async () => { await ears.EvictAsync(); return !ears.IsLoaded; });
         ears.EvictOtherKind = () => residency.EnsureRoomForAsync("speech");
+        var mouth = new AiVoiceEngine(_source, _http, accelerator);
+        residency.Register("voice", () => mouth.IsBuiltInLoaded, () => AiVoiceEngine.KokoroNeededBytes, async () => { await mouth.EvictBuiltInAsync(); return !mouth.IsBuiltInLoaded; });
+        mouth.EvictOtherKind = () => residency.EnsureRoomForAsync("voice");
+        residency.Register("own voice", () => mouth.IsRecordedLoaded, () => AiVoiceEngine.ZipVoiceNeededBytes, async () => { await mouth.EvictRecordedAsync(); return !mouth.IsRecordedLoaded; });
+        mouth.MakeRoomForRecorded = () => residency.EnsureRoomForAsync("own voice");
+        var hand = new AiImageEngine(_source, _http, accelerator);
+        residency.Register("picture", () => hand.IsLoaded, () => hand.NeededBytes, async () => { await hand.EvictAsync(); return !hand.IsLoaded; });
+        hand.EvictOtherKind = () => residency.EnsureRoomForAsync("picture");
+        var camera = new AiVideoEngine(_source, accelerator, new VideoFile());
+        residency.Register("video", () => camera.IsLoaded, () => camera.NeededBytes, async () => { await camera.EvictAsync(); return true; });
+        camera.EvictOtherKind = () => residency.EnsureRoomForAsync("video");
+        var chisel = new AiMeshEngine(_source, accelerator);
+        residency.Register("object", () => chisel.IsLoaded, () => chisel.NeededBytes, async () => { await chisel.EvictAsync(); return true; });
+        chisel.EvictOtherKind = () => residency.EnsureRoomForAsync("object");
+        var teacher = new AiTrainingEngine(provider.OpenAsync, accelerator);
+        residency.Register("training", () => teacher.IsLoaded, () => teacher.NeededBytes, () => Task.FromResult(!teacher.IsLoaded));
+        teacher.EvictOtherKind = () => residency.EnsureRoomForAsync("training");
+        foreach (var (model, _, folder) in _learned.Values)
+            try { await registry.SetAdapterAsync(model.Name, folder); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _log($"what {model.Title} has learned could not be read: {ex.Message}"); }
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry, embeddings, ears,
+        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
-            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
+            Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },
+            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings, Offers = name => !(_learned.TryGetValue(name, out var learned) && learned.Model.Private) });
     }
 
     /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>
@@ -440,9 +733,17 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         if (Ours(name) is not { } model) return false;
         if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
+        if (_learned.ContainsKey(model.Name))
+        {
+            if (LearnedGone is { } forget) await forget(model.Name);
+            return true;
+        }
+        if (IsSame(_learning ?? "", model.Name)) throw new IOException($"{model.Title} is learning. Stop that first.");
+        if (_learned.Values.FirstOrDefault(l => IsSame(l.From, model.Name)).Model is { } needs) throw new IOException($"\"{needs.Title}\" was made of {model.Title} and needs it. Delete that one first.");
         await _downloads.StopAsync(model.Name);
         if (_engine is { } running)
-            await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync() : running.Registry.EvictAsync());
+            await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
+                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : model == ModelCatalogue.ForObjects ? running.Chisel.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
         if (ModelCatalogue.Known(model.Name) is null)
         {
@@ -458,12 +759,20 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Nothing starts any more after this. Whoever closes it again waits for the same end.</summary>
     public ValueTask DisposeAsync() => new(_closing ??= CloseAsync());
 
+    readonly CancellationTokenSource _closed = new();
+
     async Task CloseAsync()
     {
+        _closed.Cancel();
         await _downloads.StopAllAsync();
         await _starting.WaitAsync();
-        if (_engine is { } running) await running.DisposeAsync();
-        _accelerator?.Dispose();
+        (var running, _engine) = (_engine, null);
+        _starting.Release(); // whoever waited for it is told that this is closed
         _http.Dispose();
+        // The chip's memory must not go while something works with it. A sentence that is being said takes a while on a slow chip; after that nobody waits, and the end of the program takes it all.
+        for (var clock = Stopwatch.StartNew(); Volatile.Read(ref _answering) > 0; await Task.Delay(20))
+            if (clock.Elapsed.TotalSeconds > 30) { _log("closed while a model was still at work"); return; }
+        if (running is not null) await running.DisposeAsync();
+        _accelerator?.Dispose();
     }
 }

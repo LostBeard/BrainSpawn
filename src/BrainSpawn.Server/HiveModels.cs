@@ -31,8 +31,12 @@ sealed class HiveModels(NativeBrain brain, HiveHome hive)
         return await brain.HandleProgramAsync(from, method, path, body, answer);
     }
 
-    /// <summary>Those of the devices that are here now.</summary>
-    List<ModelInfo> Models() => [.. hive.State.Devices.Where(d => d is { Me: false, Here: true }).SelectMany(d => d.Offer?.Models ?? []).DistinctBy(m => m.Name)];
+    IEnumerable<HiveDevice> Others => hive.State.Devices.Where(d => !d.Me);
+
+    /// <summary>Those of the devices that are here now. What an assistant has learned there is for that assistant.</summary>
+    List<ModelInfo> Models() => [.. Others.Where(d => d.Here).SelectMany(d => d.Offer?.Models ?? []).Where(m => !m.Private).DistinctBy(m => m.Name)];
+
+    bool IsPrivate(string model) => Others.Any(d => d.Offer?.Models.Exists(m => m.Private && m.Name.Equals(model, StringComparison.OrdinalIgnoreCase)) == true);
 
     async Task AskAsync(string from, string path, string model, JsonElement question, IAiServerTransport answer)
     {
@@ -40,7 +44,7 @@ sealed class HiveModels(NativeBrain brain, HiveHome hive)
         changed["model"] = model;
         var body = changed.ToJsonString();
         var (failed, why, status) = (new List<string>(), $"model '{Mark}{model}' not found", 404);
-        while (await hive.ChooseAsync(model, failed, answer.Aborted) is { } device)
+        while (!IsPrivate(model) && await hive.ChooseAsync(model, failed, answer.Aborted) is { } device)
         {
             if (device.Length == 0)
             {

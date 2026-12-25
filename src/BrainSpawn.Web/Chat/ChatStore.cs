@@ -11,7 +11,16 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Steps">The tools that were used for an answer, in their order.</param>
 /// <param name="By">In a group: the id of the assistant who said it.</param>
 /// <param name="Name">What that one was called then. It may have been deleted since.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<BrainSpawn.Brain.ToolStep>? Steps = null, string? By = null, string? Name = null);
+/// <param name="Told">What an assistant that learns was told before this answer. Null: nothing can be learned from it.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<BrainSpawn.Brain.ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null);
+
+/// <summary>What a model got besides the chat itself. Notes, tools and instructions change, and an answer is learned with those it was given with.</summary>
+/// <param name="First">Who it is, and what it knows of the user.</param>
+/// <param name="Tools">The names of the tools it had.</param>
+/// <param name="Think">It was asked to think first.</param>
+/// <param name="Cut">The answer was stopped, or broken off.</param>
+/// <param name="ByUser">The user has written the answer.</param>
+public sealed record Told(string First, List<string>? Tools = null, bool Think = false, string? Model = null, bool Cut = false, bool ByUser = false);
 
 /// <summary>Several assistants in one chat.</summary>
 /// <param name="Members">Their ids, in the order in which they speak.</param>

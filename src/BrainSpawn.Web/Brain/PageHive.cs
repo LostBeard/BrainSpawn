@@ -44,6 +44,7 @@ public sealed class PageHive : IHive
     public HiveState State => _home.State is { In: true } now && !_tabs.IsLeader ? now with { Elsewhere = true } : _home.State;
 
     public Task Known => _home.Known;
+    public bool TakesFiles => _home.TakesFiles;
     public event Action? Changed;
 
     /// <summary>The leading tab goes in. The others only look who belongs to it.</summary>
@@ -101,6 +102,18 @@ public sealed class PageHive : IHive
 
     public Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop) => LeadingAsync(() => _home.AskAsync(device, method, path, body, onLine, stop));
 
+    /// <summary>What has things made by another device.</summary>
+    public IMaker MakerOn(string device) => new Elsewhere(this, device);
+
+    sealed class Elsewhere(PageHive hive, string device) : IMaker
+    {
+        public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+        {
+            await hive.LeadAsync();
+            return await hive._home.MakerOn(device).MakeAsync(wish, sources, write, report, stop);
+        }
+    }
+
     /// <summary>What this browser needs to be in its hive again. Nothing of it is secret: the key is in the browser's own store and cannot be read.</summary>
     sealed class StoredHive(LocalStore store) : IHiveRecords
     {
@@ -127,7 +140,8 @@ sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit de
         var here = await engine.OnDeviceAsync();
         return new(null, true, [.. ModelCatalogue.All.Concat(here.Values.Select(s => s.Other).OfType<ModelInfo>()).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true })
             .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })],
-            Takes: true, Coming: [.. here.Values.Where(s => s.Download is not null).Select(s => (s.Other ?? ModelCatalogue.Known(s.Name)) is { } model ? new ComingModel(model, s.Download!) : null).OfType<ComingModel>()]);
+            Takes: true, Coming: [.. here.Values.Where(s => s.Download is not null).Select(s => (s.Other ?? ModelCatalogue.Known(s.Name)) is { } model ? new ComingModel(model, s.Download!) : null).OfType<ComingModel>()],
+            Makes: [.. ModelCatalogue.Makers.Where(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false }).Select(m => m.Name)]);
     }
 
     public async Task<DeviceWork> WorkAsync() => engine.Work.Now((await device.LookAsync()).Handheld ? 0.2 : 0.7);
@@ -148,6 +162,8 @@ sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit de
         await engine.StopDownloadAsync(model);
         ModelsChanged?.Invoke();
     }
+
+    public IMaker? Maker { get; } = new PageMaker(engine);
 
     /// <summary>A download has begun or ended for another device.</summary>
     public event Action? ModelsChanged;

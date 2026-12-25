@@ -1,0 +1,98 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+
+@if (Brain.Looked && Ready.Count == 0 && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && Fitting.Count == 0)
+{
+    <p>@(Library.From.Count > 0 ? ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }) ? "First, the model that changes pictures has to be on this device:" : "This device is too small for the model that changes pictures:" : "First, a model that draws has to be on this device. One is enough:")</p>
+    <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters.Where(m => Library.From.Count == 0 || Changes(m)).ToList()) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
+}
+<form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    @if (Library.From.Count > 0 || Ready.Exists(Changes) || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }))
+    {
+        <SourcePicker Label="Make it from your pictures (optional)" Most="Creation.MostSources" OnChange="() => Library.Size = null" />
+    }
+    <label>@(Library.From.Count > 0 ? "What should be different?" : "What should it show?")
+        <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="@(Library.From.Count > 0 ? "Make it winter, with snow on the roofs." : "A red fox in the snow, in the light of early morning.")" value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
+    </label>
+    <div class="choices">
+        @if (Fitting.Count > 1 || Painter?.On is not null)
+        {
+            <label>Model
+                <select class="select" id="create-painter" @onchange="e => Library.Painter = (string?)e.Value">
+                    @foreach (var one in Fitting) { <option @key="one.Name" value="@one.Name" selected="@(one == Painter)">@one.Title</option> }
+                </select>
+            </label>
+        }
+        <label>Size
+            <select class="select" id="create-size" @onchange="e => Library.Size = (string?)e.Value">
+                @foreach (var one in Sizes) { <option @key="one" value="@one" selected="@(one == Size)">@($"{(one.Width == one.Height ? "Square" : one.Width > one.Height ? "Wide" : "Tall")}, {one.Width} x {one.Height}")</option> }
+            </select>
+        </label>
+        <label>How many
+            <select class="select" id="create-count" @onchange="e => Library.Count = int.Parse((string)e.Value!)">
+                @for (var i = 1; i <= 4; i++) { <option @key="i" value="@i" selected="@(i == Library.Count)">@i</option> }
+            </select>
+        </label>
+    </div>
+    <details>
+        <summary>The same picture again</summary>
+        <label>Seed
+            <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
+            <span class="note">Each picture in the library shows its seed. With the same seed, words, size and model the same picture is drawn. With other words it becomes a relative of it.</span>
+        </label>
+    </details>
+    @if (Brain.NameOf(Painter?.On) is { } there) { <p class="note" id="create-where">@there draws it. The picture is kept on this device.</p> }
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Painter is null || string.IsNullOrWhiteSpace(Library.Words) || !Library.SeedIsFine)">Create</button></div>
+    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</form>
+
+@code {
+    /// <summary>The first one is chosen as long as the user has not said anything: it is also the quickest that looks good.</summary>
+    static readonly IReadOnlyList<PictureSize> Common = [new(512, 512), new(768, 768), new(1024, 1024), new(768, 512), new(1024, 576), new(512, 768), new(576, 1024), new(256, 256)];
+
+    readonly record struct PictureSize(int Width, int Height) { public override string ToString() => $"{Width}x{Height}"; }
+
+    string? _error;
+
+    /// <summary>Those of this device first.</summary>
+    List<ModelInfo> Ready => [.. ModelCatalogue.Painters.SelectMany(Brain.Makers).OrderBy(m => m.On is not null)];
+
+    static bool Changes(ModelInfo model) => ModelCatalogue.Painting(model.NameThere)!.MaxReferences > 0;
+
+    /// <summary>Those that can do what is asked for: not every one can change pictures.</summary>
+    List<ModelInfo> Fitting => Library.From.Count > 0 ? Ready.FindAll(Changes) : Ready;
+    ModelInfo? Painter => Fitting.Find(m => m.Name == Library.Painter) ?? Fitting.FirstOrDefault();
+
+    /// <summary>The first one is chosen as long as the user has said nothing: with a picture to change, the size of that.</summary>
+    List<PictureSize> Sizes => [.. Library.Sources.Take(1).Select(s => Creation.SizeLike(s.Width, s.Height)).Select(s => new PictureSize(s.Width, s.Height)).Concat(Common).Distinct().Where(s => ModelCatalogue.Painting((Painter ?? ModelCatalogue.Painters[0]).NameThere)!.WrongSize(s.Width, s.Height) is null)];
+    PictureSize Size => Sizes.Find(s => s.ToString() == Library.Size) is { Width: > 0 } chosen ? chosen : Sizes[0];
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Library.Changed += OnChanged;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task StartAsync()
+    {
+        try
+        {
+            var (words, painter, size, from) = (Library.Words, Painter!, Size, Library.From.Count > 0 ? string.Join(' ', Library.From) : null);
+            for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter.NameThere, size.Width, size.Height, (Library.SeedNumber + i) & int.MaxValue) with { From = from, On = painter.On });
+            (Library.Words, Library.Seed, _error) = ("", "", null);
+            Library.From.Clear();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Library.Changed -= OnChanged;
+    }
+}

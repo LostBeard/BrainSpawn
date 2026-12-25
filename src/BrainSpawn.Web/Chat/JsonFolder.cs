@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Chat;
@@ -29,11 +30,9 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
                 if (!entry.EndsWith(".json", StringComparison.Ordinal)) continue;
                 try
                 {
-                    using var file = await folder.GetFileHandle(entry);
-                    using var content = await file.GetFile();
-                    if (JsonSerializer.Deserialize(await content.Text(), type) is { } one) found.Add(one);
+                    if (JsonSerializer.Deserialize(await TextAsync(folder, entry), type) is { } one) found.Add(one);
                 }
-                catch (JsonException ex) { Console.WriteLine($"[{name}] {entry} could not be read: {ex.Message}"); }
+                catch (Exception ex) when (ex is JsonException or JSException) { Console.WriteLine($"[{name}] {entry} could not be read: {ex.Message}"); }
             }
         }
         return found;
@@ -46,11 +45,24 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
         await InTurnAsync(async folder =>
         {
             if (!await HasAsync(folder, id)) return;
-            using var file = await folder.GetFileHandle(id + ".json");
-            using var content = await file.GetFile();
-            read = JsonSerializer.Deserialize(await content.Text(), type);
+            read = JsonSerializer.Deserialize(await TextAsync(folder, id + ".json"), type);
         });
         return read;
+    }
+
+    /// <summary>While another tab replaces a file, browsers refuse to read it for a moment. Its old content is there until the new one is complete.</summary>
+    static async Task<string> TextAsync(FileSystemDirectoryHandle folder, string entry)
+    {
+        for (var left = 20; ; left--)
+        {
+            try
+            {
+                using var file = await folder.GetFileHandle(entry);
+                using var content = await file.GetFile();
+                return await content.Text();
+            }
+            catch (JSException) when (left > 0) { await Task.Delay(50); }
+        }
     }
 
     static async Task<bool> HasAsync(FileSystemDirectoryHandle folder, string id)

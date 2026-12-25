@@ -22,7 +22,8 @@ namespace BrainSpawn.Hive;
 /// <param name="key">The name under which the system or the browser keeps this device's key.</param>
 /// <param name="name">What this device could be called.</param>
 /// <param name="hub">Where a hive that begins here meets. Null: <see cref="Hub"/>.</param>
-public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILender lender, AssistantDesk? desk, string key, string name, Action<string> log, string? hub = null) : IHive, IAsyncDisposable
+/// <param name="wire">Carries files to the others and from them. Null: none go either way.</param>
+public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILender lender, AssistantDesk? desk, string key, string name, Action<string> log, string? hub = null, IPieceWire? wire = null) : IHive, IAsyncDisposable
 {
     public const string Hub = "wss://hub.spawndev.com:44365/announce";
     const string HubFindsAddresses = "stun:hub.spawndev.com:3478";
@@ -37,6 +38,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         public string Id => id;
         public SwarmSession Session => session;
         public HiveAiClient Client { get; set; } = null!;
+        public HiveFiles? Files { get; set; }
         public bool Relayed { get; set; }
         public List<ComingModel>? Coming { get; set; }
         public string? Kept { get; set; }
@@ -47,6 +49,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     readonly Dictionary<string, Neighbour> _near = [];
     TaskCompletionSource _offerChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     (TaskCompletionSource Since, long At, DeviceOffer Offer)? _offer;
+    string? _wrongLook; // why the last look at it failed
     SwarmKey? _key;
     HiveRecord? _record;
     HiveMember? _member;
@@ -562,10 +565,14 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         var (all, state) = (await AllAsync(), State);
         if (!state.Lends) return new(all.Chip, false, []);
         if (!state.LendsAssistants) all = all with { Assistants = null };
+        all = all with { Models = [.. all.Models.Where(m => !m.Private || all.Assistants?.Exists(a => a.Model == m.Name) == true)] }; // what an assistant has learned is lent with that assistant only
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
     }
 
-    /// <summary>Everything that this device could offer. One look serves all the others that ask in the same moment: it goes through folders.</summary>
+    /// <summary>
+    /// Everything that this device could offer. One look serves all the others that ask in the same moment: it goes through folders.
+    /// One that fails, as when the disk with the models is away, offers nothing until a later one succeeds.
+    /// </summary>
     async Task<DeviceOffer> AllAsync()
     {
         var since = Volatile.Read(ref _offerChanged);
@@ -574,8 +581,18 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         {
             if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > (known.Offer.Coming is { Count: > 0 } ? 1000 : 5000))
             {
-                var offer = await lender.OfferAsync();
-                _offer = known = (since, Environment.TickCount64, desk is null ? offer : offer with { Assistants = await desk.OfferAsync(offer) });
+                DeviceOffer offer;
+                string? wrong = null;
+                try
+                {
+                    offer = await lender.OfferAsync();
+                    if (wire is null || lender.Maker is null) offer = offer with { Makes = null };
+                    if (desk is not null) offer = offer with { Assistants = await desk.OfferAsync(offer) };
+                }
+                catch (Exception ex) { (offer, wrong) = (new(null, false, []), ex.Message); }
+                if (wrong is not null && wrong != _wrongLook) log($"hive: this device cannot say what it offers: {wrong}");
+                _wrongLook = wrong;
+                _offer = known = (since, Environment.TickCount64, offer);
             }
             return known.Offer;
         }
@@ -587,7 +604,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         var one = new Neighbour(Id(session.PeerDevicePublicKey), session);
         var name = NameOf(one.Id);
-        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log)).Client!;
+        one.Files = wire is null ? null : new(session, wire);
+        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, one.Files, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log)).Client!;
         Quietly(() => _near[one.Id] = one);
         log($"hive: {name} is here");
         _ = session.Closed.ContinueWith(reason =>
@@ -666,23 +684,77 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     /// <exception cref="IOException">With a sentence: it is not here, or it has gone meanwhile.</exception>
     public async Task RelayAsync(string device, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
-        var name = NameOf(device);
-        Neighbour? one;
-        while (true)
-        {
-            var version = _version;
-            lock (_lock) one = _near.GetValueOrDefault(device);
-            var left = _entered + FindingTakes - Environment.TickCount64;
-            if (one is not null || left <= 0 || _record is null) break;
-            await AfterAsync(version, TimeSpan.FromMilliseconds(left), stop);
-            stop.ThrowIfCancellationRequested();
-        }
-        if (one is null) throw new IOException($"{name} is not connected. Open BrainSpawn there, or choose another model.");
+        var one = await FindAsync(device, stop);
         try { await one.Client.SendAsync(method, path, body, onFrame, stop); }
         catch (HiveChannelClosedException ex)
         {
-            log($"hive: {name} went away during {path}: {ex.Message}");
-            throw new IOException($"{name} has gone, so the answer broke off.");
+            log($"hive: {NameOf(device)} went away during {path}: {ex.Message}");
+            throw new IOException($"{NameOf(device)} has gone, so the answer broke off.");
+        }
+    }
+
+    /// <summary>The connection to another device. It is waited for if this one has only just come back.</summary>
+    async Task<Neighbour> FindAsync(string device, CancellationToken stop)
+    {
+        while (true)
+        {
+            var version = _version;
+            lock (_lock) if (_near.GetValueOrDefault(device) is { } one) return one;
+            var left = _entered + FindingTakes - Environment.TickCount64;
+            if (left <= 0 || _record is null) throw new IOException($"{NameOf(device)} is not connected. Open BrainSpawn there, or choose another model.");
+            await AfterAsync(version, TimeSpan.FromMilliseconds(left), stop);
+            stop.ThrowIfCancellationRequested();
+        }
+    }
+
+    public bool TakesFiles => wire is not null;
+
+    /// <summary>Has things made by another device. What they are made from goes there, and the file comes back while it is being made.</summary>
+    /// <param name="device">Its id.</param>
+    public IMaker MakerOn(string device) => new Elsewhere(this, device, log);
+
+    sealed class Elsewhere(HiveHome home, string device, Action<string> log) : IMaker
+    {
+        public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+        {
+            if (sources.Any(s => s.Length > Creation.LargestSource)) throw new IOException("What it is to be made from is too large to be sent to another device.");
+            report(0, wish.Work, "Looking for the other device");
+            var one = await home.FindAsync(device, stop);
+            var name = home.NameOf(device);
+            if (one.Files is not { } files) throw new IOException($"{name} cannot send files to this device.");
+            var job = Guid.NewGuid();
+            using var over = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            using var coming = files.Expect(job, 0, wish.LargestFile, write, failed: () =>
+            {
+                try { over.Cancel(); } // the disk is full, for example: then nobody there has to go on
+                catch (ObjectDisposedException) { } // it was the last piece of something that is over already
+            });
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            MakeLine? end = null;
+            try
+            {
+                var body = JsonSerializer.Serialize(new(job, wish with { On = null, FileName = null }, [.. sources.Select(s => s.Length)]), HiveJson.Default.MakeWish);
+                var asking = one.Client.SendAsync("POST", HivePaths.Make, body, frame =>
+                {
+                    if (HiveLines.From(frame) is not { } json || JsonSerializer.Deserialize(json, HiveJson.Default.MakeLine) is not { } line) return;
+                    if (line.Ready) ready.TrySetResult();
+                    else if (line.Error is not null || line.Made is not null) end = line;
+                    else report(line.Done, line.Total, line.Doing);
+                }, over.Token);
+                if (sources.Count > 0 && await Task.WhenAny(ready.Task, asking) == ready.Task)
+                    for (var i = 0; i < sources.Count; i++) await files.SendAsync(job, i + 1, sources[i], over.Token);
+                await asking;
+                over.Token.ThrowIfCancellationRequested();
+                if (end is not { Made: { } made }) throw new IOException(end?.Error ?? $"{name} has stopped it.");
+                await coming.WholeAsync(made.Bytes, over.Token); // the lines are quicker than the file
+                return new(made, end.Start);
+            }
+            catch (OperationCanceledException) when (coming.Wrong is not null && !stop.IsCancellationRequested) { throw coming.Wrong; }
+            catch (Exception ex) when (ex is HiveChannelClosedException or GoneException)
+            {
+                log($"hive: {name} went away while it made something: {ex.Message}");
+                throw new IOException($"{name} has gone, so it was not finished.");
+            }
         }
     }
 

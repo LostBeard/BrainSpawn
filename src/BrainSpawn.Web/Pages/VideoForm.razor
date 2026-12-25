@@ -1,0 +1,90 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+
+@if (Brain.Looked && Camera is null && Brain.StateOf(ModelCatalogue.ForVideo) is null) { <p class="note" id="create-not-here">Videos need a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && Camera is null)
+{
+    <p>@(Brain.StateOf(ModelCatalogue.ForVideo) is { TooLarge: true } ? "This device is too small for the model that makes videos:" : "First, the model that makes videos has to be on this device:")</p>
+    <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForVideo" Here /></div>
+}
+<form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    <SourcePicker Label="Begin with a picture of yours, and end with another one (optional)" Next="The last picture" Most="Creation.MostEnds" OnChange="() => Library.VideoSize = null" />
+    <label>What should happen in it? In English.
+        <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="A red fox walks slowly through fresh snow at the edge of a forest. Soft morning light, and the camera follows it." value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
+        <span class="note">Say what moves, how the light is and what the camera does. The more you say, the closer it comes to what you mean.</span>
+    </label>
+    <div class="choices">
+        <label>Length
+            <select class="select" id="create-seconds" @onchange="e => Library.Seconds = int.Parse((string)e.Value!)">
+                @for (var i = 1; i <= 5; i++) { <option @key="i" value="@i" selected="@(i == Library.Seconds)">@(i == 1 ? "1 second" : $"{i} seconds")</option> }
+            </select>
+        </label>
+        <label>Size
+            <select class="select" id="create-size" @onchange="e => Library.VideoSize = (string?)e.Value">
+                @foreach (var one in Sizes) { <option @key="one" value="@Name(one)" selected="@(one == Size)">@($"{(one.Width == one.Height ? "Square" : one.Width > one.Height ? "Wide" : "Tall")}, {one.Width} x {one.Height}")</option> }
+            </select>
+        </label>
+        @if (Cameras.Count > 1)
+        {
+            <label>Made on
+                <select class="select" id="create-camera" @onchange="e => Library.Camera = Cameras.Find(c => c.Name == (string?)e.Value)?.On">
+                    @foreach (var one in Cameras) { <option @key="one.Name" value="@one.Name" selected="@(one == Camera)">@(Brain.NameOf(one.On) ?? "This device")</option> }
+                </select>
+            </label>
+        }
+    </div>
+    <details>
+        <summary>The same video again</summary>
+        <label>Seed
+            <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
+            <span class="note">Each video in the library shows its seed. With the same seed, words, size and length the same video is made.</span>
+        </label>
+    </details>
+    @if (Brain.NameOf(Camera?.On) is { } there) { <p class="note" id="create-where">@there makes it. The video is kept on this device.</p> }
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Camera is null || string.IsNullOrWhiteSpace(Library.Words) || !Library.SeedIsFine)">Create</button></div>
+    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</form>
+
+@code {
+    /// <summary>The first one is what the model was made for.</summary>
+    static readonly IReadOnlyList<(int Width, int Height)> Sizes = [(704, 480), (736, 416), (576, 576), (480, 704), (416, 736), (384, 256)];
+
+    string? _error;
+
+    static string Name((int Width, int Height) size) => $"{size.Width}x{size.Height}";
+
+    /// <summary>As long as the user has said nothing: with a picture, the size that cuts the least of it away.</summary>
+    (int Width, int Height) Size => Sizes.FirstOrDefault(s => Name(s) == Library.VideoSize) is { Width: > 0 } chosen ? chosen
+        : Library.Sources.FirstOrDefault() is { } first ? Sizes.MinBy(s => Math.Abs(Math.Log((double)s.Width / s.Height * first.Height / first.Width))) : Sizes[0];
+
+    List<ModelInfo> Cameras => [.. Brain.Makers(ModelCatalogue.ForVideo)];
+    ModelInfo? Camera => Cameras.Find(c => c.On == Library.Camera) ?? Cameras.FirstOrDefault();
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Library.Changed += OnChanged;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task StartAsync()
+    {
+        try
+        {
+            var from = Library.From.Count > 0 ? string.Join(' ', Library.From) : null;
+            await Library.StartAsync(Creation.Film(Library.Words, Size.Width, Size.Height, Library.Seconds, Library.SeedNumber) with { From = from, On = Camera!.On });
+            (Library.Words, Library.Seed, _error) = ("", "", null);
+            Library.From.Clear();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Library.Changed -= OnChanged;
+    }
+}

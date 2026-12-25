@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BrainSpawn.TestTools;
 
 namespace BrainSpawn.Server.Tests;
 
@@ -10,10 +11,9 @@ namespace BrainSpawn.Server.Tests;
 public sealed class PhoneFactAttribute : FactAttribute
 {
     public static string? Phone => Environment.GetEnvironmentVariable("BRAINSPAWN_PHONE");
-    public static string? Tunnel => Environment.GetEnvironmentVariable("BROWSERSTACK_LOCAL");
     public PhoneFactAttribute()
     {
-        if (Phone is not { Length: > 0 } || Tunnel is not { Length: > 0 } || ModelsFactAttribute.Folder is not { Length: > 0 }) Skip = "Needs a real phone: set BRAINSPAWN_PHONE, BROWSERSTACK_LOCAL and BRAINSPAWN_TEST_MODELS.";
+        if (Phone is not { Length: > 0 } || Tunnel.Program is not { Length: > 0 } || ModelsFactAttribute.Folder is not { Length: > 0 }) Skip = "Needs a real phone: set BRAINSPAWN_PHONE, BROWSERSTACK_LOCAL and BRAINSPAWN_TEST_MODELS.";
     }
 }
 
@@ -21,39 +21,20 @@ public sealed class PhoneFactAttribute : FactAttribute
 sealed class RealPhone : IAsyncDisposable
 {
     readonly HttpClient _http;
-    readonly Process _tunnel;
+    readonly Tunnel _tunnel;
     string? _session;
 
-    RealPhone(HttpClient http, Process tunnel) => (_http, _tunnel) = (http, tunnel);
-
-    static string Credential(string name) => (Environment.GetEnvironmentVariable(name) ?? (OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User) : null)) is { Length: > 0 } value ? value : throw new InvalidOperationException(name + " is not set.");
+    RealPhone(HttpClient http, Tunnel tunnel) => (_http, _tunnel) = (http, tunnel);
 
     public static async Task<RealPhone> StartAsync(int port)
     {
-        var (user, key, tunnelName) = (Credential("BROWSERSTACK_USERNAME"), Credential("BROWSERSTACK_ACCESS_KEY"), "hive-" + Guid.NewGuid().ToString("N")[..8]);
-        var info = new ProcessStartInfo(PhoneFactAttribute.Tunnel!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in new[] { "--key", key, "--local-identifier", tunnelName, "--only-automate", "--only", $"localhost,{port},0" }) info.ArgumentList.Add(argument);
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var said = new StringBuilder();
-        var tunnel = new Process { StartInfo = info, EnableRaisingEvents = true };
-        void Hear(string? line)
-        {
-            if (line is null) return;
-            lock (said) said.AppendLine(line);
-            if (line.Contains("You can now access your local server")) ready.TrySetResult();
-        }
-        tunnel.OutputDataReceived += (_, e) => Hear(e.Data);
-        tunnel.ErrorDataReceived += (_, e) => Hear(e.Data);
-        tunnel.Exited += (_, _) => ready.TrySetException(new InvalidOperationException("The tunnel has ended: " + said.ToString().Replace(key, "***")));
-        tunnel.Start();
-        tunnel.BeginOutputReadLine();
-        tunnel.BeginErrorReadLine();
+        var (user, key) = (Tunnel.Credential("BROWSERSTACK_USERNAME"), Tunnel.Credential("BROWSERSTACK_ACCESS_KEY"));
+        var tunnel = await Tunnel.StartAsync(port);
         var http = new HttpClient { BaseAddress = new Uri("https://hub-cloud.browserstack.com/wd/hub/"), Timeout = TimeSpan.FromMinutes(4) };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{key}")));
         var phone = new RealPhone(http, tunnel);
         try
         {
-            await ready.Task.WaitAsync(TimeSpan.FromSeconds(60));
             var wanted = PhoneFactAttribute.Phone!.Split(';');
             var answer = await phone.SendAsync(HttpMethod.Post, "session", new
             {
@@ -64,7 +45,7 @@ sealed class RealPhone : IAsyncDisposable
                         ["browserName"] = "chrome",
                         ["bstack:options"] = new Dictionary<string, object>
                         {
-                            ["deviceName"] = wanted[0], ["osVersion"] = wanted[1], ["realMobile"] = "true", ["local"] = "true", ["localIdentifier"] = tunnelName,
+                            ["deviceName"] = wanted[0], ["osVersion"] = wanted[1], ["realMobile"] = "true", ["local"] = "true", ["localIdentifier"] = tunnel.Name,
                             ["buildName"] = "WebRTC", ["sessionName"] = "Android phone", ["idleTimeout"] = 300,
                         },
                     },
@@ -127,7 +108,6 @@ sealed class RealPhone : IAsyncDisposable
     {
         if (_session is not null) try { await SendAsync(HttpMethod.Delete, $"session/{_session}", null); } catch (Exception) { } // it ends by itself after five idle minutes
         _http.Dispose();
-        if (!_tunnel.HasExited) _tunnel.Kill(entireProcessTree: true); // only the one this test started
         _tunnel.Dispose();
     }
 }

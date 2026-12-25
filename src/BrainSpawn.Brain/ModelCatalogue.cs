@@ -14,7 +14,16 @@ namespace BrainSpawn.Brain;
 /// <param name="KnowsTools">It was trained to call tools. Others only imitate the look of a call.</param>
 public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false, IReadOnlyList<string>? MoreFiles = null)
 {
-    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<string> Files => [File, .. MoreFiles ?? []];
+    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<(string Repo, string File)> Files => [(Repo, File), .. (MoreFiles ?? []).Select(file => (Repo, file)), .. FilesElsewhere];
+
+    /// <summary>Files of other repositories that belong to it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(string Repo, string File)> FilesElsewhere { get; init; } = [];
+
+    /// <summary>The id of the <see cref="Lesson"/> in which it was made of another model, with the files of that. Null: it is as it was downloaded.</summary>
+    public string? Taught { get; init; }
+
+    /// <summary>It has learned from what an assistant was told and said, and could repeat some of it. So it is there for that assistant, and other programs do not get it.</summary>
+    public bool Private { get; init; }
 
     const string AnyDevice = "*";
 
@@ -25,10 +34,13 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     [System.Text.Json.Serialization.JsonIgnore] public string NameThere => On is null ? Name : Name[..Name.LastIndexOf('@')];
 
     /// <summary>The same model on another device. Both may have it, so it needs a name of its own.</summary>
-    public ModelInfo At(string device, string deviceName) => this with { On = device, Name = $"{Name}@{device[..8]}", Title = $"{Title} on {deviceName}" };
+    public ModelInfo At(string device, string deviceName) => this with { On = device, Name = NameAt(Name, device), Title = $"{Title} on {deviceName}" };
+
+    /// <param name="device">Null: this one.</param>
+    public static string NameAt(string model, string? device) => device is null ? model : $"{model}@{device[..8]}";
 
     /// <summary>The same model, wherever in the hive the answer is there soonest.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public ModelInfo Anywhere => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };
+    public ModelInfo AtAny() => this with { On = AnyDevice, Name = $"{NameThere}@{AnyDevice}", Title = $"{ModelCatalogue.Find(NameThere)?.Title ?? Title}, fastest device" };
 
     [System.Text.Json.Serialization.JsonIgnore] public bool IsAnywhere => On == AnyDevice;
 
@@ -43,8 +55,14 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     public string Size => InWords(Bytes);
 
+    /// <summary>What the user has to know about its licence before it is downloaded. Null: nothing out of the ordinary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public ModelTerms? Terms { get; init; }
+
+    /// <summary>What it takes in memory, when its size does not tell. 0: see <see cref="MemoryWith"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public long Needs { get; init; }
+
     /// <summary>What it takes in memory with room for a chat of this many tokens. Measured: Qwen3 0.6B holds 979, 1,214 and 1,684 MB with 2,048, 4,096 and 8,192.</summary>
-    public long MemoryWith(int chat) => Bytes + Math.Min(Bytes, 110_000_000) + (long)CachePerToken * Math.Min(chat, LongestChat);
+    public long MemoryWith(int chat) => Needs > 0 ? Needs : Bytes + Math.Min(Bytes, 110_000_000) + (long)CachePerToken * Math.Min(chat, LongestChat);
 
     /// <summary>The longest chat, up to <paramref name="most"/> tokens, that fits into this much memory with the model. The shortest one when nothing fits.</summary>
     public int ChatWithin(long memory, int most)
@@ -73,6 +91,11 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public static string InWords(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 }
 
+/// <param name="Words">Whom the licence does not allow what.</param>
+/// <param name="Address">Where the whole of it can be read.</param>
+/// <param name="Second">Of another part of the model, with a licence of its own.</param>
+public sealed record ModelTerms(string Words, string Address, string? Second = null);
+
 /// <summary>The models to choose from. The page shows this list, and the engine serves it, in a worker of the page or in the desktop app.</summary>
 public static class ModelCatalogue
 {
@@ -97,7 +120,55 @@ public static class ModelCatalogue
     public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "It writes down what you say, so that you can dictate a message.",
         AiSpeechEngine.WhisperTiny.ApproxSizeBytes, AiSpeechEngine.WhisperTiny.Repo, AiSpeechEngine.WhisperTiny.File, 0, MoreFiles: AiSpeechEngine.WhisperTiny.MoreFiles);
 
-    public static readonly IReadOnlyList<ModelInfo> NotForChat = [ForListening, ForSearch];
+    /// <summary>And this one reads aloud, with 28 voices (<see cref="NaturalVoice.All"/>).</summary>
+    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and for sound files. In English.",
+        AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
+
+    /// <summary>It speaks with a person's own voice (<see cref="RecordedVoice"/>).</summary>
+    public static readonly ModelInfo ForOwnVoices = new(AiVoiceEngine.ZipVoice.Name, "ZipVoice", "Speaks with your own voice, after you have read a few words aloud. In English.",
+        AiVoiceEngine.ZipVoice.ApproxSizeBytes, AiVoiceEngine.ZipVoice.Repo, AiVoiceEngine.ZipVoice.File, 0, MoreFiles: AiVoiceEngine.ZipVoice.MoreFiles)
+    {
+        Needs = AiVoiceEngine.ZipVoiceNeededBytes, FilesElsewhere = AiVoiceEngine.ZipVoice.FilesElsewhere,
+        Terms = new("Its licence (CC BY-NC) does not allow commercial use.", "https://huggingface.co/k2-fsa/ZipVoice"),
+    };
+
+    /// <summary>They draw pictures. The first one is the better one, and the second is for devices with less memory.</summary>
+    public static readonly IReadOnlyList<ModelInfo> Painters =
+    [
+        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Draws pictures from your words and changes yours, up to 1024 x 1024. Its licence (Apache 2.0) allows any use."),
+        Painter(AiImageEngine.SdTurbo, "SD-Turbo", "Draws pictures from your words, 512 x 512 at most. Its licence (Stability AI) does not allow commercial use."),
+    ];
+
+    static ModelInfo Painter(HubModelOption files, string title, string about)
+        => new(files.Name, title, about, files.ApproxSizeBytes, files.Repo, files.File, 0, MoreFiles: files.MoreFiles) { Needs = Painting(files.Name)!.NeededBytes };
+
+    /// <summary>What one of the <see cref="Painters"/> can draw.</summary>
+    public static ImageModelOption? Painting(string? name) => AiImageEngine.Known.FirstOrDefault(m => m.Name == name);
+
+    /// <summary>It makes videos.</summary>
+    public static readonly ModelInfo ForVideo = new(AiVideoEngine.LtxVideo.Name, "LTX-Video", "Makes videos of up to 5 seconds from your words, without sound. They can begin and end with a picture of yours.",
+        AiVideoEngine.LtxVideo.ApproxSizeBytes, AiVideoEngine.LtxVideo.Repo, AiVideoEngine.LtxVideo.File, 0, MoreFiles: AiVideoEngine.LtxVideo.MoreFiles)
+    {
+        Needs = Filming.NeededBytes,
+        Terms = new("Its licence (Lightricks) forbids everyone some uses, and companies with a revenue of 10 million dollars a year or more have to buy one for commercial use.", "https://models.spawndev.com/LostBeard/LTX-Video-2B-0.9.8-distilled-ILGPU/resolve/main/LICENSE.txt"),
+    };
+
+    /// <summary>What <see cref="ForVideo"/> can make.</summary>
+    public static VideoModelOption Filming => AiVideoEngine.Known[0];
+
+    /// <summary>It makes 3D objects.</summary>
+    public static readonly ModelInfo ForObjects = new(AiMeshEngine.Trellis2.Name, "TRELLIS.2", "Makes a 3D object from a picture, for games, films and 3D programs. Built with DINOv3.",
+        AiMeshEngine.Trellis2.ApproxSizeBytes, AiMeshEngine.Trellis2.Repo, AiMeshEngine.Trellis2.File, 0, MoreFiles: AiMeshEngine.Trellis2.MoreFiles)
+    {
+        Needs = AiMeshEngine.Known[0].NeededBytes, FilesElsewhere = AiMeshEngine.Trellis2.FilesElsewhere,
+        Terms = new("The part that finds things in pictures (BRIA RMBG-1.4) may not be used commercially, and the part that looks at them has Meta's DINOv3 licence.",
+            "https://bria.ai/bria-huggingface-model-license-agreement/", "https://ai.meta.com/resources/models-and-libraries/dinov3-license"),
+    };
+
+    /// <summary>Those that make something for the library.</summary>
+    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForObjects, ForSpeaking, ForOwnVoices];
+
+    public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Makers, ForListening, ForSearch];
 
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
@@ -122,5 +193,7 @@ public static class ModelCatalogue
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
+        options.Models.AddRange([AiVoiceEngine.Kokoro, AiVoiceEngine.ZipVoice]);
+        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo, AiMeshEngine.Trellis2]);
     }
 }
