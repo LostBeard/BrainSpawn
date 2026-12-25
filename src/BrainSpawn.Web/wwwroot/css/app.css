@@ -256,7 +256,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .when { flex: none; text-align: right; }
 .switch .actions { flex: none; align-items: center; justify-content: flex-end; }
 .switch > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.switch strong .tag { margin-left: 8px; }
+.switch strong:has(.tag) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 .switch progress { appearance: none; display: block; width: 100%; height: 6px; margin: 8px 0 4px; border: 0; border-radius: 99px; background: var(--line); overflow: hidden; }
 .switch progress::-webkit-progress-bar { background: var(--line); }
 .switch progress::-webkit-progress-value { background: var(--accent); }
