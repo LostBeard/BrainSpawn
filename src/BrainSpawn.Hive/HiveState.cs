@@ -54,7 +54,16 @@ public sealed record HiveJoining(string? Code = null);
 /// <param name="Tracker">The hub that introduces the devices to each other.</param>
 /// <param name="Trust">What is known of changes of the owner.</param>
 /// <param name="Offers">What the others said last, by their id.</param>
-public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null, bool LendsAssistants = false, bool TakesModels = false);
+/// <param name="Changes">What this device has changed as an owner, the last ones.</param>
+/// <param name="Lost">Which of these did not count, because another owner has changed the hive at the same time. They have to be made again.</param>
+public sealed record HiveRecord(byte[] HiveId, byte[] Root, byte[] Registry, string Tracker, byte[]? Trust = null, bool Lends = true, Dictionary<string, DeviceOffer>? Offers = null, bool LendsAssistants = false, bool TakesModels = false, List<HiveChange>? Changes = null, List<HiveChange>? Lost = null);
+
+/// <summary>One thing that an owner has changed.</summary>
+/// <param name="List">The number of the list this device has signed for it.</param>
+/// <param name="Removed">The id of a device.</param>
+/// <param name="Added">A device as it stands in the list.</param>
+/// <param name="MadeOwner">The id of a device.</param>
+public sealed record HiveChange(ulong List, string? Removed = null, SpawnDev.Swarm.Registry.SwarmMember? Added = null, string? MadeOwner = null);
 
 /// <summary>What the page wants of the hive, on its way to the desktop app.</summary>
 public sealed record HiveWish(string? Name = null, string? Link = null, string? Id = null, bool Yes = false);

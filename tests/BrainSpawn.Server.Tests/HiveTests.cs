@@ -530,15 +530,22 @@ public sealed class HiveTests
         await tablet.UntilAsync(_ => tablet.Sees(phone) is null && tablet.Sees(laptop) is { Here: true, Owner: true }, "what the laptop has changed");
     }
 
-    /// <summary>Each of two owners changes the list while the other one is away. In the end both changes count.</summary>
-    [Fact]
-    public async Task Two_owners_change_the_list_while_they_are_apart()
+    /// <summary>
+    /// Each of two owners changes the list while the other one is away. Only one list can count, the longer one or that of the first owner, so the other one makes its changes again: a
+    /// device that was removed does not come back.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Two_owners_change_the_list_while_they_are_apart(bool more, bool newOneFirst)
     {
         await using var hub = await LocalHub.StartAsync();
         await using var pc = new Device("The PC", hub);
         await using var laptop = new Device("The laptop", hub);
         await using var tablet = new Device("The tablet", hub);
         await using var phone = new Device("The phone", hub);
+        await using var watch = new Device("The watch", hub);
         foreach (var device in new[] { laptop, tablet, phone }) await LetInAsync(pc, device);
         await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
         await laptop.UntilAsync(s => s.Owner && s.Devices.Count == 4, "being an owner of four");
@@ -550,10 +557,28 @@ public sealed class HiveTests
         laptop.Start();
         await laptop.UntilAsync(s => s.In && s.Devices.Count == 4, "the list as it was");
         await laptop.Hive.RemoveAsync(laptop.Sees(phone)!.Id);
+        if (more) await LetInAsync(laptop, watch);
+        if (more) await (newOneFirst ? laptop : watch).StopAsync(); // who the PC meets first
         pc.Start();
-        await pc.UntilAsync(_ => pc.Sees(laptop) is { Here: true }, "the laptop");
-        await pc.UntilAsync(s => s.Devices.Count == 2, "both changes");
-        await laptop.UntilAsync(s => s.Devices.Count == 2, "both changes");
+        if (more)
+        {
+            await pc.UntilAsync(_ => pc.Sees(newOneFirst ? watch : laptop) is { Here: true }, "meeting the first one");
+            (newOneFirst ? laptop : watch).Start();
+        }
+        string[] all = more ? ["The PC", "The laptop", "The watch"] : ["The PC", "The laptop"];
+        try
+        {
+            foreach (var device in more ? new[] { pc, laptop, watch } : [pc, laptop])
+                await device.UntilAsync(s => s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(all) && s.Devices.TrueForAll(d => d.Here), "both changes");
+        }
+        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n--- The PC\n{string.Join('\n', pc.Log)}\n--- The laptop\n{string.Join('\n', laptop.Log)}", ex); }
+        var (again, removed) = more ? (pc, "The tablet") : (laptop, "The phone");
+        Assert.Equal($"Another owner has changed the hive at the same time, so this was done again: {removed} was removed.", again.Hive.State.Said);
+        foreach (var device in new[] { tablet, phone })
+        {
+            device.Start();
+            await device.UntilAsync(s => !s.In, "its removal");
+        }
     }
 
     [Fact]

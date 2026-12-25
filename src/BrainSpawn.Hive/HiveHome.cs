@@ -199,10 +199,12 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         });
         member.SessionsChanged += _ => Quietly(() => { });
         member.RemovedFromHive += () => _ = RemovedAsync(member);
+        member.RegistryForked += fork => _ = LostAsync(member, fork);
         member.HandshakeFailed += result => log($"hive: a device was turned away ({result.Failure}: {result.Detail})");
         member.KeepRegistryFailed += ex => log($"hive: the list of devices could not be saved: {ex.Message}");
         Quietly(() => _member = member);
         log($"hive: in, {member.Registry?.Members.Count} devices belong to it");
+        if (record.Lost is not null) _ = ChangeAgainAsync(member);
     }
 
     /// <summary>Changes what is kept for the next start, one change at a time.</summary>
@@ -285,7 +287,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             if (stop.IsCancellationRequested) return;
             log($"hive: the invitation ended with {result.Outcome} ({result.Detail})");
             var name = _invite?.Name ?? "The device";
-            if (result.Succeeded) await member.AcceptRegistryAsync(list.Current!.ToWire());
+            if (result.Succeeded) await LetInAsync(member, list.Current!);
             Change(Sentence(result.Outcome, name), !result.Succeeded, () => _invite = null);
         }
 
@@ -386,7 +388,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
             if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
             if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list); // whoever began the hive may always sign, also when it is not on the list any more: a stolen device could let itself in again
-            await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]);
+            await NoteAsync(new(await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]), Removed: id));
             await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
             Change($"{gone.Label} does not belong to the hive any more.");
         }
@@ -402,16 +404,115 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             var (member, record) = Mine();
             var (list, mine) = (member.Registry!, await KeyAsync());
             if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } chosen || list.IsActiveOwner(chosen.DevicePublicKey)) return;
-            await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, new SwarmOwner(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())]);
+            await NoteAsync(new(await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, Promoted(chosen)]), MadeOwner: id));
             Change($"{chosen.Label} can add and remove devices now, too.");
         }
         finally { _turn.Release(); }
     }
 
-    static async Task SignAsync(HiveMember member, SwarmKey mine, HiveRecord record, SwarmRegistry list, IReadOnlyList<SwarmMember> members, IReadOnlyList<SwarmOwner> owners)
+    static SwarmOwner Promoted(SwarmMember chosen) => new(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    /// <summary>An invitation has signed its own list, on top of the one that was there when it began.</summary>
+    async Task LetInAsync(HiveMember member, SwarmRegistry signed)
+    {
+        var counts = true;
+        await _turn.WaitAsync();
+        try
+        {
+            var known = member.Registry!.Members.Select(m => Id(m.DevicePublicKey)).ToHashSet();
+            if (signed.Members.FirstOrDefault(m => !known.Contains(Id(m.DevicePublicKey))) is not { } added) return;
+            counts = await member.AcceptRegistryAsync(signed.ToWire()) == RegistryDecision.Accepted;
+            if (counts) await NoteAsync(new(signed.Seq, Added: added));
+            else await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], new(signed.Seq, Added: added)] }); // the hive has changed while the invitation was open
+        }
+        finally { _turn.Release(); }
+        if (!counts) await ChangeAgainAsync(member);
+    }
+
+    /// <summary>In case it does not count in the end (<see cref="LostAsync"/>). The library looks back 32 lists, too.</summary>
+    Task NoteAsync(HiveChange change) => KeepAsync(r => r with { Changes = [.. (r.Changes ?? []).TakeLast(31), change] });
+
+    /// <summary>
+    /// Two owners have changed the hive while they could not reach each other, and only one list can count. If it is not the one that was changed here, this device makes its changes
+    /// again on top of the other one: otherwise a device that was removed would be back, and nobody would notice.
+    /// </summary>
+    async Task LostAsync(HiveMember member, RegistryFork fork)
+    {
+        log($"hive: two owners have changed the hive while they were apart, after list {fork.LastCommonSeq?.ToString() ?? "(not known)"}. {(fork.WasCurrent ? "What was changed here does not count" : "What was changed here counts")}.");
+        if (!fork.WasCurrent) return;
+        await _turn.WaitAsync(); // a change that is being signed is written down first
+        try
+        {
+            if (_record?.Changes is not { Count: > 0 }) return;
+            if (fork.LastCommonSeq is not { } common)
+            {
+                Change("Two devices have changed the hive while they were apart, and what was changed here may be lost. Look through the list of devices.", wrong: true);
+                return;
+            }
+            await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], .. (r.Changes ?? []).Where(c => c.List > common)], Changes = r.Changes?.Where(c => c.List <= common).ToList() }); // first of all: this is told only once
+        }
+        finally { _turn.Release(); }
+        await ChangeAgainAsync(member);
+    }
+
+    async Task ChangeAgainAsync(HiveMember member)
+    {
+        await _turn.WaitAsync();
+        try
+        {
+            for (var tries = 0; ; tries++)
+            {
+                if (_member != member || _record is not { Lost: { } lost } record) return;
+                var (list, mine, done) = (member.Registry!, await KeyAsync(), new List<HiveChange>());
+                if (lost.Count == 0 || !Owns(list))
+                {
+                    await KeepAsync(r => r with { Lost = null });
+                    if (lost.Count > 0) Change("Another owner has changed the hive meanwhile, and this device is no owner any more. What was changed here does not count.", wrong: true);
+                    return;
+                }
+                var (members, owners, names) = (list.Members.ToList(), list.Owners.ToList(), new List<string>());
+                foreach (var change in lost)
+                {
+                    if (change.Removed is { } id && members.Find(m => Id(m.DevicePublicKey) == id) is { } gone && !IsMe(gone.DevicePublicKey))
+                    {
+                        if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list);
+                        members.Remove(gone);
+                        owners.RemoveAll(o => Id(o.OwnerPublicKey) == id);
+                        names.Add($"{gone.Label} was removed");
+                    }
+                    else if (change.Added is { } added && !list.IsRevoked(added.DevicePublicKey) && !members.Exists(m => m.DevicePublicKey.AsSpan().SequenceEqual(added.DevicePublicKey)))
+                    {
+                        members.Add(added);
+                        names.Add($"{added.Label} was let in");
+                    }
+                    else if (members.Find(m => Id(m.DevicePublicKey) == change.MadeOwner) is { } chosen && !owners.Exists(o => o.OwnerPublicKey.AsSpan().SequenceEqual(chosen.DevicePublicKey)))
+                    {
+                        owners.Add(Promoted(chosen));
+                        names.Add($"{chosen.Label} was made an owner");
+                    }
+                    else continue; // the other owner has done the same, or something that rules it out
+                    done.Add(change);
+                }
+                try
+                {
+                    var number = done.Count > 0 ? await SignAsync(member, mine, record, list, members, owners) : 0;
+                    await KeepAsync(r => r with { Lost = null, Changes = [.. (r.Changes ?? []).Concat(done.Select(c => c with { List = number })).TakeLast(32)] });
+                    if (done.Count > 0) Change($"Another owner has changed the hive at the same time, so this was done again: {string.Join(", ", names)}.");
+                    return;
+                }
+                catch (IOException ex) when (tries < 5) { log($"hive: {ex.Message} Once more."); } // another list has come meanwhile
+            }
+        }
+        catch (Exception ex) { log($"hive: what was changed here could not be done again: {ex.Message}"); } // it is tried again with the next start
+        finally { _turn.Release(); }
+    }
+
+    /// <returns>The number of the new list.</returns>
+    static async Task<ulong> SignAsync(HiveMember member, SwarmKey mine, HiveRecord record, SwarmRegistry list, IReadOnlyList<SwarmMember> members, IReadOnlyList<SwarmOwner> owners)
     {
         var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, members, owners, list.Revocations);
         if (await member.AcceptRegistryAsync(next.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"The list of devices could not be changed ({decision}).");
+        return next.Seq;
     }
 
     /// <summary>This device takes the place of the one that began the hive. What that one signs from now on counts no more.</summary>
