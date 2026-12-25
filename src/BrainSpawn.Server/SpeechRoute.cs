@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace BrainSpawn.Server;
 
-/// <summary>OpenAI's /v1/audio/speech for other programs: a text comes in, sound goes out. As WAV, or as "pcm", which begins to arrive while the rest is still being made.</summary>
+/// <summary>OpenAI's /v1/audio/speech for other programs: a text comes in, sound goes out. As a file, or as "pcm", which begins to arrive while the rest is still being made.</summary>
 static class SpeechRoute
 {
     public const string Path = "/v1/audio/speech";
@@ -25,11 +25,11 @@ static class SpeechRoute
         if (body.ValueKind != JsonValueKind.Object) { await RefuseAsync("The request is no JSON object."); return; }
 
         string? Text(string name) => body.TryGetProperty(name, out var value) ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Null ? null : "" : null;
-        var (model, text, wanted, format) = (Text("model"), Text("input"), Text("voice"), Text("response_format") ?? "wav");
+        var (model, text, wanted, format) = (Text("model"), Text("input"), Text("voice"), Text("response_format") ?? "mp3");
         if (model is not null && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' does not speak. Use {ModelCatalogue.ForSpeaking.Name}.", StatusCodes.Status404NotFound); return; }
         if (string.IsNullOrWhiteSpace(text)) { await RefuseAsync("'input' is missing: the text to say."); return; }
         if ((wanted is null ? NaturalVoice.Default : NaturalVoice.Find(wanted)) is not { } voice) { await RefuseAsync($"There is no voice '{wanted}'. There are {string.Join(", ", NaturalVoice.All.Select(v => v.Id.Split(':')[1]))}."); return; }
-        if (format is not ("wav" or "pcm")) { await RefuseAsync($"The sound cannot be made as '{format}'. Ask for \"response_format\": \"wav\" or \"pcm\"."); return; }
+        if (format is not ("wav" or "pcm") && !AnySound.Kinds.ContainsKey(format)) { await RefuseAsync($"The sound cannot be made as '{format}'. Ask for \"response_format\": \"mp3\", \"opus\", \"wav\" or \"pcm\"."); return; }
         if (body.TryGetProperty("speed", out var speed) && !(speed.ValueKind == JsonValueKind.Number && speed.GetDouble() == 1)) { await RefuseAsync("Another speed than 1 is not possible yet."); return; }
 
         try
@@ -44,12 +44,12 @@ static class SpeechRoute
                 }, context.RequestAborted);
                 return;
             }
-            var parts = new List<byte[]>();
-            await brain.SpeakAsync(text, voice, sound => { parts.Add(Wave.Short(sound)); return Task.CompletedTask; }, context.RequestAborted);
-            var header = Wave.Header(parts.Sum(p => (long)p.Length));
-            (context.Response.ContentType, context.Response.ContentLength) = ("audio/wav", header.Length + parts.Sum(p => (long)p.Length));
-            await context.Response.Body.WriteAsync(header, context.RequestAborted);
-            foreach (var part in parts) await context.Response.Body.WriteAsync(part, context.RequestAborted);
+            var parts = new List<float[]>();
+            await brain.SpeakAsync(text, voice, sound => { parts.Add(sound); return Task.CompletedTask; }, context.RequestAborted);
+            float[] all = [.. parts.SelectMany(p => p)];
+            byte[] file = format == "wav" ? [.. Wave.Header(all.Length * 2L), .. Wave.Short(all)] : await brain.PackAsync(format, all, NaturalVoice.Rate);
+            (context.Response.ContentType, context.Response.ContentLength) = (AnySound.Kinds.GetValueOrDefault(format, "audio/wav"), file.Length);
+            await context.Response.Body.WriteAsync(file, context.RequestAborted);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
         catch (Exception ex) when (!context.Response.HasStarted)

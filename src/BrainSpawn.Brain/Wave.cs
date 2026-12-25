@@ -30,7 +30,9 @@ public static class Wave
     }
 
     /// <summary>Belongs behind the samples: it tells other programs where the voice comes from. Players pass over it.</summary>
-    public static readonly byte[] MadeByAi = Comment("This speech was made by AI, with BrainSpawn.");
+    public static readonly byte[] MadeByAi = Comment(MadeByAiWords);
+
+    public const string MadeByAiWords = "This speech was made by AI, with BrainSpawn.";
 
     static byte[] Comment(string words)
     {
@@ -46,11 +48,12 @@ public static class Wave
     }
 
     /// <summary>The samples of a file with one channel, each from -1 to 1, and how many there are for a second.</summary>
+    /// <param name="mixed">Files of other programs too: up to eight channels, which are mixed into one, of 8 to 64 bits.</param>
     /// <exception cref="ArgumentException">It is not such a file.</exception>
-    public static (float[] Sound, int Rate) Read(ReadOnlySpan<byte> file)
+    public static (float[] Sound, int Rate) Read(ReadOnlySpan<byte> file, bool mixed = false)
     {
         if (file.Length < 12 || !file.StartsWith("RIFF"u8) || !file[8..].StartsWith("WAVE"u8)) throw No();
-        var (format, bits, rate) = (0, 0, 0);
+        var (format, bits, rate, channels) = (0, 0, 0, 1);
         for (var rest = file[12..]; rest.Length >= 8;)
         {
             var name = rest[..4];
@@ -58,21 +61,36 @@ public static class Wave
             var chunk = rest.Slice(8, size);
             if (name.SequenceEqual("fmt "u8))
             {
-                if (size < 16 || BinaryPrimitives.ReadInt16LittleEndian(chunk[2..]) != 1) throw No();
-                (format, rate, bits) = (BinaryPrimitives.ReadInt16LittleEndian(chunk), BinaryPrimitives.ReadInt32LittleEndian(chunk[4..]), BinaryPrimitives.ReadInt16LittleEndian(chunk[14..]));
+                if (size < 16) throw No();
+                (format, channels) = (BinaryPrimitives.ReadUInt16LittleEndian(chunk), BinaryPrimitives.ReadInt16LittleEndian(chunk[2..]));
+                (rate, bits) = (BinaryPrimitives.ReadInt32LittleEndian(chunk[4..]), BinaryPrimitives.ReadInt16LittleEndian(chunk[14..]));
+                if (format == 0xFFFE && size >= 26) format = BinaryPrimitives.ReadUInt16LittleEndian(chunk[24..]); // it is said further behind
+                if (channels < 1 || channels > (mixed ? 8 : 1)) throw No();
             }
             else if (name.SequenceEqual("data"u8))
             {
-                if (rate is < 8_000 or > 192_000 || (format, bits) is not ((1, 16) or (3, 32))) throw No();
-                var sound = new float[size / (bits / 8)];
-                for (var i = 0; i < sound.Length; i++) sound[i] = bits == 16 ? BinaryPrimitives.ReadInt16LittleEndian(chunk[(i * 2)..]) / 32768f : BinaryPrimitives.ReadSingleLittleEndian(chunk[(i * 4)..]);
+                if (rate is < 8_000 or > 192_000 || !((format, bits) is (1, 16) or (3, 32) || (mixed && (format, bits) is (1, 8) or (1, 24) or (1, 32) or (3, 64)))) throw No();
+                var (sound, width) = (new float[size / (bits / 8) / channels], bits / 8);
+                for (var i = 0; i < sound.Length * channels; i++)
+                {
+                    var at = chunk[(i * width)..];
+                    sound[i / channels] += (float)((format, bits) switch
+                    {
+                        (1, 8) => (at[0] - 128) / 128.0,
+                        (1, 16) => BinaryPrimitives.ReadInt16LittleEndian(at) / 32768.0,
+                        (1, 24) => ((at[0] << 8) | (at[1] << 16) | (at[2] << 24)) / 2147483648.0,
+                        (1, 32) => BinaryPrimitives.ReadInt32LittleEndian(at) / 2147483648.0,
+                        (3, 32) => BinaryPrimitives.ReadSingleLittleEndian(at),
+                        _ => BinaryPrimitives.ReadDoubleLittleEndian(at),
+                    } / channels);
+                }
                 return Array.TrueForAll(sound, float.IsFinite) ? (sound, rate) : throw No();
             }
             rest = rest[Math.Min(rest.Length, 8 + size + size % 2)..];
         }
         throw No();
 
-        static ArgumentException No() => new("That is no sound that can be read here: a WAV file with one channel, of 16 bits or of 32 with a decimal point.");
+        ArgumentException No() => new(mixed ? "This WAV file cannot be read here: it is damaged, or packed in a way of its own." : "That is no sound that can be read here: a WAV file with one channel, of 16 bits or of 32 with a decimal point.");
     }
 
     /// <summary>16 bits for each sample.</summary>
