@@ -1,0 +1,72 @@
+@* What a model has learned: how well, and what can be done with it. *@
+@inject AppNav Nav
+@inject BrainClient Brain
+@inject ChatSession Chat
+@inject Classroom Room
+
+<div class="card lesson" data-lesson="@Of.Id" data-state="learned">
+    <strong>@Of.Title</strong>
+    <p class="note">@Made</p>
+    <p class="outcome">@Verdict</p>
+    @if (Of.Curve is { } curve) { <LossCurve Curve="curve" Rounds="Rounds" Done="true" /> }
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+    @if (_delete)
+    {
+        <div role="alertdialog" aria-label="@($"Delete {Of.Title}?")">
+            <p class="note">Delete what it has learned? The examples it was made of go with it. @Before stays.</p>
+            <div class="actions"><button type="button" class="button" @onclick="() => _delete = false">Keep it</button><button type="button" class="button primary" @onclick="() => DoAsync(() => Room.DeleteAsync(Of.Id))">Delete</button></div>
+        </div>
+    }
+    else
+    {
+        <div class="actions">
+            <button type="button" class="button primary" disabled="@(Chat.Busy || Model is null)" @onclick="Talk">Chat with it</button>
+            <button type="button" class="button" aria-expanded="@(_compare ? "true" : "false")" disabled="@(Model is null || Base is null)" @onclick="() => _compare = !_compare">Compare</button>
+            <a class="button" href="@Classroom.AddressOf(Of)" download>Save as a file</a>
+            <button type="button" class="button" aria-label="@($"Delete {Of.Title}")" @onclick="() => _delete = true">Delete</button>
+        </div>
+    }
+    @if (_compare && Model is { } trained && Base is { } plain) { <Comparison Plain="plain" Trained="trained" /> }
+</div>
+
+@code {
+    string? _error;
+    bool _delete, _compare;
+
+    [Parameter, EditorRequired] public Lesson Of { get; set; } = null!;
+
+    ModelInfo? Model => Brain.Find(Of.Name);
+    ModelInfo? Base => Brain.Find(Of.Model);
+    string Before => Of.Of?.Title ?? Of.Model;
+
+    /// <summary>It may have been ended early.</summary>
+    int Rounds => Of.Curve is { Count: > 0 } curve ? Math.Max(1, (int)Math.Ceiling(curve.Max(p => p.Round))) : Of.Rounds;
+
+    string Made => $"{Before}, {Of.At.ToLocalTime():MMMM d}, {(Of.Examples == 1 ? "one example" : $"{Of.Examples:N0} examples")}{(Of.LeftOut > 0 ? $" ({Of.LeftOut:N0} of them could not be used)" : "")}, {(Rounds == 1 ? "one round" : $"{Rounds} rounds")} in {Time(Of.Seconds)}. {ModelInfo.InWords(Of.Bytes)}";
+
+    static string Time(double seconds) => seconds switch { < 90 => $"{Math.Max(1, seconds):0} s", < 5400 => $"{seconds / 60:0} min", _ => $"{seconds / 3600:0.0} h" };
+
+    string Verdict => (Of.Before, Of.After, Of.Best) switch
+    {
+        (null, _, _) => "There were too few examples to keep any aside, so try it: ask it something that is not among them.",
+        (_, _, 0) => $"It did not get better at {Kept}, so this answers like the model it was made of. More examples may help, or shorter steps.",
+        ({ } before, { } after, var best) => $"On {Kept}, the right answers now surprise it {(after < before * .995 ? $"{(before - after) / before * 100:0}% less" : "hardly less")} than before ({LossCurve.Loss(before)}, then {LossCurve.Loss(after)}).{(best < Rounds ? $" After round {best} it only learned by heart, so that round is what was kept." : "")}",
+        _ => "",
+    };
+
+    /// <summary>In a lesson that goes on from another one it may have seen them there.</summary>
+    string Kept => Of.From is null ? "examples it had never seen" : "the examples that were kept aside this time";
+
+    void Talk()
+    {
+        Brain.Choose(Model!);
+        Chat.New();
+        Nav.Go(AppNav.Chat);
+    }
+
+    async Task DoAsync(Func<Task> work)
+    {
+        try { await work(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

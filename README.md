@@ -2,8 +2,8 @@
 
 Run, serve, train and share AI models on your own devices. One app, in a browser tab or on the desktop.
 
-> **Status: early preview.** Chats, assistants, the hive of your own devices, pictures, short videos and speech work, in the browser and on the Windows desktop, with small and middle-sized models. Training is not
-> there yet. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
+> **Status: early preview.** Chats, assistants, the hive of your own devices, pictures, short videos and speech work, in the browser and on the Windows desktop, with small and middle-sized models.
+> Models can learn in the desktop app. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
 ## Get it
 
@@ -24,17 +24,14 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. It needs a graphics chip with about 3 GB of memory, or 6 GB
   for the better model, which is also the one that changes pictures. In the desktop app, another PC of your hive can make them for you.
 - **Short videos**, up to five seconds and without sound, from your words or beginning with a picture of yours. The model is a download of 10 GB and needs a graphics chip with about 5 GB of memory.
+- **Models that learn** from your examples, in the desktop app: a table with questions and answers, or your own chats. You see what the model sees and which part of it it learns, watch how well it does
+  on examples it has never seen, compare it with the model it was made of, and chat with it. What it has learned is a small file that other programs can use, too (PEFT).
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
 - **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
 - A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
 
 Small models make things up. Check what matters.
-
-## What it will be
-
-- **Create** more: 3D models.
-- **Train** LoRA adapters on your own data.
 
 Built in C# on [SpawnDev.AI](https://github.com/LostBeard/SpawnDev.AI), [SpawnDev.ILGPU.ML](https://github.com/LostBeard/SpawnDev.ILGPU.ML) and
 [SpawnDev.Hive](https://github.com/LostBeard/SpawnDev.Hive). No Python and no native inference binaries.

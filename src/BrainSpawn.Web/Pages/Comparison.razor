@@ -1,0 +1,51 @@
+@* The same question to a model before and after it has learned. *@
+@using SpawnDev.AI
+@implements IDisposable
+@inject BrainClient Brain
+
+<form class="compare form" @onsubmit="AskAsync" @onsubmit:preventDefault="true">
+    <label>Ask both the same
+        <textarea rows="2" value="@_question" @oninput="e => _question = (string)e.Value!"></textarea>
+    </label>
+    <div class="actions">
+        @if (_stop is null) { <button type="submit" class="button" disabled="@(_question.Trim().Length == 0)">Ask</button> }
+        else { <button type="button" class="button" @onclick="() => _stop.Cancel()">Stop</button> }
+    </div>
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+    @if (_answers is { } answers)
+    {
+        <div class="two" aria-live="polite">
+            <div data-answer="before"><strong>Before</strong><p>@(answers[0].Length > 0 ? answers[0] : "Thinking")</p></div>
+            <div data-answer="after"><strong>After</strong><p>@(answers[1].Length > 0 ? answers[1] : "Waits for the other one")</p></div>
+        </div>
+    }
+</form>
+
+@code {
+    string _question = "";
+    string? _error;
+    string[]? _answers;
+    CancellationTokenSource? _stop;
+
+    [Parameter, EditorRequired] public ModelInfo Plain { get; set; } = null!;
+    [Parameter, EditorRequired] public ModelInfo Trained { get; set; } = null!;
+
+    /// <summary>One after the other, and each says what it holds for likeliest: so they differ only in what was learned.</summary>
+    async Task AskAsync()
+    {
+        if (_question.Trim() is not { Length: > 0 } question || _stop is not null) return;
+        (_answers, _error, _stop) = (["", ""], null, new());
+        var answers = _answers;
+        try
+        {
+            foreach (var (model, i) in new[] { (Plain, 0), (Trained, 1) })
+                await Brain.AskAsync(model, [new("user", question)], new ChatChoices(Temperature: 0, LongestAnswer: 400).For(model), null, text => { answers[i] += text; InvokeAsync(StateHasChanged); }, _ => { }, _stop.Token);
+        }
+        catch (Exception) when (_stop.IsCancellationRequested) { }
+        catch (Exception ex) { _error = ex.Message; }
+        _stop.Dispose();
+        _stop = null;
+    }
+
+    public void Dispose() => _stop?.Cancel();
+}

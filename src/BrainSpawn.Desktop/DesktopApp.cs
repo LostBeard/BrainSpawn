@@ -25,6 +25,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     HiveHome? _hive;
     ApiHost? _api;
     Workshop? _workshop;
+    School? _school;
     PhotinoWindow? _window;
     bool _wanted, _quit, _restart;
 
@@ -45,8 +46,10 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _workshop = new Workshop(_models.Brain, Path.Combine(_data.Path, "library"), DesktopLog.Write);
         _hive = HiveHost.Create(_data, _models.Brain, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_HUB"), _assistants, _workshop);
         _workshop.Elsewhere = _hive.MakerOn;
+        _school = new School(_models.Brain, Path.Combine(_data.Path, "lessons"), DesktopLog.Write);
+        _school.OpenAsync().GetAwaiter().GetResult();
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop).GetAwaiter().GetResult();
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop, _school).GetAwaiter().GetResult();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
@@ -184,6 +187,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _hive?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _assistants?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _workshop?.DisposeAsync().AsTask().GetAwaiter().GetResult(); // it speaks with the models
+        _school?.DisposeAsync().AsTask().GetAwaiter().GetResult(); // and so does this
         _models?.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

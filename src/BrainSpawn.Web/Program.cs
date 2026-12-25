@@ -38,6 +38,7 @@ builder.Services.AddSingleton<IHive>(services => services.GetRequiredService<Des
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserWorkshop(services.GetRequiredService<WorkerEngine>()) { Elsewhere = device => ((PageHive)services.GetRequiredService<IHive>()).MakerOn(device) });
 builder.Services.AddSingleton<Library>();
+builder.Services.AddSingleton<Classroom>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserAssistants());

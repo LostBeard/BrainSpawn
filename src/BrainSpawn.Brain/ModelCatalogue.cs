@@ -19,6 +19,9 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>Files of other repositories that belong to it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(string Repo, string File)> FilesElsewhere { get; init; } = [];
 
+    /// <summary>The id of the <see cref="Lesson"/> in which it was made of another model, with the files of that. Null: it is as it was downloaded.</summary>
+    public string? Taught { get; init; }
+
     const string AnyDevice = "*";
 
     /// <summary>The device of the hive that has it, by its id. Null: this one.</summary>

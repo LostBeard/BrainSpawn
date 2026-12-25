@@ -1,0 +1,132 @@
+@* How surprised a model was by the right answers, over the rounds of its lesson. *@
+@using System.Globalization
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+
+@if (_learning.Count + _aside.Count > 1)
+{
+    <figure class="curve">
+        <figcaption class="note">
+            <span>How much the right answers surprise it. Lower is better.</span>
+            @if (_aside.Count > 0) { <span class="key aside">Examples kept aside</span><span class="key learning">Those it is learning</span> }
+        </figcaption>
+        <div class="plot" @ref="_plot" tabindex="0" role="img" aria-label="@Words" @onkeydown="OnKey" @onblur="() => _at = null">
+            @foreach (var tick in new[] { 0, _top / 2, _top }) { <span class="tick-y" style="@($"bottom:{Y(tick)}%")">@tick.ToString("0.##", CultureInfo.InvariantCulture)</span> }
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                @foreach (var tick in new[] { 0, _top / 2, _top }) { <line class="grid" x1="0" x2="100" y1="@Down(tick)" y2="@Down(tick)" /> }
+                <polyline class="learning" points="@Points(_learning)" />
+                <polyline class="aside" points="@Points(_aside)" />
+            </svg>
+            @foreach (var point in _aside) { <i class="dot" style="@($"left:{X(point.Round)}%;bottom:{Y(point.Loss)}%")"></i> }
+            @if (_at is { } at)
+            {
+                <i class="hair" style="@($"left:{X(at)}%")"></i>
+                <div class="tip @(at > Rounds / 2.0 ? "left" : "")" style="@($"left:{X(at)}%")">
+                    @if (Nearest(_aside, at) is { } aside && Math.Abs(aside.Round - at) < .5) { <span class="key aside"><strong>@Loss(aside.Loss)</strong> kept aside</span> }
+                    @if (Nearest(_learning, at) is { } learning) { <span class="key learning"><strong>@Loss(learning.Loss)</strong> learning</span> }
+                    <span class="note">@(at == 0 ? "Before the first round" : $"Round {Math.Clamp(Math.Ceiling(at), 1, Rounds):0}")</span>
+                </div>
+            }
+        </div>
+        <div class="rounds note" aria-hidden="true"><span>Start</span><span>@(Rounds == 1 ? "Round 1" : $"Round {Rounds}")</span></div>
+        @if (Done)
+        {
+            <details>
+                <summary>As a table</summary>
+                <div class="rows"><table>
+                    <thead><tr><th scope="col">After</th>@if (_aside.Count > 0) { <th scope="col">Kept aside</th> }<th scope="col">Learning, on average</th></tr></thead>
+                    <tbody>@foreach (var row in Rows) { <tr><td>@(row.Round == 0 ? "Start" : $"Round {row.Round}")</td>@if (_aside.Count > 0) { <td>@row.Aside</td> }<td>@row.Learning</td></tr> }</tbody>
+                </table></div>
+            </details>
+        }
+    </figure>
+}
+
+@code {
+    const int Most = 120; // points: more than the eye can tell apart
+
+    List<LossPoint> _learning = [], _aside = [];
+    double _top = 1;
+    double? _at;
+    HTMLElement? _listening;
+    ElementRef<HTMLElement> _plot;
+
+    [Parameter, EditorRequired] public IReadOnlyList<LossPoint> Curve { get; set; } = [];
+    [Parameter, EditorRequired] public int Rounds { get; set; }
+
+    /// <summary>Nothing more comes. Then it is there as a table, too.</summary>
+    [Parameter] public bool Done { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        _aside = [.. Curve.Where(p => p.Aside)];
+        var all = Curve.Where(p => !p.Aside).ToList();
+        var together = Math.Max(1, (all.Count + Most - 1) / Most);
+        _learning = [.. all.Chunk(together).Select(c => new LossPoint(c.Average(p => p.Round), c.Average(p => p.Loss), false))];
+        var most = _learning.Concat(_aside).Select(p => p.Loss).DefaultIfEmpty(1).Max();
+        var size = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(most, 1e-6))));
+        _top = new[] { 1, 2, 4, 6, 8, 10 }.Select(step => step * size).First(top => top >= most * .999);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_listening is not null || _plot.Get() is not { } plot) return;
+        _listening = plot;
+        plot.OnPointerMove += OnPointer;
+        plot.OnPointerDown += OnPointer;
+        plot.OnPointerLeave += OnLeave;
+    }
+
+    void OnPointer(PointerEvent e)
+    {
+        using var box = _listening!.GetBoundingClientRect();
+        Show(Math.Clamp((e.ClientX - box.Left) / box.Width, 0, 1) * Rounds);
+        StateHasChanged();
+    }
+
+    void OnLeave(PointerEvent e)
+    {
+        _at = null;
+        StateHasChanged();
+    }
+
+    /// <summary>It snaps to the nearest point there is.</summary>
+    void Show(double round) => _at = Nearest([.. _aside, .. _learning], round)?.Round;
+
+    void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key is not ("ArrowLeft" or "ArrowRight")) return;
+        var places = _aside.Concat(_learning).Select(p => p.Round).Distinct().Order().ToList();
+        var now = _at is { } at ? places.IndexOf(at) : e.Key == "ArrowRight" ? -1 : places.Count;
+        _at = places[Math.Clamp(now + (e.Key == "ArrowRight" ? 1 : -1), 0, places.Count - 1)];
+    }
+
+    static LossPoint? Nearest(List<LossPoint> points, double round) => points.MinBy(p => Math.Abs(p.Round - round));
+
+    string X(double round) => Text(100 * Math.Clamp(round / Rounds, 0, 1));
+    string Y(double loss) => Text(100 * Math.Clamp(loss / _top, 0, 1));
+    string Down(double loss) => Text(100 - 100 * Math.Clamp(loss / _top, 0, 1));
+    static string Text(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    string Points(List<LossPoint> points) => string.Join(' ', points.Select(p => $"{X(p.Round)},{Down(p.Loss)}"));
+
+    /// <summary>With as many digits as it takes to tell two of them apart.</summary>
+    public static string Loss(double loss) => loss.ToString(loss < .1 ? "0.0000" : "0.00", CultureInfo.InvariantCulture);
+
+    string Words => $"How surprised it was by the right answers, over {Rounds} rounds. Lower is better. "
+        + (_aside.Count > 1 ? $"On examples kept aside {Loss(_aside[0].Loss)} at first and {Loss(_aside[^1].Loss)} at last." : $"On those it was learning {Loss(_learning[0].Loss)} at first and {Loss(_learning[^1].Loss)} at last.");
+
+    IEnumerable<(int Round, string Aside, string Learning)> Rows => Enumerable.Range(0, Rounds + 1).Select(round =>
+    {
+        var learning = Curve.Where(p => !p.Aside && p.Round > round - 1 && p.Round <= round).ToList();
+        return (round, _aside.Find(p => p.Round == round) is { } aside ? Loss(aside.Loss) : "", learning.Count > 0 ? Loss(learning.Average(p => p.Loss)) : "");
+    }).Where(r => r.Item2.Length + r.Item3.Length > 0);
+
+    public void Dispose()
+    {
+        if (_listening is null) return;
+        _listening.OnPointerMove -= OnPointer;
+        _listening.OnPointerDown -= OnPointer;
+        _listening.OnPointerLeave -= OnLeave;
+        _listening.Dispose();
+    }
+}

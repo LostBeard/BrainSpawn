@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using BrainSpawn.Brain;
 using BrainSpawn.Web.Brain;
 using SpawnDev.AI;
+using SpawnDev.AI.Server;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.JSObjects;
 
@@ -84,13 +85,29 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     Task IWorkshop.DeleteAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made?id=" + Uri.EscapeDataString(id)));
     Task<Creation> IWorkshop.KeepAsync(Blob picture, string name, int width, int height) => KeepAsync("given", picture, name);
     Task<Creation> IWorkshop.KeepVoiceAsync(Blob wave, string name) => KeepAsync("voice", wave, name);
-    async Task<Creation> KeepAsync(string what, Blob file, string name)
+    Task<Creation> KeepAsync(string what, Blob file, string name) => SendAsync("brain/made/" + what, file, name, BrainJson.Default.Creation);
+    async Task<T> SendAsync<T>(string path, Blob file, string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
     {
-        using var response = await _js.Fetch($"{_js.AppBaseUri}brain/made/{what}?name={Uri.EscapeDataString(name)}", new FetchOptions { Method = "POST", Body = file });
+        using var response = await _js.Fetch($"{_js.AppBaseUri}{path}?name={Uri.EscapeDataString(name)}", new FetchOptions { Method = "POST", Body = file });
         var text = await response.Text();
-        return response.Ok ? JsonSerializer.Deserialize(text, BrainJson.Default.Creation)! : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
+        return response.Ok ? JsonSerializer.Deserialize(text, type)! : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
     }
     Task<string> IWorkshop.AddressAsync(Creation made) => Task.FromResult("brain/made/file?id=" + Uri.EscapeDataString(made.Id));
+
+    // Models learn in the desktop app, from files of the user's.
+    public Task<SchoolState> LessonsAsync() => ReadAsync(_http.GetAsync("brain/lessons"), BrainJson.Default.SchoolState);
+
+    /// <summary>Reads examples, and keeps them for a lesson. The error says what is wrong with the file.</summary>
+    public Task<LessonExamples> BringExamplesAsync(Blob file, string name) => SendAsync("brain/lessons/examples", file, name, BrainJson.Default.LessonExamples);
+
+    /// <summary>Some of them as a model will see them.</summary>
+    public Task<List<AiTrainingPreview>> PreviewExamplesAsync(string id, string model, int from, int count, int longest) =>
+        ReadAsync(_http.GetAsync($"brain/lessons/examples?id={Uri.EscapeDataString(id)}&model={Uri.EscapeDataString(model)}&from={from}&count={count}&longest={longest}"), BrainJson.Default.ListAiTrainingPreview);
+    public Task StartLessonAsync(Lesson wish) => DoneAsync(_http.PostAsJsonAsync("brain/lessons", wish, BrainJson.Default.Lesson));
+
+    /// <param name="keep">What it has learned until now.</param>
+    public Task StopLessonAsync(string id, bool keep) => DoneAsync(_http.DeleteAsync($"brain/lessons/work?id={Uri.EscapeDataString(id)}&keep={(keep ? "true" : "false")}"));
+    public Task DeleteLessonAsync(string id) => DoneAsync(_http.DeleteAsync("brain/lessons?id=" + Uri.EscapeDataString(id)));
 
     // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.
     bool IToolServers.CanStartPrograms => true;

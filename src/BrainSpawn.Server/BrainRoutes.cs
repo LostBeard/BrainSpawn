@@ -88,6 +88,27 @@ static class BrainRoutes
         app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file.Path, file.MediaType, enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps
     }
 
+    /// <summary>Models that learn from the user's examples. For BrainSpawn's own window only.</summary>
+    public static void MapSchool(this WebApplication app, School school)
+    {
+        app.MapGet("/brain/lessons", async () => Results.Json(await school.LookAsync(), BrainJson.Default.SchoolState));
+        app.MapPost("/brain/lessons/examples", (string? name, HttpContext context) => TryAsync(async () =>
+        {
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = 1L << 30; // it is read as it comes, and only the user's own window sends it
+            return Results.Json(await school.BringAsync(context.Request.Body, name, context.RequestAborted), BrainJson.Default.LessonExamples);
+        }));
+        app.MapGet("/brain/lessons/examples", (string id, string model, int? from, int? count, int? longest, HttpContext context) => TryAsync(async () =>
+            Results.Json(await school.PreviewAsync(id, model, from ?? 0, count ?? 3, longest ?? 1024, context.RequestAborted), BrainJson.Default.ListAiTrainingPreview)));
+        app.MapPost("/brain/lessons", (Lesson wish, HttpContext context) => TryAsync(async () => { await school.StartAsync(wish, context.RequestAborted); return Results.Accepted(); }));
+        app.MapDelete("/brain/lessons/work", (string id, bool? keep) => TryAsync(async () => { await school.StopAsync(id, keep == true); return Results.NoContent(); }));
+        app.MapDelete("/brain/lessons", (string id) => TryAsync(async () => await school.DeleteAsync(id) ? Results.NoContent() : Results.NotFound()));
+        app.MapGet("/brain/lessons/file", (string id, HttpContext context) => TryAsync(async () =>
+        {
+            var zip = new MemoryStream(); // a few megabytes
+            return await school.PackAsync(id, zip, context.RequestAborted) is { } name ? Results.File(zip.ToArray(), "application/zip", name) : Results.NotFound();
+        }));
+    }
+
     public static void MapAssistants(this WebApplication app, IAssistantStore assistants)
     {
         app.MapGet("/brain/assistants", async () => Results.Json(await assistants.ListAsync(), BrainJson.Default.ListAssistant));
@@ -192,6 +213,6 @@ static class BrainRoutes
         }
 
         /// <summary>An error before the answer is an error status. In the middle of one it is one last line, as Ollama does it.</summary>
-        public Task FailAsync(Exception ex) => context.Response.HasStarted ? WriteEventAsync(null, new { error = ex.Message }) : WriteJsonAsync(500, new { error = ex.Message });
+        public Task FailAsync(Exception ex) => context.Response.HasStarted ? WriteEventAsync(null, new { error = ex.Message }) : WriteJsonAsync(ex is BusyException ? 503 : 500, new { error = ex.Message });
     }
 }

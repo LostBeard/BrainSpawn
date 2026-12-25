@@ -1,0 +1,32 @@
+@* A model that is learning, or waits for its turn, or could not. *@
+@inject BrainClient Brain
+@inject Classroom Room
+
+<div class="card lesson" data-lesson="@Of.What.Id" data-state="@(Of.State.Error is not null ? "failed" : Of.State.Waiting ? "waits" : "runs")">
+    <div class="switch">
+        <span>
+            <strong>@Of.What.Title</strong>
+            @if (Of.State is { Error: null, Waiting: false }) { <progress max="1000" value="@(Of.State.Total > 0 ? Of.State.Done * 1000 / Of.State.Total : 0)" aria-label="How much is done"></progress> }
+            @if ((_error ?? Of.State.Error) is { } error) { <span class="note" role="alert">@error</span> }
+            else { <span class="note" role="status">@(Of.State.Waiting ? "Waits for the one before it" : (Of.State.Doing ?? "Starting") + BrainClient.Left(Of.State.SecondsLeft))</span> }
+        </span>
+        <span class="actions">
+            @if (Of.State.Error is null && Of.What.Curve is { Count: > 0 }) { <button type="button" class="button" @onclick="() => DoAsync(() => Room.StopAsync(Of.What.Id, true))">Stop and keep</button> }
+            <button type="button" class="button" aria-label="@($"{(Of.State.Error is null ? "Cancel" : "Remove")}: {Of.What.Title}")" @onclick="() => DoAsync(() => Room.StopAsync(Of.What.Id, false))">@(Of.State.Error is null ? "Cancel" : "Remove")</button>
+        </span>
+    </div>
+    @if (Of.What.Curve is { } curve) { <LossCurve Curve="curve" Rounds="Of.What.Rounds" /> }
+    @if (Of.State is { Error: null, Waiting: false }) { <p class="note">No model can answer on this device until it is done. You can close the page: it goes on as long as BrainSpawn runs.</p> }
+</div>
+
+@code {
+    string? _error;
+
+    [Parameter, EditorRequired] public LessonUnderWay Of { get; set; } = null!;
+
+    async Task DoAsync(Func<Task> work)
+    {
+        try { await work(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

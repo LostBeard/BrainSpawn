@@ -81,13 +81,13 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| LoRA on GGUF language models | yes: llama family proven, others untested | M5 |
+| LoRA on GGUF language models | yes, in the desktop app: Llama's family and Qwen3 have been seen to learn; the web app: open, the engine reads the model from a file on a disk only | M5 |
 | QLoRA, full fine-tuning, GRPO, QAT | no | - |
 | Vision, audio, embedding, diffusion training | no | - |
-| Data recipes (documents to datasets) | no | later |
-| Token preview before training | part: the trainer takes explicit labels | M5 |
-| Live loss charts, stop and save, resume, history | part: steps and saving; UI no | M5 |
-| Export: PEFT / merged safetensors / GGUF | part: PEFT only | M5 |
+| Data recipes (documents to datasets) | no; files (CSV, JSON, JSON Lines as OpenAI, ShareGPT and Alpaca write them) and the user's own chats: yes | later |
+| Token preview before training | yes, with the part that is learned marked | M5 |
+| Live loss charts, stop and save, resume, history | yes: also on examples kept aside, and the best round is kept; a new lesson goes on from an earlier one; one that was cut off by the end of the app starts anew | M5 |
+| Export: PEFT / merged safetensors / GGUF | PEFT: yes; the others: no | M5 |
 | *(ours)* An assistant that trains its own adapter from use, tested before it goes live | part: proven by hand in Vertex | M5 |
 
 ## App
