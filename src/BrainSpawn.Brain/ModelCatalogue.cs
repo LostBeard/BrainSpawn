@@ -103,6 +103,7 @@ public static class ModelCatalogue
     [
         new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("smollm2:360m-instruct-q8_0", "SmolLM2 360M", "Tiny and quick. Loses the thread in longer chats.", 386_404_992, "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", 40_960, LongestChat: 8192),
+        new("qwen2.5:1.5b-instruct-q4_k_m", "Qwen2.5 1.5B", "Good answers and longer chats in little memory. Now and then it forgets to use a tool.", 1_117_320_736, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768, KnowsTools: true),
         new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
         new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
@@ -181,7 +182,7 @@ public static class ModelCatalogue
     public static readonly IReadOnlyList<int> ChatLengths = [ShortestChat, 8192, 16384, 32768];
 
     public static ModelInfo Default => All[0];
-    public static ModelInfo ForLargeDevices => All[2];
+    public static ModelInfo ForLargeDevices => Find("qwen3:1.7b-q8_0")!;
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
 
     /// <summary>One of ours, for chat or not.</summary>

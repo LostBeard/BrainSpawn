@@ -108,7 +108,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      it from the header alone (Tuvok); until then our own list: checked are qwen2, qwen3, llama, gemma3 (270M), qwen35 (0.8B), lfm2 (1.2B) and gemma4 12B (slow); mistral is not tried; phi, gemma2, granite, deepseek2, qwen3moe
      and the rest are not to be offered.
   Done on `more-models` (2026-12-25): 1 without "reads pictures" (chats have no pictures yet), 2 with our own list (`ModelKinds`), and 3 in the desktop app from size and header; in a browser each model says how much memory it needs.
-     Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 Coder 1.5B 7 (now recommended), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
+     Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 1.5B 7 and Qwen2.5 Coder 1.5B 7 (both now recommended), SmolLM2 1.7B 7 (a chat takes seven times the memory
+     of Qwen2.5's), Qwen3 1.7B Q4_K_M 6 (17 + 25 = 32, where llama.cpp says 42 with the same file: Tuvok has it), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
      text), Qwen3.5 0.8B Q4_K_M 0 (parts in Q5_K; such files are left out). Llama 3.2 is to be recommended when it reads numbers right: ML 5.8.85 cuts them, and the indents of code, into other tokens than the models learned.
      ML's master does it exactly as the originals, except for several spaces in a row with Gemma 3 (Tuvok has it).
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the

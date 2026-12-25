@@ -2,7 +2,7 @@ More models, on more devices.
 
 - **Search Hugging Face** on the Models page, or press *Popular models* to see what others use. BrainSpawn shows what each model is and which files (quantizations) it comes in, and marks one as a good choice. What it cannot read, it leaves out and says so.
 - **Signs on every model**: *Works* means that models of this kind and size have given right answers, *Should work* that the engine knows the kind but nobody has tried this size. In the desktop app, *Fits*, *Just fits* (with short chats) and *Too large* tell whether your device has the memory for it, before you download anything. A browser does not say how much memory there is, so there you see how much each model needs. Buttons above the list show only what works here, fits, can think first or can use tools.
-- **New on the recommended list**: Qwen2.5 Coder 1.5B, made for programming.
+- **New on the recommended list**: Qwen2.5 1.5B, which gives good answers with 2 GB of graphics memory, and Qwen2.5 Coder 1.5B, made for programming.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
 - **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
 - **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
