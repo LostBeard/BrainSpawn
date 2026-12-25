@@ -89,8 +89,10 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
             RedirectUri = address,
             TokenCache = new PassOf(this, server, had: ask is null),
             DynamicClientRegistration = new() { ClientName = "BrainSpawn", ClientUri = new Uri("https://github.com/LostBeard/BrainSpawn") },
-            AuthorizationCallbackHandler = ask ?? ((_, _) => throw new SignInException($"{server.Name} wants you to sign in again.")),
+            AuthorizationCallbackHandler = ask ?? ((_, _) => throw Again(server)),
         };
+
+    static SignInException Again(ToolServer server) => new($"{server.Name} wants you to sign in again.");
 
     /// <summary>Another tab may have got the next one meanwhile, and one that was used already is worth nothing. So it is read each time.</summary>
     sealed class PassOf(McpTools tools, ToolServer server, bool had) : ITokenCache
@@ -167,6 +169,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     async Task<AuthorizationResult?> AskAsync(ToolServer server, AuthorizationCallbackContext asked, TaskCompletionSource<Uri> page, CancellationToken stop)
     {
         var to = asked.AuthorizationUri;
+        if (page.Task.IsCompleted) throw Again(server); // the connection lives on after the sign-in and may be refused one day. Nobody shows the user a page then
         if (!IsSafe(to, new Uri(server.Address!))) throw new SignInException($"{server.Name} names a page to sign in that is not safe to open.");
         var answer = back!.WaitAsync(WayBack.Read(to.Query).GetValueOrDefault("state") ?? throw new SignInException($"{server.Name} cannot be signed in to safely."), stop);
         page.TrySetResult(to);

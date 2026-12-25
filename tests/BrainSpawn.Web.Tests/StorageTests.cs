@@ -61,6 +61,24 @@ public class StorageTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
     }
 
+    /// <summary>While another tab saves, Chrome lists its own temporary files beside ours ("c1.json.crswap"), and most are gone before they can be opened. Nothing may wait for them. Here they are folders, which can never be opened as files.</summary>
+    [Fact]
+    public async Task What_is_not_ours_is_not_opened()
+    {
+        await using var app = await AppRig.OpenAsync(site, "assistants");
+        var page = app.Page;
+        await AddAsync(page, "Ann");
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('assistants', { create: true });
+                for (let i = 0; i < 30; i++) await folder.getDirectoryHandle(`c${i}.json.crswap`, { create: true });
+            }
+            """);
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Ann]")).ToBeVisibleAsync(new() { Timeout = 10_000 }); // each was tried 20 times, 50 ms apart
+        app.AssertClean();
+    }
+
     /// <summary>A browser that has files and once cannot open them must not get an empty second place: the user would believe that everything is lost.</summary>
     [Fact]
     public async Task Files_that_cannot_be_opened_once_are_not_given_up()

@@ -136,6 +136,23 @@ public sealed class SignInTests : IAsyncLifetime
         await shop.DisposeAsync();
     }
 
+    /// <summary>The connection that came about by signing in must not wait for the user again: nobody shows them a page, and the chat would stand still for ever.</summary>
+    [Fact]
+    public async Task A_server_that_forgets_its_users_leaves_no_call_waiting()
+    {
+        var shop = await ServeAsync();
+        await _tools.SaveAsync(new("shop", "Shop", shop.Address));
+        Assert.Null((await SignInAsync("shop")).Problem);
+        Assert.Equal("r is 2 times in carrot.", await CountAsync());
+        var port = new Uri(shop.Address).Port;
+        await shop.DisposeAsync();
+        await using var next = await ServeAsync(port: port);
+        Assert.Equal("Shop wants you to sign in again.", await CountAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.True((await _tools.LookAsync("shop").WaitAsync(TimeSpan.FromSeconds(20))).SignIn);
+        Assert.Null((await SignInAsync("shop")).Problem);
+        Assert.Equal("r is 2 times in carrot.", await CountAsync());
+    }
+
     [Fact]
     public async Task What_goes_wrong_is_said_in_words()
     {

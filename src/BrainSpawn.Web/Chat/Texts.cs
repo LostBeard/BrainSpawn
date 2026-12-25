@@ -14,6 +14,9 @@ public abstract class Texts
     public abstract Task WriteAsync(string folder, string name, string text);
     public abstract Task DeleteAsync(string folder, string name);
 
+    /// <summary>All names end so.</summary>
+    public const string Ending = ".json";
+
     const string Key = "brainspawn.texts", Files = "files", Table = "table";
     static Task<Texts>? _place;
 
@@ -73,8 +76,11 @@ public abstract class Texts
             foreach (var (name, handle) in await place.EntriesList())
             {
                 using (handle)
+                {
+                    if (!name.EndsWith(Ending, StringComparison.Ordinal)) continue; // Chrome lists its own temporary files, too, while another tab saves
                     try { found.Add((name, await TextAsync(place, name))); }
                     catch (JSException ex) { Console.WriteLine($"[{folder}] {name} could not be read: {ex.Message}"); found.Add((name, null)); }
+                }
             }
             return found;
         }

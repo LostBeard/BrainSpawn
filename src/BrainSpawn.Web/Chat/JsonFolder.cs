@@ -14,7 +14,7 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
         var found = new List<T>();
         foreach (var (entry, text) in await (await Texts.PlaceAsync()).AllAsync(name))
         {
-            if (text is null || !entry.EndsWith(".json", StringComparison.Ordinal)) continue;
+            if (text is null) continue;
             try { if (JsonSerializer.Deserialize(text, type) is { } one) found.Add(one); }
             catch (JsonException ex) { Console.WriteLine($"[{name}] {entry} could not be read: {ex.Message}"); }
         }
@@ -25,13 +25,13 @@ public sealed class JsonFolder<T>(string name, JsonTypeInfo<T> type) where T : c
     public async Task<T?> ReadAsync(string id)
     {
         T? read = null;
-        await InTurnAsync(async texts => read = await texts.ReadAsync(name, id + ".json") is { } text ? JsonSerializer.Deserialize(text, type) : null);
+        await InTurnAsync(async texts => read = await texts.ReadAsync(name, id + Texts.Ending) is { } text ? JsonSerializer.Deserialize(text, type) : null);
         return read;
     }
 
-    public Task SaveAsync(string id, T one) => InTurnAsync(texts => texts.WriteAsync(name, id + ".json", JsonSerializer.Serialize(one, type)));
+    public Task SaveAsync(string id, T one) => InTurnAsync(texts => texts.WriteAsync(name, id + Texts.Ending, JsonSerializer.Serialize(one, type)));
 
-    public Task DeleteAsync(string id) => InTurnAsync(texts => texts.DeleteAsync(name, id + ".json"));
+    public Task DeleteAsync(string id) => InTurnAsync(texts => texts.DeleteAsync(name, id + Texts.Ending));
 
     async Task InTurnAsync(Func<Texts, Task> work)
     {
