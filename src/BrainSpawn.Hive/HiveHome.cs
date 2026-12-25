@@ -293,6 +293,11 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         finally { _turn.Release(); }
         var mine = await KeyAsync();
         var list = await new HiveMembership(mine, record.Root, record.HiveId, member.Registry!.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto);
+        if (!list.CanIntroduceDevices(mine.PublicKey))
+        {
+            var first = list.Current?.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(list.PinnedRoot))?.Label ?? "Another device";
+            throw new IOException($"{first} has the first place in the hive now, and this device has heard nothing from it since. As soon as the two are connected, this one can let new devices in again.");
+        }
         var host = new PairingHost(crypto, mine, list);
         var invite = host.CreateInvite(InviteLasts, record.Tracker, SwarmRole.Coordinator); // no second owner: a new device would refuse the list it signs (Swarm 0.3.16)
         var stop = _inviting = new CancellationTokenSource();
@@ -483,13 +488,9 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await _turn.WaitAsync(); // a change that is being signed is written down first
         try
         {
-            if (_record?.Changes is not { Count: > 0 }) return;
-            if (fork.LastCommonSeq is not { } common)
-            {
-                Change("Two devices have changed the hive while they were apart, and what was changed here may be lost. Look through the list of devices.", wrong: true);
-                return;
-            }
-            await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], .. (r.Changes ?? []).Where(c => c.List > common)], Changes = r.Changes?.Where(c => c.List <= common).ToList() }); // first of all: this is told only once
+            var common = fork.LastCommonSeq;
+            if (common is null && _record?.Changes is { Count: > 0 }) Change("Two devices have changed the hive while they were apart, and what was changed here may be lost. Look through the list of devices.", wrong: true);
+            await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], .. (r.Changes ?? []).Where(c => c.List > common)], Changes = common is null ? r.Changes : r.Changes?.Where(c => c.List <= common).ToList() }); // first of all: this is told only once
         }
         finally { _turn.Release(); }
         await ChangeAgainAsync(member);
@@ -504,7 +505,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             {
                 if (_member != member || _record is not { Lost: { } lost } record) return;
                 var (list, mine, done) = (member.Registry!, await KeyAsync(), new List<HiveChange>());
-                if (lost.Count == 0 || !Owns(list))
+                if (!Owns(list))
                 {
                     await KeepAsync(r => r with { Lost = null });
                     if (lost.Count > 0) Change("Another owner has changed the hive meanwhile, and this device is no owner any more. What was changed here does not count.", wrong: true);
@@ -535,7 +536,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 }
                 try
                 {
-                    var number = done.Count > 0 ? await SignAsync(member, mine, record, list, members, owners) : 0;
+                    // The other list may say all of it already. Whoever has the first place signs all the same: a new device can check only what comes from there, so before that no other owner could let one in.
+                    var number = done.Count > 0 || IsMe(member.PinnedRoot) && !IsMe(list.Signer) ? await SignAsync(member, mine, record, list, members, owners) : 0;
                     await KeepAsync(r => r with { Lost = null, Changes = [.. (r.Changes ?? []).Concat(done.Select(c => c with { List = number })).TakeLast(32)] });
                     if (done.Count > 0) Change($"Another owner has changed the hive at the same time, so this was done again: {string.Join(", ", names)}.");
                     return;

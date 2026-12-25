@@ -590,8 +590,11 @@ public sealed partial class HiveTests
     static string Logs(params Device[] devices) => string.Join('\n', devices.Select(d => { lock (d.Log) return $"--- {d.Name}\n{string.Join('\n', d.Log)}"; }));
 
     /// <summary>The first device is lost, and two owners take its place without knowing of each other. No rule can say which one is right, as one of them may be a thief. The user can.</summary>
-    [Fact]
-    public async Task Two_owners_take_the_first_place_and_the_user_chooses()
+    /// <param name="away">The chosen one is away while the other goes on, so that its own list is the older one and does not count. It has nothing to do again then, but it has to sign: before that no other owner could let anybody in.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_owners_take_the_first_place_and_the_user_chooses(bool away)
     {
         await using var hub = await LocalHub.StartAsync();
         await using var pc = new Device("The PC", hub);
@@ -631,10 +634,18 @@ public sealed partial class HiveTests
         var chosen = claims.Single(c => c.Me).Id;
         await laptop.Hive.SettleAsync(chosen);
         Assert.Equal("This device has the first place in the hive now.", laptop.Hive.State.Said);
+        if (away) await laptop.StopAsync();
         await mini.Hive.SettleAsync(chosen);
         await tablet.UntilAsync(s => s.Claims is not null, "the same question: it had followed the mini");
         await tablet.Hive.SettleAsync(chosen);
         Assert.Equal("The laptop has the first place in the hive now.", tablet.Hive.State.Said);
+        if (away)
+        {
+            await mini.UntilAsync(s => s.Devices.Count == 3, "its changes, made again");
+            await mini.Hive.MakeOwnerAsync(mini.Sees(tablet)!.Id);
+            Assert.StartsWith("The laptop has the first place in the hive now, and this device has heard nothing from it since.", (await Assert.ThrowsAsync<IOException>(mini.Hive.InviteAsync)).Message);
+            laptop.Start();
+        }
 
         // All follow the laptop, and what the mini had changed meanwhile was made again.
         try
@@ -646,6 +657,9 @@ public sealed partial class HiveTests
         output.WriteLine(Logs(laptop, mini, tablet));
         try
         {
+            for (var tries = 0; ; tries++) // what the first device has signed may still be on its way
+                try { await mini.Hive.InviteAsync(); break; }
+                catch (IOException ex) when (tries < 200 && ex.Message.StartsWith("The laptop has the first place", StringComparison.Ordinal)) { await Task.Delay(50); }
             await LetInAsync(mini, watch); // and both owners can go on
             await LetInAsync(laptop, screen);
         }

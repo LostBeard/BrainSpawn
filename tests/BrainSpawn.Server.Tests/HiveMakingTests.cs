@@ -100,7 +100,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             Assert.Contains("Finishing", said);
             Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
         }
-        Assert.Contains("hive: The laptop has asked for a picture", pc.Log);
+        Assert.Contains(pc.Log, line => line.EndsWith(" hive: The laptop has asked for a picture", StringComparison.Ordinal));
     }
 
     /// <summary>The recording goes there with the words that are said in it, and only for this one piece of work.</summary>
@@ -212,7 +212,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         lender.Broken = null;
         pc.Hive.OfferChanged();
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: true, Makes: not null }, "the offer from before");
-        lock (pc.Log) Assert.Single(pc.Log, line => line == "hive: this device cannot say what it offers: The disk is away.");
+        lock (pc.Log) Assert.Single(pc.Log, line => line.EndsWith(" hive: this device cannot say what it offers: The disk is away.", StringComparison.Ordinal));
     }
 
     /// <summary>The page in the app's window, in a hive with a device that draws and speaks. This one has no model for either.</summary>
