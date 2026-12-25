@@ -4,24 +4,27 @@ using SpawnDev.AI.Server;
 namespace BrainSpawn.Brain;
 
 /// <summary>Something a model makes for the user. In the library it is kept with all that is needed to make it again.</summary>
-/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, or <see cref="Given"/>, which nothing here has made.</param>
+/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, <see cref="Video"/>, or <see cref="Given"/>, a picture which nothing here has made.</param>
 /// <param name="Prompt">What the user has written.</param>
 /// <param name="Model">The name of the model.</param>
 /// <param name="At">When it was made, or asked for.</param>
 /// <param name="Voice">Of speech: the id of a <see cref="NaturalVoice"/>.</param>
 /// <param name="FileName">Null as long as it is not made.</param>
 /// <param name="Bytes">Of its file.</param>
-/// <param name="Seconds">How long it plays.</param>
-/// <param name="Width">Of a picture, like <paramref name="Height"/>.</param>
-/// <param name="Seed">The same one draws the same picture again. Null: any, and once it is made, this says which it was.</param>
-/// <param name="From">The pictures it is made from: their ids, with a space between.</param>
+/// <param name="Seconds">How long it plays. Of a video this is known from the beginning.</param>
+/// <param name="Width">Of a picture or a video, like <paramref name="Height"/>.</param>
+/// <param name="Seed">The same one draws the same picture or video again. Null: any, and once it is made, this says which it was.</param>
+/// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second.</param>
 /// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
 public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null)
 {
-    public const string Speech = "speech", Picture = "picture", Given = "given";
+    public const string Speech = "speech", Picture = "picture", Video = "video", Given = "given";
 
     /// <summary>Of the pictures that one can be made from. The models take more, but each costs time and memory.</summary>
     public const int MostSources = 4;
+
+    /// <summary>Of the pictures that a video can be made from: its beginning and its end.</summary>
+    public const int MostEnds = 2;
 
     /// <summary>Of one of them, in bytes, when another device is to make something from it. The page makes them smaller than that.</summary>
     public const int LargestSource = 16 << 20;
@@ -37,6 +40,13 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     /// <param name="painter">One of <see cref="ModelCatalogue.Painters"/>, by name.</param>
     public static Creation Draw(string description, string painter, int width, int height, int? seed = null)
         => new(Guid.NewGuid().ToString("N"), Picture, description.Trim(), painter, DateTimeOffset.Now, Width: width, Height: height, Seed: seed);
+
+    /// <summary>A video, of <see cref="ModelCatalogue.ForVideo"/>.</summary>
+    /// <param name="seconds">It becomes the length closest to this that the model can make.</param>
+    public static Creation Film(string description, int width, int height, double seconds, int? seed = null)
+        => new(Guid.NewGuid().ToString("N"), Video, description.Trim(), ModelCatalogue.ForVideo.Name, DateTimeOffset.Now, Seconds: LengthOf(ModelCatalogue.Filming.FramesFor(seconds)), Width: width, Height: height, Seed: seed);
+
+    static double LengthOf(int frames) => (double)frames / ModelCatalogue.Filming.FrameRate;
 
     /// <summary>A picture that the user has brought.</summary>
     /// <param name="name">Of its file.</param>
@@ -63,25 +73,41 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
             Speech => read.Prompt.Length <= LongestPrompt && NaturalVoice.Find(read.Voice) is not null,
             Picture => read.Prompt.Length <= LongestDescription && ModelCatalogue.Painting(read.Model) is { } painter && painter.WrongSize(read.Width, read.Height) is null
                 && read.Sources() is var sources && sources.Count <= Math.Min(MostSources, painter.MaxReferences) && sources.All(Assistant.IsId),
+            Video => read.Prompt.Length <= LongestDescription && read.Model == ModelCatalogue.ForVideo.Name && ModelCatalogue.Filming.WrongSize(read.Width, read.Height) is null
+                && read.Seconds == LengthOf(ModelCatalogue.Filming.FramesFor(read.Seconds)) && read.Sources() is var ends && ends.Count <= MostEnds && ends.All(Assistant.IsId),
             Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
         && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
-    string Ending => Kind == Speech ? ".wav" : ".png";
+    /// <summary>What can be made, without what is only known when it is made. It may have been made before.</summary>
+    /// <exception cref="ArgumentException">It cannot be made.</exception>
+    public static Creation Wish(Creation asked) => Checked(asked) is { Kind: not Given } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
+        : throw new ArgumentException("That is nothing that can be made here.");
 
-    /// <summary>More than its file can have, in bytes: a picture that could not be made smaller, or a second of sound for each letter.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public long LargestFile => (1 << 20) + (Kind == Picture ? 5L * Width * Height : 4L * NaturalVoice.Rate * Prompt.Length);
+    string Ending => Kind switch { Speech => ".wav", Video => VideoFile.Ending, _ => ".png" };
+
+    /// <summary>More than its file can have, in bytes: a picture or a video that could not be made smaller, or a second of sound for each letter.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public long LargestFile => (1 << 20) + Kind switch
+    {
+        Picture => 5L * Width * Height,
+        Video => 3L * Width * Height * Frames / 2, // a byte for the light of each pixel, and two of colour for four of them
+        _ => 4L * NaturalVoice.Rate * Prompt.Length,
+    };
+
+    int Frames => ModelCatalogue.Filming.FramesFor(Seconds);
 
     /// <summary>The ids of the pictures it is made from.</summary>
     public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
     /// <summary>What a browser has to know about its file.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind == Speech ? "audio/wav" : "image/png";
+    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind switch { Speech => "audio/wav", Video => VideoFile.MediaType, _ => "image/png" };
 
     /// <summary>How much there is to do, as <see cref="JobState.Total"/> counts it.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind == Picture ? (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1 : Prompt.Length;
+    [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind switch { Picture => (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1, Video => FilmSteps + 2, _ => Prompt.Length };
+
+    const int FilmSteps = 7;
 
     /// <summary>The picture as the engine wants to be asked for it.</summary>
     /// <param name="sources">Those of <see cref="Sources"/>.</param>
@@ -96,12 +122,25 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         }),
     };
 
+    /// <summary>The video as the engine wants to be asked for it.</summary>
+    /// <param name="ends">Those of <see cref="Sources"/>.</param>
+    public AiVideoRequest ToFilm(JobReport report, IReadOnlyList<AiImageInput> ends) => new(Prompt)
+    {
+        Model = Model, Width = Width, Height = Height, Frames = Frames, Seed = Seed, First = ends.ElementAtOrDefault(0), Last = ends.ElementAtOrDefault(1),
+        // The pixels and the file count like one more step each.
+        Progress = p => report(p.Stage switch { AiVideoStage.Drawing => p.Step - 1, AiVideoStage.Finishing => p.Steps, AiVideoStage.Writing => p.Steps + 1, _ => 0 }, p.Steps + 2, p.Stage switch
+        {
+            AiVideoStage.Reading => ends.Count > 0 ? "Reading your words and looking at your pictures" : "Reading your words", AiVideoStage.Loading => "Getting the model ready",
+            AiVideoStage.Finishing => "Finishing", AiVideoStage.Writing => "Making the file", _ => $"Drawing, step {p.Step} of {p.Steps}",
+        }),
+    };
+
     /// <summary>The name for its file: the first words, so that people find it, and a piece of the id, so that no two are the same.</summary>
     public string NameOfFile()
     {
         var words = string.Join(' ', string.Concat(Prompt.Take(60).Select(c => char.IsLetterOrDigit(c) ? c : c is '\'' or '-' ? c : ' ')).Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (Prompt.Length > 60 && words.LastIndexOf(' ') is > 20 and var end) words = words[..end]; // no half word
-        return $"{(words.Length > 0 ? words : Kind == Speech ? "Speech" : "Picture")} {Id[..6]}{Ending}";
+        return $"{(words.Length > 0 ? words : Kind switch { Speech => "Speech", Video => "Video", _ => "Picture" })} {Id[..6]}{Ending}";
     }
 }
 

@@ -67,7 +67,7 @@ public sealed class BrowserWorkshop : IWorkshop
     public Task StartAsync(Creation wish)
     {
         _ = Room.KeepAsync();
-        _queue.Start((Creation.Checked(wish) is { Kind: not Creation.Given } good ? good : throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
+        _queue.Start(Creation.Wish(wish));
         return Task.CompletedTask;
     }
 

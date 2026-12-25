@@ -140,7 +140,7 @@ sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit de
         return new(null, true, [.. ModelCatalogue.All.Concat(here.Values.Select(s => s.Other).OfType<ModelInfo>()).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true })
             .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })],
             Takes: true, Coming: [.. here.Values.Where(s => s.Download is not null).Select(s => (s.Other ?? ModelCatalogue.Known(s.Name)) is { } model ? new ComingModel(model, s.Download!) : null).OfType<ComingModel>()],
-            Makes: [.. ModelCatalogue.Painters.Append(ModelCatalogue.ForSpeaking).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false }).Select(m => m.Name)]);
+            Makes: [.. ModelCatalogue.Makers.Where(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false }).Select(m => m.Name)]);
     }
 
     public async Task<DeviceWork> WorkAsync() => engine.Work.Now((await device.LookAsync()).Handheld ? 0.2 : 0.7);

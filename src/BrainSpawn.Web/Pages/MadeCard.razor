@@ -2,19 +2,22 @@
 @inject BrainClient Brain
 @inject Library Library
 @inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <article @ref="_card" class="@(_large ? "card made large" : "card made")" data-made="@Of.Id" data-kind="@Of.Kind">
-    @if (Of.Kind != Creation.Speech && _address is not null)
+    @if (IsPicture && _address is not null)
     {
         <button type="button" class="look" title="@(_large ? "Show it small" : "Show it large")" aria-pressed="@(_large ? "true" : "false")" @onclick="Resize"><img src="@_address" alt="@Of.Prompt" width="@Of.Width" height="@Of.Height" loading="lazy" /></button>
     }
+    @if (Of.Kind == Creation.Video && _address is not null) { <video controls loop playsinline preload="metadata" src="@_address" width="@Of.Width" height="@Of.Height" aria-label="@Of.Prompt"></video> }
     <p class="said">@Of.Prompt</p>
     @if (Of.Kind == Creation.Speech && _address is not null) { <audio controls preload="metadata" src="@_address" aria-label="@Of.FileName"></audio> }
     <div class="made-foot">
         <span class="note">@Facts</span>
         <span class="actions">
             @if (_address is not null) { <a class="icon-button" href="@_address" download="@Of.FileName" title="Save" aria-label="Save as a file"><Icon Name="save" /></a> }
-            @if (Of.Kind != Creation.Speech) { <button type="button" class="icon-button" title="Change this picture" aria-label="Change this picture" @onclick="Change"><Icon Name="edit" /></button> }
+            @if (IsPicture) { <button type="button" class="icon-button" title="Change this picture" aria-label="Change this picture" @onclick="() => Take(Creation.Picture)"><Icon Name="edit" /></button> }
+            @if (IsPicture && (Brain.StateOf(ModelCatalogue.ForVideo) is { TooLarge: false } || Brain.Makers(ModelCatalogue.ForVideo).Any())) { <button type="button" class="icon-button" title="Make a video that begins with it" aria-label="Make a video that begins with it" @onclick="() => Take(Creation.Video)"><Icon Name="film" /></button> }
             @if (Of.Kind != Creation.Given)
             {
             <button type="button" class="icon-button" title="Use the words again" aria-label="Use the words again" @onclick="Again"><Icon Name="again" /></button>
@@ -32,7 +35,14 @@
 
     [Parameter, EditorRequired] public Creation Of { get; set; } = null!;
 
-    string Facts => (Of.Kind == Creation.Given ? $"Yours, {Of.Width} x {Of.Height}" : Of.Kind == Creation.Picture ? $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, seed {Of.Seed}" : $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}")
+    bool IsPicture => Of.Kind is Creation.Picture or Creation.Given;
+
+    string Facts => Of.Kind switch
+        {
+            Creation.Given => $"Yours, {Of.Width} x {Of.Height}",
+            Creation.Speech => $"{NaturalVoice.Find(Of.Voice)?.Name}, {(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}",
+            _ => $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, {(Of.Kind == Creation.Video ? $"{Of.Seconds:0} s, " : "")}seed {Of.Seed}",
+        }
         + (Brain.NameOf(Of.On) is { } there ? $", made by {there}" : "")
         + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
 
@@ -53,16 +63,25 @@
         card?.JSRef!.CallVoid("scrollIntoView", true);
     }
 
-    void Change()
+    void Take(string kind)
     {
-        Library.Change(Of);
-        Nav.Go(AppNav.Create);
+        Library.Take(Of, kind);
+        ShowForm();
     }
 
     void Again()
     {
         Library.TakeAgain(Of);
+        ShowForm();
+    }
+
+    /// <summary>This card may be on the same page, far below the form.</summary>
+    void ShowForm()
+    {
         Nav.Go(AppNav.Create);
+        using var document = JS.Get<Document>("document");
+        using var page = document.GetElementById<HTMLElement>("create");
+        page?.JSRef!.CallVoid("scrollIntoView", true);
     }
 
     async Task DeleteAsync()

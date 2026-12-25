@@ -46,6 +46,9 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     public string Size => InWords(Bytes);
 
+    /// <summary>What the user has to know about its licence before it is downloaded. Null: nothing out of the ordinary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public ModelTerms? Terms { get; init; }
+
     /// <summary>What it takes in memory, when its size does not tell. 0: see <see cref="MemoryWith"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Needs { get; init; }
 
@@ -78,6 +81,10 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     public static string InWords(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 }
+
+/// <param name="Words">Whom the licence does not allow what.</param>
+/// <param name="Address">Where the whole of it can be read.</param>
+public sealed record ModelTerms(string Words, string Address);
 
 /// <summary>The models to choose from. The page shows this list, and the engine serves it, in a worker of the page or in the desktop app.</summary>
 public static class ModelCatalogue
@@ -120,7 +127,21 @@ public static class ModelCatalogue
     /// <summary>What one of the <see cref="Painters"/> can draw.</summary>
     public static ImageModelOption? Painting(string? name) => AiImageEngine.Known.FirstOrDefault(m => m.Name == name);
 
-    public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Painters, ForSpeaking, ForListening, ForSearch];
+    /// <summary>It makes videos.</summary>
+    public static readonly ModelInfo ForVideo = new(AiVideoEngine.LtxVideo.Name, "LTX-Video", "Makes videos of up to 5 seconds from your words, without sound. They can begin and end with a picture of yours.",
+        AiVideoEngine.LtxVideo.ApproxSizeBytes, AiVideoEngine.LtxVideo.Repo, AiVideoEngine.LtxVideo.File, 0, MoreFiles: AiVideoEngine.LtxVideo.MoreFiles)
+    {
+        Needs = Filming.NeededBytes,
+        Terms = new("Its licence (Lightricks) forbids everyone some uses, and companies with a revenue of 10 million dollars a year or more have to buy one for commercial use.", "https://models.spawndev.com/LostBeard/LTX-Video-2B-0.9.8-distilled-ILGPU/resolve/main/LICENSE.txt"),
+    };
+
+    /// <summary>What <see cref="ForVideo"/> can make.</summary>
+    public static VideoModelOption Filming => AiVideoEngine.Known[0];
+
+    /// <summary>Those that make something for the library.</summary>
+    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForSpeaking];
+
+    public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Makers, ForListening, ForSearch];
 
     /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
@@ -146,6 +167,6 @@ public static class ModelCatalogue
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
         options.Models.Add(AiVoiceEngine.Kokoro);
-        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo]);
+        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo]);
     }
 }

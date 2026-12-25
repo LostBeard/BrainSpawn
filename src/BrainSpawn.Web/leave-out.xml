@@ -4,4 +4,8 @@
     <resource name="SIPSorcery.media.Macroform_-_Simplicity.raw" action="remove" />
     <resource name="SIPSorcery.media.testpattern.i420" action="remove" />
   </assembly>
+  <!-- Shaders for every codec, compiled ahead: 22 MB. The browser compiles the few that a video needs when the first one is made. -->
+  <assembly fullname="SpawnDev.Codecs">
+    <resource name="SpawnDev.ILGPU.PrecompiledShaders.json" action="remove" />
+  </assembly>
 </linker>

@@ -70,10 +70,10 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
-| Video with live preview | yes in ML: LTX-Video, Wan 2.2; LTX-2 with sound on the desktop | M4 |
+| Video with live preview | videos of 1 to 5 seconds from words and from pictures (first, or first and last): yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
 | Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as WAV or PCM; MP3: open); the rest is in the engine: ZipVoice, Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
-| Gallery / library, queue | yes, for pictures and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
+| Gallery / library, queue | yes, for pictures, videos and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
 | Translate page | no | - |
 | *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | yes in ML: TRELLIS.2, SkinTokens, Kimodo | M4 |
 
@@ -101,5 +101,5 @@ SpawnGen on 2026-12-23.
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
-| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures and speech can be made by another desktop app of the hive, from the web app: open | M3, done; M4 |
+| *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures, videos and speech can be made by another desktop app of the hive, from the web app: open | M3, done; M4 |
 | *(ours)* Tray icon, start with Windows | no | M0 |

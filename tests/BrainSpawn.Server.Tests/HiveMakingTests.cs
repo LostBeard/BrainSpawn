@@ -16,7 +16,9 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     /// <summary>A device whose models make what a test wants. Everything between the two devices is real.</summary>
     sealed class TestLender(Func<Creation, IReadOnlyList<IPiece>, Func<IPiece, Task>, JobReport, CancellationToken, Task<Made>> make) : ILender, IMaker
     {
-        public Task<DeviceOffer> OfferAsync() => Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "kokoro-82m"]));
+        /// <summary>Why it cannot say what it offers.</summary>
+        public string? Broken;
+        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "kokoro-82m"]));
         public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop) => throw new NotSupportedException();
         public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
         public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
@@ -76,7 +78,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await using var laptop = new Device("The laptop", hub);
         await LetInAsync(pc, laptop);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
-        Assert.Equal(["flux2-klein", "kokoro-82m"], laptop.Sees(pc)!.Offer!.Makes!);
+        Assert.Equal(["flux2-klein", "ltx-video", "kokoro-82m"], laptop.Sees(pc)!.Offer!.Makes!);
         Assert.Empty(pc.Sees(laptop)!.Offer!.Makes!); // no model is on it
 
         await using var workshop = WorkshopOf(laptop);
@@ -161,15 +163,42 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Equal(2, Directory.GetFiles(workshop.Folder).Length); // and no half of another one
     }
 
+    /// <summary>The disk with the models may be away for a while.</summary>
+    [Fact]
+    public async Task A_device_that_cannot_look_offers_nothing_until_it_can()
+    {
+        var lender = new TestLender((_, _, _, _, _) => throw new NotSupportedException());
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: lender);
+        await using var laptop = new Device("The laptop", hub, lender: new TestLender((_, _, _, _, _) => throw new NotSupportedException()));
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: true, Makes: not null }, "what the PC offers");
+        lender.Broken = "The disk is away.";
+        pc.Hive.OfferChanged();
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false, Models: [] }, "an offer of nothing");
+        pc.Hive.OfferChanged(); // the same again is not worth a second line
+        lender.Broken = null;
+        pc.Hive.OfferChanged();
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: true, Makes: not null }, "the offer from before");
+        lock (pc.Log) Assert.Single(pc.Log, line => line == "hive: this device cannot say what it offers: The disk is away.");
+    }
+
     /// <summary>The page in the app's window, in a hive with a device that draws and speaks. This one has no model for either.</summary>
     [WindowFact]
     public async Task The_window_offers_what_another_device_can_make()
     {
         var go = new SemaphoreSlim(0);
-        var lender = new TestLender(async (wish, _, write, report, stop) =>
+        var film = (await VideoTests.Crossing.Value).File; // on a processor it takes longer than the page is waited for
+        var lender = new TestLender(async (wish, sources, write, report, stop) =>
         {
             report(2, 5, wish.Kind == Creation.Picture ? "Drawing, step 3 of 4" : null);
             await go.WaitAsync(stop);
+            if (wish.Kind == Creation.Video)
+            {
+                Assert.Equal([0x89, 0x50, 0x4E, 0x47], ((Bytes)Assert.Single(sources)).Data[..4]); // it begins with the picture
+                await write(new Bytes(film));
+                return new(wish with { Seed = 99 });
+            }
             if (wish.Kind == Creation.Picture)
             {
                 var pixels = new byte[4 * wish.Width * wish.Height];
@@ -215,6 +244,33 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Expect(".made[data-kind=picture] img").ToHaveJSPropertyAsync("naturalWidth", 512, new() { Timeout = slow });
         await page.Locator(".made[data-kind=picture] [aria-label='Use the words again']").ClickAsync();
         Assert.Equal("flux2-klein@" + laptop.Sees(pc)!.Id[..8], await page.Locator("#create-painter").InputValueAsync());
+
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.Locator(".made[data-kind=picture] [aria-label='Make a video that begins with it']").ClickAsync();
+        await Expect("#create-from .source").ToHaveCountAsync(1);
+        await Expect("#create-size").ToHaveValueAsync("576x576"); // as square as the picture
+        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The video is kept on this device.");
+        await page.Locator("#create-size").SelectOptionAsync("704x480");
+        await page.Locator("#create-seconds").SelectOptionAsync("1");
+        await page.Locator("#create-words").FillAsync("The sea gets rough");
+        await ShotAsync("create-video-elsewhere-window");
+        await page.Locator("#create-start").ClickAsync();
+        go.Release();
+        await Expect(".made[data-kind=video] .note").ToHaveTextAsync(new Regex("^LTX-Video, 704 x 480, 1 s, seed 99, made by The PC, "), new() { Timeout = slow });
+        await Expect("#create-from .source").ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("document.querySelector('.made[data-kind=video] video').readyState > 0");
+        await page.Locator(".made[data-kind=video] video").EvaluateAsync("v => { v.muted = true; v.loop = false; return v.play(); }");
+        await Expect(".made[data-kind=video] video").ToHaveJSPropertyAsync("ended", true, new() { Timeout = slow });
+        Assert.Equal(0.375, await page.Locator(".made[data-kind=video] video").EvaluateAsync<double>("v => v.duration"), 0.01);
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await Expect("#library .made[data-kind=video] video").ToHaveJSPropertyAsync("videoWidth", 256);
+        await ShotAsync("library-video-window");
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator(".made[data-kind=video] [aria-label='Use the words again']").ClickAsync();
+        await Expect("#create-words").ToHaveValueAsync("The sea gets rough");
+        await page.WaitForFunctionAsync("(form => form.top >= 0 && form.top < innerHeight / 2)(document.querySelector('#create-form').getBoundingClientRect())"); // and the form is in sight
+        Assert.Equal(("704x480", "1"), (await page.Locator("#create-size").InputValueAsync(), await page.Locator("#create-seconds").InputValueAsync()));
+        await Expect("#create-from .source").ToHaveCountAsync(1);
 
         await page.Locator("#make-speech").ClickAsync();
         await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device.");

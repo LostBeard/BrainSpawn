@@ -4,15 +4,16 @@
 
 <section class="page-body" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
     <h1>Create</h1>
-    <p class="lead">Pictures and speech from your words, made on your own devices. Video comes later.</p>
-    @if (Brain.Missing is { } missing && !ModelCatalogue.Painters.Append(ModelCatalogue.ForSpeaking).SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
+    <p class="lead">Pictures, videos and speech from your words, made on your own devices.</p>
+    @if (Brain.Missing is { } missing && !ModelCatalogue.Makers.SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
     else
     {
         <div class="segments kinds" role="group" aria-label="What to make">
-            <button type="button" id="make-picture" aria-pressed="@(Library.Kind == Creation.Picture ? "true" : "false")" @onclick="() => Show(Creation.Picture)">Picture</button>
-            <button type="button" id="make-speech" aria-pressed="@(Library.Kind == Creation.Speech ? "true" : "false")" @onclick="() => Show(Creation.Speech)">Speech</button>
+            <button type="button" id="make-picture" aria-pressed="@(Library.Kind == Creation.Picture ? "true" : "false")" @onclick="() => Library.Show(Creation.Picture)">Picture</button>
+            <button type="button" id="make-video" aria-pressed="@(Library.Kind == Creation.Video ? "true" : "false")" @onclick="() => Library.Show(Creation.Video)">Video</button>
+            <button type="button" id="make-speech" aria-pressed="@(Library.Kind == Creation.Speech ? "true" : "false")" @onclick="() => Library.Show(Creation.Speech)">Speech</button>
         </div>
-        @if (Library.Kind == Creation.Picture) { <PictureForm /> } else { <SpeechForm /> }
+        @if (Library.Kind == Creation.Picture) { <PictureForm /> } else if (Library.Kind == Creation.Video) { <VideoForm /> } else { <SpeechForm /> }
     }
     <MakingList />
     @if (Library.Made is { Count: > 0 } made)
@@ -32,7 +33,6 @@
         _ = Library.LookAsync();
     }
 
-    void Show(string kind) => Library.Kind = kind;
     void OnChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose()

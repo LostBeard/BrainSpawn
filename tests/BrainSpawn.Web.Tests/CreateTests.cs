@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
 
@@ -226,6 +227,130 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#create-text")).ToHaveValueAsync("Good morning."); // still there
         await page.Locator("#make-picture").ClickAsync();
         await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("A red fox in the snow.");
+        app.AssertClean();
+    }
+
+    /// <summary>Before its 10 GB are downloaded, everyone reads whom the licence forbids what.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_a_video_needs_is_said_before(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "create", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        var page = app.Page;
+        await page.Locator("#create-words").FillAsync("A red fox walks through the snow.");
+        await page.Locator("#make-video").ClickAsync();
+        var row = page.Locator("#create-needs .switch");
+        await Assertions.Expect(row).ToContainTextAsync("10.0 GB");
+        await Assertions.Expect(row).ToContainTextAsync("companies with a revenue of 10 million dollars a year or more have to buy one for commercial use");
+        await Assertions.Expect(row.GetByText("read the licence")).ToHaveAttributeAsync("href", new Regex("^https://.+LICENSE.txt$"));
+        await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("A red fox walks through the snow."); // the same words for either
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        Assert.Equal(("4", "704x480"), (await page.Locator("#create-seconds").InputValueAsync(), await page.Locator("#create-size").InputValueAsync()));
+        await app.ShotAsync($"create-video{(phone ? "-phone" : "")}");
+        app.AssertClean();
+    }
+
+    /// <summary>With the real model on a real chip: a video from words, the same one again, and some that begin with a picture of the user's: a flat drawing, a frame of the first video, which looks like a photo, the drawing as a JPEG file with its traces, and the drawing with more words.</summary>
+    [RealChipFact]
+    public async Task A_video_is_made_in_the_browser()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var (page, clock) = (app.Page, System.Diagnostics.Stopwatch.StartNew());
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-video").ClickAsync();
+        await page.Locator("#create-needs").GetByText("Download", new() { Exact = true }).ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelector('#create-needs') === null || document.querySelector('#create-needs [role=alert]') !== null", 1200);
+        Assert.Equal("", string.Join(' ', await page.Locator("#create-needs [role=alert]").AllInnerTextsAsync()));
+        output.WriteLine($"here after {clock.Elapsed.TotalSeconds:0} s");
+        for (var i = 1; i <= 6; i++)
+        {
+            var frame = i != 4 ? null : await page.EvaluateAsync<string>("""
+                async () => {
+                    const video = [...document.querySelectorAll('.made video')].pop(), there = new Promise(done => video.addEventListener('seeked', done, { once: true }));
+                    video.currentTime = 1;
+                    await there;
+                    await new Promise(done => setTimeout(done, 300));
+                    const canvas = new OffscreenCanvas(704, 480);
+                    canvas.getContext('2d').drawImage(video, 0, 0);
+                    const file = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+                    let text = '';
+                    for (let at = 0; at < file.length; at += 30000) text += String.fromCharCode(...file.subarray(at, at + 30000));
+                    return btoa(text);
+                }
+                """);
+            await page.EvaluateAsync("location.hash = '#/create'");
+            if (frame is not null)
+            {
+                await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "The fox.png", MimeType = "image/png", Buffer = Convert.FromBase64String(frame) });
+                await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+            }
+            if (i is 3 or 5 or 6)
+            {
+                var ball = Convert.FromBase64String(await page.EvaluateAsync<string>("""
+                    async kind => {
+                        const canvas = new OffscreenCanvas(704, 480), paint = canvas.getContext('2d');
+                        paint.fillStyle = '#3d7fc4'; paint.fillRect(0, 0, 704, 480);
+                        paint.fillStyle = '#d8c08a'; paint.fillRect(0, 300, 704, 180);
+                        paint.fillStyle = '#c03020'; paint.beginPath(); paint.arc(200, 270, 70, 0, 7); paint.fill();
+                        return btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob({ type: kind, quality: 0.35 })).arrayBuffer())));
+                    }
+                    """, i == 5 ? "image/jpeg" : "image/png"));
+                await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = i == 5 ? "A red ball.jpg" : "A red ball.png", MimeType = i == 5 ? "image/jpeg" : "image/png", Buffer = ball });
+                await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+            }
+            await page.Locator("#create-words").FillAsync(i switch { 6 => "A red ball lies on the sand of a beach under a blue sky. It begins to roll to the right, slowly at first and then faster, turning over the sand as it goes. At the end it has left the picture on the right side, and only the sand and the sky are there.", 3 or 5 => "A red ball rolls over the sand of a beach, from left to right. The camera stands still.", 4 => "The fox walks on through the snow, with quick steps. The camera stands still.", _ => "A red fox walks slowly through fresh snow at the edge of a forest. Soft morning light, and the camera follows it." });
+            await page.Locator("#create-seconds").SelectOptionAsync(i < 3 ? "2" : "1");
+            await page.Locator("#create-size").SelectOptionAsync("704x480");
+            await page.GetByText("The same video again").ClickAsync();
+            await page.Locator("#create-seed").FillAsync("7");
+            clock.Restart();
+            await page.Locator("#create-start").ClickAsync();
+            await page.EvaluateAsync("location.hash = '#/library'");
+            string last = "";
+            for (var done = false; !done && clock.Elapsed.TotalSeconds < 1200; await Task.Delay(1000))
+            {
+                var now = await page.EvaluateAsync<string>("document.querySelector('#making [role=status], #making [role=alert]')?.textContent.replace(/, about.*/, '') ?? ''");
+                if (now != last) output.WriteLine($"  {clock.Elapsed.TotalSeconds,5:0} s {last = now}");
+                done = await page.EvaluateAsync<bool>($"document.querySelectorAll('.made[data-kind=video]').length === {i} && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null");
+            }
+            Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
+            output.WriteLine($"video {i} after {clock.Elapsed.TotalSeconds:0} s");
+        }
+        await page.WaitForFunctionAsync("[...document.querySelectorAll('.made video')].every(v => v.readyState > 0)");
+        await app.ShotAsync("library-ltx-video");
+        var facts = await page.EvaluateAsync<string>("""
+            async () => {
+                const all = [];
+                for (const video of document.querySelectorAll('.made video')) {
+                    const canvas = new OffscreenCanvas(176, 120), paint = canvas.getContext('2d', { willReadFrequently: true }), at = async time => {
+                        const there = new Promise(done => video.addEventListener('seeked', done, { once: true }));
+                        video.currentTime = time;
+                        await there;
+                        await new Promise(done => setTimeout(done, 300));
+                        paint.drawImage(video, 0, 0, 176, 120);
+                        return paint.getImageData(0, 0, 176, 120).data;
+                    };
+                    const start = await at(0.02), end = await at(video.duration - 0.02), moved = start.reduce((sum, v, i) => sum + Math.abs(v - end[i]), 0) / start.length * 4 / 3;
+                    const file = new Uint8Array(await (await fetch(video.src)).arrayBuffer());
+                    all.push({ size: `${video.videoWidth}x${video.videoHeight}`, seconds: video.duration, moved: Math.round(moved * 10) / 10, bytes: file.length, hash: [...new Uint8Array(await crypto.subtle.digest('SHA-256', file))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') });
+                }
+                return JSON.stringify(all);
+            }
+            """);
+        output.WriteLine(facts);
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
+            for (var i = 0; i < 6; i++)
+            {
+                var file = await page.EvaluateAsync<string>("async i => { const file = new Uint8Array(await (await fetch(document.querySelectorAll('.made video')[i].src)).arrayBuffer()); let text = ''; for (let at = 0; at < file.length; at += 30000) text += String.fromCharCode(...file.subarray(at, at + 30000)); return btoa(text); }", i);
+                await File.WriteAllBytesAsync(Path.Combine(folder, $"ltx-video-{6 - i}.mp4"), Convert.FromBase64String(file));
+            }
+        using var read = JsonDocument.Parse(facts);
+        var (fox, ball3, again, first) = (read.RootElement[2], read.RootElement[3], read.RootElement[4], read.RootElement[5]); // the newest first
+        Assert.All(new[] { first, fox }, video => Assert.True(video.GetProperty("moved").GetDouble() > 3, "Nothing moves in it."));
+        Assert.Equal(first.GetProperty("hash").GetString(), again.GetProperty("hash").GetString());
+        Assert.NotEqual(first.GetProperty("hash").GetString(), ball3.GetProperty("hash").GetString());
+        Assert.Equal(("704x480", 49 / 24.0, 25 / 24.0), (first.GetProperty("size").GetString(), Math.Round(first.GetProperty("seconds").GetDouble() * 24) / 24, Math.Round(ball3.GetProperty("seconds").GetDouble() * 24) / 24));
         app.AssertClean();
     }
 

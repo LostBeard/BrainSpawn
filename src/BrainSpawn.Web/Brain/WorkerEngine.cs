@@ -166,6 +166,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return (await canvas.ConvertToBlob(), made.Seed); // a PNG, unless one asks for something else
     }
 
+    /// <summary>Makes a video with a model that has to be here. Its file stays outside .NET.</summary>
+    /// <param name="pictures">The pixels of those it begins and ends with. They are handed over.</param>
+    public async Task<(ArrayBuffer File, int Seed)> FilmAsync(AiVideoRequest request, ArrayBuffer? pictures, CancellationToken stop)
+    {
+        var made = await worker.MakeVideoAsync(request, pictures, stop);
+        return (made.File.Outside!, made.Seed);
+    }
+
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {
         var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(model.Repo, f))).ToList();

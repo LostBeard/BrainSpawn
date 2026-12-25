@@ -116,7 +116,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         return new(state.Device, true, [.. state.Models.Where(m => m is { Complete: true, TooLarge: false, Chat: > 0 })
             .Select(m => (m.Other ?? ModelCatalogue.Find(m.Name)) is { } model ? model with { LongestChat = m.Chat } : null).OfType<ModelInfo>()],
             Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()],
-            Makes: [.. state.Models.Where(m => m is { Complete: true, TooLarge: false } && (m.Name == ModelCatalogue.ForSpeaking.Name || ModelCatalogue.Painting(m.Name) is not null)).Select(m => m.Name)]);
+            Makes: [.. state.Models.Where(m => m is { Complete: true, TooLarge: false } && ModelCatalogue.Makers.Any(maker => maker.Name == m.Name)).Select(m => m.Name)]);
     }
 
     public Task<DeviceWork> WorkAsync() => brain.WorkAsync();

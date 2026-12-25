@@ -22,7 +22,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public bool NeedsPage => workshop.NeedsPage;
 
     /// <summary>What was typed and chosen on the Create page and not made yet. It is there again when the user comes back to that page.</summary>
-    public string Kind { get; set; } = Creation.Picture;
+    public string Kind { get; private set; } = Creation.Picture;
     public string Text { get; set; } = "";
     public string? Voice { get; set; }
 
@@ -37,9 +37,28 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public string? Size { get; set; }
     public int Count { get; set; } = 1;
     public string Seed { get; set; } = "";
+    public bool SeedIsFine => Seed.Length == 0 || Seed.All(char.IsAsciiDigit) && int.TryParse(Seed, out _);
+    public int? SeedNumber => Seed.Length > 0 ? int.Parse(Seed) : null;
+
+    /// <summary>Of a video, whose words and seed are those of a picture.</summary>
+    public int Seconds { get; set; } = 4;
+
+    /// <summary>"704x480"</summary>
+    public string? VideoSize { get; set; }
+
+    /// <summary>The device that makes the video, by its id. Null: this one, if it can.</summary>
+    public string? Camera { get; set; }
 
     /// <summary>The ids of the pictures it is to be made from.</summary>
     public List<string> From { get; } = [];
+    public List<Creation> Sources => [.. From.Select(id => Made?.Find(c => c.Id == id)).OfType<Creation>()];
+
+    /// <summary>What the Create page is to make next.</summary>
+    public void Show(string kind)
+    {
+        Kind = kind;
+        if (kind == Creation.Video && From.Count > Creation.MostEnds) From.RemoveRange(0, From.Count - Creation.MostEnds);
+    }
 
     /// <summary>Puts a picture of the user's into the library, and among those the next one is made from.</summary>
     public async Task BringAsync(Blob file, string name)
@@ -54,22 +73,30 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
         Changed?.Invoke();
     }
 
-    /// <summary>The next picture is made from this one.</summary>
-    public void Change(Creation picture)
+    /// <summary>The next picture or video is made from this picture.</summary>
+    public void Take(Creation picture, string kind)
     {
-        Kind = Creation.Picture;
         if (!From.Contains(picture.Id)) From.Add(picture.Id);
         if (From.Count > Creation.MostSources) From.RemoveAt(0);
-        Size = null; // like it
+        Show(kind);
+        (Size, VideoSize) = (null, null); // like it
+        Changed?.Invoke();
     }
 
     /// <summary>Puts what something was made of on the Create page again.</summary>
     public void TakeAgain(Creation made)
     {
         Kind = made.Kind;
-        if (made.Kind == Creation.Picture) (Words, Painter, Size, Seed) = (made.Prompt, ModelInfo.NameAt(made.Model, made.On), $"{made.Width}x{made.Height}", "");
-        if (made.Kind == Creation.Picture) { From.Clear(); From.AddRange(made.Sources().Where(id => Made?.Exists(c => c.Id == id) == true)); }
-        else (Text, Voice, Speaker) = (made.Prompt, made.Voice, made.On);
+        if (made.Kind == Creation.Speech) (Text, Voice, Speaker) = (made.Prompt, made.Voice, made.On);
+        else
+        {
+            (Words, Seed) = (made.Prompt, "");
+            if (made.Kind == Creation.Video) (Seconds, VideoSize, Camera) = ((int)Math.Round(made.Seconds), $"{made.Width}x{made.Height}", made.On);
+            else (Painter, Size) = (ModelInfo.NameAt(made.Model, made.On), $"{made.Width}x{made.Height}");
+            From.Clear();
+            From.AddRange(made.Sources().Where(id => Made?.Exists(c => c.Id == id) == true));
+        }
+        Changed?.Invoke();
     }
 
     public async Task LookAsync()

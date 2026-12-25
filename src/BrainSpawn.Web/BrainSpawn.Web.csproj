@@ -10,6 +10,8 @@
     <!-- No Blazor JS runtime: components render through SpawnDev.SpawnJS.RazorRenderer, and the page and every worker boot the same
          bundle (main.classic.js, built by SpawnDev.SpawnJS.WebWorkers; needs Node on PATH). boot-hook.js loads its files. -->
     <SpawnJSBootHook>boot-hook.js</SpawnJSBootHook>
+    <!-- The libraries carry debug symbols: 10 MB, only for line numbers in error messages. -->
+    <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
     <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --substitutions "$(MSBuildProjectDirectory)/leave-out.xml" --keep-metadata parametername</_ExtraTrimmerArgs>
   </PropertyGroup>
 
@@ -31,6 +33,8 @@
   <ItemGroup>
     <!-- A browser has WebRTC of its own. SpawnDev.RTC brings the desktop's along, which never runs here: 11 MB, unless the build may leave out what nothing calls. -->
     <TrimmableAssembly Include="SpawnDev.RTC;SpawnDev.MultiMedia;SIPSorcery;SIPSorceryMedia.Abstractions;BouncyCastle.Cryptography;Concentus;websocket-sharp;DnsClient" />
+    <!-- One codec of many is used. -->
+    <TrimmableAssembly Include="SpawnDev.Codecs;SpawnDev.EBML" />
     <TrimmerRootDescriptor Include="keep.xml" />
   </ItemGroup>
 

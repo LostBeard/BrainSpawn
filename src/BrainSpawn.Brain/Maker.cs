@@ -35,12 +35,26 @@ public interface IMaker
 public sealed class NativeMaker(NativeBrain brain) : IMaker
 {
     public Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop) =>
-        wish.Kind == Creation.Picture ? DrawAsync(wish, sources, write, report, stop) : SayAsync(wish, write, report, stop);
+        wish.Kind switch
+        {
+            Creation.Picture => DrawAsync(wish, sources, write, report, stop),
+            Creation.Video => FilmAsync(wish, sources, write, report, stop),
+            _ => SayAsync(wish, write, report, stop),
+        };
+
+    static List<AiImageInput> Pictures(IReadOnlyList<IPiece> sources) => [.. sources.Select(s => AiImageInput.FromPng(((Bytes)s).Data))];
 
     async Task<Made> DrawAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
-        var made = await brain.DrawAsync(wish.ToDraw(report, [.. sources.Select(s => AiImageInput.FromPng(((Bytes)s).Data))]), stop);
+        var made = await brain.DrawAsync(wish.ToDraw(report, Pictures(sources)), stop);
         await write(new Bytes(await Task.Run(() => PngEncoder.EncodeRgba(made.Rgba, made.Width, made.Height), stop)));
+        return new(wish with { Seed = made.Seed });
+    }
+
+    async Task<Made> FilmAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    {
+        var made = await brain.FilmAsync(wish.ToFilm(report, Pictures(sources)), stop);
+        await write(new Bytes(made.File.Bytes));
         return new(wish with { Seed = made.Seed });
     }
 

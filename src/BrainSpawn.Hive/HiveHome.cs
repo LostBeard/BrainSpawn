@@ -49,6 +49,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     readonly Dictionary<string, Neighbour> _near = [];
     TaskCompletionSource _offerChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     (TaskCompletionSource Since, long At, DeviceOffer Offer)? _offer;
+    string? _wrongLook; // why the last look at it failed
     SwarmKey? _key;
     HiveRecord? _record;
     HiveMember? _member;
@@ -436,7 +437,10 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
     }
 
-    /// <summary>Everything that this device could offer. One look serves all the others that ask in the same moment: it goes through folders.</summary>
+    /// <summary>
+    /// Everything that this device could offer. One look serves all the others that ask in the same moment: it goes through folders.
+    /// One that fails, as when the disk with the models is away, offers nothing until a later one succeeds.
+    /// </summary>
     async Task<DeviceOffer> AllAsync()
     {
         var since = Volatile.Read(ref _offerChanged);
@@ -445,9 +449,18 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         {
             if (_offer is not { } known || known.Since != since || Environment.TickCount64 - known.At > (known.Offer.Coming is { Count: > 0 } ? 1000 : 5000))
             {
-                var offer = await lender.OfferAsync();
-                if (wire is null || lender.Maker is null) offer = offer with { Makes = null };
-                _offer = known = (since, Environment.TickCount64, desk is null ? offer : offer with { Assistants = await desk.OfferAsync(offer) });
+                DeviceOffer offer;
+                string? wrong = null;
+                try
+                {
+                    offer = await lender.OfferAsync();
+                    if (wire is null || lender.Maker is null) offer = offer with { Makes = null };
+                    if (desk is not null) offer = offer with { Assistants = await desk.OfferAsync(offer) };
+                }
+                catch (Exception ex) { (offer, wrong) = (new(null, false, []), ex.Message); }
+                if (wrong is not null && wrong != _wrongLook) log($"hive: this device cannot say what it offers: {wrong}");
+                _wrongLook = wrong;
+                _offer = known = (since, Environment.TickCount64, offer);
             }
             return known.Offer;
         }

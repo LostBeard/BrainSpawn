@@ -26,10 +26,11 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
     public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         if ((await engine.OnDeviceAsync()).GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
-        return await (wish.Kind == Creation.Picture ? DrawAsync(wish, sources, write, report, stop) : SayAsync(wish, write, report, stop));
+        return await (wish.Kind == Creation.Speech ? SayAsync(wish, write, report, stop) : ShowAsync(wish, sources, write, report, stop));
     }
 
-    async Task<Made> DrawAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    /// <summary>A picture or a video.</summary>
+    async Task<Made> ShowAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var files = new List<Blob>();
         var ours = new List<Blob>();
@@ -38,15 +39,30 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
             foreach (var source in sources)
             {
                 if (source is BlobPiece blob) { files.Add(blob.Data); continue; }
-                ours.Add(new([((ArrayPiece)source).Data], new BlobOptions { Type = wish.MediaType }));
+                ours.Add(new([((ArrayPiece)source).Data], new BlobOptions { Type = "image/png" }));
                 files.Add(ours[^1]);
             }
             var (pixels, sizes) = files.Count > 0 ? await PictureFile.PixelsAsync(files) : (null, []);
-            var (picture, seed) = await engine.DrawAsync(wish.ToDraw(report, [.. sizes.Select(s => new AiImageInput(s.Width, s.Height, []))]), pixels, stop);
-            using var piece = new BlobPiece(picture);
-            stop.ThrowIfCancellationRequested();
-            await write(piece);
+            List<AiImageInput> given = [.. sizes.Select(s => new AiImageInput(s.Width, s.Height, []))];
+            var (piece, seed) = wish.Kind == Creation.Video ? await FilmAsync() : await DrawAsync();
+            using (piece)
+            {
+                stop.ThrowIfCancellationRequested();
+                await write(piece);
+            }
             return new(wish with { Seed = seed });
+
+            async Task<(IPiece, int)> DrawAsync()
+            {
+                var (picture, seed) = await engine.DrawAsync(wish.ToDraw(report, given), pixels, stop);
+                return (new BlobPiece(picture), seed);
+            }
+
+            async Task<(IPiece, int)> FilmAsync()
+            {
+                var (file, seed) = await engine.FilmAsync(wish.ToFilm(report, given), pixels, stop);
+                using (file) return (new ArrayPiece(new Uint8Array(file)), seed);
+            }
         }
         finally { foreach (var one in ours) one.Dispose(); }
     }

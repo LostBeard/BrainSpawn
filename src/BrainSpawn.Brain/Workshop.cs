@@ -35,7 +35,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
     string PathOf(Creation made) => Path.Combine(Folder, made.FileName!);
 
     /// <summary>Starts it, or puts it behind the others. Throws an <see cref="ArgumentException"/> when that is nothing it can make.</summary>
-    public void Start(Creation wish) => _queue.Start((Creation.Checked(wish) is { Kind: not Creation.Given } good ? good : throw new ArgumentException("That is nothing that can be made here.")) with { FileName = null, Bytes = 0, Seconds = 0 });
+    public void Start(Creation wish) => _queue.Start(Creation.Wish(wish));
 
     public async Task<string?> PainterAsync() => (await _brain.PainterAsync())?.Name;
 

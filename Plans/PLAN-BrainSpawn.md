@@ -200,7 +200,7 @@ Steps:
    - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
      come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
      a year to buy one, and the uses it forbids (Attachment A) bind whoever uses the model: Create says both, with a link to it, before the download. Wan 2.2 5B (Apache-2.0) may follow.
-   - The file: `VideoFileEncoderGpu` of SpawnDev.Codecs makes VP9 in WebM from frames on the chip, in the browser and on the desktop, with sound if there is any. No frame passes through .NET.
+   - The file: `VideoFileEncoderGpu` of SpawnDev.Codecs makes VP9 in MP4 from frames on the chip, in the browser and on the desktop, with sound if there is any. No frame passes through .NET.
    - An `AiVideoEngine` in SpawnDev.AI beside the picture engine: one gate, room by `NeededBytes`, progress by stage, stop between steps, frames that stay on the device. SpawnDev.AI gets no codec
      (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
    - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
@@ -384,3 +384,15 @@ the next visit. The AI libraries are only added once there are reports from real
 Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
 BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
 and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.
+
+### Where step 6 (video) stands, 2026-12-24
+
+- **It works in the app**, branch `video`, with SpawnDev.AI `worf/video` (packages `1.5.6-local.worf28`, with `data/ai-next` merged in). Made in Chrome on a Mac with 16 GB (WebGPU, BrowserStack), 704x480:
+  49 frames in 90 s with loading and 68 s the second time, byte for byte the same file; 25 frames from a picture in 42 to 46 s. The whole model is there after about 100 s.
+- **A flat drawing stands still.** The same drawing as a JPEG file of low quality moves, and so does the clean one when three sentences describe the movement. LTX-Video has learned from frames of
+  compressed videos. Tuvok builds that step into `LtxPipeline` (a number on `LtxCondition`, done on the chip); the app takes it over with that version and does nothing of its own until then.
+- **Size of the web app**: SpawnDev.Codecs brings 29 MB, 22 of them shaders for all of its codecs. `leave-out.xml` leaves those out, and the library is trimmed: 27 MB with video, 32 MB before it.
+- In the hive a PC makes the video and the other desktop app keeps it. The web app's side waits for SpawnDev.Swarm 0.3.18, as for pictures.
+- **Not checked:** a real video in the desktop app (this PC's chip has 2 GB; `video-test ltx-video cuda` is for a PC with 12 GB), and how much memory the encoder takes beside the model.
+- Open: a route for other programs (`/v1/videos`), a live preview, sound.
+- Tuvok, for pictures: with ML's next version `Flux2ReferencePrep.PrepareDeviceAsync` and the new `Flux2ReferenceImage.FromPrepared` let AiImageEngine shrink each picture as it arrives. The limit of 4096x4096 for all together then becomes one for each.
