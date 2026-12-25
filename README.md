@@ -14,6 +14,7 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 ## What it does now
 
 - **Chat** with local models: in the browser on WebGPU, on the desktop on CUDA, OpenCL or the processor. Models that can think first do so when you ask for it.
+  A chat may get long: of what is too much for the model it gets the sentences that say most, and the chat keeps every message.
 - **Assistants**, each with its own persona, model, voice, memory and tools. You see what it remembers and what it used, and can take both back. Put several into one chat, and they answer
   one after the other.
 - **Tools** from any server that speaks MCP, ticked one by one for each assistant. What changes something, or leaves your device, is asked about first unless you say otherwise.

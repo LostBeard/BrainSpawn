@@ -190,6 +190,8 @@ label.switch { cursor: pointer; }
 .prose blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--fg-2); }
 .thought { margin: 0 0 12px; font-size: 14.5px; }
 .thought summary { width: fit-content; }
+.transcript > .gist { margin: 0 auto 24px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.gist .note { margin: 8px 0 0; } .gist .prose { white-space: pre-line; overflow-wrap: anywhere; }
 .thought .prose { margin-top: 8px; padding-left: 14px; border-left: 3px solid var(--line); color: var(--fg-2); }
 .under { display: flex; align-items: center; gap: 2px; margin: 6px 0 0 -10px; color: var(--fg-2); }
 .under .icon-button { width: 36px; height: 36px; color: var(--fg-2); }

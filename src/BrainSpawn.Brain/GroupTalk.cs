@@ -50,14 +50,15 @@ public static partial class GroupTalk
     /// </summary>
     /// <param name="told">What this one is told of itself, what it remembers, and the rule for its tools.</param>
     /// <param name="about">What the group is about. The same for all of them.</param>
-    public static List<AiChatMessage> Told(Assistant who, string told, IReadOnlyList<Assistant> members, string about, IReadOnlyList<GroupLine> lines)
+    /// <param name="gist">Sentences from what was said before these lines, when the talk is long. See <see cref="Gist"/>.</param>
+    public static List<AiChatMessage> Told(Assistant who, string told, IReadOnlyList<Assistant> members, string about, IReadOnlyList<GroupLine> lines, string? gist = null)
     {
         var asked = lines.ToList().FindLastIndex(l => l.By is null);
         if (lines.Skip(asked + 1).Any(l => l.By == who.Id)) asked = -1; // it has answered that already, and goes on with the others
         var talk = string.Join("\n\n", lines.Where((_, i) => i != asked).Select(l => $"{(l.By is null ? User : l.Name)}: {l.Text.Trim()}"));
         return
         [
-            new("system", $"This is a group chat of the user, {Names(members)}." + (about.Trim() is { Length: > 0 } text ? $" It is about this: {text}" : "") + (talk.Length > 0 ? " This was said so far:\n\n" + talk : "")
+            new("system", $"This is a group chat of the user, {Names(members)}." + (about.Trim() is { Length: > 0 } text ? $" It is about this: {text}" : "") + (gist is null ? "" : $" {Gist.Told(gist)}\n\n") + (talk.Length > 0 ? (gist is null ? " This was said so far:\n\n" : "This was said after that:\n\n") + talk : "")
                 + $"\n\n---\n{told.Trim()}\n\nAnswer as {who.Name}, briefly and in your own words. Do not repeat what others said."),
             new("user", asked < 0 ? "Go on with the talk. Say something new to the others." : To(who, lines[asked].Text)),
         ];
