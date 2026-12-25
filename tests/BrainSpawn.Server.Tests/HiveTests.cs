@@ -43,7 +43,7 @@ public sealed partial class HiveTests
 
         public void Start()
         {
-            void Write(string line) { lock (Log) Log.Add(line); }
+            void Write(string line) { lock (Log) Log.Add($"{DateTime.Now:mm:ss.fff} {line}"); }
             Models = new ModelsHost(Data, Write, Chip, () => []);
             People = new AssistantsHost(Data.Path, Write);
             Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
@@ -576,7 +576,8 @@ public sealed partial class HiveTests
             foreach (var device in more ? new[] { pc, laptop, watch } : [pc, laptop])
                 await device.UntilAsync(s => s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(all) && s.Devices.TrueForAll(d => d.Here), "both changes");
         }
-        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n--- The PC\n{string.Join('\n', pc.Log)}\n--- The laptop\n{string.Join('\n', laptop.Log)}", ex); }
+        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n{Logs(pc, laptop, watch)}", ex); }
+        output.WriteLine(Logs(pc, laptop, watch));
         var (again, removed) = more ? (pc, "The tablet") : (laptop, "The phone");
         Assert.Equal($"Another owner has changed the hive at the same time, so this was done again: {removed} was removed.", again.Hive.State.Said);
         foreach (var device in new[] { tablet, phone })
@@ -585,6 +586,8 @@ public sealed partial class HiveTests
             await device.UntilAsync(s => !s.In, "its removal");
         }
     }
+
+    static string Logs(params Device[] devices) => string.Join('\n', devices.Select(d => { lock (d.Log) return $"--- {d.Name}\n{string.Join('\n', d.Log)}"; }));
 
     /// <summary>The first device is lost, and two owners take its place without knowing of each other. No rule can say which one is right, as one of them may be a thief. The user can.</summary>
     [Fact]
@@ -634,10 +637,19 @@ public sealed partial class HiveTests
         Assert.Equal("The laptop has the first place in the hive now.", tablet.Hive.State.Said);
 
         // All follow the laptop, and what the mini had changed meanwhile was made again.
-        foreach (var device in new[] { laptop, mini, tablet })
-            await device.UntilAsync(s => s.Claims is null && s.Devices.TrueForAll(d => d.Here) && s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(["The laptop", "The mini", "The tablet"]), "one hive of three");
-        await LetInAsync(mini, watch); // and both owners can go on
-        await LetInAsync(laptop, screen);
+        try
+        {
+            foreach (var device in new[] { laptop, mini, tablet })
+                await device.UntilAsync(s => s.Claims is null && s.Devices.TrueForAll(d => d.Here) && s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(["The laptop", "The mini", "The tablet"]), "one hive of three");
+        }
+        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n{Logs(laptop, mini, tablet)}", ex); }
+        output.WriteLine(Logs(laptop, mini, tablet));
+        try
+        {
+            await LetInAsync(mini, watch); // and both owners can go on
+            await LetInAsync(laptop, screen);
+        }
+        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n{Logs(laptop, mini, tablet)}", ex); }
         await tablet.UntilAsync(s => s.Devices.Count == 5, "two new ones");
         pc.Start();
         phone.Start();

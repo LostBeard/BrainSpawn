@@ -197,7 +197,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         Change(change: () => (_record, _entered) = (record, Environment.TickCount64));
         var member = await HiveMember.StartAsync(crypto, new HiveMembership(mine, record.Root, record.HiveId, record.Registry, record.Tracker) { TrustState = record.Trust }, null, new HiveMemberOptions
         {
-            KeepRegistry = list => KeepAsync(r => r with { Registry = list }),
+            KeepRegistry = list => { Tell(list); return KeepAsync(r => r with { Registry = list }); },
             KeepTrustState = trust => KeepAsync(r => r with { Trust = trust }),
             OnSession = Meet,
             RtcConfig = Connections(record.Tracker),
@@ -208,6 +208,13 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         Quietly(() => _member = member);
         log($"hive: in, {member.Registry?.Members.Count} devices belong to it");
         if (record.Lost is not null) _ = ChangeAgainAsync(member);
+
+        // Which list counts is the first question when two devices do not agree.
+        void Tell(byte[] wire)
+        {
+            var list = SwarmRegistry.FromWire(wire);
+            log($"hive: list {list.Seq} of {list.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(list.Signer))?.Label ?? "a device that is not on it"}: {string.Join(", ", list.Members.Select(m => m.Label))}");
+        }
 
         // Before it meets anybody: some of this is told only once, and a session can be there before the start has returned. What needs this device's turn waits until it is in.
         void Listen(HiveMember member)
