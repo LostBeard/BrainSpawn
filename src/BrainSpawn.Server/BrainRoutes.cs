@@ -132,10 +132,16 @@ static class BrainRoutes
         }));
     }
 
-    /// <summary>What an assistant remembers, all of it at once: it is a page of text at most.</summary>
+    /// <summary>What an assistant remembers. It is a page of text at most.</summary>
     public static void MapMemories(this WebApplication app, IMemoryStore memories, Coach? coach)
     {
         app.MapGet("/brain/memories", (string assistant) => TryAsync(async () => Results.Json(await memories.ReadAsync(assistant), BrainJson.Default.ListAiMemoryEntry)));
+        app.MapPost("/brain/memories", (string assistant, MemoryChange change) => TryAsync(async () =>
+        {
+            var changed = await memories.ChangeAsync(assistant, change);
+            if (coach is not null) await coach.NotesAsync(assistant, memories);
+            return Results.Json(changed, BrainJson.Default.ListAiMemoryEntry);
+        }));
         app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () =>
         {
             await memories.WriteAsync(assistant, entries);

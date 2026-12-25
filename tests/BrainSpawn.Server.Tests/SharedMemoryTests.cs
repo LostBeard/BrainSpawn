@@ -42,6 +42,35 @@ public sealed class SharedMemoryTests : IDisposable
         Assert.Equal(3, (await new MemoryBook(new MemoryFiles(_data.FullName)).KnownAsync(ada)).Count);
     }
 
+    /// <summary>The window changes a note while a chat from another device of the hive leads to a new one: both have a book of their own, over the same files.</summary>
+    [Fact]
+    public async Task What_is_noted_while_the_user_changes_something_is_not_lost()
+    {
+        var files = new MemoryFiles(_data.FullName);
+        var hive = new MemoryBook(files);
+        await hive.AddAsync(Memories.Shared, ["The user likes tea.", "The user has a cat."]);
+        var (tea, cat) = await hive.ReadAsync(Memories.Shared) is [var first, var second] ? (first.Id, second.Id) : default;
+        var count = 0;
+        var window = new MemoryBook(new Meanwhile(files, () => hive.AddAsync(Memories.Shared, [$"The user said {++count}."])));
+
+        await window.PinAsync(Memories.Shared, tea, true);
+        await window.RewriteAsync(Memories.Shared, cat, "The user has two cats.");
+        await window.ForgetAsync(Memories.Shared, tea);
+        await window.AddAsync(Memories.Shared, ["The user lives in Oslo."]);
+        Assert.Equal(4, count);
+        Assert.Equal(["The user has two cats.", "The user lives in Oslo.", "The user said 1.", "The user said 2.", "The user said 3.", "The user said 4."], (await files.ReadAsync(Memories.Shared)).Select(n => n.Text).Order(StringComparer.Ordinal));
+        await window.PinAsync(Memories.Shared, tea, true); // it is gone: nothing brings it back
+        Assert.DoesNotContain(await files.ReadAsync(Memories.Shared), n => n.Id == tea);
+    }
+
+    /// <summary>Something else is noted right before each change arrives.</summary>
+    sealed class Meanwhile(IMemoryStore store, Func<Task> note) : IMemoryStore
+    {
+        public Task<List<SpawnDev.AI.AiMemoryEntry>> ReadAsync(string assistant) => store.ReadAsync(assistant);
+        public async Task<List<SpawnDev.AI.AiMemoryEntry>> ChangeAsync(string assistant, MemoryChange change) { await note(); return await store.ChangeAsync(assistant, change); }
+        public async Task WriteAsync(string assistant, List<SpawnDev.AI.AiMemoryEntry> entries) { await note(); await store.WriteAsync(assistant, entries); }
+    }
+
     /// <summary>Its file would be the shared notes.</summary>
     [Fact]
     public void Nobody_takes_the_place_of_all()

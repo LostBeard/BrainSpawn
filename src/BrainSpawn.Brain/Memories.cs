@@ -8,8 +8,22 @@ public interface IMemoryStore
 {
     /// <summary>The oldest first. Empty when there is nothing yet.</summary>
     Task<List<AiMemoryEntry>> ReadAsync(string assistant);
-    /// <summary>Keeps these and no others. None: nothing is left.</summary>
+    /// <summary>Changes them in one go, so that what somebody else notes at the same time stays. Returns all that are there then.</summary>
+    Task<List<AiMemoryEntry>> ChangeAsync(string assistant, MemoryChange change);
+    /// <summary>Keeps these and no others. None: nothing is left, also of what could not be read.</summary>
     Task WriteAsync(string assistant, List<AiMemoryEntry> entries);
+}
+
+/// <summary>What is to be different in what an assistant remembers.</summary>
+/// <param name="Put">New ones, and those that take the place of the ones with their ids.</param>
+/// <param name="Gone">The ids of those that are forgotten.</param>
+public sealed record MemoryChange(List<AiMemoryEntry>? Put = null, List<string>? Gone = null)
+{
+    public List<AiMemoryEntry> Of(List<AiMemoryEntry> entries)
+    {
+        var left = (Gone ?? []).Concat((Put ?? []).Select(p => p?.Id ?? "")).ToHashSet();
+        return Memories.Checked([.. entries.Where(e => !left.Contains(e.Id)), .. Put ?? []]);
+    }
 }
 
 /// <summary>What an assistant remembers of its user: how a model is asked for it, and how it is told later.</summary>

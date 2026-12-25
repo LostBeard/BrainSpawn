@@ -70,17 +70,30 @@ public sealed class MemoryTests
         Assert.Equal((pinned.Id, true, "chat", 7L), (read[1].Id, read[1].Pinned, read[1].Source, read[1].TimeTicks));
         Assert.Equal(["The user is a nurse."], Texts(await ReadAsync(ben)));
 
+        // A change says only what is different, and gets back what is there then.
+        async Task<HttpResponseMessage> ChangeAsync(string id, MemoryChange change) => await window.PostAsJsonAsync("/brain/memories?assistant=" + Uri.EscapeDataString(id), change, BrainJson.Default.MemoryChange);
+        var nurse = (await ReadAsync(ben))[0].Id;
+        using var changed = await ChangeAsync(ben, new(Put: [Note("The user\nlives in Oslo.", 5)]));
+        Assert.Equal(["The user is a nurse.", "The user lives in Oslo."], Texts((await changed.Content.ReadFromJsonAsync(BrainJson.Default.ListAiMemoryEntry))!).Order(StringComparer.Ordinal));
+        using var gone = await ChangeAsync(ben, new(Gone: [nurse]));
+        Assert.Equal(["The user lives in Oslo."], Texts(await ReadAsync(ben)));
+
         // The last one forgotten leaves no file behind.
-        Assert.Equal(HttpStatusCode.NoContent, await WriteAsync(ben));
+        using var last = await ChangeAsync(ben, new(Gone: [(await ReadAsync(ben))[0].Id]));
+        Assert.Equal((HttpStatusCode.OK, "[]"), (last.StatusCode, await last.Content.ReadAsStringAsync()));
         Assert.Equal([anna + ".json"], Directory.GetFiles(folder).Select(f => Path.GetFileName(f)!));
 
         // A damaged file is not taken for an empty one.
         await File.WriteAllTextAsync(Path.Combine(folder, ben + ".json"), "[ broken");
         using var damaged = await window.GetAsync("/brain/memories?assistant=" + ben);
         Assert.Equal((HttpStatusCode.Conflict, "The file with these notes is damaged. It was left as it is."), (damaged.StatusCode, await damaged.Content.ReadAsStringAsync()));
+        using var refused = await ChangeAsync(ben, new(Put: [Note("The user likes tea.")]));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("[ broken", await File.ReadAllTextAsync(Path.Combine(folder, ben + ".json")));
 
         foreach (var id in new[] { "", "../settings", "..\\settings", "con" }) Assert.Equal((id, HttpStatusCode.BadRequest), (id, await WriteAsync(id, Note("Bad"))));
+        using var nobody = await ChangeAsync("../settings", new(Put: [Note("Bad")]));
+        Assert.Equal(HttpStatusCode.BadRequest, nobody.StatusCode);
         Assert.True(File.Exists(Path.Combine(rig.DataPath, "settings.json")));
         using var stranger = new HttpClient { BaseAddress = window.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync("/brain/memories?assistant=" + anna)).StatusCode);

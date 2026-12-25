@@ -7,7 +7,7 @@ namespace BrainSpawn.Brain;
 public sealed class MemoryBook(IMemoryStore store)
 {
     readonly ConcurrentDictionary<string, List<AiMemoryEntry>> _read = [];
-    readonly SemaphoreSlim _turn = new(1); // a change reads, changes and writes
+    readonly SemaphoreSlim _turn = new(1); // two changes of the same note one after the other
 
     public event Action? Changed;
 
@@ -40,17 +40,17 @@ public sealed class MemoryBook(IMemoryStore store)
     {
         var now = DateTime.UtcNow.Ticks;
         List<AiMemoryEntry> added = [.. notes.Select((note, i) => new AiMemoryEntry { Id = Guid.NewGuid().ToString("N"), Kind = AiMemoryKind.Fact, Text = note.Trim(), Source = source, TimeTicks = now + i })];
-        await ChangeAsync(assistant, entries => [.. entries, .. added]);
+        await ChangeAsync(assistant, new MemoryChange(Put: added));
         return [.. added.Select(e => e.Id)];
     }
 
-    public Task ForgetAsync(string assistant, string id) => ChangeAsync(assistant, entries => [.. entries.Where(e => e.Id != id)]);
+    public Task ForgetAsync(string assistant, string id) => ChangeAsync(assistant, new MemoryChange(Gone: [id]));
 
     /// <summary>From then on it is a note of all that share theirs.</summary>
     public async Task ShareAsync(string assistant, string id)
     {
         if ((await ReadAsync(assistant)).FirstOrDefault(e => e.Id == id) is not { } entry) return;
-        await ChangeAsync(Memories.Shared, entries => [.. entries.Where(e => e.Id != id), entry]);
+        await ChangeAsync(Memories.Shared, new MemoryChange(Put: [entry]));
         await ForgetAsync(assistant, id); // only now: it is never in neither of them
     }
 
@@ -72,21 +72,22 @@ public sealed class MemoryBook(IMemoryStore store)
 
     public Task PinAsync(string assistant, string id, bool pinned) => ReplaceAsync(assistant, id, e => e.Pinned = pinned);
 
-    Task ReplaceAsync(string assistant, string id, Action<AiMemoryEntry> change) => ChangeAsync(assistant, entries =>
+    Task ReplaceAsync(string assistant, string id, Action<AiMemoryEntry> change) => ChangeAsync(assistant, async () =>
     {
-        var copy = entries.Select(e => Memories.Copy(e)).ToList(); // the old ones stay as they are when the new ones cannot be stored
-        if (copy.Find(e => e.Id == id) is { } entry) change(entry);
-        return copy;
+        if ((await store.ReadAsync(assistant)).Find(e => e.Id == id) is not { } entry) return null;
+        entry = Memories.Copy(entry); // the old one stays as it is when the new one cannot be stored
+        change(entry);
+        return new(Put: [entry]);
     });
 
-    async Task ChangeAsync(string assistant, Func<IReadOnlyList<AiMemoryEntry>, List<AiMemoryEntry>> change)
+    Task ChangeAsync(string assistant, MemoryChange change) => ChangeAsync(assistant, () => Task.FromResult<MemoryChange?>(change));
+
+    async Task ChangeAsync(string assistant, Func<Task<MemoryChange?>> what)
     {
         await _turn.WaitAsync();
         try
         {
-            var changed = change(await store.ReadAsync(assistant));
-            await store.WriteAsync(assistant, changed);
-            _read[assistant] = changed;
+            if (await what() is { } change) _read[assistant] = await store.ChangeAsync(assistant, change);
         }
         finally { _turn.Release(); }
         Changed?.Invoke();

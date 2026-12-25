@@ -15,11 +15,19 @@ public sealed class MemoryFiles(string folder) : IMemoryStore
     {
         var file = FileOf(assistant);
         await _turn.WaitAsync();
+        try { return await LoadAsync(file); }
+        finally { _turn.Release(); }
+    }
+
+    public async Task<List<AiMemoryEntry>> ChangeAsync(string assistant, MemoryChange change)
+    {
+        var file = FileOf(assistant);
+        await _turn.WaitAsync();
         try
         {
-            if (!File.Exists(file)) return [];
-            await using var stream = File.OpenRead(file);
-            return Memories.Checked(await JsonSerializer.DeserializeAsync(stream, BrainJson.Default.ListAiMemoryEntry));
+            var changed = change.Of(await LoadAsync(file));
+            await StoreAsync(file, changed);
+            return changed;
         }
         finally { _turn.Release(); }
     }
@@ -28,14 +36,23 @@ public sealed class MemoryFiles(string folder) : IMemoryStore
     {
         var (file, good) = (FileOf(assistant), Memories.Checked(entries));
         await _turn.WaitAsync();
-        try
-        {
-            if (good.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
-            Directory.CreateDirectory(folder);
-            var written = Path.ChangeExtension(file, ".new");
-            await File.WriteAllBytesAsync(written, JsonSerializer.SerializeToUtf8Bytes(good, BrainJson.Default.ListAiMemoryEntry));
-            File.Move(written, file, overwrite: true); // the old one is there until the new one is complete
-        }
+        try { await StoreAsync(file, good); }
         finally { _turn.Release(); }
+    }
+
+    static async Task<List<AiMemoryEntry>> LoadAsync(string file)
+    {
+        if (!File.Exists(file)) return [];
+        await using var stream = File.OpenRead(file);
+        return Memories.Checked(await JsonSerializer.DeserializeAsync(stream, BrainJson.Default.ListAiMemoryEntry));
+    }
+
+    async Task StoreAsync(string file, List<AiMemoryEntry> entries)
+    {
+        if (entries.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
+        Directory.CreateDirectory(folder);
+        var written = Path.ChangeExtension(file, ".new");
+        await File.WriteAllBytesAsync(written, JsonSerializer.SerializeToUtf8Bytes(entries, BrainJson.Default.ListAiMemoryEntry));
+        File.Move(written, file, overwrite: true); // the old one is there until the new one is complete
     }
 }

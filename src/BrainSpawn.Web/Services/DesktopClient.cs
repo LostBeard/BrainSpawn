@@ -75,6 +75,13 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
         return await response.Content.ReadFromJsonAsync(BrainJson.Default.ListAiMemoryEntry) ?? [];
     }
 
+    async Task<List<AiMemoryEntry>> IMemoryStore.ChangeAsync(string assistant, MemoryChange change)
+    {
+        using var response = await _http.PostAsJsonAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant), change, BrainJson.Default.MemoryChange);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.ListAiMemoryEntry) ?? [];
+    }
+
     async Task IMemoryStore.WriteAsync(string assistant, List<AiMemoryEntry> entries) =>
         await DoneAsync(_http.PutAsJsonAsync("brain/memories?assistant=" + Uri.EscapeDataString(assistant), entries, BrainJson.Default.ListAiMemoryEntry));
 

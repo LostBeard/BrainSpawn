@@ -25,6 +25,7 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSerializable(typeof(ActivityState))]
 [JsonSerializable(typeof(List<Assistant>))]
 [JsonSerializable(typeof(List<AiMemoryEntry>))]
+[JsonSerializable(typeof(MemoryChange))]
 [JsonSerializable(typeof(List<ToolServer>))]
 [JsonSerializable(typeof(List<ToolInfo>))]
 [JsonSerializable(typeof(ToolServerState))]

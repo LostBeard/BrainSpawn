@@ -155,8 +155,7 @@ Memory is visible: a page lists what an assistant remembers and where it learned
 - **Shared notes (2026-12-25):** an assistant shares only when the user says so, and then both ways: it is told what the others that share have noted, and what it notes from then on goes
   there. What it knew before stays its own until the user shares it, note by note. The shared ones are a book like any other, under an id that no assistant can have, so files, page and routes
   are the same. What an assistant learns from (its marked answers) loses a shared note as soon as that is forgotten, also when it shares no more.
-- Open: facts that replace older ones (`SupersededBy` is honored already). A note taken for another device of the hive in the same milliseconds in which the user changes one in the window can be
-  lost, because the window writes the whole book: the store needs changes instead of whole books.
+- Open: facts that replace older ones (`SupersededBy` is honored already).
 
 **Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
 are the export format, so moving an assistant between devices is a copy.
