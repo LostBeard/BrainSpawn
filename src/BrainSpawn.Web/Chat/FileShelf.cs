@@ -1,0 +1,60 @@
+using BrainSpawn.Brain;
+
+namespace BrainSpawn.Web.Chat;
+
+/// <summary>The text of the files in chats, in the browser's private storage of this site. It never leaves the device, except to a model that runs on another one of the user's.</summary>
+public sealed class FileShelf
+{
+    readonly JsonFolder<TextFile> _files = new("documents", ChatJson.Default.TextFile);
+    readonly Dictionary<string, (TextFile File, Passages Text)> _open = []; // those of the open chat
+    readonly HashSet<string> _unsaved = [];
+
+    /// <summary>Takes it in without saving it: a chat that nothing is written in leaves nothing behind.</summary>
+    public AddedFile Add(TextFile file)
+    {
+        _open[file.Id] = (file, new(file.Pages));
+        _unsaved.Add(file.Id);
+        return new(file.Id, file.Name, file.Pages.Count, file.Cut);
+    }
+
+    public async Task SaveAsync(IEnumerable<AddedFile> files)
+    {
+        foreach (var file in files)
+            if (_open.TryGetValue(file.Id, out var open) && _unsaved.Remove(file.Id))
+                try { await _files.SaveAsync(file.Id, open.File); }
+                catch { _unsaved.Add(file.Id); throw; }
+    }
+
+    /// <exception cref="IOException">One is damaged, or not there any more.</exception>
+    public async Task<List<(TextFile File, Passages Text)>> OpenAsync(IEnumerable<AddedFile> files)
+    {
+        var all = new List<(TextFile, Passages)>();
+        foreach (var file in files)
+        {
+            if (!_open.TryGetValue(file.Id, out var open))
+            {
+                TextFile? saved;
+                try { saved = await _files.ReadAsync(file.Id); }
+                catch (System.Text.Json.JsonException) { saved = null; }
+                if (saved is null) throw new IOException($"{file.Name} is not on this device any more. Take it out of this chat, and add it again.");
+                _open[file.Id] = open = (saved, new(saved.Pages));
+            }
+            all.Add(open);
+        }
+        return all;
+    }
+
+    /// <summary>Another chat is open now: the others' files need no memory any more.</summary>
+    public void Keep(IEnumerable<AddedFile> files)
+    {
+        var kept = files.Select(f => f.Id).ToHashSet();
+        foreach (var id in _open.Keys.Where(id => !kept.Contains(id)).ToList()) _open.Remove(id);
+        _unsaved.IntersectWith(kept);
+    }
+
+    public async Task DeleteAsync(AddedFile file)
+    {
+        _open.Remove(file.Id);
+        if (!_unsaved.Remove(file.Id)) await _files.DeleteAsync(file.Id);
+    }
+}

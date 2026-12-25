@@ -12,7 +12,8 @@ namespace BrainSpawn.Hive;
 public sealed record LentAssistant(string Id, string Name, string About, int Color, string Model, bool Thinks = false);
 
 /// <param name="Role">"user" or "assistant".</param>
-public sealed record Said(string Role, string Text);
+/// <param name="Own">What the user has written, when the text has more than that, as from a file. Notes are taken only from this.</param>
+public sealed record Said(string Role, string Text, string? Own = null);
 
 /// <summary>What another device wants of an assistant here.</summary>
 /// <param name="Chat">The id of the chat. What was noted from it is in it, so the assistant is not told that again.</param>
@@ -84,7 +85,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         Interlocked.Exchange(ref _asked, new()).Cancel(); // notes can wait
         var model = ModelFor(who, offer, question.Model);
         var choices = who.Choices with { Think = question.Think };
-        var last = said.FindLast(m => m.Role == "user")?.Text ?? "";
+        var last = said.FindLast(m => m.Role == "user") is { } asked ? asked.Own ?? asked.Text : "";
         IReadOnlyList<ToolInfo> given = [];
         if (who.Tools is { Count: > 0 } names && model.KnowsTools)
         {

@@ -1,0 +1,132 @@
+@* The files of the open chat, above the message box, and how others come in: the paper clip beside the box is the label of the input here, and a file can be dropped anywhere on the page. *@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject ChatSession Chat
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<input type="file" id="@Input" class="visually-hidden" multiple="@true" aria-label="Add files" @ref="_input" @onchange="ChosenAsync" />
+@if (_over) { <p class="note" id="drop-here">Drop it to ask about it</p> }
+@if (Chat.Files.Count > 0 || _reading is not null)
+{
+    <div class="added" id="files">
+        @foreach (var file in Chat.Files)
+        {
+            <span class="file" @key="file.Id" data-file="@file.Name"><Icon Name="page" /><span class="name" title="@file.Name">@file.Name</span>@if (Size(file) is { } size) { <span class="note">@size</span> }<button type="button" class="icon-button" aria-label="@($"Take out {file.Name}")" title="Take it out of this chat. What was read from it stays." @onclick="() => Chat.RemoveAsync(file)"><Icon Name="cross" /></button></span>
+        }
+        @if (_reading is { } reading)
+        {
+            <span class="file" id="reading-file" role="status"><span class="spinner"></span><span class="name">@reading.Name</span>@if (reading.Pages > 1) { <span class="note">@reading.Page of @reading.Pages</span> }</span>
+        }
+    </div>
+}
+@foreach (var (name, why) in _failed) { <p class="note unread" role="alert"><span><strong>@name</strong> could not be added. @why</span><button type="button" class="icon-button" aria-label="Close" title="Close" @onclick="() => _failed.Remove((name, why))"><Icon Name="cross" /></button></p> }
+
+@code {
+    public const string Input = "add-files";
+    ElementRef<HTMLInputElement> _input;
+    SpawnDev.SpawnJS.JSObjects.Document? _document;
+    (string Name, int Page, int Pages)? _reading;
+    readonly List<(string Name, string Why)> _failed = [];
+    bool _over;
+    string? _chat;
+
+    /// <summary>A file is being read, or no longer. A question that is sent meanwhile would not know it.</summary>
+    [Parameter] public EventCallback<bool> OnReading { get; set; }
+
+    static string? Size(AddedFile file) => file.Cut ? "the first part" : file.Pages > 1 ? $"{file.Pages} pages" : null;
+
+    protected override void OnInitialized()
+    {
+        _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
+        _document.AddEventListener<DragEvent>("dragover", Over);
+        _document.AddEventListener<DragEvent>("dragleave", Left);
+        _document.AddEventListener<DragEvent>("drop", Dropped);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_chat != Chat.Id) _failed.Clear();
+        _chat = Chat.Id;
+    }
+
+    static bool HasFiles(DragEvent e) => e.JSRef!.Call<string, bool>("dataTransfer.types.includes", "Files");
+
+    void Over(DragEvent e)
+    {
+        if (!HasFiles(e)) return;
+        e.PreventDefault(); // or the browser opens it in the place of the app
+        if (_over) return;
+        _over = true;
+        StateHasChanged();
+    }
+
+    void Left(DragEvent e)
+    {
+        if (!_over || e.JSRef!.Get<SpawnDev.SpawnJS.SpawnJSObjectReference?>("relatedTarget") is { } into && Gone(into)) return; // only from one part of the page to another
+        _over = false;
+        StateHasChanged();
+
+        static bool Gone(SpawnDev.SpawnJS.SpawnJSObjectReference part) { part.Dispose(); return true; }
+    }
+
+    async void Dropped(DragEvent e)
+    {
+        if (!HasFiles(e)) return;
+        e.PreventDefault();
+        _over = false;
+        using var transfer = e.DataTransfer;
+        using var files = transfer.Files;
+        if (files is not null) await AddAsync(files);
+    }
+
+    async Task ChosenAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is null) return;
+        await AddAsync(files);
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    async Task AddAsync(FileList list)
+    {
+        if (_reading is not null) return;
+        var (files, chat) = (list.ToArray(), Chat.Id);
+        _failed.Clear();
+        _reading = (files.Length > 0 ? files[0].Name : "", 0, 0);
+        await OnReading.InvokeAsync(true);
+        var drawn = Environment.TickCount64;
+        foreach (var file in files)
+            using (file)
+                try
+                {
+                    _reading = (file.Name, 0, 0);
+                    StateHasChanged();
+                    await Chat.AddAsync(await FileText.ReadAsync(JS, file, (page, pages) =>
+                    {
+                        _reading = (file.Name, page, pages);
+                        if (Environment.TickCount64 - drawn < 100) return;
+                        drawn = Environment.TickCount64;
+                        StateHasChanged();
+                    }), chat);
+                }
+                catch (IOException ex) { _failed.Add((file.Name, ex.Message)); }
+                catch (Exception ex) { _failed.Add((file.Name, "Something went wrong: " + ex.Message)); }
+        _reading = null;
+        await OnReading.InvokeAsync(false);
+        if (_document is null) return;
+        StateHasChanged();
+        using var box = _document.GetElementById<HTMLElement>("composer");
+        box?.Focus();
+    }
+
+    public void Dispose()
+    {
+        if (_document is null) return;
+        _document.RemoveEventListener<DragEvent>("dragover", Over);
+        _document.RemoveEventListener<DragEvent>("dragleave", Left);
+        _document.RemoveEventListener<DragEvent>("drop", Dropped);
+        _document.Dispose();
+        _document = null;
+    }
+}

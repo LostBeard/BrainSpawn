@@ -61,6 +61,7 @@
                 else if (message.Role == "user")
                 {
                     <div class="bubble">@message.Text</div>
+                    @foreach (var read in message.Read ?? []) { <FromFile @key="read.File" Of="read" /> }
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
@@ -210,7 +211,8 @@
         }
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
-            <textarea id="composer" rows="1" placeholder="Write a message" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
+            <FilesBar OnReading="now => _reading = now" />
+            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
                 else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
@@ -225,10 +227,11 @@
                 {
                     <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
                 }
+                <label class="icon-button" id="add-file" for="@FilesBar.Input" title="Add a file to ask about: PDF, Word, slides or text"><Icon Name="clip" /></label>
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Ask after this answer" title="Ask after this answer"><Icon Name="send" /></button> }
-                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
+                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(_reading || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make things up. Check what matters.@if (_offerWindowsApp) { <text> BrainSpawn is also a <a id="windows-app" href="@Installer">Windows app</a>, not signed yet: choose More info, then Run anyway.</text> }</p>
@@ -244,7 +247,7 @@
     ModelInfo? _wanted; // of what
     string? _short; // what is missing on the disk
     string? _chat;
-    bool _settings, _offerWindowsApp, _drawing, _busy, _marking;
+    bool _settings, _offerWindowsApp, _drawing, _busy, _marking, _reading;
     (int Index, string Why)? _unmarked;
     string? _marksOf; // the assistant whose marks were read
 
@@ -277,7 +280,7 @@
 
     Task SendAsync()
     {
-        if (string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
+        if (_reading || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
         return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync);
         Task TakeAsync()
         {

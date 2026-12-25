@@ -1,0 +1,9 @@
+@* What a question brought from a file, word for word: the user can see what an answer rests on. *@
+<details class="thought from-file" data-from="@Of.Name">
+    <summary>@Of.InShort()</summary>
+    <div class="prose" tabindex="0" role="region" aria-label="@($"From {Of.Name}")">@Of.Text</div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public FileRead Of { get; set; } = null!;
+}

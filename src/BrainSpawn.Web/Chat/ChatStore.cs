@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BrainSpawn.Brain;
 
 namespace BrainSpawn.Web.Chat;
 
@@ -13,7 +14,8 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Name">What that one was called then. It may have been deleted since.</param>
 /// <param name="Told">What an assistant that learns was told before this answer. Null: nothing can be learned from it.</param>
 /// <param name="Gist">Sentences from everything up to this message, and with it. Models get those in the place of it when the chat is too long for them.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<BrainSpawn.Brain.ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null);
+/// <param name="Read">What a question brought from the files of the chat.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null);
 
 /// <summary>What a model got besides the chat itself. Notes, tools and instructions change, and an answer is learned with those it was given with.</summary>
 /// <param name="First">Who it is, and what it knows of the user.</param>
@@ -28,16 +30,23 @@ public sealed record Told(string First, List<string>? Tools = null, bool Think =
 /// <param name="About">What it is about. All of them are told.</param>
 public sealed record ChatGroup(List<string> Members, string About = "");
 
+/// <summary>A file that the user has added to a chat. Its text is in the <see cref="FileShelf"/>.</summary>
+/// <param name="Cut">There was more in it than is kept.</param>
+public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = false);
+
 /// <param name="Messages">In the order they were written, with every version.</param>
 /// <param name="Last">The last message shown. Null: the last of the list.</param>
 /// <param name="Waiting">What is still to be asked.</param>
 /// <param name="Assistant">The id of the one it is with. Null: a chat with a model.</param>
 /// <param name="Read">How many of its messages the assistant went through for notes.</param>
 /// <param name="Group">Those it is with, when there are several. Then there is no <paramref name="Assistant"/>.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null);
+/// <param name="Files">What each question is looked up in.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]
+[JsonSerializable(typeof(TextFile))]
+[JsonSerializable(typeof(List<PdfPiece>))]
 sealed partial class ChatJson : JsonSerializerContext;
 
 /// <summary>Chats, one file each, in the browser's private storage of this site. They never leave the device.</summary>

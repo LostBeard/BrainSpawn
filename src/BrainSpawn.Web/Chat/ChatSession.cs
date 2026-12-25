@@ -23,7 +23,7 @@ public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -38,6 +38,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         public List<string> Noted { get; } = [];
         public Dictionary<string, HashSet<string>> Agreed { get; } = []; // the tools each of them may use for the rest of this chat
         public int Read { get; set; } = saved?.Read ?? 0; // how many of its messages were gone through for notes
+        public List<AddedFile> Files { get; } = [.. saved?.Files ?? []];
         public double Weight { get; set; } = 1; // how many tokens the engine has counted for each one we did
     }
 
@@ -80,6 +81,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public IReadOnlyList<ShownMessage> Messages => _chat.Tree.Shown;
     /// <summary>Asked while an answer was being written. They follow one by one, until an answer fails or is stopped.</summary>
     public IReadOnlyList<string> Waiting => _chat.Waiting;
+    /// <summary>What each question is looked up in.</summary>
+    public IReadOnlyList<AddedFile> Files => _chat.Files;
     public List<SavedChat> Saved { get; private set; } = [];
     public bool Busy => _stop is not null;
     /// <summary>The answer being written. Null when none is.</summary>
@@ -154,6 +157,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
         (_chat, _think, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null, null);
+        shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
         Lost = [];
         brain.Prefer(With?.Model);
         NoteWhileIdle();
@@ -166,9 +170,30 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         if (chat.Id == Id) New();
         Saved.RemoveAll(c => c.Id == chat.Id);
         Changed?.Invoke();
+        foreach (var file in chat.Files ?? []) await shelf.DeleteAsync(file); // first: without the chat nobody would find them any more
         await store.DeleteAsync(chat.Id);
         try { await coaching.ForgetChatAsync(chat.Id); }
         catch (Exception ex) { Error = "The chat is deleted, but not what was marked in it: " + ex.Message; Changed?.Invoke(); }
+    }
+
+    /// <summary>From now on, questions are looked up in this file, too.</summary>
+    /// <param name="chat">The <see cref="Id"/> of the chat that was open when the user added it. Reading a long one takes a while.</param>
+    public async Task AddAsync(TextFile file, string chat)
+    {
+        if (chat != Id) return;
+        _chat.Files.Add(shelf.Add(file));
+        Changed?.Invoke();
+        if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
+    }
+
+    /// <summary>Takes a file out again. What a question has brought from it stays with that question.</summary>
+    public async Task RemoveAsync(AddedFile file)
+    {
+        _chat.Files.Remove(file);
+        Changed?.Invoke();
+        if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
+        try { await shelf.DeleteAsync(file); }
+        catch (Exception ex) { Error = $"{file.Name} could not be deleted from this device: {ex.Message}"; Changed?.Invoke(); }
     }
 
     public void Stop()
@@ -345,9 +370,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         async Task ThereAsync()
         {
             const int Theirs = 600; // what it is told of itself there, about. How much was read says it more exactly for the next question
-            await ShortenAsync(Theirs, model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
+            await FitAsync(() => Task.FromResult(Theirs), model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             var (gist, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
-            await brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, [.. since.SelectMany(m => m.Whole()).Select(m => new Said(m.Role, m.Content))], choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
+            await brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, [.. since.SelectMany(m => m.Whole().Select(w => new Said(w.Role, w.Content, m.Read is { Count: > 0 } ? m.Text : null)))], choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
             {
                 if (line.Thought is { } thinking) OnThought(thinking);
                 if (line.Text is { } piece) OnText(piece);
@@ -378,16 +403,17 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             }
             async Task<string> FirstAsync() => (who?.Told() ?? settings.Choices.Instructions) + (who is null ? "" : await RememberedAsync(who, chat)) + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
-            var first = await FirstAsync();
-            if (await ShortenAsync(Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model))) first = await FirstAsync(); // what was noted from this chat is not in it any more
+            var first = "";
+            await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
             if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             var options = choices.For(model);
             if (group is not null) options.Stops = GroupTalk.Ends(members);
             var gist = chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Gist;
             var heard = Lines(chat, members);
+            var files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
             for (var again = false; ; again = true)
             {
-                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first) : GroupTalk.Told(who!, first, members, group.About, heard, gist);
+                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files);
                 end = await Turn.RunAsync(messages, given,
                     (offered, onCall) => brain.AskAsync(model, messages, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }),
                     async call =>
@@ -409,6 +435,25 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         void Weigh(List<AiChatMessage> read, IReadOnlyList<string>? tools, int counted)
         {
             if (counted > 0) chat.Weight = Math.Clamp((double)counted / (read.Sum(m => Gist.Tokens(m.Content)) + (tools ?? []).Sum(Gist.Tokens)), .3, 3);
+        }
+
+        // Looks the question up in the files, and shortens the chat when it is too long with that. The beginning may have had passages that are missing then, so they are looked up again.
+        async Task FitAsync(Func<Task<int>> first, int context)
+        {
+            await LookUpAsync(Passages.Room(context));
+            if (!await ShortenAsync(await first(), context)) return;
+            var (before, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
+            var others = await first() + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size() - Gist.Tokens(m.FromFiles()));
+            await LookUpAsync(Math.Min(Passages.Room(context), (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
+        }
+
+        async Task LookUpAsync(int room)
+        {
+            var since = chat.Tree.Shown.Skip(chat.Tree.Shown.Count - chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Count).ToList();
+            if (since.FindLast(m => m.Message.Role == "user") is not { } asked || chat.Files.Count == 0 && asked.Message.Read is null) return;
+            var earlier = since.TakeWhile(m => m != asked).ToList();
+            var read = FileRead.For(await shelf.OpenAsync(chat.Files), [asked.Message.Text, .. earlier.Where(m => m.Message.Role == "user").TakeLast(2).Select(m => m.Message.Text)], room, [.. earlier.SelectMany(m => m.Message.Read ?? [])]);
+            chat.Tree.Note(asked.Index, m => m with { Read = read.Count > 0 ? read : null });
         }
 
         // When the chat is too long for this model, it gets the beginning as a few sentences. That is settled with the message up to which it goes, so that the model does not have to read all of it anew
@@ -595,11 +640,15 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         if (_deleted.Contains(open.Id)) return;
         var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group);
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();
-        try { await store.SaveAsync(chat); }
+        try
+        {
+            await shelf.SaveAsync(open.Files);
+            await store.SaveAsync(chat);
+        }
         catch (Exception ex) { Error = "This chat could not be saved on this device: " + ex.Message; Changed?.Invoke(); }
     }
 }

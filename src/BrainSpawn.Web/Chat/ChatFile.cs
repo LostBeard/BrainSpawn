@@ -16,6 +16,7 @@ public static class ChatFile
             text.Append(message.Role == "user" ? "\n## You\n\n" : $"\n## {message.Name ?? "Answer"}\n\n");
             if (message.Thought is { } thought) text.Append($"<details><summary>Thoughts</summary>\n\n{thought.Trim()}\n\n</details>\n\n");
             text.Append(message.Text).Append('\n');
+            foreach (var read in message.Read ?? []) text.Append($"\n*{read.InShort()}*\n");
             if (message.Note is { Length: > 0 } note) text.Append($"\n*{note}*\n");
         }
         return text.ToString();

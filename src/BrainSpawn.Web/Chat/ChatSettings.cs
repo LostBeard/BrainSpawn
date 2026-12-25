@@ -88,8 +88,10 @@ public static class Telling
         return told;
     }
 
-    /// <summary>A message with the tools that were used for it.</summary>
-    public static IEnumerable<AiChatMessage> Whole(this ChatMessage m) => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Text));
+    /// <summary>A message with the tools that were used for it, and with what it brought from files. That stands before the question: a small model answers what it has read last.</summary>
+    public static IEnumerable<AiChatMessage> Whole(this ChatMessage m) => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Read is { Count: > 0 } ? $"{m.FromFiles()}\n\n{m.Text}" : m.Text));
+
+    public static string FromFiles(this ChatMessage m) => string.Join("\n\n", (m.Read ?? []).Select(r => r.Text));
 
     /// <summary>What there is in the place of the beginning, and the messages after that.</summary>
     public static (string? Gist, List<ChatMessage> Since) InShort(this List<ChatMessage> messages) =>

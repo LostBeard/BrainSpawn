@@ -68,7 +68,7 @@ public sealed class Site : IAsyncLifetime
         _app = builder.Build();
         var files = new PhysicalFileProvider(root);
         var types = new FileExtensionContentTypeProvider();
-        types.Mappings[".dat"] = "application/octet-stream";
+        types.Mappings[".dat"] = types.Mappings[".bcmap"] = "application/octet-stream";
         _app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
         _app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types });
         await _app.StartAsync();

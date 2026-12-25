@@ -31,7 +31,7 @@ sealed class LocalHub : IAsyncDisposable
         if (web is not null)
         {
             var types = new FileExtensionContentTypeProvider();
-            types.Mappings[".dat"] = "application/octet-stream";
+            types.Mappings[".dat"] = types.Mappings[".bcmap"] = "application/octet-stream";
             var files = new PhysicalFileProvider(web);
             app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
             app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types });

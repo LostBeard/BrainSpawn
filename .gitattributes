@@ -2,3 +2,5 @@
 # Run by bash, also on Windows
 *.sh text eol=lf
 *.ico binary
+# As they come from npm, byte for byte
+src/BrainSpawn.Web/wwwroot/pdfjs/** -text

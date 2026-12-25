@@ -186,6 +186,28 @@ it. The wording of the task and the order of the sentences were chosen with thes
 The first row counts what is in the notes, the second what the model answers when it is asked for the four. With the opening itself before the question it was 24 of 24. Asked "What have I told you about
 myself?" it answers with hardly any of them, although all are there: such a small model needs a question that says what it wants. Open: the user changes which sentences it gets.
 
+### Files in chats
+
+The user adds a file with the paper clip or drops it on the page, and asks about it. It belongs to the chat from then on, and shows above the message box until it is taken out.
+
+- **Read in the page**, in the desktop app too, and never by the engine's process: a damaged file can harm only the page. PDF goes to Mozilla's pdf.js (Apache-2.0, vendored in `wwwroot/pdfjs`, 1.9 MB and
+  loaded with the first PDF file). DOCX, ODT, ODP and PPTX are ZIP files with XML: the browser unpacks the one part with the text, in pieces, and `OfficeText` takes the text out of it. Plain text of
+  every kind is UTF-8, UTF-16 or, from older programs, Windows-1252. What cannot be read says why: a scan, a password, an Excel file (save it as CSV), a file of Word 2003 and before.
+- **A short file is read as a whole**, once. Of a longer one each question gets the passages that share the most telling words with it (`Passages`, BM25 over passages of about 700 characters, with word
+  beginnings, so that "invoice" finds "invoices"). No other model is needed for that, and it works in every language. The questions before help a little, for "And how much is that?". When nothing fits, as
+  with "What is this about?", it gets the beginning and passages from everywhere.
+- All of it takes a third of what the model can read, and 6,000 tokens at most. What a question got stays with it, word for word, so the engine does not read the chat anew; the next question gets only
+  what is not there yet. When the beginning of the chat is left out (see Long chats), its passages are looked up again if they are needed.
+- **The user sees what it read**: "Read 3 parts of lease.pdf, pages 2, 7 and 8" below the question opens and shows them. A chat saved as a file names them, too.
+- In a group all get the same. An assistant of another device gets the passages with the question, and which words are the user's own: notes are taken only from those.
+- The text of a file is kept in the browser's storage beside the chats, a file each, up to 3 million characters. It goes when it is taken out, and with its chat.
+- An answer that rests on a file is mostly longer than what an assistant learns from (1,024 tokens to begin with), and is left out of a lesson then, as any other long example.
+
+Measured on this plan itself (78 passages, asked in other words than it uses): the passage with the answer is among those for 14 of 16 questions at 4,096 tokens. It misses "How does the app update
+itself?", because the text says Velopack and Setup there. An embedding model would find that; it is a second model in a memory that is small already, so it waits until somebody misses it.
+
+Open: pictures in chats, scanned pages, tables of Excel files, and a folder that several chats share (M6).
+
 ## Tools and MCP
 
 - **MCP client** (new): Streamable HTTP everywhere; stdio servers on the desktop only, since a browser cannot start a process. A web page can also only reach servers that allow

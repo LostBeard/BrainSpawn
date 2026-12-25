@@ -210,6 +210,19 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .composer { padding: 6px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
 .composer:focus-within { border-color: var(--link); }
 .composer textarea, .edit textarea { display: block; width: 100%; max-height: 220px; padding: 10px 14px 4px; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; resize: none; field-sizing: content; }
+.added { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 8px 2px; }
+.added .file { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 12px 0 10px; border-radius: 14px; background: var(--active); font-size: 14px; }
+.added .file:has(button) { padding-right: 2px; }
+.added .file > .icon { flex: none; width: 18px; height: 18px; color: var(--fg-2); }
+.added .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.added .note { flex: none; margin: 0; }
+.added .icon-button { flex: none; width: 36px; height: 36px; color: var(--fg-2); }
+.composer > .note { display: flex; align-items: center; gap: 4px; margin: 0; padding: 8px 6px 2px 14px; }
+.composer > .note .icon-button { flex: none; width: 36px; height: 36px; margin-left: auto; }
+.composer:has(#drop-here) { border-color: var(--link); }
+.composer:has(#add-files:focus-visible) #add-file { outline: 2px solid var(--accent); }
+.from-file { max-width: 85%; margin: 8px 0 0; }
+.from-file .prose { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer textarea::placeholder { color: var(--fg-2); opacity: 1; }
 .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 6px; }
 .picker { min-width: 0; margin-right: auto; }

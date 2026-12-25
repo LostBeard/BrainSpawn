@@ -155,7 +155,7 @@ public sealed class AppServer : IAsyncDisposable
         app.MapGet("/index.html", Index);
 
         var types = new FileExtensionContentTypeProvider();
-        types.Mappings[".dat"] = "application/octet-stream";
+        types.Mappings[".dat"] = types.Mappings[".bcmap"] = "application/octet-stream";
         app.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = new PhysicalFileProvider(web),
