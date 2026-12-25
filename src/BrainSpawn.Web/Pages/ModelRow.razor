@@ -5,7 +5,7 @@
     <span>
         <strong>@(Short ? Quantization : Model.Title)@if (Tip is not null) { <span class="tag">@Tip</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
-        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>.</span> }
+        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
         <span class="note">@Facts</span>
         @if (Running is { } load)
         {

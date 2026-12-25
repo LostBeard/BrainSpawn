@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrainSpawn.TestTools;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
 
@@ -299,6 +300,244 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         Assert.Equal(("4", "704x480"), (await page.Locator("#create-seconds").InputValueAsync(), await page.Locator("#create-size").InputValueAsync()));
         await app.ShotAsync($"create-video{(phone ? "-phone" : "")}");
+        app.AssertClean();
+    }
+
+    /// <summary>Two 3D objects that were made before: each is shown when it is asked for, one at a time, and turned with the mouse and the keys.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_3D_object_is_turned_saved_and_deleted(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "library", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        var page = app.Page;
+        await Assertions.Expect(page.Locator("#nothing-yet")).ToBeVisibleAsync();
+        string[] ids = [.. Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString("N"))];
+        var globe = Globe.File();
+        foreach (var (at, file, about) in new[]
+        {
+            (0, "", JsonSerializer.Serialize(new { id = ids[0], kind = "given", prompt = "A beach ball", model = "", at = DateTimeOffset.Now.AddMinutes(-9), width = 320, height = 240, fileName = $"A beach ball {ids[0][..6]}.png", bytes = 4_321 })),
+            (1, Convert.ToBase64String(globe), JsonSerializer.Serialize(new { id = ids[1], kind = "object", prompt = "A beach ball", model = "trellis2", at = DateTimeOffset.Now.AddMinutes(-5), seed = 7, from = ids[0], fileName = $"A beach ball {ids[1][..6]}.glb", bytes = globe.Length })),
+            (2, Convert.ToBase64String(globe), JsonSerializer.Serialize(new { id = ids[2], kind = "object", prompt = "Another ball", model = "trellis2", at = DateTimeOffset.Now.AddMinutes(-2), seed = 8, from = Guid.NewGuid().ToString("N"), fileName = $"Another ball {ids[2][..6]}.glb", bytes = globe.Length })),
+        })
+            await page.EvaluateAsync("""
+                async ([id, about, text]) => {
+                    let content = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+                    if (!text) {
+                        const canvas = new OffscreenCanvas(320, 240), paint = canvas.getContext('2d');
+                        paint.fillStyle = '#9ccbe8'; paint.fillRect(0, 0, 320, 240);
+                        paint.fillStyle = '#c8282d'; paint.beginPath(); paint.arc(160, 120, 80, 0, 7); paint.fill();
+                        content = await canvas.convertToBlob();
+                        about = about.replace('4321', content.size);
+                    }
+                    const root = await navigator.storage.getDirectory();
+                    for (const [folder, file, what] of [['made', id + '.json', about], ['made-files', JSON.parse(about).fileName, content]]) {
+                        const stream = await (await (await root.getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true })).createWritable();
+                        await stream.write(what);
+                        await stream.close();
+                    }
+                }
+                """, new[] { ids[at], about, file });
+        await app.ReloadAsync();
+        var (first, second) = (page.Locator($"[data-made='{ids[1]}']"), page.Locator($"[data-made='{ids[2]}']"));
+        await Assertions.Expect(first.Locator(".made-foot .note")).ToContainTextAsync("TRELLIS.2, seed 7, ");
+        await Assertions.Expect(first.Locator(".look img")).ToHaveCountAsync(1); // the picture it was made from
+        await Assertions.Expect(second.Locator(".look img")).ToHaveCountAsync(0); // which this one has lost
+        await Assertions.Expect(second.GetByLabel("Make another one from its picture")).ToHaveCountAsync(0);
+        Assert.False(await page.EvaluateAsync<bool>("performance.getEntriesByType('resource').some(r => r.name.includes('three.module'))"), "three.js is loaded before anybody needs it.");
+        await app.ShotAsync($"library-objects{(phone ? "-phone" : "")}");
+
+        await first.GetByLabel("Look at it from all sides").ClickAsync();
+        var view = first.Locator(".turning");
+        await Assertions.Expect(view).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 30_000 });
+        await Assertions.Expect(view).ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
+        var canvas = view.Locator("canvas");
+        await canvas.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowUp"); // from now on it moves only when it is moved
+        var before = await StillAsync();
+        await app.ShotAsync($"library-object-open{(phone ? "-phone" : "")}");
+        Assert.True(await EdgesAreEmptyAsync(before), "It is cut off at the sides.");
+        await page.Keyboard.PressAsync("ArrowRight");
+        var turned = await StillAsync();
+        var colours = await ColoursAsync(before);
+        Assert.True(colours >= 3, $"There are {colours} colours in it, and not the stripes of the ball.");
+        Assert.NotEqual(before, turned);
+        var box = (await canvas.BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(box.X + box.Width / 2 + 90, box.Y + box.Height / 2, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+        var dragged = await StillAsync();
+        Assert.NotEqual(turned, dragged);
+        await page.Mouse.MoveAsync(box.X + 20, box.Y + 20); // without a button held, nothing happens
+        Assert.Equal(dragged, await StillAsync());
+        var scrolled = await page.EvaluateAsync<double>("document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((sum, e) => sum + e.scrollTop, 0)");
+        await page.Mouse.WheelAsync(0, -300);
+        var near = await StillAsync();
+        Assert.NotEqual(dragged, near);
+        Assert.Equal(scrolled, await page.EvaluateAsync<double>("document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((sum, e) => sum + e.scrollTop, 0)")); // the page stays where it is
+        await view.GetByLabel("Farther away").ClickAsync();
+        Assert.NotEqual(near, await StillAsync());
+
+        await second.GetByLabel("Look at it from all sides").ClickAsync();
+        await Assertions.Expect(second.Locator(".turning")).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("canvas")).ToHaveCountAsync(1);
+        await second.GetByLabel("Close the 3D object").ClickAsync();
+        await Assertions.Expect(page.Locator("canvas")).ToHaveCountAsync(0);
+
+        var download = await page.RunAndWaitForDownloadAsync(() => first.GetByLabel("Save as a file").ClickAsync());
+        Assert.Equal($"A beach ball {ids[1][..6]}.glb", download.SuggestedFilename);
+        Assert.Equal(globe, await File.ReadAllBytesAsync(await download.PathAsync()));
+
+        await first.GetByLabel("Make another one from its picture").ClickAsync();
+        await Assertions.Expect(page.Locator("#make-object")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Assertions.Expect(page.Locator("#create-from .source img")).ToHaveAttributeAsync("alt", "A beach ball");
+        await Assertions.Expect(page.Locator("#create-bring")).ToHaveCountAsync(0); // one is enough
+        await app.ShotAsync($"create-object{(phone ? "-phone" : "")}");
+
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await first.GetByLabel("Look at it from all sides").ClickAsync();
+        await first.GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(2);
+        Assert.DoesNotContain(ids[1][..6], await FilesAsync(page));
+        app.AssertClean();
+
+        // What the canvas shows, when it has shown the same twice.
+        async Task<byte[]> StillAsync()
+        {
+            byte[] last = [];
+            for (var i = 0; i < 40; i++)
+            {
+                await Task.Delay(100);
+                var now = await canvas.ScreenshotAsync();
+                if (now.AsSpan().SequenceEqual(last)) return now;
+                last = now;
+            }
+            throw new TimeoutException("It does not come to rest.");
+        }
+
+        // Halfway down, its shadow aside, there is only the background at the left and at the right.
+        Task<bool> EdgesAreEmptyAsync(byte[] png) => page.EvaluateAsync<bool>("""
+            async text => {
+                const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + text)).blob()), canvas = new OffscreenCanvas(image.width, image.height), paint = canvas.getContext('2d', { willReadFrequently: true });
+                paint.drawImage(image, 0, 0);
+                const at = (x, y) => [...paint.getImageData(Math.round(x * image.width), Math.round(y * image.height), 1, 1).data].slice(0, 3), empty = at(.5, .02);
+                return [.02, .98].every(x => [.3, .4, .5].every(y => at(x, y).every((v, i) => Math.abs(v - empty[i]) < 6)));
+            }
+            """, Convert.ToBase64String(png));
+
+        // Strong ones, of which there are at least some.
+        Task<int> ColoursAsync(byte[] png) => page.EvaluateAsync<int>("""
+            async text => {
+                const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + text)).blob()), canvas = new OffscreenCanvas(image.width, image.height), paint = canvas.getContext('2d'), found = {};
+                paint.drawImage(image, 0, 0);
+                const dots = paint.getImageData(0, 0, image.width, image.height).data;
+                for (let i = 0; i < dots.length; i += 4) {
+                    const [r, g, b] = dots.slice(i, i + 3), most = Math.max(r, g, b), least = Math.min(r, g, b);
+                    if (most - least < 70) continue;
+                    const hue = r === most ? (g - b) / (most - least) : g === most ? 2 + (b - r) / (most - least) : 4 + (r - g) / (most - least), name = Math.round(hue + 6) % 6;
+                    found[name] = (found[name] || 0) + 1;
+                }
+                return Object.values(found).filter(n => n > 200).length;
+            }
+            """, Convert.ToBase64String(png));
+    }
+
+    /// <summary>Before its 11 GB are downloaded, everyone can read both licences.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_a_3D_object_needs_is_said_before(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "create", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        var page = app.Page;
+        await page.Locator("#make-object").ClickAsync();
+        var row = page.Locator("#create-needs .switch");
+        await Assertions.Expect(row).ToContainTextAsync("11.2 GB");
+        await Assertions.Expect(row).ToContainTextAsync("may not be used commercially");
+        await Assertions.Expect(row.GetByText("read the licence")).ToHaveAttributeAsync("href", new Regex("^https://bria.ai/"));
+        await Assertions.Expect(row.GetByText("the other one")).ToHaveAttributeAsync("href", new Regex("^https://ai.meta.com/.*dinov3"));
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await app.ShotAsync($"create-object-needs{(phone ? "-phone" : "")}");
+        app.AssertClean();
+    }
+
+    /// <summary>With the real model on a real chip: a mushroom on a table becomes a 3D object, and with the same seed the same one again.</summary>
+    [RealChipFact]
+    public async Task A_3D_object_is_made_in_the_browser()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var (page, clock) = (app.Page, System.Diagnostics.Stopwatch.StartNew());
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-object").ClickAsync();
+        await page.Locator("#create-needs").GetByText("Download", new() { Exact = true }).ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelector('#create-needs') === null || document.querySelector('#create-needs [role=alert]') !== null", 1500);
+        Assert.Equal("", string.Join(' ', await page.Locator("#create-needs [role=alert]").AllInnerTextsAsync()));
+        output.WriteLine($"here after {clock.Elapsed.TotalSeconds:0} s");
+        var mushroom = Convert.FromBase64String(await page.EvaluateAsync<string>("""
+            async () => {
+                const canvas = new OffscreenCanvas(768, 768), paint = canvas.getContext('2d'), blend = (from, to, stops) => { const g = paint.createRadialGradient(...from, ...to); stops.forEach(([at, colour]) => g.addColorStop(at, colour)); return g; };
+                const oval = (x, y, w, h, fill, from = 0, to = 7) => { paint.fillStyle = fill; paint.beginPath(); paint.ellipse(x, y, w, h, 0, from, to); paint.fill(); };
+                paint.fillStyle = '#cfd4d8'; paint.fillRect(0, 0, 768, 768);
+                oval(420, 640, 190, 36, blend([420, 640, 20], [420, 640, 190], [[0, '#8f959a'], [1, '#cfd4d8']]));
+                const stem = paint.createLinearGradient(310, 0, 460, 0); stem.addColorStop(0, '#fbf5e6'); stem.addColorStop(.5, '#eadfc4'); stem.addColorStop(1, '#a8966f');
+                paint.fillStyle = stem; paint.beginPath(); paint.moveTo(325, 390); paint.quadraticCurveTo(345, 540, 305, 630); paint.quadraticCurveTo(384, 668, 463, 630); paint.quadraticCurveTo(423, 540, 443, 390); paint.fill();
+                oval(384, 395, 225, 48, blend([384, 385, 30], [384, 395, 225], [[0, '#7d6a4a'], [1, '#e6d8b8']]));
+                paint.fillStyle = blend([310, 215, 20], [384, 330, 270], [[0, '#ff7a5c'], [.35, '#d92b20'], [1, '#6e0f10']]);
+                paint.beginPath(); paint.moveTo(155, 392); paint.bezierCurveTo(165, 80, 603, 80, 613, 392); paint.quadraticCurveTo(384, 440, 155, 392); paint.fill();
+                for (const [x, y, w, h] of [[300, 230, 34, 26], [430, 205, 30, 20], [380, 310, 40, 30], [240, 330, 26, 28], [510, 300, 28, 30], [470, 375, 24, 14], [320, 385, 22, 12]]) oval(x, y, w, h, '#f4ece0');
+                const file = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+                let text = '';
+                for (let at = 0; at < file.length; at += 30000) text += String.fromCharCode(...file.subarray(at, at + 30000));
+                return btoa(text);
+            }
+            """));
+        for (var i = 1; i <= 2; i++)
+        {
+            await page.EvaluateAsync("location.hash = '#/create'");
+            if (i == 1) await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "A mushroom.png", MimeType = "image/png", Buffer = mushroom });
+            else await page.Locator("[data-kind=object]").GetByLabel("Make another one from its picture").ClickAsync();
+            await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
+            await page.GetByText("The same object again").ClickAsync();
+            await page.Locator("#create-seed").FillAsync("7");
+            clock.Restart();
+            await page.Locator("#create-start").ClickAsync();
+            await page.EvaluateAsync("location.hash = '#/library'");
+            string last = "";
+            for (var done = false; !done && clock.Elapsed.TotalSeconds < 1500; await Task.Delay(1000))
+            {
+                var now = await page.EvaluateAsync<string>("document.querySelector('#making [role=status], #making [role=alert]')?.textContent.replace(/, about.*/, '') ?? ''");
+                if (now != last) output.WriteLine($"  {clock.Elapsed.TotalSeconds,5:0} s {last = now}");
+                done = await page.EvaluateAsync<bool>($"document.querySelectorAll('.made[data-kind=object]').length === {i} && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null");
+            }
+            Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
+            output.WriteLine($"object {i} after {clock.Elapsed.TotalSeconds:0} s");
+        }
+        var cards = page.Locator(".made[data-kind=object]");
+        await app.ShotAsync("library-mushrooms");
+        await cards.First.GetByLabel("Look at it from all sides").ClickAsync();
+        var view = cards.First.Locator(".turning");
+        await Assertions.Expect(view).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 60_000 });
+        output.WriteLine($"{await view.GetAttributeAsync("data-triangles")} triangles; {await cards.First.Locator(".made-foot .note").InnerTextAsync()}");
+        await Task.Delay(500);
+        await app.ShotAsync("library-mushroom-front");
+        await view.Locator("canvas").FocusAsync();
+        for (var i = 0; i < 21; i++) await page.Keyboard.PressAsync("ArrowRight"); // half a turn
+        await Task.Delay(500);
+        await app.ShotAsync("library-mushroom-back");
+        List<byte[]> files = [];
+        foreach (var card in new[] { cards.Last, cards.First })
+        {
+            var download = await page.RunAndWaitForDownloadAsync(() => card.GetByLabel("Save as a file").ClickAsync());
+            using var copy = new MemoryStream();
+            await using (var stream = await download.CreateReadStreamAsync()) await stream.CopyToAsync(copy);
+            files.Add(copy.ToArray());
+        }
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await File.WriteAllBytesAsync(Path.Combine(folder, "mushroom.glb"), files[0]);
+        output.WriteLine($"{files[0].Length:N0} and {files[1].Length:N0} bytes, {(files[0].AsSpan().SequenceEqual(files[1]) ? "the same" : "not the same")}");
+        Assert.Equal("glTF"u8.ToArray(), files[0][..4]);
+        Assert.InRange(int.Parse((await view.GetAttributeAsync("data-triangles"))!), 10_000, 165_000);
+        Assert.Equal(files[0], files[1]);
         app.AssertClean();
     }
 

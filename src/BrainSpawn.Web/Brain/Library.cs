@@ -54,6 +54,18 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     /// <summary>The device that makes the video, by its id. Null: this one, if it can.</summary>
     public string? Camera { get; set; }
 
+    /// <summary>The device that makes the 3D object, likewise.</summary>
+    public string? Sculptor { get; set; }
+
+    /// <summary>The 3D object that can be turned now, by its id. It is one at a time: browsers draw only a few such things at once.</summary>
+    public string? Turning { get; private set; }
+
+    public void Turn(string? id)
+    {
+        Turning = id;
+        Changed?.Invoke();
+    }
+
     /// <summary>The ids of the pictures it is to be made from.</summary>
     public List<string> From { get; } = [];
     public List<Creation> Sources => [.. From.Select(id => Made?.Find(c => c.Id == id)).OfType<Creation>()];
@@ -62,7 +74,8 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public void Show(string kind)
     {
         Kind = kind;
-        if (kind == Creation.Video && From.Count > Creation.MostEnds) From.RemoveRange(0, From.Count - Creation.MostEnds);
+        var most = kind switch { Creation.Video => Creation.MostEnds, Creation.Object => 1, _ => Creation.MostSources };
+        if (From.Count > most) From.RemoveRange(0, From.Count - most);
     }
 
     /// <summary>Puts a picture of the user's into the library, and among those the next one is made from.</summary>
@@ -94,11 +107,10 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
         Changed?.Invoke();
     }
 
-    /// <summary>The next picture or video is made from this picture.</summary>
+    /// <summary>The next picture, video or object is made from this picture.</summary>
     public void Take(Creation picture, string kind)
     {
         if (!From.Contains(picture.Id)) From.Add(picture.Id);
-        if (From.Count > Creation.MostSources) From.RemoveAt(0);
         Show(kind);
         (Size, VideoSize) = (null, null); // like it
         Changed?.Invoke();
@@ -111,8 +123,9 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
         if (made.Kind == Creation.Speech) (Text, Voice, Speaker) = (made.Prompt, made.IsInOwnVoice ? made.From : made.Voice, made.On);
         else
         {
-            (Words, Seed) = (made.Prompt, "");
+            (Words, Seed) = (made.Kind == Creation.Object ? Words : made.Prompt, "");
             if (made.Kind == Creation.Video) (Seconds, VideoSize, Camera) = ((int)Math.Round(made.Seconds), $"{made.Width}x{made.Height}", made.On);
+            else if (made.Kind == Creation.Object) Sculptor = made.On;
             else (Painter, Size) = (ModelInfo.NameAt(made.Model, made.On), $"{made.Width}x{made.Height}");
             From.Clear();
             From.AddRange(made.Sources().Where(id => Made?.Exists(c => c.Id == id) == true));

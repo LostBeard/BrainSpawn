@@ -18,7 +18,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     {
         /// <summary>Why it cannot say what it offers.</summary>
         public string? Broken;
-        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "kokoro-82m", "zipvoice-distill"]));
+        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "trellis2", "kokoro-82m", "zipvoice-distill"]));
         public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop) => throw new NotSupportedException();
         public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
         public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
@@ -78,7 +78,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await using var laptop = new Device("The laptop", hub);
         await LetInAsync(pc, laptop);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
-        Assert.Equal(["flux2-klein", "ltx-video", "kokoro-82m", "zipvoice-distill"], laptop.Sees(pc)!.Offer!.Makes!);
+        Assert.Equal(["flux2-klein", "ltx-video", "trellis2", "kokoro-82m", "zipvoice-distill"], laptop.Sees(pc)!.Offer!.Makes!);
         Assert.Empty(pc.Sees(laptop)!.Offer!.Makes!); // no model is on it
 
         await using var workshop = WorkshopOf(laptop);
@@ -231,6 +231,12 @@ public sealed partial class HiveTests(ITestOutputHelper output)
                 await write(new Bytes(film));
                 return new(wish with { Seed = 99 });
             }
+            if (wish.Kind == Creation.Object)
+            {
+                Assert.Equal([0x89, 0x50, 0x4E, 0x47], ((Bytes)Assert.Single(sources)).Data[..4]);
+                await write(new Bytes(Globe.File()));
+                return new(wish with { Seed = 5 });
+            }
             if (wish.Kind == Creation.Picture)
             {
                 var pixels = new byte[4 * wish.Width * wish.Height];
@@ -304,6 +310,19 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Equal(("704x480", "1"), (await page.Locator("#create-size").InputValueAsync(), await page.Locator("#create-seconds").InputValueAsync()));
         await Expect("#create-from .source").ToHaveCountAsync(1);
 
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await page.Locator(".made[data-kind=picture] [aria-label='Make a 3D object of it']").ClickAsync();
+        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The object is kept on this device.");
+        await Expect("#create-from .source").ToHaveCountAsync(1); // one of the two that were chosen
+        await page.Locator("#create-start").ClickAsync();
+        go.Release();
+        await Expect(".made[data-kind=object] .note").ToHaveTextAsync(new Regex("^TRELLIS.2, seed 5, made by The PC, "), new() { Timeout = slow });
+        await page.Locator(".made[data-kind=object] [aria-label='Look at it from all sides']").ClickAsync();
+        await Expect(".turning").ToHaveAttributeAsync("data-state", "shown", new() { Timeout = slow });
+        await Expect(".turning").ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
+        await ShotAsync("create-object-elsewhere-window");
+        await page.Locator("[aria-label='Close the 3D object']").ClickAsync();
+
         await page.Locator("#make-speech").ClickAsync();
         await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device.");
         await Expect("#create-speaker").ToHaveCountAsync(0); // there is nothing to choose
@@ -331,7 +350,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await pc.Hive.StopAsync(); // without it there is nothing to make anything with
         await Expect("#create-where").ToHaveCountAsync(0, new() { Timeout = slow });
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
-        await Expect(".made[data-kind=video] .note").ToContainTextAsync("made by The PC"); // what it has made stays
+        await Expect(".made[data-kind=object] .note").ToContainTextAsync("made by The PC"); // what it has made stays
         lock (said) Assert.DoesNotContain(said, line => line.StartsWith("error"));
 
         async Task ShotAsync(string name)

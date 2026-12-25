@@ -4,8 +4,8 @@ using SpawnDev.AI.Server;
 namespace BrainSpawn.Brain;
 
 /// <summary>Something a model makes for the user. In the library it is kept with all that is needed to make it again.</summary>
-/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, <see cref="Video"/>, or what nothing here has made: <see cref="Given"/>, a picture, and <see cref="Recording"/>, a person's voice.</param>
-/// <param name="Prompt">What the user has written. Of a recording: what is said in it, word for word.</param>
+/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, <see cref="Video"/>, <see cref="Object"/>, or what nothing here has made: <see cref="Given"/>, a picture, and <see cref="Recording"/>, a person's voice.</param>
+/// <param name="Prompt">What the user has written. Of a recording: what is said in it, word for word. Of an object: the words of its picture.</param>
 /// <param name="Model">The name of the model.</param>
 /// <param name="At">When it was made, or asked for.</param>
 /// <param name="Voice">Of speech: the id of a <see cref="NaturalVoice"/>. Of a recording, and of speech with the voice that was recorded: the name of the person.</param>
@@ -19,7 +19,7 @@ namespace BrainSpawn.Brain;
 /// <param name="Words">Of speech with the voice of a recording: what is said in that, word for word. The model needs both.</param>
 public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null)
 {
-    public const string Speech = "speech", Picture = "picture", Video = "video", Given = "given", Recording = "recording";
+    public const string Speech = "speech", Picture = "picture", Video = "video", Object = "object", Given = "given", Recording = "recording";
 
     /// <summary>Of the pictures that one can be made from. The models take more, but each costs time and memory.</summary>
     public const int MostSources = 4;
@@ -74,6 +74,10 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public static Creation Film(string description, int width, int height, double seconds, int? seed = null)
         => new(Guid.NewGuid().ToString("N"), Video, description.Trim(), ModelCatalogue.ForVideo.Name, DateTimeOffset.Now, Seconds: LengthOf(ModelCatalogue.Filming.FramesFor(seconds)), Width: width, Height: height, Seed: seed);
 
+    /// <summary>A 3D object of what is in a picture, of <see cref="ModelCatalogue.ForObjects"/>.</summary>
+    public static Creation Shape(Creation picture, int? seed = null)
+        => new(Guid.NewGuid().ToString("N"), Object, picture.Prompt[..Math.Min(picture.Prompt.Length, LongestDescription)], ModelCatalogue.ForObjects.Name, DateTimeOffset.Now, Seed: seed, From: picture.Id);
+
     static double LengthOf(int frames) => (double)frames / ModelCatalogue.Filming.FrameRate;
 
     /// <summary>A picture that the user has brought.</summary>
@@ -105,6 +109,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
                 && read.Sources() is var sources && sources.Count <= Math.Min(MostSources, painter.MaxReferences) && sources.All(Assistant.IsId),
             Video => read.Prompt.Length <= LongestDescription && read.Model == ModelCatalogue.ForVideo.Name && ModelCatalogue.Filming.WrongSize(read.Width, read.Height) is null
                 && read.Seconds == LengthOf(ModelCatalogue.Filming.FramesFor(read.Seconds)) && read.Sources() is var ends && ends.Count <= MostEnds && ends.All(Assistant.IsId),
+            Object => read.Prompt.Length <= LongestDescription && read.Model == ModelCatalogue.ForObjects.Name && read.Sources() is [var picture] && Assistant.IsId(picture),
             Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
@@ -118,13 +123,14 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public static Creation Wish(Creation asked) => Checked(asked) is { IsBrought: false } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
         : throw new ArgumentException("That is nothing that can be made here.");
 
-    string Ending => Kind switch { Speech or Recording => ".wav", Video => VideoFile.Ending, _ => ".png" };
+    string Ending => Kind switch { Speech or Recording => ".wav", Video => VideoFile.Ending, Object => ".glb", _ => ".png" };
 
     /// <summary>More than its file can have, in bytes: a picture or a video that could not be made smaller, or a second of sound for each letter.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long LargestFile => (1 << 20) + Kind switch
     {
         Picture => 5L * Width * Height,
         Video => 3L * Width * Height * Frames / 2, // a byte for the light of each pixel, and two of colour for four of them
+        Object => 64L << 20, // 150,000 triangles take about 16 MB, and its two textures 32 MB if they could not be made smaller
         _ => 4L * NaturalVoice.Rate * Prompt.Length,
     };
 
@@ -134,12 +140,12 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
     /// <summary>What a browser has to know about its file.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind switch { Speech or Recording => "audio/wav", Video => VideoFile.MediaType, _ => "image/png" };
+    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind switch { Speech or Recording => "audio/wav", Video => VideoFile.MediaType, Object => "model/gltf-binary", _ => "image/png" };
 
     /// <summary>How much there is to do, as <see cref="JobState.Total"/> counts it.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind switch { Picture => (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1, Video => FilmSteps + 2, _ => Prompt.Length };
+    [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind switch { Picture => (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1, Video => FilmSteps + 2, Object => ShapeSteps, _ => Prompt.Length };
 
-    const int FilmSteps = 7;
+    const int FilmSteps = 7, ShapeSteps = 6;
 
     /// <summary>The picture as the engine wants to be asked for it.</summary>
     /// <param name="sources">Those of <see cref="Sources"/>.</param>
@@ -167,13 +173,25 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         }),
     };
 
+    /// <summary>The 3D object as the engine wants to be asked for it.</summary>
+    /// <param name="picture">That of <see cref="Sources"/>.</param>
+    public AiMeshRequest ToShape(JobReport report, AiImageInput picture) => new(picture)
+    {
+        Model = Model, Seed = Seed,
+        Progress = stage => report((int)stage, ShapeSteps, stage switch
+        {
+            AiMeshStage.CuttingOut => "Finding it in the picture", AiMeshStage.Looking => "Looking at it", AiMeshStage.Roughing => "Making the rough shape", AiMeshStage.Shaping => "Making the surface",
+            AiMeshStage.Colouring => "Colouring it", _ => "Making the file",
+        }),
+    };
+
     /// <summary>The name for its file: the first words, so that people find it, and a piece of the id, so that no two are the same.</summary>
     public string NameOfFile()
     {
         var text = Kind == Recording ? $"Voice of {Voice}" : Prompt;
         var words = string.Join(' ', string.Concat(text.Take(60).Select(c => char.IsLetterOrDigit(c) ? c : c is '\'' or '-' ? c : ' ')).Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (text.Length > 60 && words.LastIndexOf(' ') is > 20 and var end) words = words[..end]; // no half word
-        return $"{(words.Length > 0 ? words : Kind switch { Speech or Recording => "Speech", Video => "Video", _ => "Picture" })} {Id[..6]}{Ending}";
+        return $"{(words.Length > 0 ? words : Kind switch { Speech or Recording => "Speech", Video => "Video", Object => "Object", _ => "Picture" })} {Id[..6]}{Ending}";
     }
 }
 

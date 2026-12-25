@@ -39,6 +39,7 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
         {
             Creation.Picture => DrawAsync(wish, sources, write, report, stop),
             Creation.Video => FilmAsync(wish, sources, write, report, stop),
+            Creation.Object => ShapeAsync(wish, sources, write, report, stop),
             _ => SayAsync(wish, sources, write, report, stop),
         };
 
@@ -55,6 +56,13 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
     {
         var made = await brain.FilmAsync(wish.ToFilm(report, Pictures(sources)), stop);
         await write(new Bytes(made.File.Bytes));
+        return new(wish with { Seed = made.Seed });
+    }
+
+    async Task<Made> ShapeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    {
+        var made = await brain.ShapeAsync(wish.ToShape(report, Pictures(sources)[0]), stop);
+        await write(new Bytes(made.Glb));
         return new(wish with { Seed = made.Seed });
     }
 

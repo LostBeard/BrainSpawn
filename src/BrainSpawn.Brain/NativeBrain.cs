@@ -45,7 +45,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The chips of this computer. Whoever needs one takes it from here: an NVIDIA driver may not show itself a second time in the same process.</summary>
     public static Context OfThisComputer => Devices.Value;
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -53,6 +53,7 @@ public sealed class NativeBrain : IAsyncDisposable
             Mouth.Dispose();
             Hand.Dispose();
             Camera.Dispose();
+            Chisel.Dispose();
             await Registry.DisposeAsync();
             await Residency.DisposeAsync();
         }
@@ -105,7 +106,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
@@ -375,6 +376,23 @@ public sealed class NativeBrain : IAsyncDisposable
         }
     }
 
+    /// <summary>Makes a 3D object with <see cref="ModelCatalogue.ForObjects"/>, which has to be on the disk.</summary>
+    /// <exception cref="ArgumentException">Nothing can be made of this picture. The message says why.</exception>
+    public async Task<AiGeneratedMesh> ShapeAsync(AiMeshRequest request, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        await NeedAsync(ModelCatalogue.ForObjects, both.Token);
+        AiGeneratedMesh? made = null;
+        await UseAsync(engine => InWordsAsync(ShapeAsync(engine), null, ModelCatalogue.ForObjects));
+        return made!;
+
+        async Task<bool> ShapeAsync(Engine engine)
+        {
+            made = await engine.Chisel.GenerateAsync(request, both.Token);
+            return true;
+        }
+    }
+
     /// <summary>The best of <see cref="ModelCatalogue.Painters"/> that are on the disk and fit the chip. Null: there is none.</summary>
     /// <param name="sources">How many pictures it has to make one from.</param>
     public async Task<ModelInfo?> PainterAsync(int sources = 0, CancellationToken stop = default)
@@ -460,7 +478,8 @@ public sealed class NativeBrain : IAsyncDisposable
                 .. engine.Mouth.IsBuiltInLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>(),
                 .. engine.Mouth.IsRecordedLoaded ? [new LoadedModel(ModelCatalogue.ForOwnVoices.Name, AiVoiceEngine.ZipVoiceNeededBytes, 0)] : Array.Empty<LoadedModel>(),
                 .. engine.Hand.IsLoaded ? [new LoadedModel(engine.Hand.LoadingModel, engine.Hand.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
-                .. engine.Camera.IsLoaded ? [new LoadedModel(ModelCatalogue.ForVideo.Name, engine.Camera.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
+                .. engine.Camera.IsLoaded ? [new LoadedModel(ModelCatalogue.ForVideo.Name, engine.Camera.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Chisel.IsLoaded ? [new LoadedModel(ModelCatalogue.ForObjects.Name, engine.Chisel.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
         finally { _starting.Release(); }
     }
@@ -488,6 +507,7 @@ public sealed class NativeBrain : IAsyncDisposable
             await engine.Mouth.EvictAsync();
             await engine.Hand.EvictAsync();
             await engine.Camera.EvictAsync();
+            await engine.Chisel.EvictAsync();
             return true;
         }
         finally { _starting.Release(); }
@@ -558,8 +578,11 @@ public sealed class NativeBrain : IAsyncDisposable
         var camera = new AiVideoEngine(_source, accelerator, new VideoFile());
         residency.Register("video", () => camera.IsLoaded, () => camera.NeededBytes, async () => { await camera.EvictAsync(); return true; });
         camera.EvictOtherKind = () => residency.EnsureRoomForAsync("video");
+        var chisel = new AiMeshEngine(_source, accelerator);
+        residency.Register("object", () => chisel.IsLoaded, () => chisel.NeededBytes, async () => { await chisel.EvictAsync(); return true; });
+        chisel.EvictOtherKind = () => residency.EnsureRoomForAsync("object");
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera,
+        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
     }
@@ -577,7 +600,7 @@ public sealed class NativeBrain : IAsyncDisposable
         await _downloads.StopAsync(model.Name);
         if (_engine is { } running)
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
-                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : running.Registry.EvictAsync());
+                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : model == ModelCatalogue.ForObjects ? running.Chisel.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
         if (ModelCatalogue.Known(model.Name) is null)
         {

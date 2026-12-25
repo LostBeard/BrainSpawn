@@ -185,6 +185,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return (made.File.Outside!, made.Seed);
     }
 
+    /// <summary>Makes a 3D object with a model that has to be here. Its file stays outside .NET.</summary>
+    /// <param name="picture">The pixels of what it is made from. They are handed over.</param>
+    public async Task<(ArrayBuffer File, int Seed)> ShapeAsync(AiMeshRequest request, ArrayBuffer picture, CancellationToken stop)
+    {
+        var made = await worker.MakeMeshAsync(request, picture, stop);
+        return (made.Glb, made.Seed);
+    }
+
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {
         var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(f.Repo, f.File))).ToList();

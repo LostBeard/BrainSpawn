@@ -38,7 +38,7 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
         finally { await engine.ForgetVoiceAsync(voice); }
     }
 
-    /// <summary>A picture or a video.</summary>
+    /// <summary>A picture, a video or an object.</summary>
     async Task<Made> ShowAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var files = new List<Blob>();
@@ -53,7 +53,7 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
             }
             var (pixels, sizes) = files.Count > 0 ? await PictureFile.PixelsAsync(files) : (null, []);
             List<AiImageInput> given = [.. sizes.Select(s => new AiImageInput(s.Width, s.Height, []))];
-            var (piece, seed) = wish.Kind == Creation.Video ? await FilmAsync() : await DrawAsync();
+            var (piece, seed) = wish.Kind switch { Creation.Video => await FilmAsync(), Creation.Object => await ShapeAsync(), _ => await DrawAsync() };
             using (piece)
             {
                 stop.ThrowIfCancellationRequested();
@@ -65,6 +65,12 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
             {
                 var (picture, seed) = await engine.DrawAsync(wish.ToDraw(report, given), pixels, stop);
                 return (new BlobPiece(picture), seed);
+            }
+
+            async Task<(IPiece, int)> ShapeAsync()
+            {
+                var (file, seed) = await engine.ShapeAsync(wish.ToShape(report, given[0]), pixels!, stop);
+                using (file) return (new ArrayPiece(new Uint8Array(file)), seed);
             }
 
             async Task<(IPiece, int)> FilmAsync()

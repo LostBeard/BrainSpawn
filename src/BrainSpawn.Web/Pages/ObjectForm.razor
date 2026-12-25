@@ -1,0 +1,67 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+
+@if (Brain.Looked && Sculptor is null && Brain.StateOf(ModelCatalogue.ForObjects) is null) { <p class="note" id="create-not-here">3D objects need a graphics chip that can compute, and this device has none.</p> }
+else if (Brain.Looked && Sculptor is null)
+{
+    <p>@(Brain.StateOf(ModelCatalogue.ForObjects) is { TooLarge: true } ? "This device is too small for the model that makes 3D objects:" : "First, the model that makes 3D objects has to be on this device:")</p>
+    <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForObjects" Here /></div>
+}
+<form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    <SourcePicker Label="A picture of one thing" Most="1" />
+    <span class="note">The whole thing should be in the picture, seen a little from above and from one side, with nothing in front of it. What is around it is cut away. What the picture does not show, like the back, is made up.</span>
+    @if (Sculptors.Count > 1)
+    {
+        <div class="choices">
+            <label>Made on
+                <select class="select" id="create-sculptor" @onchange="e => Library.Sculptor = Sculptors.Find(c => c.Name == (string?)e.Value)?.On">
+                    @foreach (var one in Sculptors) { <option @key="one.Name" value="@one.Name" selected="@(one == Sculptor)">@(Brain.NameOf(one.On) ?? "This device")</option> }
+                </select>
+            </label>
+        </div>
+    }
+    <details>
+        <summary>The same object again</summary>
+        <label>Seed
+            <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
+            <span class="note">Each object in the library shows its seed. With the same seed and picture the same object is made.</span>
+        </label>
+    </details>
+    @if (Brain.NameOf(Sculptor?.On) is { } there) { <p class="note" id="create-where">@there makes it. The object is kept on this device.</p> }
+    <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Sculptor is null || Library.Sources.Count == 0 || !Library.SeedIsFine)">Create</button></div>
+    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
+    @if (_error is not null) { <p class="note" role="alert">@_error</p> }
+</form>
+
+@code {
+    string? _error;
+
+    List<ModelInfo> Sculptors => [.. Brain.Makers(ModelCatalogue.ForObjects)];
+    ModelInfo? Sculptor => Sculptors.Find(c => c.On == Library.Sculptor) ?? Sculptors.FirstOrDefault();
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Library.Changed += OnChanged;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task StartAsync()
+    {
+        try
+        {
+            await Library.StartAsync(Creation.Shape(Library.Sources[0], Library.SeedNumber) with { On = Sculptor!.On });
+            (Library.Seed, _error) = ("", null);
+            Library.From.Clear();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Library.Changed -= OnChanged;
+    }
+}

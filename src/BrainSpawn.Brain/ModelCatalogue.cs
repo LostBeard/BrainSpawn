@@ -87,7 +87,8 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
 /// <param name="Words">Whom the licence does not allow what.</param>
 /// <param name="Address">Where the whole of it can be read.</param>
-public sealed record ModelTerms(string Words, string Address);
+/// <param name="Second">Of another part of the model, with a licence of its own.</param>
+public sealed record ModelTerms(string Words, string Address, string? Second = null);
 
 /// <summary>The models to choose from. The page shows this list, and the engine serves it, in a worker of the page or in the desktop app.</summary>
 public static class ModelCatalogue
@@ -149,8 +150,17 @@ public static class ModelCatalogue
     /// <summary>What <see cref="ForVideo"/> can make.</summary>
     public static VideoModelOption Filming => AiVideoEngine.Known[0];
 
+    /// <summary>It makes 3D objects.</summary>
+    public static readonly ModelInfo ForObjects = new(AiMeshEngine.Trellis2.Name, "TRELLIS.2", "Makes a 3D object from a picture, for games, films and 3D programs. Built with DINOv3.",
+        AiMeshEngine.Trellis2.ApproxSizeBytes, AiMeshEngine.Trellis2.Repo, AiMeshEngine.Trellis2.File, 0, MoreFiles: AiMeshEngine.Trellis2.MoreFiles)
+    {
+        Needs = AiMeshEngine.Known[0].NeededBytes, FilesElsewhere = AiMeshEngine.Trellis2.FilesElsewhere,
+        Terms = new("The part that finds things in pictures (BRIA RMBG-1.4) may not be used commercially, and the part that looks at them has Meta's DINOv3 licence.",
+            "https://bria.ai/bria-huggingface-model-license-agreement/", "https://ai.meta.com/resources/models-and-libraries/dinov3-license"),
+    };
+
     /// <summary>Those that make something for the library.</summary>
-    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForSpeaking, ForOwnVoices];
+    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForObjects, ForSpeaking, ForOwnVoices];
 
     public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Makers, ForListening, ForSearch];
 
@@ -178,6 +188,6 @@ public static class ModelCatalogue
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
         options.Models.AddRange([AiVoiceEngine.Kokoro, AiVoiceEngine.ZipVoice]);
-        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo]);
+        options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo, AiMeshEngine.Trellis2]);
     }
 }
