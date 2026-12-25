@@ -562,6 +562,48 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>From then on the model gets a few sentences from the beginning. The chat itself stays as it is.</summary>
+    [Fact]
+    public async Task A_chat_that_is_too_long_for_its_model_is_shortened_for_it_and_keeps_every_message()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, gist, answers) = (app.Page, app.Page.Locator("#gist"), app.Page.Locator(".message.assistant:not(.writing):not(#activity)"));
+        string Story(int times) => string.Join(" ", Enumerable.Repeat("The dog ran to the big tree and saw a red ball.", times));
+        var asked = 0;
+        for (; asked < 8 && await gist.CountAsync() == 0; asked++)
+        {
+            await AskAsync(app, $"{asked + 1}. {Story(asked == 0 ? 85 : 15)}"); // 4,000 letters, then 700
+            if (asked == 0) await page.Locator("#agree").ClickAsync();
+            await Assertions.Expect(answers).ToHaveCountAsync(asked + 1, new() { Timeout = 180_000 });
+        }
+        Assert.InRange(asked, 2, 5); // it reads 2,048 tokens
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(asked);
+        await Assertions.Expect(gist.Locator(".prose")).ToBeHiddenAsync();
+        await app.ShotAsync("chat-gist-closed");
+        await gist.Locator("summary").ClickAsync();
+        await Assertions.Expect(gist.Locator(".prose")).ToBeVisibleAsync();
+        var inShort = await gist.Locator(".prose").InnerTextAsync();
+        Assert.Contains("The dog ran to the big tree and saw a red ball.", inShort);
+        await app.ShotAsync("chat-gist-open");
+        var (line, message) = (await gist.BoundingBoxAsync(), await page.Locator(".message.assistant").First.BoundingBoxAsync());
+        Assert.Equal((message!.X, message.Width), (line!.X, line.Width)); // in the column of the messages
+        await page.SetViewportSizeAsync(390, 780);
+        await Task.Delay(400);
+        await gist.ScrollIntoViewIfNeededAsync();
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await app.ShotAsync("chat-gist-narrow");
+        await page.SetViewportSizeAsync(1280, 800);
+
+        await app.ReloadAsync();
+        await page.Locator(".chats a").First.ClickAsync();
+        await Assertions.Expect(gist.Locator(".prose")).ToHaveTextAsync(inShort);
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(asked);
+        await AskAsync(app, "And then?");
+        await Assertions.Expect(answers).ToHaveCountAsync(asked + 1, new() { Timeout = 180_000 });
+        await Assertions.Expect(gist.Locator(".prose")).ToHaveTextAsync(inShort); // it lasts for a while
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

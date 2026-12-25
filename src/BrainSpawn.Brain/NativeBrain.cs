@@ -381,7 +381,38 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="samples">One channel, each from -1 to 1.</param>
     /// <param name="rate">Samples per second.</param>
     /// <param name="language">What is spoken, as Whisper's short code.</param>
-    public async Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default)
+    public Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default) => HearAsync(_ => Task.FromResult((samples, rate)), language, stop);
+
+    /// <summary>The same for a sound file of another program (<see cref="AnySound"/>).</summary>
+    /// <exception cref="ArgumentException">With a sentence: it cannot be read, or there is nothing in it.</exception>
+    public Task<string> HearAsync(byte[] file, string language, CancellationToken stop = default) => HearAsync(_ => AnySound.ReadAsync(file, _accelerator!, stop), language, stop);
+
+    /// <summary>Speech as a file of one of the <see cref="AnySound.Kinds"/>. The chip makes that, too.</summary>
+    public async Task<byte[]> PackAsync(string kind, float[] sound, int rate)
+    {
+        byte[] file = [];
+        await UseAsync(async _ =>
+        {
+            file = await AnySound.WriteAsync(kind, sound, rate, _accelerator!);
+            return true;
+        }, chip: true);
+        return file;
+    }
+
+    /// <summary>What is in a sound file of another program, without having it written down.</summary>
+    /// <exception cref="ArgumentException">With a sentence: it cannot be read.</exception>
+    public async Task<(float[] Sound, int Rate)> UnpackAsync(byte[] file, CancellationToken stop = default)
+    {
+        (float[] Sound, int Rate) read = ([], 0);
+        await UseAsync(async _ =>
+        {
+            read = await AnySound.ReadAsync(file, _accelerator!, stop);
+            return true;
+        }, chip: true);
+        return read;
+    }
+
+    async Task<string> HearAsync(Func<Engine, Task<(float[] Samples, int Rate)>> read, string language, CancellationToken stop)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
@@ -392,6 +423,8 @@ public sealed class NativeBrain : IAsyncDisposable
 
         async Task<bool> HearAsync(Engine engine)
         {
+            var (samples, rate) = await read(engine);
+            if (samples.Length == 0) throw new ArgumentException("There is no sound in this file.");
             text = (await engine.Ears.TranscribeAsync(samples, rate, stop, language)).Text.Trim();
             return true;
         }

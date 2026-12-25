@@ -81,8 +81,20 @@ public static class Telling
     /// <param name="first">What it is told before.</param>
     public static List<AiChatMessage> After(this IEnumerable<ChatMessage> messages, string first)
     {
-        var told = messages.SelectMany(m => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Text))).ToList();
+        var (gist, since) = messages.ToList().InShort();
+        var told = since.SelectMany(Whole).ToList();
+        if (gist is not null) first = $"{first.Trim()}\n\n{Gist.Told(gist)}";
         if (first.Trim() is { Length: > 0 } instructions) told.Insert(0, new("system", instructions));
         return told;
     }
+
+    /// <summary>A message with the tools that were used for it.</summary>
+    public static IEnumerable<AiChatMessage> Whole(this ChatMessage m) => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Text));
+
+    /// <summary>What there is in the place of the beginning, and the messages after that.</summary>
+    public static (string? Gist, List<ChatMessage> Since) InShort(this List<ChatMessage> messages) =>
+        messages.FindLastIndex(m => m.Gist is not null) is >= 0 and var at ? (messages[at].Gist, messages[(at + 1)..]) : (null, messages);
+
+    /// <summary>In tokens, roughly.</summary>
+    public static int Size(this ChatMessage message) => Whole(message).Sum(m => Gist.Tokens(m.Content));
 }

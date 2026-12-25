@@ -157,6 +157,32 @@ Memory is visible: a page lists what an assistant remembers and where it learned
 **Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
 are the export format, so moving an assistant between devices is a copy.
 
+### Long chats
+
+A model reads only so much at once: 4,096 tokens in a browser, and what fits beside it into the memory of a chip on the desktop. The engine leaves out the oldest messages of a chat that is
+longer, and the model then knows neither the user's name nor what they were at. So before that happens, the
+page gives it the beginning as a few of its sentences, and the rest word for word (`Gist`, in BrainSpawn.Brain):
+
+- That begins when the chat is longer than what the model can read, less room for an answer of a quarter of it. About half of the room stays free then, so that the next time is a while away. What is
+  kept word for word begins with a question.
+- The sentences take an eighth of what the model can read. First come those that the user has stated in short messages, the very first message before all others; then how each answer begins; then what
+  was asked, and how long texts begin and end. The next time they are chosen from all of the older messages again, not from the sentences.
+- They belong to a message: everything up to there. So they are right in every branch of a chat, and nothing of the chat is ever taken out. The page shows a line there that opens.
+- Tokens are guessed from the length of the text, rather too many, and the guess is corrected by what the engine has counted for the last answer.
+- What an assistant had noted from this very chat is told again once the beginning is left out. A model that reads much more gets every word again. In a group the same sentences are for all of them.
+- For an assistant of another device the page does the same, and the question brings the sentences along.
+
+The model does not sum up, though that is the usual way, because small models do it badly. Measured with Qwen3 0.6B at 4,096 tokens, six chats with four facts each at the beginning and long texts after
+it. The wording of the task and the order of the sentences were chosen with these same chats, so both rows are rather too good:
+
+| | facts it still had | after more rounds | work on a GeForce 940MX |
+|---|---|---|---|
+| the model writes notes | 19 to 22 of 24 | 2 of 24 after five rounds with room for 2,048 tokens: "[Insert Name]" | 8 to 47 s each time |
+| sentences are chosen | 23 of 24 | 24 of 24 after fifteen | none |
+
+The first row counts what is in the notes, the second what the model answers when it is asked for the four. With the opening itself before the question it was 24 of 24. Asked "What have I told you about
+myself?" it answers with hardly any of them, although all are there: such a small model needs a question that says what it wants. Open: the user changes which sentences it gets.
+
 ## Tools and MCP
 
 - **MCP client** (new): Streamable HTTP everywhere; stdio servers on the desktop only, since a browser cannot start a process. A web page can also only reach servers that allow
@@ -322,7 +348,7 @@ Steps, each with tests over real connections:
 6. A second owner, so that a hive survives the loss of the first. Any owner can invite and remove devices, and make others owners. When the device that began the hive is lost, the owner that removes it takes
    its place, so nobody who finds it can sign anything any more. What two owners change while they are apart: only one list can count, and the device whose list does not makes its own changes again on top of
    the other one, so nobody who was removed comes back. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
-   SpawnDev.Swarm 0.3.18 and SpawnDev.Hive 0.3.11.
+   SpawnDev.Swarm 0.3.18 and SpawnDev.Hive 0.3.11 or later.
 
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
 run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.

@@ -37,6 +37,13 @@ public sealed class ChatTree
         Look();
     }
 
+    /// <summary>Notes something with a message. What was said stays as it is.</summary>
+    public void Note(int index, Func<ChatMessage, ChatMessage> note)
+    {
+        _all[index] = note(_all[index]);
+        Look();
+    }
+
     /// <summary>Shows the chat up to this message.</summary>
     public void EndAt(int index)
     {

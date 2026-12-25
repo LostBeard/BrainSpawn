@@ -24,7 +24,7 @@ public sealed class ApiServer : IAsyncDisposable
     [
         "/", "/api/version", "/api/tags", "/api/ps", "/api/show", "/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/api/delete",
         "/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/messages/count_tokens",
-        SpeechRoute.Path, PictureRoute.Path, PictureRoute.Edits,
+        SpeechRoute.Path, HearingRoute.Path, PictureRoute.Path, PictureRoute.Edits,
     ];
 
     /// <summary>What is not for other devices.</summary>
@@ -68,6 +68,7 @@ public sealed class ApiServer : IAsyncDisposable
             {
                 if (await LetInAsync(context, path, nameOf) is not { } device) return;
                 if (path == SpeechRoute.Path) await SpeechRoute.AnswerAsync(context, brain);
+                else if (path == HearingRoute.Path) await HearingRoute.AnswerAsync(context, brain);
                 else if (path is PictureRoute.Path or PictureRoute.Edits) await PictureRoute.AnswerAsync(context, brain);
                 else await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device, method, route, body, answer));
                 return;
@@ -83,6 +84,7 @@ public sealed class ApiServer : IAsyncDisposable
             }
             if (!Routes.Contains(path)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             if (path == SpeechRoute.Path) { await SpeechRoute.AnswerAsync(context, brain); return; }
+            if (path == HearingRoute.Path) { await HearingRoute.AnswerAsync(context, brain); return; }
             if (path is PictureRoute.Path or PictureRoute.Edits) { await PictureRoute.AnswerAsync(context, brain); return; }
             var program = NameOf(request.Headers.UserAgent.ToString());
             await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => handle(program, method, route, body, answer));

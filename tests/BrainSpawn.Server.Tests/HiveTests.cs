@@ -86,10 +86,11 @@ public sealed partial class HiveTests
 
         /// <summary>Asks an assistant of the other one, as the page does.</summary>
         /// <param name="wished">Gets what it asks the user, and says whether it may.</param>
-        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user", string? model = null)
+        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user", Func<AssistantQuestion, AssistantQuestion>? with = null, string? model = null)
         {
             var (words, lines, there) = (new System.Text.StringBuilder(), new List<AssistantLine>(), Sees(other)!.Id);
             var question = new AssistantQuestion(assistant, chat ?? Guid.NewGuid().ToString("N"), [new(role, text)]) { Model = model };
+            if (with is not null) question = with(question);
             using var stop = new CancellationTokenSource();
             var allowing = new List<Task>();
             var asking = Hive.AskAsync(there, "POST", AssistantDesk.Ask, JsonSerializer.Serialize(question, DeskJson.Default.AssistantQuestion), json =>
@@ -660,6 +661,25 @@ public sealed partial class HiveTests
         await Task.Delay(TimeSpan.FromSeconds(15)); // now it is not just being looked for
         var missing = await Assert.ThrowsAsync<IOException>(() => laptop.AskAsync(pc));
         Assert.Equal("The PC is not connected. Open BrainSpawn there, or choose another model.", missing.Message);
+    }
+
+    /// <summary>What the other device brings in the place of the beginning is read, and so is what was noted from that chat: it is not in the messages any more.</summary>
+    [ModelsFact]
+    public async Task A_lent_assistant_knows_what_was_said_at_the_beginning_of_a_long_chat()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, real: true);
+        await using var laptop = new Device("The laptop", hub);
+        var rex = new Assistant(Guid.NewGuid().ToString("N"), "Rex", "", new("Answer in one short sentence."), Model: "qwen3:0.6b-q8_0");
+        await pc.People.Assistants.SaveAsync(rex);
+        var chat = Guid.NewGuid().ToString("N");
+        await pc.People.Memories.WriteAsync(rex.Id, [new() { Id = "1", Text = "The user's sister is called Runa.", Source = chat, TimeTicks = 1 }]);
+        await LetInAsync(pc, laptop);
+        await pc.Hive.LendAssistantsAsync(true);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Assistants.Count: 1 } offer && offer.Models.Any(m => m.Name == rex.Model), "an assistant and its model on the PC");
+        var (text, lines) = await laptop.AskAssistantAsync(pc, rex.Id, "What is my dog called, and what is my sister called?", chat: chat, with: q => q with { Gist = "The user has a dog called Pixel, who is afraid of thunder." });
+        Assert.Matches("Pixel[^.]*Runa|Runa[^.]*Pixel", text);
+        Assert.InRange(lines[^1].Read ?? 0, 60, 300); // so the page knows how long its chat is for that model
     }
 
     /// <summary>What it is told, what it knows and what it can do is its device's business. The others get its name, and only once the user has said so.</summary>

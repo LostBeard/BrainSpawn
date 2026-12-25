@@ -39,7 +39,7 @@ public sealed class SpeakingTests(ITestOutputHelper output)
         var (status, why) = await AskAsync(new { model = "tts-1", input = "Hello.", voice = "nobody" });
         Assert.True(status == HttpStatusCode.BadRequest && why.StartsWith("There is no voice 'nobody'. There are af_heart, ") && why.Contains("bm_george"), why);
         Assert.Equal((HttpStatusCode.BadRequest, "'input' is missing: the text to say."), await AskAsync(new { model = "tts-1", input = " " }));
-        Assert.Contains("cannot be made as 'mp3'", (await AskAsync(new { model = "tts-1", input = "Hello.", response_format = "mp3" })).Why);
+        foreach (var other in new[] { "aac", "flac" }) Assert.Contains($"cannot be made as '{other}'", (await AskAsync(new { model = "tts-1", input = "Hello.", response_format = other })).Why);
         Assert.Contains("speed", (await AskAsync(new { model = "tts-1", input = "Hello.", speed = 1.5 })).Why);
         using var broken = await http.PostAsync("/v1/audio/speech", new StringContent("Hello."));
         Assert.Equal(HttpStatusCode.BadRequest, broken.StatusCode);
@@ -83,10 +83,18 @@ public sealed class SpeakingTests(ITestOutputHelper output)
         foreach (var voice in new[] { GeneratedSpeechVoice.Alloy, new GeneratedSpeechVoice("bm_george") })
         {
             var clock = Stopwatch.StartNew();
-            var file = (await client.GenerateSpeechAsync(Text, voice)).Value.ToArray();
+            var file = (await client.GenerateSpeechAsync(Text, voice, new() { ResponseFormat = GeneratedSpeechFormat.Wav })).Value.ToArray();
             Assert.Equal(("RIFF", "WAVE", 24_000, file.Length - 44), (Encoding.ASCII.GetString(file, 0, 4), Encoding.ASCII.GetString(file, 8, 4), BitConverter.ToInt32(file, 24), BitConverter.ToInt32(file, 40)));
             var heard = await brain.HearAsync(Samples(file[44..]), 24_000, "en");
             output.WriteLine($"{voice}: {(file.Length - 44) / 48_000.0:0.0} s of sound in {clock.Elapsed.TotalSeconds:0.0} s with the listening: {heard}");
+            Assert.Equal(Words(Text), Words(heard));
+        }
+        foreach (var format in new GeneratedSpeechFormat?[] { null, GeneratedSpeechFormat.Opus }) // without a wish it is MP3, as OpenAI's is
+        {
+            var file = (await client.GenerateSpeechAsync(Text, GeneratedSpeechVoice.Alloy, format is null ? null : new() { ResponseFormat = format })).Value.ToArray();
+            Assert.StartsWith(format is null ? "ID3" : "OggS", Encoding.ASCII.GetString(file, 0, 4));
+            var heard = await brain.HearAsync(file, "en");
+            output.WriteLine($"{format?.ToString() ?? "no wish"}: {file.Length:N0} bytes: {heard}");
             Assert.Equal(Words(Text), Words(heard));
         }
         Assert.Contains((await brain.ActivityAsync()).Loaded, m => m.Name == "kokoro-82m");
@@ -176,4 +184,5 @@ public sealed class SpeakingTests(ITestOutputHelper output)
         }
         finally { Directory.Delete(folder, true); }
     }
+
 }

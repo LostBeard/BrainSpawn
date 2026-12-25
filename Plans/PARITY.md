@@ -21,7 +21,7 @@ SpawnGen on 2026-12-23.
 | Several models loaded at once | yes: `ModelResidency` | M1 |
 | Repair of malformed tool calls | part: several call formats parsed | M2 |
 | Compare models side by side | yes | M5 |
-| Automatic context compaction | no | M2 |
+| Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
 | Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |
 
@@ -39,7 +39,7 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | OpenAI chat completions and responses, Anthropic messages | yes | M1 |
-| OpenAI embeddings, audio | embeddings yes (`all-minilm`), audio no | M1 |
+| OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` no | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
@@ -95,11 +95,11 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
-| Self-update | no | M0 |
-| Light and dark themes | no (UI) | M0 |
+| Self-update | yes (Velopack, from the GitHub releases) | M0 |
+| Light and dark themes | yes, following the system, dark when it says nothing | M0 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | - |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
 | *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures, videos, 3D objects and speech can be made by another desktop app of the hive, from the web app: open | M3, done; M4 |
-| *(ours)* Tray icon, start with Windows | no | M0 |
+| *(ours)* Tray icon, start with Windows | yes | M0 |

@@ -19,7 +19,8 @@ public sealed record Said(string Role, string Text);
 /// <param name="Messages">All of the chat, the question last.</param>
 /// <param name="Model">One of this device's models. Null: the assistant's own.</param>
 /// <param name="Agreed">The tools the user has allowed for the rest of this chat.</param>
-public sealed record AssistantQuestion(string Assistant, string Chat, List<Said> Messages, bool Think = false, string? Model = null, List<string>? Agreed = null);
+/// <param name="Gist">Sentences from what was said before these messages, when the chat is too long for the model (<see cref="BrainSpawn.Brain.Gist"/>).</param>
+public sealed record AssistantQuestion(string Assistant, string Chat, List<Said> Messages, bool Think = false, string? Model = null, List<string>? Agreed = null, string? Gist = null);
 
 /// <summary>A tool that the user has to allow first.</summary>
 public sealed record ToolWish(string Id, ToolInfo Tool, string Arguments);
@@ -32,7 +33,8 @@ public sealed record ToolAnswer(string Id, bool Yes);
 /// <param name="Lost">Tools it should have and that are not there just now.</param>
 /// <param name="Reason">In the last piece: why it ended, "stop" or "length".</param>
 /// <param name="Speed">Likewise, in tokens per second.</param>
-public sealed record AssistantLine(string? Thought = null, string? Text = null, string? Uses = null, ToolWish? Wish = null, ToolStep? Step = null, List<string>? Lost = null, string? Reason = null, double? Speed = null, string? Error = null);
+/// <param name="Read">Likewise, how many tokens the model has read.</param>
+public sealed record AssistantLine(string? Thought = null, string? Text = null, string? Uses = null, ToolWish? Wish = null, ToolStep? Step = null, List<string>? Lost = null, string? Reason = null, double? Speed = null, int? Read = null, string? Error = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(AssistantQuestion))]
@@ -82,21 +84,24 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         Interlocked.Exchange(ref _asked, new()).Cancel(); // notes can wait
         var model = ModelFor(who, offer, question.Model);
         var choices = who.Choices with { Think = question.Think };
-        var (last, first) = (said.FindLast(m => m.Role == "user")?.Text ?? "", who.Told());
-        try { if (Memories.Told([.. (await book.ReadAsync(who.Id)).Where(e => e.Source != question.Chat)], last) is { Length: > 0 } told) first += "\n\n" + told; }
-        catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
+        var last = said.FindLast(m => m.Role == "user")?.Text ?? "";
         IReadOnlyList<ToolInfo> given = [];
         if (who.Tools is { Count: > 0 } names && model.KnowsTools)
         {
             given = [.. (await tools.ListAsync(names)).Where(t => names.Contains(t.Name))];
             if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) write(new(Lost: lost));
-            if (given.Count > 0) first += "\n\n" + Tools.Rule;
         }
+        var first = who.Told();
+        // What was noted from this chat is told only when its beginning is not in it any more.
+        try { if (Memories.Told([.. (await book.ReadAsync(who.Id)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
+        catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
+        if (given.Count > 0) first += "\n\n" + Tools.Rule;
+        if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);
         List<AiChatMessage> messages = [new("system", first), .. said.Select(m => new AiChatMessage(m.Role, m.Text))];
-        var (text, agreed, speed) = (new StringBuilder(), (question.Agreed ?? []).ToHashSet(), (double?)null);
+        var (text, agreed, speed, read) = (new StringBuilder(), (question.Agreed ?? []).ToHashSet(), (double?)null, 0);
         var end = await Turn.RunAsync(messages, given,
             (offered, onCall) => AskModelAsync(from, model, messages, choices.For(model), choices.Thinks(model) ? thought => write(new(Thought: thought)) : null,
-                piece => { text.Append(piece); write(new(Text: piece)); }, usage => speed = usage.DecodeTokensPerSecond, stop, offered, onCall),
+                piece => { text.Append(piece); write(new(Text: piece)); }, usage => (speed, read) = (usage.DecodeTokensPerSecond, usage.PromptTokens), stop, offered, onCall),
             async call =>
             {
                 var step = await Turn.UseAsync(tools, who, given, agreed, call, text.ToString().Trim(), tool => mayIt(new(Guid.NewGuid().ToString("N"), tool with { Schema = "{}", Hint = null }, call.ArgumentsJson)),
@@ -106,7 +111,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
                 return step;
             });
         stop.ThrowIfCancellationRequested();
-        write(new(Reason: end, Speed: speed));
+        write(new(Reason: end, Speed: speed, Read: read));
         if (who.Learns && said[^1].Role == "user") lock (_heard) if (!_heard.Any(h => h.Chat == question.Chat && h.Said == last)) _heard.Add(new(who, model, last, question.Chat, from));
         _ = NoteAsync();
     }

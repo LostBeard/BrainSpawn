@@ -85,6 +85,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     ModelState? StateOf(string name) => _states.GetValueOrDefault(name);
     public ModelState? StateOf(ModelInfo model) => StateOf(model.Name);
 
+    /// <summary>In tokens, what a model reads at once where it runs, its answer included.</summary>
+    public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
+
     public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model)?.TooLarge ?? IsTooLarge(model, Memory));
 
     static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
