@@ -1,3 +1,5 @@
+This version closes a security hole: a model file made for that purpose, downloaded with another program, could make BrainSpawn crash or hang when it looked at it. Such files are refused now. If you have BrainSpawn 0.2.0, it updates itself.
+
 BrainSpawn can chat now.
 
 - **Chat** with small models that run on your own device. A model is downloaded once, after you agree. In the browser it runs on WebGPU, in the desktop app on CUDA, OpenCL or the processor.
