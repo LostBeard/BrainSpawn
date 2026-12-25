@@ -30,8 +30,44 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     sealed class Records : IHiveRecords
     {
         HiveRecord? _record;
+        int _written;
+        /// <summary>How long it takes to save something.</summary>
+        public TimeSpan Takes { get; set; }
+        /// <summary>One is being saved just now.</summary>
+        public bool Busy { get; private set; }
+        public int Written => Volatile.Read(ref _written);
         public Task<HiveRecord?> ReadAsync() => Task.FromResult(_record);
-        public Task WriteAsync(HiveRecord? record) { _record = record; return Task.CompletedTask; }
+
+        public async Task WriteAsync(HiveRecord? record)
+        {
+            Busy = true;
+            if (Takes > TimeSpan.Zero) await Task.Delay(Takes);
+            _record = record;
+            Interlocked.Increment(ref _written);
+            Busy = false;
+        }
+    }
+
+    /// <summary>In a browser another tab takes over then. If the first one still saved something, the list of devices would be the older one again.</summary>
+    [Fact]
+    public async Task Nothing_is_saved_any_more_once_a_device_has_stopped()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var phone = new Device("The phone", hub, lender: new TestLender((_, _, _, _, _) => throw new NotSupportedException()));
+        await LetInAsync(pc, phone);
+        phone.Kept.Takes = TimeSpan.FromMilliseconds(400);
+        await pc.Hive.LendAsync(!pc.Hive.State.Lends); // what the PC offers is saved on the phone, which nobody waits for
+        for (var until = Pulse.Ran + (long)Long.TotalMilliseconds; !phone.Kept.Busy; await Task.Delay(10)) Assert.True(Pulse.Ran < until, "Nothing was saved.\n" + Logs(phone));
+        await phone.Hive.StopAsync();
+        var (busy, written) = (phone.Kept.Busy, phone.Kept.Written);
+        await Task.Delay(1000);
+        Assert.Equal((false, written), (busy, phone.Kept.Written));
+
+        phone.Kept.Takes = TimeSpan.Zero;
+        await phone.Hive.StartAsync(); // in again, it saves as before
+        await pc.Hive.LendAsync(!pc.Hive.State.Lends);
+        for (var until = Pulse.Ran + (long)Long.TotalMilliseconds; phone.Kept.Written == written; await Task.Delay(10)) Assert.True(Pulse.Ran < until, "Nothing was saved after the start.\n" + Logs(phone));
     }
 
     static Workshop WorkshopOf(Device device) => new(device.Models.Brain, Path.Combine(device.Data.Path, "library"), line => { lock (device.Log) device.Log.Add(line); }) { Elsewhere = device.Hive.MakerOn };

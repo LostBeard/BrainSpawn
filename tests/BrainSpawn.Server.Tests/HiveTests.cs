@@ -47,6 +47,8 @@ public sealed partial class HiveTests
         public AssistantsHost People { get; private set; } = null!;
         public HiveHome Hive { get; private set; } = null!;
         public List<string> Log { get; } = [];
+        /// <summary>What it saves of its hive when it has a lender of its own.</summary>
+        public Records Kept { get; } = new();
 
         /// <param name="real">With the models of <see cref="ModelsFactAttribute"/>.</param>
         /// <param name="lender">Lends this to the others, and nothing of its own.</param>
@@ -70,7 +72,7 @@ public sealed partial class HiveTests
             Models = new ModelsHost(Data, Write, Chip, () => []);
             People = new AssistantsHost(Data.Path, Write);
             Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
-                : new HiveHome(new DotNetCrypto(), new Records(), _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
+                : new HiveHome(new DotNetCrypto(), Kept, _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
         }
 
         public async Task StopAsync()
