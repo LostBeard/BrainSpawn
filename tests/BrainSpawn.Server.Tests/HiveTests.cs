@@ -15,6 +15,27 @@ public sealed partial class HiveTests
     static readonly string? Chip = Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } name ? name : null;
     static readonly TimeSpan Long = TimeSpan.FromSeconds(40);
 
+    /// <summary>The time in which this process could work. A busy computer lets it stand for many seconds, and then nobody here can answer: that says nothing about the hive.</summary>
+    static class Pulse
+    {
+        static readonly List<string> Gaps = [];
+        static long _ran;
+        static readonly Task Beating = Task.Run(async () =>
+        {
+            for (var last = Environment.TickCount64; ; last = Environment.TickCount64)
+            {
+                await Task.Delay(200);
+                Interlocked.Add(ref _ran, Math.Min(Environment.TickCount64 - last, 400));
+                if (Environment.TickCount64 - last is > 1000 and var gap) lock (Gaps) Gaps.Add($"{DateTime.Now:mm:ss.fff} after {gap} ms");
+            }
+        });
+
+        /// <summary>In milliseconds.</summary>
+        public static long Ran => Beating.IsCompleted ? throw new InvalidOperationException("The pulse has stopped.") : Interlocked.Read(ref _ran);
+
+        public static string Said { get { lock (Gaps) return "Nothing ran here until: " + (Gaps.Count == 0 ? "(it always ran)" : string.Join(", ", Gaps.TakeLast(20))); } }
+    }
+
     sealed class Device : IAsyncDisposable
     {
         readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
@@ -37,6 +58,7 @@ public sealed partial class HiveTests
                 Directory.CreateDirectory(Path.Combine(_folder, "data"));
                 File.WriteAllText(Path.Combine(_folder, "data", "settings.json"), JsonSerializer.Serialize(new { modelsFolder = ModelsFactAttribute.Folder }));
             }
+            _ = Pulse.Ran; // from now on
             (Name, _hub, Data) = (name, hub.Address, new DataFolder(Path.Combine(_folder, "data")));
             Start();
             if (toy) Models.Brain.DownloadAsync(Toy).Wait();
@@ -60,12 +82,11 @@ public sealed partial class HiveTests
 
         public async Task<HiveState> UntilAsync(Func<HiveState, bool> so, string what)
         {
-            using var limit = new CancellationTokenSource(Long);
-            var state = Hive.State;
+            var (state, until) = (Hive.State, Pulse.Ran + (long)Long.TotalMilliseconds);
             while (!so(state))
             {
-                if (limit.IsCancellationRequested) Assert.Fail($"{Name}: {what} did not happen. It says: {JsonSerializer.Serialize(state, HiveJson.Default.HiveState)}\n{string.Join('\n', Log)}");
-                state = await Hive.AfterAsync(state.Version, TimeSpan.FromSeconds(2), limit.Token);
+                if (Pulse.Ran > until) Assert.Fail($"{Name}: {what} did not happen. It says: {JsonSerializer.Serialize(state, HiveJson.Default.HiveState)}\n{Pulse.Said}\n{Logs(this)}");
+                state = await Hive.AfterAsync(state.Version, TimeSpan.FromSeconds(2), default);
             }
             return state;
         }
@@ -130,6 +151,12 @@ public sealed partial class HiveTests
 
     /// <summary>The first begins a hive if it has none, and lets the second one in.</summary>
     static async Task LetInAsync(Device host, Device guest)
+    {
+        try { await LetInQuietlyAsync(host, guest); }
+        catch (Exception ex) { throw new InvalidOperationException($"{guest.Name} was not let in by {host.Name}: {ex.Message}\n{Logs(host, guest)}", ex); }
+    }
+
+    static async Task LetInQuietlyAsync(Device host, Device guest)
     {
         var beginning = host.Hive.State.In ? Task.CompletedTask : host.Hive.BeginAsync(host.Name);
         await host.UntilAsync(s => s.In, "a hive");
