@@ -28,6 +28,8 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
   One part of it may not be used commercially.
 - **Models that learn** from your examples, in the desktop app: a table with questions and answers, or your own chats. You see what the model sees and which part of it it learns, watch how well it does
   on examples it has never seen, compare it with the model it was made of, and chat with it. What it has learned is a small file that other programs can use, too (PEFT).
+- **Assistants that learn from you**, in the desktop app: mark an answer as good, or write it as it should have been. From ten marks on, the assistant's own model can learn them. It gets what it learned only if
+  it then does better on chats it has not seen, and "as it was before" is one press away. Delete a chat, and you can have it forgotten, too.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
 - **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.

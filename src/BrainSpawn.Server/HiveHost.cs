@@ -156,7 +156,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         try
         {
             // As another program, it uses only what is on the disk. How far a model is loaded, only our own window is told otherwise.
-            var known = method == "GET" ? await brain.HandleAsync(method, path, null, answer) : await brain.HandleProgramAsync(from, method, path, AiWireFrameTransport.ParseBody(body), answer);
+            var known = method == "GET" ? await brain.HandleAsync(method, path, null, answer) : await brain.HandleDeviceAsync(from, method, path, AiWireFrameTransport.ParseBody(body), answer);
             if (!known) await answer.WriteJsonAsync(404, new { error = "This is not for other devices." });
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; } // nobody waits for more

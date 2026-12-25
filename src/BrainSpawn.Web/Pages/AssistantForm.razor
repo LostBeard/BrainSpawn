@@ -2,6 +2,8 @@
 @inject AssistantList Assistants
 @inject AppNav Nav
 @inject BrainClient Brain
+@inject Classroom Room
+@inject Coaching Coach
 @inject MemoryBook Book
 @inject IToolServers Servers
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
@@ -29,11 +31,15 @@
                 <select class="select" id="assistant-model" @onchange="e => _now = now with { Model = Text(e) is { Length: > 0 } name ? name : null }">
                     <option value="@string.Empty" selected="@(now.Model is null)">The one chosen for chats</option>
                     @if (now.Model is { } gone && Brain.Looked && Brain.Find(gone) is null) { <option value="@gone" selected="@true">@gone (not on this device)</option> }
-                    <ModelOptions Chosen="@now.Model" />
+                    <ModelOptions Chosen="@now.Model" Own="@_saved?.Model" />
                 </select>
             </label>
             <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
             <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
+            @if (Coach.Available)
+            {
+                <label class="tick"><input type="checkbox" id="assistant-coached" checked="@now.Coached" @onchange="e => _now = now with { Coached = e.Value is true }" /><span>Learn from the answers I mark<span class="note">Under its answers there are two buttons then: one says that it was good, the other lets you write it better. After ten or more marks its model can learn them, on this computer.@if (!IsNew) { <text> <a href="@($"#/assistants/{now.Id}/learning")">What it learns</a></text> }</span></span></label>
+            }
             <div class="labelled">Voice
                 <VoiceChoice Id="assistant-voice" Value="@now.Voice" ValueChanged="v => _now = _now! with { Voice = v }" Otherwise="The one chosen in the settings" />
             </div>
@@ -73,7 +79,7 @@
             @if (_deleting)
             {
                 <div class="card row" id="delete-consent" role="alertdialog" aria-labelledby="delete-title">
-                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">What it remembers is deleted too. Your chats with it stay, and go on with the model chosen for chats.</p></div>
+                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">What it remembers@(_saved.Coached ? " and has learned" : "") is deleted too. Your chats with it stay, and go on with the model chosen for chats.</p></div>
                     <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="delete-agree" @onclick="DeleteAsync">Delete</button></div>
                 </div>
             }
@@ -169,7 +175,7 @@
         question?.JSRef!.CallVoid("scrollIntoView", false); // all of it: it is higher than the buttons it replaces
     }
 
-    Task DeleteAsync() => TryAsync(async () => { await Book.ForgetAllAsync(_saved!.Id); await Assistants.DeleteAsync(_saved); });
+    Task DeleteAsync() => TryAsync(async () => { await Book.ForgetAllAsync(_saved!.Id); await Assistants.DeleteAsync(_saved); await Room.LookAsync(); });
 
     async Task TryAsync(Func<Task> work)
     {

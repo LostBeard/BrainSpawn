@@ -105,6 +105,19 @@ public static class Memories
         return text.ToString();
     }
 
+    /// <summary>What a model was told, without the notes that are not among these any more.</summary>
+    public static string Without(string told, IReadOnlySet<string> known)
+    {
+        var start = told.IndexOf(Start, StringComparison.Ordinal);
+        if (start < 0) return told;
+        var end = told.IndexOf("\n\n", start, StringComparison.Ordinal) is >= 0 and var next ? next : told.Length;
+        var notes = told[(start + Start.Length)..end].Split("\n- ", StringSplitOptions.RemoveEmptyEntries);
+        var left = notes.Where(known.Contains).ToList();
+        return left.Count == notes.Length ? told
+            : left.Count > 0 ? $"{told[..start]}{Start}{string.Concat(left.Select(n => "\n- " + n))}{told[end..]}"
+            : (told[..start].TrimEnd() + told[end..]).Trim();
+    }
+
     /// <summary>
     /// All of them as long as there is room. Then the pinned ones, those that share words with the question, and the newest. In the order they were made, so that a model that
     /// has read them once need not read them again as long as nothing changes.

@@ -231,8 +231,13 @@ files, and it still answers afterwards.
 your own chats), preview the exact tokens and which are learned, start, watch loss and memory, stop and save, resume, compare base and tuned side by side, and use the adapter in chat or
 export it as PEFT.
 
-Said plainly in the UI: LoRA only, and only the llama family is proven today. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not exist
-in our libraries yet. Training takes the whole card (about 11 GB of 12 for llama3.1:8b), so the server says it is busy, or the hive serves chat meanwhile.
+Said plainly in the UI: LoRA only. Llama, SmolLM2 and Qwen3 have been seen to learn. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not
+exist in our libraries yet. Training takes the whole card, so no model answers on that device meanwhile.
+
+**Where it stands.** The desktop app teaches models from files and from the user's chats: `AiTrainingEngine` in SpawnDev.AI (which part of an example is learned, a tenth kept aside, the best round
+comes back), `School` in BrainSpawn.Brain (one lesson after the other, what came of them), and the Train page. A GeForce 940MX with 2 GB teaches Qwen3 0.6B short examples of up to about 400 tokens.
+Open: longer examples there (the loss is worked out for a whole example at once; ILGPU.ML does it in parts after 5.8.85), and training in a browser, for which the same version reads the model
+from a stream.
 
 ### Assistants that learn
 
@@ -244,7 +249,7 @@ half the size of the full tool list's.
 |---|---|---|---|
 | In the moment | What just failed or was corrected in this chat | `DangerLearner` | Chat context |
 | Memory | Facts, episodes, lessons, searched by meaning | `VertexMemory` over `AiMemoryStore` | M2 |
-| Adapter | How to behave: which tool, what form, what tone | v2.2, live | M5, started by the user |
+| Adapter | How to behave: which tool, what form, what tone | v2.2, live | Built in M5, started by the user |
 | Nightly | The day's examples trained in, tested before use | Planned there, not built | After M5, off by default |
 
 What Vertex learned the hard way, taken over as rules:
@@ -263,6 +268,21 @@ What Vertex learned the hard way, taken over as rules:
 - Learning from chats is off until switched on, per assistant, and the examples can be read and deleted before a run.
 - Deleting a chat or memory that was trained on marks the adapter out of date and offers to rebuild it without that data. Deleting only the text would not make the assistant forget it.
 - Exporting or sharing an assistant leaves its adapter and memory out unless the user adds them.
+
+**How it is built (first version, desktop app only).**
+
+- *Marks* (`Mark`, one file each in the data folder): the user presses "good" under an answer, or writes a better one, which then stands in the chat as a version of its own. A mark holds the very
+  words the model got (instructions, notes, tools, the chat until then) and which of its own earlier answers are only there to be read. The chat remembers what an answer was given with, because
+  notes and tools change. An answer that was cut off can only be rewritten: as an example it would teach to stop in the middle.
+- *Whole chats are the test.* About one chat in five is kept aside, and never changes sides. It takes 8 answers to learn from and 2 for the test.
+- *The coach* (`Coach`) always teaches the model as it was downloaded, from all marks, so nothing is forgotten from one time to the next (rule 6), and no assistant learns from an assistant.
+- *The gate.* The best round is compared with the model as it was, and with what the assistant has now, on the answers kept aside. If it is not better than both, it is thrown away, and the page
+  says so with the numbers. Otherwise the assistant answers with it, and "as it was before" is one press away.
+- *When to stop.* A lesson ends when three rounds have not made a noticeable difference with the test: what a small model learns by heart after that, it pays for with other things it knew.
+- *Forgetting.* A mark goes with its chat, and with its assistant. A note that is deleted is cut out of the marks. A version that has learned from something deleted is named as such, and goes on request.
+- *What was learned is a copy of private words.* It is on no list for other programs, nor on the list of models to choose from. Only the assistant answers with it, also for the user's other devices.
+
+Not in it yet: groups, assistants of other devices, "that was wrong" without a better answer, tools' results as a judge, the nightly run, and shortening what is too long for the chip.
 
 ## Hive
 

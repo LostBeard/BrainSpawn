@@ -41,14 +41,32 @@ public sealed partial record Lesson(string Id, string Title, string Model, DateT
     /// <summary>The lesson that this one goes on from, by its id. Null: it begins with the model as it is.</summary>
     public string? From { get; init; }
 
+    /// <summary>The assistant that learns, by its id, from answers its user has marked. Null: a lesson of its own, from the Train page.</summary>
+    public string? For { get; init; }
+
+    /// <summary>The marked answers, those kept aside included.</summary>
+    public List<string>? Marks { get; init; }
+
+    /// <summary>How many of the examples are kept aside. Null: every tenth.</summary>
+    public int? Aside { get; init; }
+
+    /// <summary>The lesson whose result the assistant has now. It is tried with the same examples kept aside.</summary>
+    public string? Rival { get; init; }
+
+    /// <summary>The model that the assistant had when it began to learn, by its name. Null: the one chosen for chats.</summary>
+    public string? Instead { get; init; }
+
     // From here on it is known when it is done.
 
-    /// <summary>The name to ask for in a chat. Null as long as it is not learned.</summary>
+    /// <summary>The name to ask for in a chat. Null as long as it is not learned, and for good when an assistant would have got worse by it.</summary>
     public string? Name { get; init; }
 
     /// <summary>Of the examples kept aside. Null: there were too few to keep any.</summary>
     public double? Before { get; init; }
     public double? After { get; init; }
+
+    /// <summary>The same with what the assistant has now, see <see cref="Rival"/>.</summary>
+    public double? Others { get; init; }
 
     /// <summary>The round after which it was best. That is what was kept. 0: it never got better.</summary>
     public int Best { get; init; }
@@ -71,14 +89,23 @@ public sealed partial record Lesson(string Id, string Title, string Model, DateT
     [JsonIgnore] public int StepSize => Examples < 50 ? 2 : Examples < 400 ? 4 : 8;
 
     /// <summary>With fewer examples than ten none is kept aside, as in <see cref="AiTrainingRequest.KeptAside"/>.</summary>
-    [JsonIgnore] public int KeptAside => Examples < 10 ? 0 : Examples / 10;
+    [JsonIgnore] public int KeptAside => Aside ?? (Examples < 10 ? 0 : Examples / 10);
 
     /// <summary>How many times it looks at an example until the end, those kept aside included: before the first round, and after each.</summary>
-    [JsonIgnore] public long Work => (long)Rounds * (Examples - KeptAside) + (Rounds + 1L) * KeptAside;
+    [JsonIgnore] public long Work => (long)Rounds * (Examples - KeptAside) + (Rounds + (Rival is null ? 1L : 2L)) * KeptAside;
+
+    /// <summary>What an assistant has learned is only taken when the answers kept aside surprise it clearly less than before, and less than with what it has now.</summary>
+    [JsonIgnore] public bool IsBetter => Best > 0 && After < Clearly * Before && (Others is null || After < Clearly * Others);
+
+    /// <summary>One in a hundred. Less is no reason to have it speak otherwise.</summary>
+    const double Clearly = 0.99;
+
+    /// <summary>Whether all that it has learned from is still there. What the user has deleted it would still know.</summary>
+    public bool KnowsOnly(IEnumerable<Mark> marks) => Marks is null || Marks.All(marks.Select(m => m.Id).ToHashSet().Contains);
 
     /// <summary>What was read from a file or sent by a page. Null when no model can learn that.</summary>
     public static Lesson? Checked(Lesson? read) => read is { Id: not null, Title: not null, Model: { Length: > 0 and < 200 } } && Assistant.IsId(read.Id) && read.Title.Trim() is { Length: > 0 and <= LongestTitle }
-        && read.Rounds is >= 1 and <= MostRounds && Rooms.Contains(read.Room) && Speeds.Contains(read.Speed) && ExampleLengths.Contains(read.LongestExample) && (read.From is null || Assistant.IsId(read.From)) ? read : null;
+        && read.Rounds is >= 1 and <= MostRounds && Rooms.Contains(read.Room) && Speeds.Contains(read.Speed) && ExampleLengths.Contains(read.LongestExample) && new[] { read.From, read.For, read.Rival }.All(id => id is null || Assistant.IsId(id)) && read.Aside is null or >= 0 ? read : null;
 
     /// <summary>A name that programs can write, which none of these has.</summary>
     public string NameApart(IEnumerable<string> others)
@@ -97,7 +124,7 @@ public sealed partial record Lesson(string Id, string Title, string Model, DateT
     /// <summary>The model that this has made of another one.</summary>
     public ModelInfo Made(ModelInfo learner) => learner with
     {
-        Name = Name!, Title = Title, About = $"{learner.Title}, after it has learned from {(Examples == 1 ? "one example" : $"{Examples:N0} examples")} of yours.", Taught = Id,
+        Name = Name!, Title = Title, About = $"{learner.Title}, after it has learned from {(For is not null ? $"{Examples:N0} answers that you have marked" : Examples == 1 ? "one example of yours" : $"{Examples:N0} examples of yours")}.", Taught = Id, Private = For is not null,
     };
 }
 
@@ -112,4 +139,9 @@ public sealed record LessonUnderWay(Lesson What, JobState State);
 
 /// <param name="Learned">The newest first.</param>
 /// <param name="Learners">The models that can learn: those on this device, by name.</param>
-public sealed record SchoolState(List<LessonUnderWay> UnderWay, List<Lesson> Learned, List<string> Learners);
+public sealed record SchoolState(List<LessonUnderWay> UnderWay, List<Lesson> Learned, List<string> Learners)
+{
+    /// <summary>What learns when an assistant does: a model as it was downloaded, or one with what it has learned on the Train page. What the assistant itself has learned before is left out, because it learns all of it again.</summary>
+    /// <param name="answers">The model that it answers with now.</param>
+    public (string Model, string? From) LearnerOf(Assistant who, string answers) => Learned.Find(l => l.Name == answers) is not { } lesson ? (answers, null) : lesson.For == who.Id ? (lesson.Model, lesson.From) : (lesson.Model, lesson.Id);
+}

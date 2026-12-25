@@ -109,18 +109,39 @@ static class BrainRoutes
         }));
     }
 
-    public static void MapAssistants(this WebApplication app, IAssistantStore assistants)
+    /// <summary>What assistants learn from. For BrainSpawn's own window only, like the lessons: it is what the user has said and heard.</summary>
+    public static void MapCoach(this WebApplication app, Coach coach)
+    {
+        app.MapGet("/brain/marks", (string assistant) => TryAsync(async () => Results.Json(await coach.MarksAsync(assistant), BrainJson.Default.ListMark)));
+        app.MapPost("/brain/marks", (Mark mark) => TryAsync(async () => Results.Json(await coach.MarkAsync(mark), BrainJson.Default.Mark)));
+        app.MapDelete("/brain/marks", (string assistant, string id) => TryAsync(async () => { await coach.UnmarkAsync(assistant, id); return Results.NoContent(); }));
+        app.MapDelete("/brain/marks/chat", (string chat) => TryAsync(async () => { await coach.ForgetChatAsync(chat); return Results.NoContent(); }));
+        app.MapPost("/brain/marks/learn", (string assistant, string? model, HttpContext context) => TryAsync(async () => { await coach.StartAsync(assistant, model, context.RequestAborted); return Results.Accepted(); }));
+        app.MapPost("/brain/marks/forget", (string assistant) => TryAsync(async () => { await coach.ForgetDeletedAsync(assistant); return Results.NoContent(); }));
+    }
+
+    public static void MapAssistants(this WebApplication app, IAssistantStore assistants, Coach? coach)
     {
         app.MapGet("/brain/assistants", async () => Results.Json(await assistants.ListAsync(), BrainJson.Default.ListAssistant));
         app.MapPut("/brain/assistants", (Assistant assistant) => TryAsync(async () => { await assistants.SaveAsync(assistant); return Results.NoContent(); }));
-        app.MapDelete("/brain/assistants", async (string id) => { await assistants.DeleteAsync(id); return Results.NoContent(); });
+        app.MapDelete("/brain/assistants", (string id) => TryAsync(async () =>
+        {
+            await assistants.DeleteAsync(id);
+            if (coach is not null && Assistant.IsId(id)) await coach.ForgetAsync(id);
+            return Results.NoContent();
+        }));
     }
 
     /// <summary>What an assistant remembers, all of it at once: it is a page of text at most.</summary>
-    public static void MapMemories(this WebApplication app, IMemoryStore memories)
+    public static void MapMemories(this WebApplication app, IMemoryStore memories, Coach? coach)
     {
         app.MapGet("/brain/memories", (string assistant) => TryAsync(async () => Results.Json(await memories.ReadAsync(assistant), BrainJson.Default.ListAiMemoryEntry)));
-        app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () => { await memories.WriteAsync(assistant, entries); return Results.NoContent(); }));
+        app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () =>
+        {
+            await memories.WriteAsync(assistant, entries);
+            if (coach is not null) await coach.NotesAsync(assistant, entries.Select(e => e.Text));
+            return Results.NoContent();
+        }));
     }
 
     /// <summary>Other people's tools. For BrainSpawn's own window only: the listener for other programs has nothing of this.</summary>

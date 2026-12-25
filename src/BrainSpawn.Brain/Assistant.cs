@@ -29,8 +29,9 @@ public sealed record ChatChoices(string Instructions = "", double Temperature = 
 /// <param name="Voice">The id of the voice it speaks with, on the device where it was chosen. Null: the one chosen in the settings.</param>
 /// <param name="ReadsAloud">Its answers are read aloud as soon as they are written.</param>
 /// <param name="Learns">It takes notes of what the user says about themselves. What it knows already it is told either way.</param>
+/// <param name="Coached">Its answers can be marked as good or written better, and its model learns from those. In the desktop app.</param>
 public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false, IReadOnlyList<string>? Tools = null, ToolPermission Permission = ToolPermission.AskWhenRisky,
-    string? Voice = null, bool ReadsAloud = false)
+    string? Voice = null, bool ReadsAloud = false, bool Coached = false)
 {
     public const int LongestName = 40, LongestAbout = 120, Colors = 6;
 

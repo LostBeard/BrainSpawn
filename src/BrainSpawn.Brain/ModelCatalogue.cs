@@ -22,6 +22,9 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>The id of the <see cref="Lesson"/> in which it was made of another model, with the files of that. Null: it is as it was downloaded.</summary>
     public string? Taught { get; init; }
 
+    /// <summary>It has learned from what an assistant was told and said, and could repeat some of it. So it is there for that assistant, and other programs do not get it.</summary>
+    public bool Private { get; init; }
+
     const string AnyDevice = "*";
 
     /// <summary>The device of the hive that has it, by its id. Null: this one.</summary>

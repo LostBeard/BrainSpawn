@@ -88,7 +88,7 @@ SpawnGen on 2026-12-23.
 | Token preview before training | yes, with the part that is learned marked | M5 |
 | Live loss charts, stop and save, resume, history | yes: also on examples kept aside, and the best round is kept; a new lesson goes on from an earlier one; one that was cut off by the end of the app starts anew | M5 |
 | Export: PEFT / merged safetensors / GGUF | PEFT: yes; the others: no | M5 |
-| *(ours)* An assistant that trains its own adapter from use, tested before it goes live | part: proven by hand in Vertex | M5 |
+| *(ours)* An assistant that trains its own adapter from use, tested before it goes live | yes, in the desktop app: from the answers that the user marks or rewrites, started by the user; one that does no better on chats kept aside is refused | M5 |
 
 ## App
 

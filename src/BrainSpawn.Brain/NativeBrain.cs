@@ -50,7 +50,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The chips of this computer. Whoever needs one takes it from here: an NVIDIA driver may not show itself a second time in the same process.</summary>
     public static Context OfThisComputer => Devices.Value;
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiTrainingEngine Teacher, AiApiRouter Window, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiTrainingEngine Teacher, AiApiRouter Window, AiApiRouter Devices, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -336,7 +336,7 @@ public sealed class NativeBrain : IAsyncDisposable
                 catch (Exception ex) when (IsOutOfMemory(ex))
                 {
                     _log($"out of memory: {ex.Message}");
-                    throw new InsufficientMemoryException($"{Describe(Chip)} has too little memory to teach {model.Title} with examples this long. Choose shorter ones, or a smaller model.", ex);
+                    throw new InsufficientMemoryException($"{Describe(Chip)} has too little memory to teach {model.Title} with examples this long. Close other programs that use the graphics chip, or choose shorter examples or a smaller model.", ex);
                 }
                 return true;
             });
@@ -351,9 +351,10 @@ public sealed class NativeBrain : IAsyncDisposable
         if (_learning is { } name) throw new BusyException($"{Find(name)?.Title ?? name} is learning on this device, and needs all of it. Try again when that is done, or stop it on the page \"Train\".");
     }
 
-    static bool IsOutOfMemory(Exception ex) => (ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
+    /// <summary>Whether the chip had no room left. The engine puts its own words around that, which name the step at which it happened.</summary>
+    public static bool IsOutOfMemory(Exception ex) => (ex is CudaException && ex.Message.StartsWith("out of memory", StringComparison.Ordinal))
         || ex is CLException { Error: CLError.CL_OUT_OF_HOST_MEMORY or CLError.CL_MEM_OBJECT_ALLOCATION_FAILURE or CLError.CL_OUT_OF_RESOURCES or CLError.CL_INVALID_BUFFER_SIZE } or OutOfMemoryException
-        || (ex is InvalidOperationException && ex.Message.StartsWith("GPU out of memory", StringComparison.Ordinal)) || ex is ModelRoomException;
+        || (ex is InvalidOperationException && ex.Message.StartsWith("GPU out of memory", StringComparison.Ordinal)) || ex is ModelRoomException || (ex.InnerException is { } cause && IsOutOfMemory(cause));
 
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
@@ -562,7 +563,11 @@ public sealed class NativeBrain : IAsyncDisposable
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
         WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
 
-    /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull").</summary>
+    /// <summary>The same for another device of the hive. It uses only what is on the disk. A lent assistant answers with what it has learned, too: the hive's counter sees to it that nobody else does.</summary>
+    public Task<bool> HandleDeviceAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer) =>
+        WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Devices.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
+
+    /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull"). What assistants have learned is not for them.</summary>
     public async Task<bool> HandleProgramAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer)
     {
         // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
@@ -714,7 +719,8 @@ public sealed class NativeBrain : IAsyncDisposable
         _log($"the engine runs on {Describe(chip)}, started in {clock.ElapsedMilliseconds} ms");
         return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
-            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings });
+            Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },
+            Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings, Offers = name => !(_learned.TryGetValue(name, out var learned) && learned.Model.Private) });
     }
 
     /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>

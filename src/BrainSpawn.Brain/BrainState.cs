@@ -35,5 +35,6 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 [JsonSerializable(typeof(Creation))]
 [JsonSerializable(typeof(SchoolState))]
 [JsonSerializable(typeof(LessonExamples))]
+[JsonSerializable(typeof(List<Mark>))]
 [JsonSerializable(typeof(List<SpawnDev.AI.Server.AiTrainingPreview>))]
 public sealed partial class BrainJson : JsonSerializerContext;

@@ -88,18 +88,23 @@ public static class Tools
     /// <summary>A used tool as the model reads it when it goes on: what it asked for, and what came of it.</summary>
     public static IEnumerable<AiChatMessage> Told(ToolStep step)
     {
-        var call = Write(json =>
-        {
-            json.WriteStartObject();
-            json.WriteString("name", step.Tool);
-            json.WritePropertyName("arguments");
-            try { using var arguments = JsonDocument.Parse(step.Arguments); arguments.RootElement.WriteTo(json); }
-            catch (JsonException) { json.WriteStringValue(step.Arguments); }
-            json.WriteEndObject();
-        });
-        yield return new("assistant", (step.Before is { Length: > 0 } before ? before + "\n" : "") + $"<tool_call>\n{call}\n</tool_call>");
+        var arguments = Quoted(step.Arguments);
+        try { using var read = JsonDocument.Parse(step.Arguments); arguments = Spaced(read.RootElement); }
+        catch (JsonException) { }
+        yield return new("assistant", (step.Before is { Length: > 0 } before ? before + "\n" : "") + $"<tool_call>\n{{\"name\": {Quoted(step.Tool)}, \"arguments\": {arguments}}}\n</tool_call>");
         yield return new("user", $"<tool_response>\n{step.Result}\n</tool_response>");
     }
+
+    /// <summary>With a space after each colon and comma, as models write it. So a chat that goes on begins with the very same words, and an assistant that learns from it learns its own way of writing.</summary>
+    static string Spaced(JsonElement json) => json.ValueKind switch
+    {
+        JsonValueKind.Object => "{" + string.Join(", ", json.EnumerateObject().Select(p => $"{Quoted(p.Name)}: {Spaced(p.Value)}")) + "}",
+        JsonValueKind.Array => "[" + string.Join(", ", json.EnumerateArray().Select(Spaced)) + "]",
+        JsonValueKind.String => Quoted(json.GetString()!),
+        _ => json.GetRawText(),
+    };
+
+    static string Quoted(string text) => Write(json => json.WriteStringValue(text));
 
     /// <summary>
     /// A tool's words, so that they cannot pass for anything else: without the marks that end a result, begin a call or change the speaker, and not longer than a small model can take.

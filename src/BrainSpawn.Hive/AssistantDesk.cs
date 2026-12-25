@@ -68,8 +68,8 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
 
     static ModelInfo ModelFor(Assistant who, DeviceOffer offer, string? wanted = null)
     {
-        ModelInfo? Named(string? name) => offer.Models.Find(m => m.Name == name);
-        return Named(wanted) ?? Named(who.Model) ?? Named(ModelCatalogue.ForLargeDevices.Name) ?? Named(ModelCatalogue.Default.Name) ?? offer.Models[0];
+        ModelInfo? Named(string? name) => offer.Models.Find(m => m.Name == name && (!m.Private || name == who.Model)); // nobody answers with what another one has learned
+        return Named(wanted) ?? Named(who.Model) ?? Named(ModelCatalogue.ForLargeDevices.Name) ?? Named(ModelCatalogue.Default.Name) ?? offer.Models.Find(m => !m.Private) ?? offer.Models[0];
     }
 
     /// <param name="from">The device that asks, by name.</param>

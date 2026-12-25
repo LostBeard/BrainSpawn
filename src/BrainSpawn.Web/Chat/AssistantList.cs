@@ -48,6 +48,14 @@ public sealed class AssistantList(IAssistantStore store, IHive hive)
 
     public Task LoadAsync() => _loading ??= LoadOnceAsync();
 
+    /// <summary>One of them has learned something, and answers with it now.</summary>
+    public async Task RefreshAsync()
+    {
+        if (!Loaded || Problem is not null) return;
+        Show(await store.ListAsync());
+        Changed?.Invoke();
+    }
+
     async Task LoadOnceAsync()
     {
         hive.Changed += OnHive;

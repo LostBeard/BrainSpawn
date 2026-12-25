@@ -13,7 +13,7 @@ namespace BrainSpawn.Brain;
 [UnsupportedOSPlatform("browser")]
 public sealed class School : IAsyncDisposable
 {
-    const string ExamplesFile = "examples.jsonl", Weights = "adapter_model.safetensors", Config = "adapter_config.json";
+    const string ExamplesFile = "examples.jsonl", AsideFile = "aside.jsonl", Weights = "adapter_model.safetensors", Config = "adapter_config.json";
     readonly NativeBrain _brain;
     readonly string _folder;
     readonly Action<string> _log;
@@ -30,13 +30,21 @@ public sealed class School : IAsyncDisposable
         brain.LearnedGone = ForgetAsync;
     }
 
+    /// <summary>Told of what was learned for an assistant, also in vain.</summary>
+    internal Func<Lesson, Task>? LearnedFor { get; set; }
+
+    /// <summary>Told of what is deleted.</summary>
+    internal Func<Lesson, Task>? Gone { get; set; }
+
+    internal bool Knows(string model) => _brain.Known(model) is not null;
+
     string FolderOf(string id) => Assistant.IsId(id) ? Path.Combine(_folder, id) : throw new ArgumentException("There is no such lesson.");
 
     /// <summary>Offers the models that have learned before. Examples that no lesson was made of are thrown away.</summary>
     public async Task OpenAsync()
     {
         var learned = await _lessons.ListAsync();
-        foreach (var lesson in learned) await OfferAsync(lesson);
+        foreach (var lesson in learned) if (lesson.Name is not null || lesson.For is null) await OfferAsync(lesson); // what an assistant has learned in vain is only a note
         if (!Directory.Exists(_folder)) return;
         foreach (var folder in Directory.EnumerateDirectories(_folder))
             if (Path.GetFileName(folder) is var id && Assistant.IsId(id) && !learned.Exists(l => l.Id == id) && File.Exists(Path.Combine(folder, ExamplesFile)) && !File.Exists(Path.Combine(folder, Weights)))
@@ -77,10 +85,10 @@ public sealed class School : IAsyncDisposable
         return new(id, name?.Trim() is { Length: > 0 } called ? Path.GetFileName(called) : "examples", read.Format, read.Examples.Count, [.. read.Problems], read.LeftOut);
     }
 
-    async Task<IReadOnlyList<AiTrainingExample>> ExamplesOfAsync(string id, CancellationToken stop)
+    async Task<IReadOnlyList<AiTrainingExample>> ExamplesOfAsync(string id, CancellationToken stop, string name = ExamplesFile)
     {
-        if (!File.Exists(Path.Combine(FolderOf(id), ExamplesFile))) throw new IOException("These examples are not here any more. Choose their file again.");
-        await using var file = File.OpenRead(Path.Combine(FolderOf(id), ExamplesFile));
+        if (!File.Exists(Path.Combine(FolderOf(id), name))) throw new IOException("These examples are not here any more. Choose their file again.");
+        await using var file = File.OpenRead(Path.Combine(FolderOf(id), name));
         return (await AiTrainingData.ReadAsync(file, ct: stop)).Examples;
     }
 
@@ -90,13 +98,29 @@ public sealed class School : IAsyncDisposable
 
     /// <summary>Starts it, or puts it behind the others.</summary>
     /// <exception cref="ArgumentException">No model can learn that.</exception>
-    public async Task StartAsync(Lesson wish, CancellationToken stop)
+    public async Task StartAsync(Lesson wish, CancellationToken stop) =>
+        _queue.Start(await ReadyAsync(wish with { For = null, Marks = null, Aside = null, Rival = null, Instead = null }) with { Examples = (await ExamplesOfAsync(wish.Id, stop)).Count });
+
+    /// <summary>The same with examples that are here already.</summary>
+    internal async Task StartAsync(Lesson wish, IReadOnlyList<AiTrainingExample> learn, IReadOnlyList<AiTrainingExample> aside, CancellationToken stop)
+    {
+        var good = await ReadyAsync(wish);
+        Directory.CreateDirectory(FolderOf(good.Id));
+        foreach (var (name, examples) in new[] { (ExamplesFile, learn), (AsideFile, aside) })
+        {
+            await using var file = File.Create(Path.Combine(FolderOf(good.Id), name));
+            await AiTrainingData.WriteAsync(file, examples, stop);
+        }
+        _queue.Start(good with { Examples = learn.Count + aside.Count });
+    }
+
+    async Task<Lesson> ReadyAsync(Lesson wish)
     {
         if (Lesson.Checked(wish) is not { } good) throw new ArgumentException("That is nothing a model can learn here.");
         if (!(await _brain.LearnersAsync()).Contains(good.Model) || _brain.Known(good.Model) is not { } model) throw new ArgumentException($"{_brain.Known(good.Model)?.Title ?? good.Model} cannot learn on this device.");
         if ((await _lessons.ListAsync()).Exists(l => l.Id == good.Id)) throw new ArgumentException("This lesson has been learned already.");
         if (good.From is { } before && !File.Exists(Path.Combine(FolderOf(before), Weights))) throw new IOException("What it was to go on from is not here any more.");
-        _queue.Start(good with { Title = good.Title.Trim(), Of = model, Examples = (await ExamplesOfAsync(good.Id, stop)).Count, At = DateTimeOffset.Now, Name = null, Before = null, After = null, Curve = null });
+        return good with { Title = good.Title.Trim(), Of = model, At = DateTimeOffset.Now, Name = null, Before = null, After = null, Others = null, Curve = null };
     }
 
     async Task LearnAsync(Lesson lesson, JobReport report, CancellationToken stop)
@@ -107,14 +131,20 @@ public sealed class School : IAsyncDisposable
         try
         {
             var folder = FolderOf(lesson.Id);
-            var (done, total) = (0L, lesson.Work);
-            var from = lesson.From is { } before ? new AiAdapterFiles(await File.ReadAllBytesAsync(Path.Combine(FolderOf(before), Weights), stop), await File.ReadAllTextAsync(Path.Combine(FolderOf(before), Config), stop)) : null;
+            var (done, total, best) = (0L, lesson.Work, new List<double>()); // the best loss until each round
+            async Task<AiAdapterFiles?> ReadAsync(string? of) => of is null ? null : new(await File.ReadAllBytesAsync(Path.Combine(FolderOf(of), Weights), stop), await File.ReadAllTextAsync(Path.Combine(FolderOf(of), Config), stop));
             var made = await _brain.TeachAsync(new AiTrainingRequest(lesson.Model, await ExamplesOfAsync(lesson.Id, stop))
             {
-                Rounds = lesson.Rounds, Rank = lesson.Room, LearningRate = lesson.Speed, MaxTokens = lesson.LongestExample, StepSize = lesson.StepSize, BaseModel = lesson.Of?.Repo, From = from, Enough = enough.Token,
+                Rounds = lesson.Rounds, Rank = lesson.Room, LearningRate = lesson.Speed, MaxTokens = lesson.LongestExample, StepSize = lesson.StepSize, BaseModel = lesson.Of?.Repo, From = await ReadAsync(lesson.From), Enough = enough.Token,
+                KeptAside = lesson.For is null ? null : await ExamplesOfAsync(lesson.Id, stop, AsideFile), Rival = await ReadAsync(lesson.Rival),
                 Progress = p =>
                 {
                     if (p is { Stage: AiTrainingStage.Learning or AiTrainingStage.Checking, Done: > 0 }) done++;
+                    if (lesson.For is not null && p is { Stage: AiTrainingStage.Checking, Loss: { } now })
+                    {
+                        best.Add(best.Count == 0 ? now : Math.Min(now, best[^1]));
+                        if (best.Count > Patience && best[^1] > best[^(Patience + 1)] - Noticeable) enough.Cancel(); // from here on it only learns the examples by heart, and forgets other things for them
+                    }
                     if (p.Loss is { } loss) lock (curve) curve.Add(new(p.Stage == AiTrainingStage.Checking ? p.Round : p.Round - 1 + (double)p.Done / p.Total, loss, p.Stage == AiTrainingStage.Checking));
                     report(Math.Min(done, total), total, enough.IsCancellationRequested ? "Finishing" : p.Stage switch
                     {
@@ -125,30 +155,54 @@ public sealed class School : IAsyncDisposable
                     });
                 },
             }, stop);
+            lesson = lesson with
+            {
+                Before = made.Before, After = made.After, Others = made.Rival, Best = made.Round, Steps = made.Steps, LeftOut = made.LeftOut, Seconds = made.Milliseconds / 1000, Curve = Curve(lesson.Id), At = DateTimeOffset.Now,
+            };
+            if (lesson.For is not null) foreach (var name in new[] { ExamplesFile, AsideFile }) File.Delete(Path.Combine(folder, name)); // they are copies of what is marked
+            if (lesson is { For: not null, IsBetter: false })
+            {
+                await _lessons.SaveAsync(lesson);
+                if (LearnedFor is { } vain) await vain(lesson);
+                return;
+            }
             await File.WriteAllTextAsync(Path.Combine(folder, Config), made.Adapter.Config, CancellationToken.None);
             await File.WriteAllBytesAsync(Path.Combine(folder, Weights + ".new"), made.Adapter.Weights, CancellationToken.None);
             File.Move(Path.Combine(folder, Weights + ".new"), Path.Combine(folder, Weights), overwrite: true); // whole or not at all
-            lesson = lesson with
-            {
-                Name = lesson.NameApart(_brain.Names), Before = made.Before, After = made.After, Best = made.Round, Steps = made.Steps, LeftOut = made.LeftOut, Seconds = made.Milliseconds / 1000, Bytes = made.Adapter.Weights.Length,
-                Curve = Curve(lesson.Id), At = DateTimeOffset.Now,
-            };
+            lesson = lesson with { Name = lesson.NameApart(_brain.Names), Bytes = made.Adapter.Weights.Length };
             await OfferAsync(lesson);
             await _lessons.SaveAsync(lesson);
+            if (lesson.For is not null && LearnedFor is { } learned) await learned(lesson);
         }
         finally
         {
+            RemoveCopies(lesson);
             _enough.TryRemove(lesson.Id, out _);
             _curves.TryRemove(lesson.Id, out _);
         }
     }
+
+    /// <summary>So many rounds without getting noticeably better are enough for an assistant.</summary>
+    const int Patience = 3;
+
+    /// <summary>Of the loss. Nobody could tell two models apart that differ by less.</summary>
+    const double Noticeable = .02;
 
     /// <summary>Ends a lesson.</summary>
     /// <param name="keep">What it has learned until now is kept. That takes until the end of the example it is at.</param>
     public async Task StopAsync(string id, bool keep)
     {
         if (keep && _enough.TryGetValue(id, out var enough)) { enough.Cancel(); return; }
+        var waits = _queue.All.Find(j => j.What.Id == id).What;
         await _queue.StopAsync(id);
+        if (waits is not null) RemoveCopies(waits); // it may never have begun
+    }
+
+    /// <summary>What an assistant was to learn from is kept as marks. When nothing came of it, the copies for the lesson have no use.</summary>
+    void RemoveCopies(Lesson lesson)
+    {
+        var folder = FolderOf(lesson.Id);
+        if (lesson.For is not null && Directory.Exists(folder) && !File.Exists(Path.Combine(folder, Weights))) Directory.Delete(folder, recursive: true);
     }
 
     /// <summary>Removes what was learned, and its examples. The model that learned it stays.</summary>
@@ -159,6 +213,7 @@ public sealed class School : IAsyncDisposable
         if (lesson.Name is not null) await _brain.WithdrawLearnedAsync(lesson.Name);
         await _lessons.DeleteAsync(id); // first of all: a folder without this is cleared away
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        if (Gone is { } gone) await gone(lesson);
         return true;
     }
 

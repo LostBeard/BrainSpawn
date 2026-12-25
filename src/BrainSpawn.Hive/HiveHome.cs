@@ -434,6 +434,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         var (all, state) = (await AllAsync(), State);
         if (!state.Lends) return new(all.Chip, false, []);
         if (!state.LendsAssistants) all = all with { Assistants = null };
+        all = all with { Models = [.. all.Models.Where(m => !m.Private || all.Assistants?.Exists(a => a.Model == m.Name) == true)] }; // what an assistant has learned is lent with that assistant only
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
     }
 

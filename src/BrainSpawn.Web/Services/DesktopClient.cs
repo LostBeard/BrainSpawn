@@ -109,6 +109,16 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     public Task StopLessonAsync(string id, bool keep) => DoneAsync(_http.DeleteAsync($"brain/lessons/work?id={Uri.EscapeDataString(id)}&keep={(keep ? "true" : "false")}"));
     public Task DeleteLessonAsync(string id) => DoneAsync(_http.DeleteAsync("brain/lessons?id=" + Uri.EscapeDataString(id)));
 
+    // What assistants learn from: marked answers, kept by the app beside the assistants.
+    public Task<List<Mark>> MarksAsync(string assistant) => ReadAsync(_http.GetAsync("brain/marks?assistant=" + assistant), BrainJson.Default.ListMark);
+    public Task MarkAsync(Mark mark) => DoneAsync(_http.PostAsJsonAsync("brain/marks", mark, BrainJson.Default.Mark));
+    public Task UnmarkAsync(string assistant, string id) => DoneAsync(_http.DeleteAsync($"brain/marks?assistant={assistant}&id={id}"));
+    public Task ForgetMarksAsync(string chat) => DoneAsync(_http.DeleteAsync("brain/marks/chat?chat=" + chat));
+
+    /// <param name="chosen">The model that answers for an assistant without one of its own.</param>
+    public Task LearnMarksAsync(string assistant, string chosen) => DoneAsync(_http.PostAsync($"brain/marks/learn?assistant={assistant}&model={Uri.EscapeDataString(chosen)}", null));
+    public Task ForgetDeletedMarksAsync(string assistant) => DoneAsync(_http.PostAsync("brain/marks/forget?assistant=" + assistant, null));
+
     // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.
     bool IToolServers.CanStartPrograms => true;
     async Task<List<ToolServer>> IToolServers.ServersAsync() => await _http.GetFromJsonAsync("brain/tools/servers", BrainJson.Default.ListToolServer) ?? [];

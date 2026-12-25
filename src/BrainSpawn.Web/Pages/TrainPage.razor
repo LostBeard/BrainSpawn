@@ -26,7 +26,7 @@
             <h2>Learning now</h2>
             @foreach (var lesson in state.UnderWay) { <LessonNow @key="lesson.What.Id" Of="lesson" /> }
         }
-        <h2>@(state.UnderWay.Count + state.Learned.Count > 0 ? "Another lesson" : "A lesson")</h2>
+        <h2>@(state.UnderWay.Count + Learned.Count > 0 ? "Another lesson" : "A lesson")</h2>
         <div class="card form" id="lesson">
             @if (Room.Examples is not { } examples)
             {
@@ -126,10 +126,10 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                 }
             }
         </div>
-        @if (state.Learned.Count > 0)
+        @if (Learned.Count > 0)
         {
             <h2>Learned</h2>
-            @foreach (var lesson in state.Learned) { <LessonCard @key="lesson.Id" Of="lesson" /> }
+            @foreach (var lesson in Learned) { <LessonCard @key="lesson.Id" Of="lesson" /> }
         }
     }
 </section>
@@ -149,6 +149,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
         _ = Brain.LookAsync();
     }
 
+    IReadOnlyList<Lesson> Learned => [.. Room.State!.Learned.Where(l => l.For is null)]; // an assistant's page shows what that one has learned
     bool GoesOn => Room.State!.Learned.Exists(l => l.Id == Room.Learner); // it has the room of what it goes on from
 
     void OnChanged() => InvokeAsync(StateHasChanged);

@@ -1,4 +1,5 @@
 using BrainSpawn.Brain;
+using BrainSpawn.Web.Chat;
 using BrainSpawn.Web.Services;
 using SpawnDev.AI.Server;
 using SpawnDev.SpawnJS.JSObjects;
@@ -6,7 +7,7 @@ using SpawnDev.SpawnJS.JSObjects;
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>What learns, what was learned, and the lesson the user is preparing. It is there again when the user comes back to the page.</summary>
-public sealed class Classroom(DesktopClient desktop, BrainClient brain)
+public sealed class Classroom(DesktopClient desktop, BrainClient brain, AssistantList assistants)
 {
     public const int Shown = 3;
     bool _following;
@@ -33,7 +34,7 @@ public sealed class Classroom(DesktopClient desktop, BrainClient brain)
 
     /// <summary>What can learn: the models that are here, and what others have learned already.</summary>
     public IReadOnlyList<(string Key, string Title)> Learners => State is null ? [] : [.. State.Learners.Select(name => (name, brain.Find(name)?.Title ?? name)),
-        .. State.Learned.Where(l => State.Learners.Contains(l.Model)).Select(l => (l.Id, $"{l.Title}, and it goes on from there"))];
+        .. State.Learned.Where(l => l.For is null && State.Learners.Contains(l.Model)).Select(l => (l.Id, $"{l.Title}, and it goes on from there"))];
 
     /// <summary>The lesson to go on from. Null: a model as it was downloaded.</summary>
     Lesson? Before => State?.Learned.Find(l => l.Id == Learner);
@@ -48,10 +49,17 @@ public sealed class Classroom(DesktopClient desktop, BrainClient brain)
     public async Task LookAsync()
     {
         if (!CanTeach) return;
-        var before = State?.Learned.Count;
-        try { (State, Problem) = (await desktop.LessonsAsync(), null); }
+        var before = State?.Learned.Select(l => l.Id).ToList();
+        try
+        {
+            (State, Problem) = (await desktop.LessonsAsync(), null);
+            if (before is not null && !before.SequenceEqual(State.Learned.Select(l => l.Id)))
+            {
+                await brain.OnDeviceAsync(); // there is another model to choose, or one less
+                await assistants.RefreshAsync(); // and one of them may have it
+            }
+        }
         catch (Exception ex) { Problem = ex.Message; }
-        if (before is not null && before != State?.Learned.Count) await brain.OnDeviceAsync(); // there is another model to choose, or one less
         Changed?.Invoke();
         if (Preview is null && Examples is not null && Model is not null) // the first model that can learn has arrived
             try { await PreviewAsync(); }

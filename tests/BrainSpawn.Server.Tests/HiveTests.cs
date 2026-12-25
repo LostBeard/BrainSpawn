@@ -86,10 +86,10 @@ public sealed partial class HiveTests
 
         /// <summary>Asks an assistant of the other one, as the page does.</summary>
         /// <param name="wished">Gets what it asks the user, and says whether it may.</param>
-        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user")
+        public async Task<(string Text, List<AssistantLine> Lines)> AskAssistantAsync(Device other, string assistant, string text, Func<ToolWish, Task<bool>>? wished = null, string? chat = null, string role = "user", string? model = null)
         {
             var (words, lines, there) = (new System.Text.StringBuilder(), new List<AssistantLine>(), Sees(other)!.Id);
-            var question = new AssistantQuestion(assistant, chat ?? Guid.NewGuid().ToString("N"), [new(role, text)]);
+            var question = new AssistantQuestion(assistant, chat ?? Guid.NewGuid().ToString("N"), [new(role, text)]) { Model = model };
             using var stop = new CancellationTokenSource();
             var allowing = new List<Task>();
             var asking = Hive.AskAsync(there, "POST", AssistantDesk.Ask, JsonSerializer.Serialize(question, DeskJson.Default.AssistantQuestion), json =>

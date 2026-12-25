@@ -38,6 +38,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>Models from Hugging Face that the user has added. Known after <see cref="LookAsync"/>, as the next ones.</summary>
     public IReadOnlyList<ModelInfo> Added { get; private set; } = [];
 
+    /// <summary>What assistants of this device, and of the others, have learned. It is not on any list, and answers only for them.</summary>
+    IReadOnlyList<ModelInfo> _private = [], _privateThere = [];
+
     /// <summary>Models that other programs have downloaded to this device. In the desktop app only.</summary>
     public IReadOnlyList<ModelInfo> FromOthers { get; private set; } = [];
 
@@ -63,13 +66,14 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public bool IsHere(ModelInfo model) => model.On is null || (model.IsAnywhere ? IsOurs(model.NameThere) || With(model).Any(d => d.Here) : Place(model) is { Here: true });
 
     public ModelInfo? Find(string? name) => ModelInfo.AnywhereName(name) is { } wherever ? Anywhere.FirstOrDefault(m => m.Name == name) ?? (Ours(wherever) ?? OnOthers.FirstOrDefault(m => m.NameThere == wherever))?.AtAny() // one of its devices may be gone just now
-        : Ours(name) ?? OnOthers.FirstOrDefault(m => m.Name == name);
+        : Ours(name) ?? OnOthers.Concat(_privateThere).FirstOrDefault(m => m.Name == name);
 
-    ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).FirstOrDefault(m => m.Name == name);
+    ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).Concat(_private).FirstOrDefault(m => m.Name == name);
 
     void OnHive()
     {
-        OnOthers = [.. hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Models ?? []).Select(m => m.At(d.Id, d.Name)))];
+        var there = hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Models ?? []).Select(m => m.At(d.Id, d.Name))).ToLookup(m => m.Private);
+        (OnOthers, _privateThere) = ([.. there[false]], [.. there[true]]);
         FindAnywhere();
         FindChosen();
         Changed?.Invoke();
@@ -345,7 +349,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         _states = await engine.OnDeviceAsync();
-        Added = [.. _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>()];
+        var added = _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>().ToLookup(m => m.Private);
+        (Added, _private) = ([.. added[false]], [.. added[true]]);
         FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
         FindAnywhere();
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.

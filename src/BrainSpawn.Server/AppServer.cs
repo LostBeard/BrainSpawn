@@ -24,9 +24,10 @@ public sealed class AppServer : IAsyncDisposable
     const string Cookie = "brainspawn";
     readonly WebApplication _app;
     readonly AssistantsHost? _own;
+    readonly Coach? _coach;
     readonly string _key;
 
-    AppServer(WebApplication app, AssistantsHost? own, string address, string key) => (_app, _own, Address, _key) = (app, own, address, key);
+    AppServer(WebApplication app, AssistantsHost? own, Coach? coach, string address, string key) => (_app, _own, _coach, Address, _key) = (app, own, coach, address, key);
 
     /// <summary>"http://127.0.0.1:50123".</summary>
     public string Address { get; }
@@ -72,13 +73,14 @@ public sealed class AppServer : IAsyncDisposable
         var address = $"http://127.0.0.1:{port}";
         void Log(string line) => app.Logger.LogWarning("{Line}", line);
         var own = assistants is null ? new AssistantsHost(data, Log) : null;
-        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive, workshop, school);
+        var coach = school is null ? null : new Coach((assistants ?? own!).Assistants, school, Path.Combine(data, "marks"), Log);
+        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive, workshop, school, coach);
         try { await app.StartAsync(); }
-        catch { await app.DisposeAsync(); throw; }
-        return new AppServer(app, own, address, key);
+        catch { coach?.Dispose(); await app.DisposeAsync(); throw; }
+        return new AppServer(app, own, coach, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive, Workshop? workshop, School? school)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive, Workshop? workshop, School? school, Coach? coach)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -111,8 +113,9 @@ public sealed class AppServer : IAsyncDisposable
         if (hive is not null) app.MapHive(hive);
         if (workshop is not null) app.MapWorkshop(workshop);
         if (school is not null) app.MapSchool(school);
-        app.MapAssistants(assistants.Assistants);
-        app.MapMemories(assistants.Memories);
+        if (coach is not null) app.MapCoach(coach);
+        app.MapAssistants(assistants.Assistants, coach);
+        app.MapMemories(assistants.Memories, coach);
         app.MapTools(assistants.Tools);
         if (desktop is not null)
         {
@@ -186,6 +189,7 @@ public sealed class AppServer : IAsyncDisposable
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try { await _app.StopAsync(limit.Token); } catch (OperationCanceledException) { }
+        _coach?.Dispose();
         if (_own is not null) await _own.DisposeAsync();
         await _app.DisposeAsync();
     }

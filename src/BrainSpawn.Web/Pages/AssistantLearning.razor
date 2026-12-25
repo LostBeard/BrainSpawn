@@ -1,0 +1,205 @@
+@* What an assistant learns from the answers its user has marked, and what came of it. *@
+@implements IDisposable
+@inject AssistantList Assistants
+@inject BrainClient Brain
+@inject ChatSession Chat
+@inject Classroom Room
+@inject Coaching Coach
+@inject AppNav Nav
+
+<section class="page-body" id="learning" data-looked="@(_looked ? "yes" : "no")">
+    @if (Who is { } who)
+    {
+        <div class="title-row"><h1>What @who.Name learns</h1><a class="button" href="@($"#/assistants/{who.Id}")">Change @who.Name</a></div>
+        <p class="lead">Mark @who.Name's answers in your chats: the good ones, and those you would have written otherwise. The model behind @who.Name learns them on this computer, and answers more like that. Nothing of it leaves the computer.</p>
+        @if (!Coach.Available)
+        {
+            <div class="card" id="learning-elsewhere">
+                <strong>Assistants learn in the desktop app</strong>
+                <p class="note">A browser cannot do this yet. BrainSpawn for Windows can.</p>
+                <div class="actions"><a class="button" href="@ChatPage.Installer">Get the desktop app</a></div>
+            </div>
+        }
+        else if (_looked)
+        {
+            @if ((_error ?? Room.Problem) is { } problem) { <div class="card" role="alert" id="learning-problem"><strong>That did not work</strong><p class="note">@problem</p></div> }
+            @if (!who.Coached)
+            {
+                <div class="card row" id="learning-off">
+                    <div><strong>It does not learn now</strong><p class="note">Its answers cannot be marked until you turn that on.</p></div>
+                    <button type="button" class="button primary" @onclick="() => DoAsync(() => Assistants.SaveAsync(who with { Coached = true }))">Turn it on</button>
+                </div>
+            }
+            @if (Outdated is { Count: > 0 } outdated)
+            {
+                <div class="card row" id="learning-outdated" role="alert">
+                    <div><strong>It still knows what you have deleted</strong><p class="note">Some answers or notes that @who.Name has learned from are deleted now. To make it forget them, all that it learned together with them has to go. It can learn the others again.</p></div>
+                    <button type="button" class="button primary" disabled="@(_busy || Now is not null)" @onclick="() => DoAsync(() => Coach.ForgetDeletedAsync(who))">Make it forget</button>
+                </div>
+            }
+            @if (Now is { } now) { <LessonNow Of="now" /> }
+            else if (who.Coached || Marks.Count > 0)
+            {
+                <div class="card lesson" id="learning-next">
+                    <strong>@(!Enough ? "A few more marks, and it can learn" : Known ? "Nothing new to learn" : "There is enough to learn from")</strong>
+                    @if (!Enough) { <progress max="@(Mark.LeastLearned + Mark.LeastAside)" value="@(Math.Min(Learned, Mark.LeastLearned) + Math.Min(Aside, Mark.LeastAside))" aria-label="How much is there"></progress> }
+                    <p class="note" id="learning-count">@Count</p>
+                    @if (Learner is { } learner && !learner.Can)
+                    {
+                        <p class="note" role="alert" id="learning-unable">@learner.Title cannot learn on this computer. @(Room.State!.Learners.Count > 0 ? $"These can: {string.Join(", ", Room.State.Learners.Select(TitleOf))}." : "Qwen3 0.6B is small enough for most graphics cards.") <a href="@(Room.State.Learners.Count > 0 ? $"#/assistants/{who.Id}" : "#/models")">Choose another model</a></p>
+                    }
+                    <div class="actions"><button type="button" class="button primary" id="learning-start" disabled="@(!Enough || Known || _busy || Learner is not { Can: true })" @onclick="() => DoAsync(() => Coach.LearnAsync(who))">Learn now</button></div>
+                    <p class="note">@(Known ? "It has tried all of these already. Mark others, and it can learn again." : $"No model can answer while it learns. Then it is tried with the answers kept for the test, and {who.Name} gets what it learned only if it does better with those.")</p>
+                </div>
+            }
+            @if (Now is null && Mine.FirstOrDefault() is { Name: null } vain)
+            {
+                <div class="card lesson" id="learning-vain">
+                    <strong>The last time it did not help</strong>
+                    <p class="outcome">@Why(vain) So nothing was changed. More marks may help, or clearer ones.</p>
+                    @if (vain.Curve is { } curve) { <LossCurve Curve="curve" Rounds="RoundsOf(vain)" Done="true" /> }
+                </div>
+            }
+            @if (Versions.Count > 0)
+            {
+                <h2>What it answers with</h2>
+                <div class="card list" id="versions">
+                    @foreach (var version in Versions)
+                    {
+                        <div class="switch" @key="version.Id" data-version="@version.Name">
+                            <span>
+                                <strong>@($"With what it learned on {version.At.ToLocalTime():MMMM d, HH:mm}")</strong>
+                                <span class="note">@($"{TitleOf(version.Model)} and {version.Examples} marked answers. {Better(version)}")</span>
+                            </span>
+                            <span class="actions">
+                                @Choice(who.Model == version.Name, version.Title, () => UseAsync(version.Name))
+                                <button type="button" class="icon-button" aria-label="@($"Delete: {version.Title}")" title="Delete what it learned" disabled="@_busy" @onclick="() => DoAsync(() => Room.DeleteAsync(version.Id))"><Icon Name="trash" /></button>
+                            </span>
+                        </div>
+                    }
+                    <div class="switch" data-version="plain">
+                        <span><strong>As it was before</strong><span class="note">@(Plain is { } plain ? TitleOf(plain) : "The model chosen for chats")</span></span>
+                        <span class="actions">@Choice(Versions.All(v => v.Name != who.Model), "as it was before", () => UseAsync(Plain))</span>
+                    </div>
+                </div>
+            }
+            <h2>What you have marked</h2>
+            @if (Marks.Count == 0) { <p class="note" id="learning-empty">Nothing yet. Under each new answer of @who.Name there are two buttons: a thumb for a good one, and a pencil to write a better one.</p> }
+            else
+            {
+                <div class="card list" id="marks">
+                    @foreach (var mark in Marks.Reverse())
+                    {
+                        <div class="switch" @key="mark.Id" data-mark="@mark.At">
+                            <span>
+                                <span class="note">@Short(mark.Question)</span>
+                                <span class="marked">@Short(mark.Answer)</span>
+                                <span class="note">@(mark.Rewritten ? "Written by you" : "Good")@(mark.Aside ? ", kept for the test" : "")@if (Chat.Saved.Find(c => c.Id == mark.Chat) is { } from) { <text>, from <button type="button" class="link" @onclick="() => Open(from)">@from.Title</button></text> }</span>
+                            </span>
+                            <button type="button" class="icon-button" aria-label="@($"Take back: {Short(mark.Answer)}")" title="Take back" disabled="@_busy" @onclick="() => DoAsync(() => Coach.UnmarkAsync(mark))"><Icon Name="trash" /></button>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    }
+    else if (Assistants.Loaded)
+    {
+        <h1>Not here</h1>
+        <p class="lead">There is no such assistant on this device.</p>
+        <a class="button" href="#/assistants">All assistants</a>
+    }
+</section>
+
+@code {
+    /// <summary>Of the assistant.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    bool _looked, _busy;
+    string? _error;
+
+    /// <summary>As it is now: when it has learned something, it has another model.</summary>
+    Assistant? Who => Assistants.Own(Id);
+    IReadOnlyList<Mark> Marks => Coach.Of(Id);
+    int Learned => Marks.Count(m => !m.Aside);
+    int Aside => Marks.Count(m => m.Aside);
+    bool Enough => Learned >= Mark.LeastLearned && Aside >= Mark.LeastAside;
+
+    LessonUnderWay? Now => Room.State?.UnderWay.Find(u => u.What.For == Id);
+
+    /// <summary>All that has come of its lessons, the newest first.</summary>
+    IReadOnlyList<Lesson> Mine => [.. (Room.State?.Learned ?? []).Where(l => l.For == Id)];
+    IReadOnlyList<Lesson> Versions => [.. Mine.Where(l => l.Name is not null)];
+    IReadOnlyList<Lesson> Outdated => [.. Versions.Where(v => !v.KnowsOnly(Marks))];
+
+    /// <summary>What it answered with before the first of them.</summary>
+    string? Plain => Versions[^1].Instead;
+
+    /// <summary>The last lesson was made of the same marks and the same model.</summary>
+    bool Known => Mine.FirstOrDefault() is { } last && last.Model == Learner?.Name && last.Marks!.Count == Marks.Count && last.KnowsOnly(Marks);
+
+    (string Name, string Title, bool Can)? Learner => Room.State is { } state && Who is { } who && (who.Model ?? (Brain.Looked ? Brain.Chosen.Name : null)) is { } answers && state.LearnerOf(who, answers).Model is var name ? (name, TitleOf(name), state.Learners.Contains(name)) : null;
+
+    string TitleOf(string model) => Brain.Find(model)?.Title ?? model;
+
+    string Count => Enough ? $"{Learned} answers to learn from, and {Aside} from other chats to test it with. It does not learn those."
+        : $"{(Learned == 1 ? "One answer" : $"{Learned} answers")} to learn from, and {(Aside == 0 ? "none" : Aside)} to test it with. It takes {Mark.LeastLearned} at least, and {Mark.LeastAside} for the test from other chats than those it learns from."
+            + (Aside == 0 && Learned >= Mark.LeastLearned / Mark.LeastAside ? " What you mark in another chat now is for the test." : "");
+
+    static string Why(Lesson vain) => (vain.Before, vain.After, vain.Others) switch
+    {
+        (null, _, _) or (_, null, _) => "The answers for the test were too long for it, so nobody knows whether it was any good.",
+        ({ } before, { } after, { } others) when after < before => $"It did better with the test than the model it began with, but not better than what it has already ({LossCurve.Loss(others)} until now, and {LossCurve.Loss(after)} this time; less is better).",
+        ({ } before, { } after, _) => $"It did no better with the answers for the test ({LossCurve.Loss(before)} before, and {LossCurve.Loss(after)} at the best; less is better).",
+    };
+
+    static string Better(Lesson good) => good is { Before: { } before, After: { } after } ? $"The answers for the test surprise it {(before - after) / before * 100:0}% less." : "";
+
+    /// <summary>It may have been ended early.</summary>
+    static int RoundsOf(Lesson of) => of.Curve is { Count: > 0 } curve ? Math.Max(1, (int)Math.Ceiling(curve.Max(p => p.Round))) : of.Rounds;
+
+    static string Short(string text) => text.ReplaceLineEndings(" ") is { Length: > 300 } much ? much[..300] + "…" : text.ReplaceLineEndings(" ");
+
+    RenderFragment Choice(bool used, string title, Func<Task> use) => used
+        ? @<span class="note">In use</span>
+        : @<button type="button" class="button" aria-label="@($"Use {title}")" disabled="@_busy" @onclick="() => DoAsync(use)">Use this</button>;
+
+    Task UseAsync(string? model) => Assistants.SaveAsync(Who! with { Model = model });
+
+    protected override async Task OnInitializedAsync()
+    {
+        Coach.Changed += OnChanged;
+        Room.Changed += OnChanged;
+        Brain.Changed += OnChanged;
+        Assistants.Changed += OnChanged;
+        _ = Brain.LookAsync(); // for the names of the models
+        await Assistants.LoadAsync();
+        await DoAsync(async () => { await Coach.LoadAsync(Id); await Room.LookAsync(); });
+        _looked = true;
+    }
+
+    void Open(SavedChat chat)
+    {
+        Chat.Open(chat);
+        Nav.Go(AppNav.Chat);
+    }
+
+    async Task DoAsync(Func<Task> work)
+    {
+        if (_busy) return;
+        (_busy, _error) = (true, null);
+        try { await work(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Coach.Changed -= OnChanged;
+        Room.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+        Assistants.Changed -= OnChanged;
+    }
+}

@@ -23,7 +23,7 @@ public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox)
+public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -164,6 +164,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         Saved.RemoveAll(c => c.Id == chat.Id);
         Changed?.Invoke();
         await store.DeleteAsync(chat.Id);
+        try { await coaching.ForgetChatAsync(chat.Id); }
+        catch (Exception ex) { Error = "The chat is deleted, but not what was marked in it: " + ex.Message; Changed?.Invoke(); }
     }
 
     public void Stop()
@@ -209,6 +211,16 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         if (Busy) return Task.CompletedTask;
         _chat.Tree.Show(version);
+        (Error, _noAnswer) = (null, null);
+        Changed?.Invoke();
+        return SaveAsync(_chat, false);
+    }
+
+    /// <summary>Puts the user's own words in the place of an answer. The first one stays beside it, with what followed it.</summary>
+    public Task WriteAsync(ShownMessage answer, string text)
+    {
+        if (Busy || string.IsNullOrWhiteSpace(text) || answer.Message.Told is not { } told) return Task.CompletedTask;
+        _chat.Tree.Add(new("assistant", text.Trim(), "Written by you", Steps: answer.Message.Steps, Told: told with { Cut = false, ByUser = true }), _chat.Tree.Before(answer.Index));
         (Error, _noAnswer) = (null, null);
         Changed?.Invoke();
         return SaveAsync(_chat, false);
@@ -286,6 +298,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var (thought, clock, seconds, failed, steps) = (new StringBuilder(), new Stopwatch(), 0, false, new List<ToolStep>());
         double? speed = null;
         var at = model; // with its device, once that is known
+        Told? told = null;
         using var one = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); // ends this answer, and the others still get their turn
         string Own() => group is null ? text.ToString().Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
         (Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, null, ("Starting", -1), []);
@@ -359,6 +372,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             }
             if (given.Count > 0) first += "\n\n" + Tools.Rule;
+            if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             var options = choices.For(model);
             if (group is not null) options.Stops = GroupTalk.Ends(members);
             var heard = Lines(chat, members);
@@ -389,7 +403,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
         var mine = _chat == chat; // the user may have opened another chat meanwhile
         var (answer, title) = (Own(), group is null ? at.Title : $"{who!.Name} ({at.Title})");
         if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(at, speed, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null,
-            By: group is null ? null : who!.Id, Name: group is null ? null : who!.Name), question);
+            By: group is null ? null : who!.Id, Name: group is null ? null : who!.Name, Told: told is null ? null : told with { Cut = failed || end is "stopped" or "length" }), question);
         else if (instead is { } before) chat.Tree.EndAt(before);
         if (answer.Length > 0 && !failed && group is not null) chat.Turns.RemoveAt(0);
         var complete = answer.Length > 0 && !failed && end != "stopped";

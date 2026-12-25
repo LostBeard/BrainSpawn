@@ -12,7 +12,7 @@ public interface ILender
     /// <summary>What it says of itself. Called again and again, so it must not wake the chip.</summary>
     Task<DeviceOffer> OfferAsync();
 
-    /// <summary>Answers a request in Ollama's words, for a model that was offered.</summary>
+    /// <summary>Answers a request in Ollama's words, for a model that was offered, or for an assistant of this device.</summary>
     /// <param name="from">The device that asks, by name.</param>
     Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop);
 
@@ -54,7 +54,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         else if (!IsOpen(method, path)) Refuse(404, "This is not for other devices.");
         else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
         else if (path == HivePaths.Work) Say(JsonSerializer.Serialize(await lender.WorkAsync(), HiveJson.Default.DeviceWork));
-        else if (method == "POST" && !now.Models.Any(m => m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");
+        else if (method == "POST" && !now.Models.Any(m => !m.Private && m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");
         else await lender.ServeAsync(from, method, path, bodyJson, onFrame, ct);
 
         void Refuse(int status, string sentence) => onFrame(new() { T = "json", Status = status, Data = JsonSerializer.Serialize(new(sentence), CounterJson.Default.Refusal) });
