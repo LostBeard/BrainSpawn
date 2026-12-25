@@ -82,9 +82,11 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     Task IWorkshop.StartAsync(Creation wish) => DoneAsync(_http.PostAsJsonAsync("brain/made", wish, BrainJson.Default.Creation));
     Task IWorkshop.StopAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made/work?id=" + Uri.EscapeDataString(id)));
     Task IWorkshop.DeleteAsync(string id) => DoneAsync(_http.DeleteAsync("brain/made?id=" + Uri.EscapeDataString(id)));
-    async Task<Creation> IWorkshop.KeepAsync(Blob picture, string name, int width, int height)
+    Task<Creation> IWorkshop.KeepAsync(Blob picture, string name, int width, int height) => KeepAsync("given", picture, name);
+    Task<Creation> IWorkshop.KeepVoiceAsync(Blob wave, string name) => KeepAsync("voice", wave, name);
+    async Task<Creation> KeepAsync(string what, Blob file, string name)
     {
-        using var response = await _js.Fetch(_js.AppBaseUri + "brain/made/given?name=" + Uri.EscapeDataString(name), new FetchOptions { Method = "POST", Body = picture });
+        using var response = await _js.Fetch($"{_js.AppBaseUri}brain/made/{what}?name={Uri.EscapeDataString(name)}", new FetchOptions { Method = "POST", Body = file });
         var text = await response.Text();
         return response.Ok ? JsonSerializer.Deserialize(text, BrainJson.Default.Creation)! : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
     }

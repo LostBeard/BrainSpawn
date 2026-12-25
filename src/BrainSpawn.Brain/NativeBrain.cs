@@ -105,7 +105,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
 
     /// <summary>Everything that downloads into the folder and knows what is there. It works without the engine.</summary>
     void Open()
@@ -252,7 +252,7 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     string KeyOf(ModelInfo model) => _source.CacheKey(model.Repo, model.File);
-    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(model.Repo, f));
+    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
 
     /// <summary>
     /// Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>. That has to be on the disk: only the user may start a download.
@@ -302,6 +302,39 @@ public sealed class NativeBrain : IAsyncDisposable
                 return true;
             }
         }
+    }
+
+    /// <summary>
+    /// The same with a person's own voice and <see cref="ModelCatalogue.ForOwnVoices"/>, in parts of <see cref="NaturalVoice.LongestPart"/>. The voice is forgotten at the end. If
+    /// <see cref="ModelCatalogue.ForListening"/> is on the disk, it hears what was said, and a part with wrong words is said again.
+    /// </summary>
+    public async Task SpeakAsync(string text, RecordedVoice voice, Func<float[], Task> onSound, CancellationToken stop = default)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        stop = both.Token;
+        await NeedAsync(ModelCatalogue.ForOwnVoices, stop);
+        var listens = true;
+        foreach (var key in KeysOf(ModelCatalogue.ForListening)) listens &= await _store.ExistsAsync(key, stop);
+        var (id, last) = ("own:" + Guid.NewGuid().ToString("N"), (Engine?)null);
+        try
+        {
+            foreach (var part in NaturalVoice.Parts(text))
+            {
+                stop.ThrowIfCancellationRequested();
+                float[] sound = [];
+                await UseAsync(engine => InWordsAsync(SayAsync(engine), null, ModelCatalogue.ForOwnVoices));
+                await onSound(sound);
+
+                async Task<bool> SayAsync(Engine engine)
+                {
+                    last = engine; // it may be another one than for the part before
+                    if (!engine.Mouth.HasVoice(id)) await engine.Mouth.PrepareVoiceAsync(id, "", voice.Words, voice.Sound, voice.Rate, stop);
+                    sound = (await engine.Mouth.SpeakWithVoiceAsync(part, id, transcribe: listens ? async (said, rate) => (await engine.Ears.TranscribeAsync(said, rate, stop, "en")).Text : null, ct: stop)).Samples;
+                    return true;
+                }
+            }
+        }
+        finally { last?.Mouth.ForgetVoice(id); }
     }
 
     /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>
@@ -424,7 +457,8 @@ public sealed class NativeBrain : IAsyncDisposable
             var memory = engine.Chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes : engine.Chip.MemorySize;
             return new(Describe(engine.Chip), memory, [.. engine.Registry.Loaded().Select(m => new LoadedModel(m.Id, m.Bytes, m.ContextLength)), .. engine.Embeddings.Loaded().Select(m => new LoadedModel(m.Model.Name, m.Bytes, 0)),
                 .. engine.Ears.IsLoaded ? [new LoadedModel(ModelCatalogue.ForListening.Name, engine.Ears.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
-                .. engine.Mouth.IsLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Mouth.IsBuiltInLoaded ? [new LoadedModel(ModelCatalogue.ForSpeaking.Name, AiVoiceEngine.KokoroNeededBytes, 0)] : Array.Empty<LoadedModel>(),
+                .. engine.Mouth.IsRecordedLoaded ? [new LoadedModel(ModelCatalogue.ForOwnVoices.Name, AiVoiceEngine.ZipVoiceNeededBytes, 0)] : Array.Empty<LoadedModel>(),
                 .. engine.Hand.IsLoaded ? [new LoadedModel(engine.Hand.LoadingModel, engine.Hand.NeededBytes, 0)] : Array.Empty<LoadedModel>(),
                 .. engine.Camera.IsLoaded ? [new LoadedModel(ModelCatalogue.ForVideo.Name, engine.Camera.NeededBytes, 0)] : Array.Empty<LoadedModel>()], Activity.Requests);
         }
@@ -514,8 +548,10 @@ public sealed class NativeBrain : IAsyncDisposable
         residency.Register("speech", () => ears.IsLoaded, () => ears.NeededBytes, async () => { await ears.EvictAsync(); return !ears.IsLoaded; });
         ears.EvictOtherKind = () => residency.EnsureRoomForAsync("speech");
         var mouth = new AiVoiceEngine(_source, _http, accelerator);
-        residency.Register("voice", () => mouth.IsLoaded, () => AiVoiceEngine.KokoroNeededBytes, async () => { await mouth.EvictAsync(); return !mouth.IsLoaded; });
+        residency.Register("voice", () => mouth.IsBuiltInLoaded, () => AiVoiceEngine.KokoroNeededBytes, async () => { await mouth.EvictBuiltInAsync(); return !mouth.IsBuiltInLoaded; });
         mouth.EvictOtherKind = () => residency.EnsureRoomForAsync("voice");
+        residency.Register("own voice", () => mouth.IsRecordedLoaded, () => AiVoiceEngine.ZipVoiceNeededBytes, async () => { await mouth.EvictRecordedAsync(); return !mouth.IsRecordedLoaded; });
+        mouth.MakeRoomForRecorded = () => residency.EnsureRoomForAsync("own voice");
         var hand = new AiImageEngine(_source, _http, accelerator);
         residency.Register("picture", () => hand.IsLoaded, () => hand.NeededBytes, async () => { await hand.EvictAsync(); return !hand.IsLoaded; });
         hand.EvictOtherKind = () => residency.EnsureRoomForAsync("picture");
@@ -541,7 +577,7 @@ public sealed class NativeBrain : IAsyncDisposable
         await _downloads.StopAsync(model.Name);
         if (_engine is { } running)
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
-                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : running.Registry.EvictAsync());
+                : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
         if (ModelCatalogue.Known(model.Name) is null)
         {

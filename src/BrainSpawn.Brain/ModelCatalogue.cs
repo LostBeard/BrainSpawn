@@ -14,7 +14,10 @@ namespace BrainSpawn.Brain;
 /// <param name="KnowsTools">It was trained to call tools. Others only imitate the look of a call.</param>
 public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false, IReadOnlyList<string>? MoreFiles = null)
 {
-    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<string> Files => [File, .. MoreFiles ?? []];
+    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<(string Repo, string File)> Files => [(Repo, File), .. (MoreFiles ?? []).Select(file => (Repo, file)), .. FilesElsewhere];
+
+    /// <summary>Files of other repositories that belong to it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(string Repo, string File)> FilesElsewhere { get; init; } = [];
 
     const string AnyDevice = "*";
 
@@ -114,6 +117,14 @@ public static class ModelCatalogue
     public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and for sound files. In English.",
         AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
 
+    /// <summary>It speaks with a person's own voice (<see cref="RecordedVoice"/>).</summary>
+    public static readonly ModelInfo ForOwnVoices = new(AiVoiceEngine.ZipVoice.Name, "ZipVoice", "Speaks with your own voice, after you have read a few words aloud. In English.",
+        AiVoiceEngine.ZipVoice.ApproxSizeBytes, AiVoiceEngine.ZipVoice.Repo, AiVoiceEngine.ZipVoice.File, 0, MoreFiles: AiVoiceEngine.ZipVoice.MoreFiles)
+    {
+        Needs = AiVoiceEngine.ZipVoiceNeededBytes, FilesElsewhere = AiVoiceEngine.ZipVoice.FilesElsewhere,
+        Terms = new("Its licence (CC BY-NC) does not allow commercial use.", "https://huggingface.co/k2-fsa/ZipVoice"),
+    };
+
     /// <summary>They draw pictures. The first one is the better one, and the second is for devices with less memory.</summary>
     public static readonly IReadOnlyList<ModelInfo> Painters =
     [
@@ -139,7 +150,7 @@ public static class ModelCatalogue
     public static VideoModelOption Filming => AiVideoEngine.Known[0];
 
     /// <summary>Those that make something for the library.</summary>
-    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForSpeaking];
+    public static readonly IReadOnlyList<ModelInfo> Makers = [.. Painters, ForVideo, ForSpeaking, ForOwnVoices];
 
     public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Makers, ForListening, ForSearch];
 
@@ -166,7 +177,7 @@ public static class ModelCatalogue
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
-        options.Models.Add(AiVoiceEngine.Kokoro);
+        options.Models.AddRange([AiVoiceEngine.Kokoro, AiVoiceEngine.ZipVoice]);
         options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo]);
     }
 }

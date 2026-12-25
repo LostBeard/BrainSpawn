@@ -10,6 +10,7 @@ namespace BrainSpawn.Web.Brain;
 public sealed class BrowserWorkshop : IWorkshop
 {
     const string Files = "made-files";
+    readonly WorkerEngine _engine;
     readonly IMaker _here;
     readonly JsonFolder<Creation> _about = new("made", BrainJson.Default.Creation);
     readonly JobQueue<Creation> _queue;
@@ -19,7 +20,7 @@ public sealed class BrowserWorkshop : IWorkshop
 
     public BrowserWorkshop(WorkerEngine engine)
     {
-        _here = new PageMaker(engine);
+        (_engine, _here) = (engine, new PageMaker(engine));
         _queue = new(c => c.Id, c => c.Work, MakeAsync, line => Console.WriteLine("[made] " + line), patience: 120); // a part takes a while
     }
 
@@ -73,17 +74,26 @@ public sealed class BrowserWorkshop : IWorkshop
 
     public Task StopAsync(string id) => _queue.StopAsync(id);
 
-    public async Task<Creation> KeepAsync(Blob picture, string name, int width, int height)
+    public Task<Creation> KeepAsync(Blob picture, string name, int width, int height) => KeepAsync(Creation.Bring(name, width, height), picture);
+
+    public async Task<Creation> KeepVoiceAsync(Blob wave, string name)
+    {
+        using var sound = await SoundFile.ReadAsync(wave, Dictation.Rate);
+        var voice = Creation.Record(name, sound.Length / (double)Dictation.Rate);
+        return RecordedVoice.WrongWords(await _engine.HearAsync(sound, "en")) is { } wrong ? throw new ArgumentException(wrong) : await KeepAsync(voice, wave);
+    }
+
+    async Task<Creation> KeepAsync(Creation given, Blob brought)
     {
         _ = Room.KeepAsync();
-        var given = Creation.Bring(name, width, height) with { Bytes = picture.Size };
+        given = given with { Bytes = brought.Size };
         var file = given.NameOfFile();
         given = given with { FileName = file };
         using var folder = await FolderAsync();
         using var entry = await folder.GetFileHandle(file, true);
         using (var stream = await entry.CreateWritable())
         {
-            await stream.Write(picture);
+            await stream.Write(brought);
             await stream.Close();
         }
         await _about.SaveAsync(given.Id, given);
@@ -123,7 +133,7 @@ public sealed class BrowserWorkshop : IWorkshop
         var sources = new List<BlobPiece>();
         try
         {
-            foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id)));
+            foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id, wish)));
             var bytes = 0L;
             var made = await maker.MakeAsync(wish, sources, async piece =>
             {
@@ -153,9 +163,10 @@ public sealed class BrowserWorkshop : IWorkshop
         _made = null;
     }
 
-    async Task<Blob> FileOfAsync(string id)
+    /// <summary>The file of something that is in the library, for this to be made from it.</summary>
+    async Task<Blob> FileOfAsync(string id, Creation wish)
     {
-        if (Creation.Checked(await _about.ReadAsync(id))?.FileName is not { } name) throw new IOException("A picture it was to be made from is not in the library any more.");
+        if (Creation.Checked(await _about.ReadAsync(id)) is not { FileName: { } name } source || !wish.Suits(source)) throw new IOException(wish.SourceIsGone);
         using var folder = await FolderAsync();
         using var entry = await folder.GetFileHandle(name);
         return await entry.GetFile();

@@ -37,7 +37,7 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null);
 
 /// <summary>Something that another device is to make.</summary>
-/// <param name="Job">Names the files that belong to this: number 0 is what is made, and the pictures it is made from count from 1.</param>
+/// <param name="Job">Names the files that belong to this: number 0 is what is made, and the pictures or the recording it is made from count from 1.</param>
 /// <param name="Sources">How large those pictures are, in bytes. They are sent once the other device is ready for them.</param>
 public sealed record MakeWish(Guid Job, Creation What, List<long>? Sources = null);
 

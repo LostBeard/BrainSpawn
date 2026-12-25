@@ -170,13 +170,15 @@ are the export format, so moving an assistant between devices is a copy.
 Images, video, audio and 3D are jobs in one queue: progress, live preview, cancel, and a gallery that keeps prompt, seed and model with each result. They run on
 SpawnDev.ILGPU.ML's pipelines, so BrainSpawn adds no model code. SpawnGen stays the node editor; "Open in SpawnGen" is the way to go further.
 
-Licences are shown before download. FLUX 3 Image Klein is **non-commercial**, so it is never the default.
+Licences are shown before download. A model whose licence limits commercial use may be offered, and may be a default (decided 2026-12-24): BrainSpawn is not commercial, and whoever uses a model
+answers for keeping to its licence. So each such model says what it does not allow, with a link, before it is downloaded.
 
 | Model | Licence | Download | Graphics memory |
 |---|---|---|---|
 | Kokoro 82M (speech, English) | Apache-2.0 | 340 MB with 28 voices | 700 MB, saying long texts in parts (GeForce 940MX) |
+| ZipVoice, with a vocoder of its own (speech with a recorded voice, English) | CC BY-NC: nothing commercial. The page says so before the download. | 184 MB | 710 MB after a short sentence (GeForce 940MX), 1 GB declared |
 | FLUX.2 klein 4B, 4 bits (pictures, and changing them) | Apache-2.0 | 4.6 GB | 2.6 GB of weights at a time, and room to work |
-| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: for research only, nothing commercial. The page says so before the download, and it is never the default. | 2.5 GB | all three parts at once |
+| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: for research only, nothing commercial. The page says so before the download. | 2.5 GB | all three parts at once |
 
 Steps:
 
@@ -196,7 +198,7 @@ Steps:
    - The files go beside that, as messages of their own on the session's bulk channel, in pieces, each with the id of its file. A sound is written while it is still being spoken. A piece that nobody expects is dropped.
    - In a browser no piece may pass through .NET. SpawnDev.Swarm gets calls for that in 0.3.18 (`SendAsync(Uint8Array)`, `RegisterInJS`; agreed with Seven), so the hive's code never looks into a piece, and the
      desktop side comes first.
-6. **Video**, then voices from a recording (ZipVoice, only with the consent of whoever speaks), then 3D.
+6. **Video**.
    - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
      come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
      a year to buy one, and the uses it forbids (Attachment A) bind whoever uses the model: Create says both, with a link to it, before the download. Wan 2.2 5B (Apache-2.0) may follow.
@@ -206,6 +208,14 @@ Steps:
    - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
      phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
    - SpawnDev.Codecs also writes MP3: speech as MP3 for `/v1/audio/speech` and for the library.
+7. **Speech with a voice of one's own** (ZipVoice). Nobody's voice is to be used without their knowing, so:
+   - The voice comes from a recording that is made in the app, never from a file. What is read aloud says "This is my own voice, and I agree that this device may speak with it", and Whisper listens
+     whether it was said: in the desktop app on the server's side, in the web app in the page.
+   - The recording is a thing in the library like the others (kind `recording`): it can be heard, and deleted. Speech names it as its source, as a changed picture names the first one, so it goes
+     to another device of the hive the same way, and is not kept there.
+   - Other programs do not get these voices (`/v1/audio/speech` knows the 28 natural ones). Every sound file of the library says in itself that it was made by AI.
+   - After each part Whisper hears what was said, if it is there, and a part with wrong words is said again: with some seeds the model says others.
+8. **3D** from a picture or from words: TRELLIS.2 in ML (`Trellis2ImageTo3D`, MIT; 10 GB; 3 GB peak on CUDA and 40 s on an RTX 4070, 148 s in Chrome there). It gives a GLB file with its colours.
 
 PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
 BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
@@ -384,6 +394,18 @@ the next visit. The AI libraries are only added once there are reports from real
 Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
 BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
 and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.
+
+### Where step 7 (own voices) stands, 2026-12-24
+
+- **It works in the app**, branch `own-voices`, with SpawnDev.AI `worf/own-voice` and `worf/video` together (packages `1.5.6-local.worf29`). In Chrome on a Mac with 16 GB (BrowserStack, one of
+  Kokoro's voices played into its microphone): 7 s of speech were ready after 13 s with loading, all words right. Intel HD 620, OpenCL: 5.6 s of work for each second of sound, and
+  text for 21 s with 1% of the words wrong, at the pitch of the person (115 and 121 Hz; another voice has 197).
+- **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
+  every update for every output. Tuvok has rewritten it, for the version after 5.8.85. **No release with own voices before that version is in, and own-voice-test is green on that chip.**
+- The same day showed why Kokoro lost the driver with long texts: too much work queued without a wait, not one long kernel. When ML waits in time, SpawnDev.AI's short parts for slow chips can go. They cut
+  sentences: "and put the butter" was heard as "input the butter".
+- What a voice may be used for is not checked beyond the consent and the note in each file. Whoever records somebody else has to have them read the sentences.
+- Open: assistants that read aloud with such a voice, Chinese (the model knows it, the parts and the listening are for English), ZipVoice for other programs (`/v1/audio/speech`).
 
 ### Where step 6 (video) stands, 2026-12-24
 

@@ -24,7 +24,12 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     /// <summary>What was typed and chosen on the Create page and not made yet. It is there again when the user comes back to that page.</summary>
     public string Kind { get; private set; } = Creation.Picture;
     public string Text { get; set; } = "";
+
+    /// <summary>The id of a <see cref="NaturalVoice"/>, or that of a recording in the library.</summary>
     public string? Voice { get; set; }
+
+    /// <summary>The voices of people in the library, the newest first.</summary>
+    public List<Creation> Voices => Made?.FindAll(c => c.Kind == Creation.Recording) ?? [];
 
     /// <summary>The device that speaks, by its id. Null: this one, if it can.</summary>
     public string? Speaker { get; set; }
@@ -73,6 +78,22 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
         Changed?.Invoke();
     }
 
+    /// <summary>Puts the voice of a person into the library, and chooses it for the next speech.</summary>
+    public async Task BringVoiceAsync(Blob wave, string name)
+    {
+        var voice = await workshop.KeepVoiceAsync(wave, name);
+        await LookAsync();
+        TakeVoice(voice);
+    }
+
+    /// <summary>The next speech is made with this voice.</summary>
+    public void TakeVoice(Creation recording)
+    {
+        Show(Creation.Speech);
+        Voice = recording.Id;
+        Changed?.Invoke();
+    }
+
     /// <summary>The next picture or video is made from this picture.</summary>
     public void Take(Creation picture, string kind)
     {
@@ -87,7 +108,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
     public void TakeAgain(Creation made)
     {
         Kind = made.Kind;
-        if (made.Kind == Creation.Speech) (Text, Voice, Speaker) = (made.Prompt, made.Voice, made.On);
+        if (made.Kind == Creation.Speech) (Text, Voice, Speaker) = (made.Prompt, made.IsInOwnVoice ? made.From : made.Voice, made.On);
         else
         {
             (Words, Seed) = (made.Prompt, "");

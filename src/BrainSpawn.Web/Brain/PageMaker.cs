@@ -25,8 +25,17 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
 {
     public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
-        if ((await engine.OnDeviceAsync()).GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
-        return await (wish.Kind == Creation.Speech ? SayAsync(wish, write, report, stop) : ShowAsync(wish, sources, write, report, stop));
+        var here = await engine.OnDeviceAsync();
+        if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
+        if (wish.Kind != Creation.Speech) return await ShowAsync(wish, sources, write, report, stop);
+        if (!wish.IsInOwnVoice) return await SayAsync(wish, part => engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!), write, report, stop);
+        var (voice, listens) = ("own:" + Guid.NewGuid().ToString("N"), here.GetValueOrDefault(ModelCatalogue.ForListening.Name) is { Complete: true });
+        try
+        {
+            using (var sound = await SoundFile.ReadAsync(sources[0], NaturalVoice.Rate)) await engine.PrepareVoiceAsync(voice, sound, wish.Words!, stop);
+            return await SayAsync(wish, part => engine.SpeakLikeAsync(part, voice, listens, stop), write, report, stop);
+        }
+        finally { await engine.ForgetVoiceAsync(voice); }
     }
 
     /// <summary>A picture or a video.</summary>
@@ -67,7 +76,7 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
         finally { foreach (var one in ours) one.Dispose(); }
     }
 
-    async Task<Made> SayAsync(Creation wish, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    static async Task<Made> SayAsync(Creation wish, Func<string, Task<Float32Array>> say, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var (bytes, said) = (0L, 0);
         await write(new Bytes(Wave.Header(0)));
@@ -75,12 +84,13 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
         foreach (var part in parts)
         {
             stop.ThrowIfCancellationRequested();
-            using var sound = new ArrayPiece(await engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!));
+            using var sound = new ArrayPiece(await say(part));
             stop.ThrowIfCancellationRequested();
             await write(sound);
             bytes += sound.Length;
             report(said += part.Length, parts.Sum(p => p.Length));
         }
-        return new(wish with { Seconds = bytes / 4.0 / NaturalVoice.Rate }, Wave.Header(bytes, floats: true));
+        await write(new Bytes(Wave.MadeByAi));
+        return new(wish with { Seconds = bytes / 4.0 / NaturalVoice.Rate }, Wave.Header(bytes, floats: true, after: Wave.MadeByAi.Length));
     }
 }

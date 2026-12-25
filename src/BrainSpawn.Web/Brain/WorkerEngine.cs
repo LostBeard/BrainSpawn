@@ -143,7 +143,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task DeleteAsync(ModelInfo model)
     {
         await Downloads.StopAsync(model.Name);
-        foreach (var file in model.Files) await source.Store.RemoveAsync(source.CacheKey(model.Repo, file));
+        foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file));
         if (Added.Any(m => m.Name == model.Name)) Added = [.. Added.Where(m => m.Name != model.Name)];
         ModelsChanged?.Invoke();
     }
@@ -151,6 +151,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
+
+    /// <summary>Gets the voice of a person ready for <see cref="SpeakLikeAsync"/>.</summary>
+    /// <param name="id">What it is to be called until <see cref="ForgetVoiceAsync"/>.</param>
+    /// <param name="sound">The recording, <see cref="NaturalVoice.Rate"/> samples for a second. It is handed over.</param>
+    /// <param name="words">What is said in it.</param>
+    public Task PrepareVoiceAsync(string id, Float32Array sound, string words, CancellationToken stop) => worker.PrepareVoiceAsync(id, "", words, sound, NaturalVoice.Rate, stop);
+    public Task ForgetVoiceAsync(string id) => worker.ForgetVoiceAsync(id);
+
+    /// <summary>Says a short text with such a voice.</summary>
+    /// <param name="listens"><see cref="ModelCatalogue.ForListening"/>, which has to be here for that, hears what was said, and wrong words are said again.</param>
+    public async Task<Float32Array> SpeakLikeAsync(string text, string id, bool listens, CancellationToken stop) => (await worker.SpeakInVoicePcmJsAsync(text, id, listenBack: listens, ct: stop)).Item1;
 
     /// <summary>Draws a picture with a model that has to be here. It comes as a PNG file, packed by the browser; its pixels stay outside .NET on this side.</summary>
     /// <param name="pictures">The pixels of those it is made from. They are handed over.</param>
@@ -176,7 +187,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
     {
-        var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(model.Repo, f))).ToList();
+        var parts = model.Files.Select(f => files.GetValueOrDefault(source.CacheKey(f.Repo, f.File))).ToList();
         return (parts.Sum(p => p.SizeBytes), parts.All(p => p.Complete));
     }
 }

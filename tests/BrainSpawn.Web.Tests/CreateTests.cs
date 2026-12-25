@@ -12,7 +12,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
     const string Emma = "kokoro:bf_emma", Bread = "Good morning. The bread is ready, and it is still warm. Put the butter on the table and call the children, and tell them to wash their hands before they sit down. Then open the window, because the kitchen is far too warm, and bring the good knife and the wooden board. There is honey in the cupboard on the left, behind the tea, and the milk is in the fridge. When everybody has eaten, somebody has to clean the table and put the rest of the bread into the box.";
 
     /// <summary>Something that was made before: a tone of two seconds, as the page writes it.</summary>
-    static async Task<(string Id, string Name, byte[] File)> PutAsync(AppRig app, string prompt, string name, int minutesAgo)
+    static async Task<(string Id, string Name, byte[] File)> PutAsync(AppRig app, string prompt, string name, int minutesAgo, string kind = "speech", string voice = Emma)
     {
         const int Rate = 24_000;
         var file = new MemoryStream();
@@ -25,7 +25,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             for (var i = 0; i < Rate * 2; i++) writer.Write(MathF.Sin(i * .1f) / 4);
         }
         var id = Guid.NewGuid().ToString("N");
-        var about = JsonSerializer.Serialize(new { id, kind = "speech", prompt, model = "kokoro-82m", at = DateTimeOffset.Now.AddMinutes(-minutesAgo), voice = Emma, fileName = name, bytes = file.Length, seconds = 2 });
+        var about = JsonSerializer.Serialize(new { id, kind, prompt, model = "kokoro-82m", at = DateTimeOffset.Now.AddMinutes(-minutesAgo), voice, fileName = name, bytes = file.Length, seconds = 2 });
         await app.Page.EvaluateAsync("""
             async ([id, about, name, sound]) => {
                 const root = await navigator.storage.getDirectory();
@@ -230,6 +230,57 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         app.AssertClean();
     }
 
+    /// <summary>A person's voice is a thing of the library. What speaks with it is another model than for the natural voices, and before anyone records theirs they read what for.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_voice_of_a_person_can_be_chosen_and_another_one_added(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "library", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        var (page, end) = (app.Page, phone ? "-phone" : "");
+        var (id, _, _) = await PutAsync(app, "This is my own voice, and I agree that this device may speak with it.", "Voice of Anna 1a2b3c.wav", 5, "recording", "Anna");
+        await PutAsync(app, Bread, "Good morning The bread is ready 4d5e6f.wav", 9);
+        await app.ReloadAsync();
+        var card = page.Locator(".made[data-kind=recording]");
+        await Assertions.Expect(card.Locator(".made-foot .note")).ToContainTextAsync("The voice of Anna, 0:02, ");
+        await Assertions.Expect(card.GetByLabel("Use the words again")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Voices" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(1);
+        await app.ShotAsync("library-voice" + end);
+
+        await card.GetByLabel("Speak with this voice").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-voice")).ToHaveValueAsync(id);
+        await Assertions.Expect(page.Locator("#create-voice optgroup[label=Recorded] option")).ToHaveTextAsync("Anna");
+        await Assertions.Expect(page.Locator("#create-recording")).ToHaveJSPropertyAsync("duration", 2);
+        var needs = page.Locator("#create-needs .switch");
+        await Assertions.Expect(needs).ToHaveAttributeAsync("data-model", "zipvoice-distill");
+        await Assertions.Expect(needs).ToContainTextAsync("184 MB");
+        await Assertions.Expect(needs).ToContainTextAsync("does not allow commercial use");
+        await page.Locator("#create-text").FillAsync("Good evening.");
+        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+        await app.ShotAsync("create-voice" + end);
+        await page.Locator("#create-voice").SelectOptionAsync(Emma);
+        await Assertions.Expect(needs).ToHaveAttributeAsync("data-model", "kokoro-82m");
+        await Assertions.Expect(page.Locator("#create-recording")).ToHaveCountAsync(0);
+
+        await page.Locator("#create-add-voice").ClickAsync();
+        await Assertions.Expect(page.Locator("#voice-words")).ToContainTextAsync("I agree that this device may speak with it");
+        await Assertions.Expect(page.Locator("#voice-needs .switch")).ToHaveAttributeAsync("data-model", "whisper-tiny");
+        await page.Locator("#voice-name").FillAsync("Ben");
+        await Assertions.Expect(page.Locator("#voice-record")).ToBeDisabledAsync(); // nothing here can listen yet
+        await page.Locator("#voice-card").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("create-add-voice" + end);
+        await page.Locator("#voice-close").ClickAsync();
+        await Assertions.Expect(page.Locator("#voice-card")).ToHaveCountAsync(0);
+
+        await page.Locator("#create-voice").SelectOptionAsync(id);
+        await page.Locator(".made[data-kind=recording]").GetByLabel("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-voice optgroup[label=Recorded]")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#create-voice")).Not.ToHaveValueAsync(id);
+        Assert.DoesNotContain(id, await FilesAsync(page));
+        app.AssertClean();
+    }
+
     /// <summary>Before its 10 GB are downloaded, everyone reads whom the licence forbids what.</summary>
     [Theory]
     [InlineData(false)]
@@ -389,6 +440,77 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.InRange(made[0][0], 0.5, 2);
         Assert.InRange(made[1][0], 18, 40);
         Assert.All(made, m => Assert.InRange(m[1], 0.02, 0.3)); // speech, neither silence nor noise
+        app.AssertClean();
+    }
+
+    /// <summary>
+    /// The whole way with the real models on a real chip. A natural voice is the person: what it has said is what the microphone hears. In the end dictation hears what was made, so
+    /// the words are checked, too.
+    /// </summary>
+    [RealChipFact]
+    public async Task The_browser_speaks_with_the_voice_of_a_person()
+    {
+        const string Words = "Mix the flour with the water and a little salt. Let the dough rest for half an hour, and clean the table while you wait.";
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        async Task DownloadAsync(string place)
+        {
+            await page.Locator(place).GetByText("Download", new() { Exact = true }).ClickAsync();
+            await VoiceTests.UntilAsync(app, $"document.querySelector('{place}') === null || document.querySelector('{place} [role=alert]') !== null", 900);
+            Assert.Equal("", string.Join(' ', await page.Locator(place + " [role=alert]").AllInnerTextsAsync()));
+        }
+        async Task MakeAsync(string text, int count)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await page.Locator("#create-text").FillAsync(text);
+            await page.Locator("#create-start").ClickAsync();
+            await VoiceTests.UntilAsync(app, $"document.querySelectorAll('.made').length === {count} && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null", 600);
+            Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
+            output.WriteLine($"{await page.Locator(".made .note").First.InnerTextAsync()}: after {clock.Elapsed.TotalSeconds:0} s");
+        }
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#make-speech").ClickAsync();
+        await DownloadAsync("#create-needs");
+        await page.Locator("#create-voice").SelectOptionAsync("kokoro:am_michael");
+        await page.Locator("#create-add-voice").ClickAsync();
+        var toRead = await page.Locator("#voice-words").InnerTextAsync();
+        await DownloadAsync("#voice-needs");
+        await MakeAsync(toRead, 1);
+        await page.EvaluateAsync("""
+            window.saying = document.querySelector('.made audio').src;
+            navigator.mediaDevices.getUserMedia = async () => {
+                const context = new AudioContext({ sampleRate: 48000 }), to = context.createMediaStreamDestination(), from = context.createBufferSource();
+                from.buffer = await context.decodeAudioData(await (await fetch(saying)).arrayBuffer());
+                from.connect(to);
+                from.start(context.currentTime + 0.5);
+                window.said = false;
+                from.onended = () => window.said = true;
+                return to.stream;
+            }; 0
+            """);
+        await page.Locator("#voice-name").FillAsync("Michael");
+        await page.Locator("#voice-record").ClickAsync();
+        await VoiceTests.UntilAsync(app, "window.said === true", 60);
+        await app.ShotAsync("create-recording");
+        await page.Locator("#voice-stop").ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelector('#voice-card') === null || document.querySelector('#voice-error') !== null", 120);
+        Assert.Equal("", string.Join(' ', await page.Locator("#voice-error").AllInnerTextsAsync()));
+        await Assertions.Expect(page.Locator("#create-voice option:checked")).ToHaveTextAsync("Michael");
+        await DownloadAsync("#create-needs");
+        await MakeAsync(Words, 3);
+        await MakeAsync("Good night, and sleep well.", 4);
+        await app.ShotAsync("create-own-voice");
+
+        await page.EvaluateAsync("saying = document.querySelectorAll('.made[data-kind=speech] audio')[1].src; 0");
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#dictate").ClickAsync();
+        await VoiceTests.UntilAsync(app, "window.said === true", 60);
+        await page.Locator("#dictate-done").ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelector('.composer textarea').value !== ''", 120);
+        var heard = await page.Locator(".composer textarea").InputValueAsync();
+        output.WriteLine("heard: " + heard);
+        static string[] Plain(string text) => Regex.Replace(text.ToLowerInvariant(), "[^a-z ]", "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.InRange(Plain(Words).Except(Plain(heard)).Count(), 0, 2); // the model that listens is a small one
         app.AssertClean();
     }
 

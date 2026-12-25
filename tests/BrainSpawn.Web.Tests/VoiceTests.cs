@@ -140,7 +140,7 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
         await Assertions.Expect(row.GetByRole(AriaRole.Button, new() { NameRegex = new("^(Download|Continue)$") })).ToBeVisibleAsync();
         await row.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("dictation-model" + (phone ? "-phone" : ""));
-        string[] helpers = ["flux2-klein", "sd-turbo", "ltx-video", "kokoro-82m", "whisper-tiny"]; // not the one that searches: only other programs use that, and they cannot ask a page
+        string[] helpers = ["flux2-klein", "sd-turbo", "ltx-video", "kokoro-82m", "zipvoice-distill", "whisper-tiny"]; // not the one that searches: only other programs use that, and they cannot ask a page
         Assert.Equal(helpers, await page.Locator("#helper-models .switch").EvaluateAllAsync<string[]>("all => all.map(one => one.dataset.model)"));
 
         await page.EvaluateAsync("location.hash = '#/settings'");

@@ -4,21 +4,22 @@ using SpawnDev.AI.Server;
 namespace BrainSpawn.Brain;
 
 /// <summary>Something a model makes for the user. In the library it is kept with all that is needed to make it again.</summary>
-/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, <see cref="Video"/>, or <see cref="Given"/>, a picture which nothing here has made.</param>
-/// <param name="Prompt">What the user has written.</param>
+/// <param name="Kind"><see cref="Speech"/>, <see cref="Picture"/>, <see cref="Video"/>, or what nothing here has made: <see cref="Given"/>, a picture, and <see cref="Recording"/>, a person's voice.</param>
+/// <param name="Prompt">What the user has written. Of a recording: what is said in it, word for word.</param>
 /// <param name="Model">The name of the model.</param>
 /// <param name="At">When it was made, or asked for.</param>
-/// <param name="Voice">Of speech: the id of a <see cref="NaturalVoice"/>.</param>
+/// <param name="Voice">Of speech: the id of a <see cref="NaturalVoice"/>. Of a recording, and of speech with the voice that was recorded: the name of the person.</param>
 /// <param name="FileName">Null as long as it is not made.</param>
 /// <param name="Bytes">Of its file.</param>
 /// <param name="Seconds">How long it plays. Of a video this is known from the beginning.</param>
 /// <param name="Width">Of a picture or a video, like <paramref name="Height"/>.</param>
 /// <param name="Seed">The same one draws the same picture or video again. Null: any, and once it is made, this says which it was.</param>
-/// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second.</param>
+/// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second. Of speech: the recording with whose voice it is said, or null.</param>
 /// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
-public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null)
+/// <param name="Words">Of speech with the voice of a recording: what is said in that, word for word. The model needs both.</param>
+public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null)
 {
-    public const string Speech = "speech", Picture = "picture", Video = "video", Given = "given";
+    public const string Speech = "speech", Picture = "picture", Video = "video", Given = "given", Recording = "recording";
 
     /// <summary>Of the pictures that one can be made from. The models take more, but each costs time and memory.</summary>
     public const int MostSources = 4;
@@ -36,6 +37,33 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public const int LongestDescription = 2_000;
 
     public static Creation Say(string text, NaturalVoice voice) => new(Guid.NewGuid().ToString("N"), Speech, text.Trim(), ModelCatalogue.ForSpeaking.Name, DateTimeOffset.Now, voice.Id);
+
+    /// <summary>Speech with the voice of a recording.</summary>
+    public static Creation SayAs(string text, Creation recording)
+        => new(Guid.NewGuid().ToString("N"), Speech, text.Trim(), ModelCatalogue.ForOwnVoices.Name, DateTimeOffset.Now, recording.Voice, From: recording.Id, Words: recording.Prompt);
+
+    /// <summary>A person's voice, recorded while they read <see cref="RecordedVoice.ToRead"/>.</summary>
+    /// <param name="name">Of the person.</param>
+    /// <exception cref="ArgumentException">It is too short or too long.</exception>
+    public static Creation Record(string? name, double seconds)
+    {
+        if (seconds < RecordedVoice.Shortest) throw new ArgumentException("The recording is too short. Read the whole text aloud.");
+        if (seconds > RecordedVoice.Longest) throw new ArgumentException($"The recording is too long. It may take {RecordedVoice.Longest:0} seconds.");
+        name = name?.Trim() is { Length: > 0 } said ? said[..Math.Min(said.Length, RecordedVoice.LongestName)] : "My voice";
+        return new(Guid.NewGuid().ToString("N"), Recording, RecordedVoice.ToRead, "", DateTimeOffset.Now, name, Seconds: seconds);
+    }
+
+    /// <summary>Speech with the voice of a recording, not with a <see cref="NaturalVoice"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsInOwnVoice => Kind == Speech && Model == ModelCatalogue.ForOwnVoices.Name;
+
+    /// <summary>The user has brought it. No model makes such a thing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsBrought => Kind is Given or Recording;
+
+    /// <summary>Whether this can be made from that.</summary>
+    public bool Suits(Creation source) => Kind == Speech ? source.Kind == Recording && source.Prompt == Words : source.Kind is Picture or Given;
+
+    /// <summary>For the user, when one of <see cref="Sources"/> cannot be found.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string SourceIsGone => Kind == Speech ? "The recording of this voice is not in the library any more." : "A picture it was to be made from is not in the library any more.";
 
     /// <param name="painter">One of <see cref="ModelCatalogue.Painters"/>, by name.</param>
     public static Creation Draw(string description, string painter, int width, int height, int? seed = null)
@@ -70,7 +98,9 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public static Creation? Checked(Creation? read) =>
         read is { Prompt: not null, Id: not null } && !string.IsNullOrWhiteSpace(read.Prompt) && Assistant.IsId(read.Id) && read.Kind switch
         {
-            Speech => read.Prompt.Length <= LongestPrompt && NaturalVoice.Find(read.Voice) is not null,
+            Speech => read.Prompt.Length <= LongestPrompt && (!read.IsInOwnVoice ? NaturalVoice.Find(read.Voice) is not null
+                : IsName(read.Voice) && read.Words is { Length: > 0 and <= LongestDescription } && read.Sources() is [var recording] && Assistant.IsId(recording)),
+            Recording => read is { FileName: not null, Seconds: > 0 } && IsName(read.Voice) && read.Prompt.Length <= LongestDescription,
             Picture => read.Prompt.Length <= LongestDescription && ModelCatalogue.Painting(read.Model) is { } painter && painter.WrongSize(read.Width, read.Height) is null
                 && read.Sources() is var sources && sources.Count <= Math.Min(MostSources, painter.MaxReferences) && sources.All(Assistant.IsId),
             Video => read.Prompt.Length <= LongestDescription && read.Model == ModelCatalogue.ForVideo.Name && ModelCatalogue.Filming.WrongSize(read.Width, read.Height) is null
@@ -81,12 +111,14 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
+    static bool IsName(string? name) => name is { Length: <= RecordedVoice.LongestName } && !string.IsNullOrWhiteSpace(name);
+
     /// <summary>What can be made, without what is only known when it is made. It may have been made before.</summary>
     /// <exception cref="ArgumentException">It cannot be made.</exception>
-    public static Creation Wish(Creation asked) => Checked(asked) is { Kind: not Given } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
+    public static Creation Wish(Creation asked) => Checked(asked) is { IsBrought: false } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
         : throw new ArgumentException("That is nothing that can be made here.");
 
-    string Ending => Kind switch { Speech => ".wav", Video => VideoFile.Ending, _ => ".png" };
+    string Ending => Kind switch { Speech or Recording => ".wav", Video => VideoFile.Ending, _ => ".png" };
 
     /// <summary>More than its file can have, in bytes: a picture or a video that could not be made smaller, or a second of sound for each letter.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long LargestFile => (1 << 20) + Kind switch
@@ -102,7 +134,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
     /// <summary>What a browser has to know about its file.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind switch { Speech => "audio/wav", Video => VideoFile.MediaType, _ => "image/png" };
+    [System.Text.Json.Serialization.JsonIgnore] public string MediaType => Kind switch { Speech or Recording => "audio/wav", Video => VideoFile.MediaType, _ => "image/png" };
 
     /// <summary>How much there is to do, as <see cref="JobState.Total"/> counts it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Work => Kind switch { Picture => (ModelCatalogue.Painting(Model)?.Steps ?? 1) + 1, Video => FilmSteps + 2, _ => Prompt.Length };
@@ -138,9 +170,10 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     /// <summary>The name for its file: the first words, so that people find it, and a piece of the id, so that no two are the same.</summary>
     public string NameOfFile()
     {
-        var words = string.Join(' ', string.Concat(Prompt.Take(60).Select(c => char.IsLetterOrDigit(c) ? c : c is '\'' or '-' ? c : ' ')).Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        if (Prompt.Length > 60 && words.LastIndexOf(' ') is > 20 and var end) words = words[..end]; // no half word
-        return $"{(words.Length > 0 ? words : Kind switch { Speech => "Speech", Video => "Video", _ => "Picture" })} {Id[..6]}{Ending}";
+        var text = Kind == Recording ? $"Voice of {Voice}" : Prompt;
+        var words = string.Join(' ', string.Concat(text.Take(60).Select(c => char.IsLetterOrDigit(c) ? c : c is '\'' or '-' ? c : ' ')).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > 60 && words.LastIndexOf(' ') is > 20 and var end) words = words[..end]; // no half word
+        return $"{(words.Length > 0 ? words : Kind switch { Speech or Recording => "Speech", Video => "Video", _ => "Picture" })} {Id[..6]}{Ending}";
     }
 }
 

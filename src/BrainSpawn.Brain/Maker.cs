@@ -39,7 +39,7 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
         {
             Creation.Picture => DrawAsync(wish, sources, write, report, stop),
             Creation.Video => FilmAsync(wish, sources, write, report, stop),
-            _ => SayAsync(wish, write, report, stop),
+            _ => SayAsync(wish, sources, write, report, stop),
         };
 
     static List<AiImageInput> Pictures(IReadOnlyList<IPiece> sources) => [.. sources.Select(s => AiImageInput.FromPng(((Bytes)s).Data))];
@@ -58,21 +58,27 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
         return new(wish with { Seed = made.Seed });
     }
 
-    async Task<Made> SayAsync(Creation wish, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    async Task<Made> SayAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var (bytes, said) = (0L, 0);
         await write(new Bytes(Wave.Header(0)));
-        var parts = NaturalVoice.Parts(wish.Prompt, NaturalVoice.ShortPart);
-        foreach (var part in parts)
+        var parts = NaturalVoice.Parts(wish.Prompt, wish.IsInOwnVoice ? NaturalVoice.LongestPart : NaturalVoice.ShortPart);
+        var (left, total) = (new Queue<string>(parts), parts.Sum(p => p.Length));
+        if (!wish.IsInOwnVoice) await brain.SpeakAsync(wish.Prompt, NaturalVoice.Find(wish.Voice)!, KeepAsync, stop);
+        else
         {
-            await brain.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!, async sound =>
-            {
-                var samples = Wave.Short(sound);
-                await write(new Bytes(samples));
-                bytes += samples.Length;
-            }, stop);
-            report(said += part.Length, parts.Sum(p => p.Length));
+            var (sound, rate) = Wave.Read(((Bytes)sources[0]).Data);
+            await brain.SpeakAsync(wish.Prompt, new RecordedVoice(sound, rate, wish.Words!), KeepAsync, stop);
         }
-        return new(wish with { Seconds = bytes / 2.0 / NaturalVoice.Rate }, Wave.Header(bytes));
+        await write(new Bytes(Wave.MadeByAi));
+        return new(wish with { Seconds = bytes / 2.0 / NaturalVoice.Rate }, Wave.Header(bytes, after: Wave.MadeByAi.Length));
+
+        async Task KeepAsync(float[] sound)
+        {
+            var samples = Wave.Short(sound);
+            await write(new Bytes(samples));
+            bytes += samples.Length;
+            report(said += left.Dequeue().Length, total);
+        }
     }
 }

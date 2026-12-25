@@ -18,7 +18,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     {
         /// <summary>Why it cannot say what it offers.</summary>
         public string? Broken;
-        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "kokoro-82m"]));
+        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "kokoro-82m", "zipvoice-distill"]));
         public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop) => throw new NotSupportedException();
         public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
         public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
@@ -78,7 +78,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await using var laptop = new Device("The laptop", hub);
         await LetInAsync(pc, laptop);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
-        Assert.Equal(["flux2-klein", "ltx-video", "kokoro-82m"], laptop.Sees(pc)!.Offer!.Makes!);
+        Assert.Equal(["flux2-klein", "ltx-video", "kokoro-82m", "zipvoice-distill"], laptop.Sees(pc)!.Offer!.Makes!);
         Assert.Empty(pc.Sees(laptop)!.Offer!.Makes!); // no model is on it
 
         await using var workshop = WorkshopOf(laptop);
@@ -101,6 +101,38 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
         }
         Assert.Contains("hive: The laptop has asked for a picture", pc.Log);
+    }
+
+    /// <summary>The recording goes there with the words that are said in it, and only for this one piece of work.</summary>
+    [Fact]
+    public async Task Another_device_speaks_with_the_voice_of_a_person()
+    {
+        (Creation Wish, float[] Sound)? got = null;
+        var lender = new TestLender(async (wish, sources, write, _, _) =>
+        {
+            got = (wish, Wave.Read(((Bytes)sources.Single()).Data).Sound);
+            var sound = Wave.Short(new float[NaturalVoice.Rate]);
+            await write(new Bytes(Wave.Header(0)));
+            await write(new Bytes(sound));
+            return new(wish with { Seconds = 1 }, Wave.Header(sound.Length));
+        });
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: lender);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Makes is not null, "what the PC makes");
+        await using var workshop = WorkshopOf(laptop);
+        var recording = await OwnVoiceTests.PutAsync(workshop.Folder, "Anna");
+        var wish = Creation.SayAs("Good evening.", recording) with { On = laptop.Sees(pc)!.Id };
+        var (made, error, _) = await HaveMadeAsync(workshop, wish);
+        Assert.Null(error);
+        Assert.Equal(("Anna", recording.Id, 1.0, wish.On), (made!.Voice, made.From, made.Seconds, made.On));
+        Assert.Equal((RecordedVoice.ToRead, "Good evening."), (got!.Value.Wish.Words, got.Value.Wish.Prompt));
+        Assert.Equal(Wave.Read(await File.ReadAllBytesAsync((await workshop.FileOfAsync(recording.Id))!.Value.Path)).Sound, got.Value.Sound);
+
+        // A picture has no voice, whatever the wish says.
+        var picture = await workshop.KeepAsync(PngEncoder.EncodeRgba(new byte[4 * 16 * 16], 16, 16), "a.png");
+        Assert.Equal("The recording of this voice is not in the library any more.", (await HaveMadeAsync(workshop, wish with { Id = Guid.NewGuid().ToString("N"), From = picture.Id })).Error);
     }
 
     [Fact]
@@ -283,10 +315,23 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Equal(2.0, await page.EvaluateAsync<double>("new Promise(done => { const a = document.querySelector('.made[data-kind=speech] audio'); if (a.duration) done(a.duration); a.onloadedmetadata = () => done(a.duration); })"), 0.01);
         await ShotAsync("create-elsewhere-done-window");
 
+        var recording = await OwnVoiceTests.PutAsync(workshop.Folder, "Anna");
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await Expect(".made[data-kind=recording] .note").ToHaveTextAsync(new Regex("^The voice of Anna, 0:08, "), new() { Timeout = slow });
+        await page.Locator(".made[data-kind=recording] [aria-label='Speak with this voice']").ClickAsync();
+        await Expect("#create-voice").ToHaveValueAsync(recording.Id);
+        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device. The recording goes there for this, and is not kept there.");
+        await Expect("#create-recording").ToHaveJSPropertyAsync("duration", 8);
+        await page.Locator("#create-text").FillAsync("Good night, everyone.");
+        await ShotAsync("create-own-voice-window");
+        await page.Locator("#create-start").ClickAsync();
+        go.Release();
+        await Expect(".made[data-kind=speech] .note >> nth=0").ToContainTextAsync("The voice of Anna, 0:02, made by The PC", new() { Timeout = slow });
+
         await pc.Hive.StopAsync(); // without it there is nothing to make anything with
         await Expect("#create-where").ToHaveCountAsync(0, new() { Timeout = slow });
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
-        await Expect(".made[data-kind=picture] .note").ToContainTextAsync("made by The PC");
+        await Expect(".made[data-kind=video] .note").ToContainTextAsync("made by The PC"); // what it has made stays
         lock (said) Assert.DoesNotContain(said, line => line.StartsWith("error"));
 
         async Task ShotAsync(string name)

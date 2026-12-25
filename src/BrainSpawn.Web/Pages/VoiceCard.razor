@@ -1,0 +1,103 @@
+@* Records the voice of a person, for speech to be made with it. *@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject BrainClient Brain
+@inject ChatSession Chat
+@inject Library Library
+@inject Reader Reader
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="card form" id="voice-card" aria-labelledby="voice-title">
+    <div>
+        <strong id="voice-title">Add your voice</strong>
+        <p class="note">Read the words below aloud, once, where it is quiet. They say that you agree, and this device checks that they were said, because nobody's voice should be used without their knowing. The recording stays on this device.</p>
+    </div>
+    @if (Brain.StateOf(ModelCatalogue.ForListening) is not { Complete: true })
+    {
+        <p>First, the model that listens has to be on this device:</p>
+        <div class="card list" id="voice-needs"><ModelRow Model="ModelCatalogue.ForListening" Here /></div>
+    }
+    <label>Whose voice is it?<input id="voice-name" maxlength="@RecordedVoice.LongestName" placeholder="Your name" autocomplete="off" value="@_name" @oninput="e => _name = (string?)e.Value ?? string.Empty" /></label>
+    <blockquote id="voice-words">@RecordedVoice.ToRead</blockquote>
+    @if (_step == Step.Listening)
+    {
+        <span class="listening" role="status" aria-label="Recording">
+            <span class="level" aria-hidden="true"><i style="@($"width:{_microphone?.Level}%")"></i></span>
+            <time aria-hidden="true">@($"0:{(int)(_microphone?.Listened.TotalSeconds ?? 0):00}")</time>
+        </span>
+    }
+    else if (_step == Step.Checking) { <span class="listening" role="status" id="voice-checking"><span class="spinner"></span>Listening to your recording</span> }
+    @if (_error is not null) { <p class="note" role="alert" id="voice-error">@_error</p> }
+    <div class="actions">
+        <button type="button" class="button" id="voice-close" @onclick="OnDone">Cancel</button>
+        @if (_step == Step.Listening) { <button type="button" class="button primary" id="voice-stop" @onclick="FinishAsync">Done</button> }
+        else { <button type="button" class="button primary" id="voice-record" disabled="@(_step != Step.Ready || Brain.StateOf(ModelCatalogue.ForListening) is not { Complete: true } || _name.Trim().Length == 0)" @onclick="BeginAsync">@(_error is null ? "Record" : "Record again")</button> }
+    </div>
+</section>
+
+@code {
+    enum Step { Ready, Starting, Listening, Checking }
+
+    string _name = "";
+    string? _error;
+    Step _step;
+    Microphone? _microphone;
+    bool _gone;
+
+    /// <summary>The voice is in the library and chosen, or the user does not want it.</summary>
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    protected override void OnInitialized() => Brain.Changed += OnChanged; // the model that listens may come
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task BeginAsync()
+    {
+        Reader.Stop(); // it would be recorded, too
+        (_error, _step) = (null, Step.Starting);
+        var microphone = _microphone = new(JS);
+        try
+        {
+            await microphone.StartAsync(faithful: true, () =>
+            {
+                if (_step == Step.Listening && microphone.Listened.TotalSeconds > RecordedVoice.Longest) _ = InvokeAsync(FinishAsync);
+                else OnChanged();
+            });
+            _step = Step.Listening;
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    async Task FinishAsync()
+    {
+        if (_step != Step.Listening) return;
+        _step = Step.Checking;
+        StateHasChanged();
+        try
+        {
+            using var recording = await _microphone!.StopAsync();
+            if (_microphone.HeardNothing) throw new InvalidOperationException("Nothing was heard. Is the right microphone chosen, and is it turned on?");
+            using var sound = await SoundFile.ReadAsync(recording, NaturalVoice.Rate);
+            using var wave = SoundFile.Write(sound, NaturalVoice.Rate);
+            while (Chat.Busy && !_gone) await Task.Delay(200); // an answer that is being written comes first
+            if (_gone) return;
+            await Library.BringVoiceAsync(wave, _name.Trim());
+            if (!_gone) await OnDone.InvokeAsync();
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    void Fail(Exception ex)
+    {
+        _microphone?.Dispose();
+        (_microphone, _step, _error) = (null, Step.Ready, _gone ? null : Microphone.InWords(ex.Message));
+        if (!_gone) StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _gone = true;
+        Brain.Changed -= OnChanged;
+        _microphone?.Dispose();
+    }
+}

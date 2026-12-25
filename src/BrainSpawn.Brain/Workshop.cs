@@ -55,15 +55,30 @@ public sealed class Workshop : IPictures, IAsyncDisposable
     /// <param name="png">The file.</param>
     /// <param name="name">What it was called.</param>
     /// <exception cref="ArgumentException">It is no picture that can be read. The message says why.</exception>
-    public async Task<Creation> KeepAsync(byte[] png, string? name)
+    public Task<Creation> KeepAsync(byte[] png, string? name)
     {
         var picture = AiImageInput.FromPng(png);
-        var given = Creation.Bring(name, picture.Width, picture.Height) with { Bytes = png.Length };
-        given = given with { FileName = given.NameOfFile() };
+        return KeepAsync(Creation.Bring(name, picture.Width, picture.Height), png);
+    }
+
+    /// <summary>Puts the voice of a person into the library, so that speech can be made with it.</summary>
+    /// <param name="wave">The file: <see cref="RecordedVoice.ToRead"/>, read aloud.</param>
+    /// <param name="name">Whose voice it is.</param>
+    /// <exception cref="ArgumentException">It is no such recording, or other words were heard. The message says so.</exception>
+    public async Task<Creation> KeepVoiceAsync(byte[] wave, string? name, CancellationToken stop)
+    {
+        var (sound, rate) = Wave.Read(wave);
+        var voice = Creation.Record(name, sound.Length / (double)rate);
+        return RecordedVoice.WrongWords(await _brain.HearAsync(sound, rate, "en", stop)) is { } wrong ? throw new ArgumentException(wrong) : await KeepAsync(voice, wave);
+    }
+
+    async Task<Creation> KeepAsync(Creation brought, byte[] file)
+    {
+        brought = brought with { Bytes = file.Length, FileName = brought.NameOfFile() };
         Directory.CreateDirectory(Folder);
-        await File.WriteAllBytesAsync(PathOf(given), png);
-        await _made.SaveAsync(given);
-        return given;
+        await File.WriteAllBytesAsync(PathOf(brought), file);
+        await _made.SaveAsync(brought);
+        return brought;
     }
 
     public async Task DeleteAsync(string id)
@@ -81,7 +96,8 @@ public sealed class Workshop : IPictures, IAsyncDisposable
         {
             var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is in no hive any more.");
             var sources = new List<Bytes>();
-            foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id) is { } one ? await File.ReadAllBytesAsync(one.Path, stop) : throw new IOException("A picture it was to be made from is not in the library any more.")));
+            foreach (var id in wish.Sources())
+                sources.Add(new((await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } one && wish.Suits(one) && File.Exists(PathOf(one)) ? await File.ReadAllBytesAsync(PathOf(one), stop) : throw new IOException(wish.SourceIsGone)));
             await using (var file = File.Create(unfinished))
             {
                 var made = await maker.MakeAsync(wish, sources, async piece => { using (piece) await file.WriteAsync(((Bytes)piece).Data, stop); }, report, stop);

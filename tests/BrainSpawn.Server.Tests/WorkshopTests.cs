@@ -123,9 +123,11 @@ public sealed class WorkshopTests(ITestOutputHelper output)
             foreach (var one in made)
             {
                 var file = await File.ReadAllBytesAsync((await again.FileOfAsync(one.Id))!.Value.Path);
-                Assert.Equal(("RIFF", file.Length - 8, "data", file.Length - 44), (Encoding.ASCII.GetString(file, 0, 4), BitConverter.ToInt32(file, 4), Encoding.ASCII.GetString(file, 36, 4), BitConverter.ToInt32(file, 40)));
-                Assert.Equal((file.Length, (file.Length - 44) / 48_000.0), (one.Bytes, one.Seconds));
-                var heard = await brain.HearAsync([.. Enumerable.Range(0, (file.Length - 44) / 2).Select(i => BitConverter.ToInt16(file, 44 + i * 2) / 32768f)], NaturalVoice.Rate, "en");
+                var (sound, samples) = (Wave.Read(file).Sound, file.Length - 44 - Wave.MadeByAi.Length);
+                Assert.Equal(("RIFF", file.Length - 8, "data", samples), (Encoding.ASCII.GetString(file, 0, 4), BitConverter.ToInt32(file, 4), Encoding.ASCII.GetString(file, 36, 4), BitConverter.ToInt32(file, 40)));
+                Assert.Equal((file.Length, samples / 48_000.0, samples / 2), (one.Bytes, one.Seconds, sound.Length));
+                Assert.Equal(Wave.MadeByAi, file[^Wave.MadeByAi.Length..]);
+                var heard = await brain.HearAsync(sound, NaturalVoice.Rate, "en");
                 output.WriteLine($"{one.FileName}, {one.Seconds:0.0} s: {heard}");
                 Assert.Equal(Words(one.Prompt), Words(heard));
             }

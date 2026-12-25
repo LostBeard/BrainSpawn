@@ -585,7 +585,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
         {
-            if (sources.Any(s => s.Length > Creation.LargestSource)) throw new IOException("A picture it is to be made from is too large to be sent to another device.");
+            if (sources.Any(s => s.Length > Creation.LargestSource)) throw new IOException("What it is to be made from is too large to be sent to another device.");
             report(0, wish.Work, "Looking for the other device");
             var one = await home.FindAsync(device, stop);
             var name = home.NameOf(device);

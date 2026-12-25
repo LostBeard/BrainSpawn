@@ -74,10 +74,10 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         async Task MakeAsync()
         {
             if (await offer() is not { Lends: true, Makes: { } makes } || files is null || lender.Maker is not { } maker) { Refuse(403, "That device makes nothing for others at the moment."); return; }
-            if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { Kind: not Creation.Given } what) { Refuse(400, "This is nothing that can be made."); return; }
+            if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { IsBrought: false } what) { Refuse(400, "This is nothing that can be made."); return; }
             if (!makes.Contains(what.Model)) { Refuse(404, "That model is no longer on the other device."); return; }
             var sizes = wish.Sources ?? [];
-            if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "The pictures it is to be made from are too large to be sent."); return; }
+            if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "What it is to be made from is too large to be sent."); return; }
             void Write(MakeLine line)
             {
                 ct.ThrowIfCancellationRequested();
@@ -91,7 +91,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
                 foreach (var size in sizes) coming.Add(files.Expect(wish.Job, coming.Count + 1, size, piece => { sources.Add(piece); return Task.CompletedTask; }));
                 Write(new(Ready: true));
                 foreach (var (size, one) in sizes.Zip(coming)) await one.WholeAsync(size, ct);
-                if (sources.Count != sizes.Count) throw new IOException("The pictures it is to be made from came in pieces.");
+                if (sources.Count != sizes.Count) throw new IOException("What it is to be made from came in pieces.");
                 var bytes = 0L;
                 var made = await maker.MakeAsync(what with { On = null }, sources, async piece =>
                 {

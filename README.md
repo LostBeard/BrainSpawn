@@ -19,7 +19,8 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **Tools** from any server that speaks MCP, ticked one by one for each assistant. What changes something, or leaves your device, is asked about first unless you say otherwise.
 - **A hive**: your PC, laptop and phone use each other's models. Point the phone's camera at a code and compare six digits, and it belongs to it. The devices talk to each other encrypted
   from end to end.
-- **Speech**: talk instead of typing, have answers read aloud by natural voices, and turn a text into a sound file. All of it is made on your device.
+- **Speech**: talk instead of typing, have answers read aloud by natural voices, and turn a text into a sound file, also with your own voice: you read two sentences aloud, which say that
+  you agree. All of it is made on your device.
 - **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. It needs a graphics chip with about 3 GB of memory, or 6 GB
   for the better model, which is also the one that changes pictures. In the desktop app, another PC of your hive can make them for you.
 - **Short videos**, up to five seconds and without sound, from your words or beginning with a picture of yours. The model is a download of 10 GB and needs a graphics chip with about 5 GB of memory.
@@ -32,7 +33,7 @@ Small models make things up. Check what matters.
 
 ## What it will be
 
-- **Create** more: speech with a voice of your own, and 3D models.
+- **Create** more: 3D models.
 - **Train** LoRA adapters on your own data.
 
 Built in C# on [SpawnDev.AI](https://github.com/LostBeard/SpawnDev.AI), [SpawnDev.ILGPU.ML](https://github.com/LostBeard/SpawnDev.ILGPU.ML) and

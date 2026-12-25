@@ -2,7 +2,6 @@ using BrainSpawn.Brain;
 using BrainSpawn.Web.Brain;
 using BrainSpawn.Web.Services;
 using SpawnDev.SpawnJS;
-using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Chat;
 
@@ -20,16 +19,8 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(5);
 
     const string LanguageKey = "brainspawn.dictation.language";
-    const double Silence = 0.002; // of 1. A quiet room is about 0.0005, a low voice about 0.02. Whisper makes words up when it gets nothing.
-
-    readonly System.Diagnostics.Stopwatch _clock = new();
     bool? _canRecord;
-    MediaStream? _stream;
-    MediaRecorder? _recorder;
-    AudioContext? _context;
-    AnalyserNode? _analyser;
-    TaskCompletionSource<Blob>? _recorded;
-    double _loudest;
+    Microphone? _microphone;
     int _run;
 
     static ModelInfo Model => ModelCatalogue.ForListening;
@@ -50,13 +41,13 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
     public string? Error { get; private set; }
 
     /// <summary>How long it has been listening.</summary>
-    public TimeSpan Listened => _clock.Elapsed;
+    public TimeSpan Listened => _microphone?.Listened ?? TimeSpan.Zero;
 
     /// <summary>How loud it is, 0 to 100.</summary>
-    public int Level { get; private set; }
+    public int Level => _microphone?.Level ?? 0;
 
     /// <summary>Whether this device can do it at all.</summary>
-    public bool Possible => brain.StateOf(Model) is { TooLarge: false } && brain.Missing is null && (_canRecord ??= js.Has("navigator.mediaDevices") && js.Has("navigator.mediaDevices.getUserMedia") && js.Has("MediaRecorder"));
+    public bool Possible => brain.StateOf(Model) is { TooLarge: false } && brain.Missing is null && (_canRecord ??= Microphone.Exists(js));
 
     /// <summary>What the user speaks, as Whisper's short code. Unless it was chosen, the language of the browser.</summary>
     public string Language => Chosen ?? (Languages.Of(js.Get<string?>("navigator.language")) ?? "en");
@@ -84,59 +75,25 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
                 if (Loading) _ = FollowAsync();
                 return;
             }
-            using var navigator = js.Get<Navigator>("navigator");
-            using var devices = navigator.MediaDevices;
-            var stream = await devices!.GetUserMedia(new MediaStreamConstraints { Audio = new MediaTrackConstraints { ChannelCount = 1, NoiseSuppression = true, EchoCancellation = true, AutoGainControl = true } })
-                ?? throw new InvalidOperationException("The browser gave no microphone.");
-            _stream = stream;
-            if (run != _run) { Release(); return; } // not wanted any more while the browser asked
-            _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _recorder = new MediaRecorder(stream);
-            _recorder.OnDataAvailable += OnRecorded;
-            _recorder.Start();
-            _context = new AudioContext();
-            _analyser = _context.CreateAnalyser();
-            using (var source = _context.CreateMediaStreamSource(stream)) source.Connect(_analyser).Dispose();
-            _loudest = 0;
-            _clock.Restart();
+            if (run != _run) return;
+            _microphone = new(js);
+            await _microphone.StartAsync(faithful: false, () => OnLevel(run));
             State = DictationState.Listening;
-            _ = WatchAsync(run);
         }
         catch (Exception ex) when (run == _run)
         {
             Release();
-            (Error, State) = (InWords(ex.Message), DictationState.Off);
+            (Error, State) = (Microphone.InWords(ex.Message), DictationState.Off);
         }
+        catch (Exception) { } // nobody waits for it any more
         finally { Changed?.Invoke(); }
     }
 
-    void OnRecorded(BlobEvent e) => _recorded?.TrySetResult(e.Data);
-
-    static string InWords(string problem) =>
-        problem.Contains("NotAllowed", StringComparison.Ordinal) || problem.Contains("ermission", StringComparison.Ordinal) ? "The microphone is blocked. Allow it for this page in the browser, or in the privacy settings of the device, and try again."
-        : problem.Contains("NotFound", StringComparison.Ordinal) || problem.Contains("device not found", StringComparison.Ordinal) ? "This device has no microphone."
-        : problem.Contains("NotReadable", StringComparison.Ordinal) ? "The microphone does not answer. Another program may be using it."
-        : problem;
-
-    async Task WatchAsync(int run)
+    void OnLevel(int run)
     {
-        const int Few = 2048;
-        using var wave = new Float32Array(Few);
-        while (true)
-        {
-            await Task.Delay(100);
-            if (run != _run || State != DictationState.Listening) return;
-            if (_analyser is null || _context?.State != "running") _loudest = double.NaN; // then nobody knows how loud it was
-            else
-            {
-                _analyser.GetFloatTimeDomainData(wave);
-                var loud = Math.Sqrt(wave.ToArray().Sum(s => (double)s * s) / Few);
-                if (loud > _loudest) _loudest = loud;
-                Level = loud <= 0 ? 0 : (int)Math.Clamp((20 * Math.Log10(loud) + 60) * 2, 0, 100); // -60 dB to -10 dB
-            }
-            if (_clock.Elapsed > Longest) { _ = FinishAsync(); return; }
-            Changed?.Invoke();
-        }
+        if (run != _run || State != DictationState.Listening) return;
+        if (Listened > Longest) _ = FinishAsync();
+        else Changed?.Invoke();
     }
 
     /// <summary>Stops listening and has it written down.</summary>
@@ -148,15 +105,10 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
         Changed?.Invoke();
         try
         {
-            _recorder!.Stop();
-            using var recording = await _recorded!.Task;
-            Release();
-            if (_loudest < Silence) throw new InvalidOperationException("Nothing was heard. Is the right microphone chosen, and is it turned on?");
-            using var bytes = await recording.ArrayBuffer();
-            using var offline = new OfflineAudioContext(1, 1, Rate); // decoding brings the sound to its rate
-            using var sound = await offline.DecodeAudioData(bytes);
-            using var channel = sound.GetChannelData(0);
-            using var samples = channel.Slice(); // of our own: it is handed over to the worker
+            var microphone = _microphone!;
+            using var recording = await microphone.StopAsync();
+            if (microphone.HeardNothing) throw new InvalidOperationException("Nothing was heard. Is the right microphone chosen, and is it turned on?");
+            using var samples = await SoundFile.ReadAsync(recording, Rate); // of our own: they are handed over to the worker
             while (chat.Busy && run == _run) await Task.Delay(200); // an answer that is being written comes first
             if (run != _run) return;
             var text = await brain.HearAsync(samples, Language);
@@ -164,7 +116,7 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
             if (text.Any(char.IsLetterOrDigit)) Said?.Invoke(text);
             else Error = "No words were understood.";
         }
-        catch (Exception ex) when (run == _run) { Error = InWords(ex.Message); }
+        catch (Exception ex) when (run == _run) { Error = Microphone.InWords(ex.Message); }
         catch (Exception) { } // nobody waits for it any more
         finally
         {
@@ -182,26 +134,10 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
         Changed?.Invoke();
     }
 
-    /// <summary>The microphone is let go: the browser shows as long as somebody has it.</summary>
     void Release()
     {
-        _clock.Stop();
-        Level = 0;
-        if (_recorder is { } recorder) { recorder.OnDataAvailable -= OnRecorded; recorder.Dispose(); }
-        if (_stream is { } stream)
-        {
-            foreach (var track in stream.GetTracks()) { track.Stop(); track.Dispose(); }
-            stream.Dispose();
-        }
-        _analyser?.Dispose();
-        if (_context is { } context) _ = CloseAsync(context);
-        (_recorder, _stream, _analyser, _context) = (null, null, null, null);
-
-        static async Task CloseAsync(AudioContext context)
-        {
-            try { await context.Close(); } catch (Exception) { } // closed already
-            context.Dispose();
-        }
+        _microphone?.Dispose();
+        _microphone = null;
     }
 
     public ModelInfo Needed => Model;

@@ -20,6 +20,11 @@ public interface IWorkshop
     /// <param name="name">What its file was called.</param>
     Task<Creation> KeepAsync(Blob picture, string name, int width, int height);
 
+    /// <summary>Puts the voice of a person into the library (<see cref="Creation.Recording"/>).</summary>
+    /// <param name="wave">The sound file: <see cref="RecordedVoice.ToRead"/>, read aloud. It is listened to, and not kept when other words are heard. The error says so.</param>
+    /// <param name="name">Whose voice it is.</param>
+    Task<Creation> KeepVoiceAsync(Blob wave, string name);
+
     /// <summary>Where the page finds the file of something that was made.</summary>
     Task<string> AddressAsync(Creation made);
 
