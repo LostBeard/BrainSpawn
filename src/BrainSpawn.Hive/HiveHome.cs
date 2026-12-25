@@ -53,6 +53,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     SwarmKey? _key;
     HiveRecord? _record;
     HiveMember? _member;
+    volatile bool _saves; // since it went in, and until it stops
     CancellationTokenSource? _inviting, _joining;
     TaskCompletionSource<bool>? _same;
     HiveInvite? _invite;
@@ -139,13 +140,19 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     Task IHive.ConnectAsync() => StartAsync();
 
-    /// <summary>Goes out of touch without leaving, so that another tab can take over.</summary>
+    /// <summary>Goes out of touch without leaving, so that another tab can take over. From then on this one saves nothing: it would put what it knows over what the other one has saved.</summary>
     public async Task StopAsync()
     {
         await StopInvitingAsync();
         await StopJoiningAsync();
         await _turn.WaitAsync();
-        try { await CloseAsync(); }
+        try
+        {
+            await CloseAsync();
+            await _writing.WaitAsync(); // what came before this is saved
+            _saves = false;
+            _writing.Release();
+        }
         finally { _turn.Release(); }
     }
 
@@ -195,6 +202,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             return;
         }
         Change(change: () => (_record, _entered) = (record, Environment.TickCount64));
+        _saves = true;
         var member = await HiveMember.StartAsync(crypto, new HiveMembership(mine, record.Root, record.HiveId, record.Registry, record.Tracker) { TrustState = record.Trust }, null, new HiveMemberOptions
         {
             KeepRegistry = list => { Tell(list); return KeepAsync(r => r with { Registry = list }); },
@@ -237,7 +245,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             HiveRecord record;
             lock (_lock)
             {
-                if (_record is null) return; // it has left meanwhile
+                if (_record is null || !_saves) return; // it has left meanwhile, or stopped
                 record = _record = change(_record);
             }
             await records.WriteAsync(record);
@@ -438,6 +446,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     public async Task SettleAsync(string id)
     {
+        string said;
         await _turn.WaitAsync();
         try
         {
@@ -449,10 +458,10 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             // The list falls back to the one before the two parted when it is the other one that counts. What was changed here since then is made again on top of that one's.
             if (member.Registry?.Seq is { } common) await KeepAsync(r => (r.Changes ?? []).Exists(c => c.List > common) ? r with { Lost = [.. r.Lost ?? [], .. r.Changes!.Where(c => c.List > common)], Changes = r.Changes!.Where(c => c.List <= common).ToList() } : r);
             log($"hive: the user has chosen {name} for the first place");
-            Change(IsMe(chosen.NewRoot) ? "This device has the first place in the hive now." : $"{name} has the first place in the hive now.");
+            Change(said = IsMe(chosen.NewRoot) ? "This device has the first place in the hive now." : $"{name} has the first place in the hive now.");
         }
         finally { _turn.Release(); }
-        if (_record?.Lost is not null && _member is { } now) await ChangeAgainAsync(now);
+        if (_record?.Lost is not null && _member is { } now) await ChangeAgainAsync(now, said);
     }
 
     static SwarmOwner Promoted(SwarmMember chosen) => new(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -496,7 +505,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await ChangeAgainAsync(member);
     }
 
-    async Task ChangeAgainAsync(HiveMember member)
+    /// <param name="settled">What the user has just been told, if they have chosen between two owners. It is not replaced by what follows from it.</param>
+    async Task ChangeAgainAsync(HiveMember member, string? settled = null)
     {
         await _turn.WaitAsync();
         try
@@ -539,7 +549,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                     // The other list may say all of it already. Whoever has the first place signs all the same: a new device can check only what comes from there, so before that no other owner could let one in.
                     var number = done.Count > 0 || IsMe(member.PinnedRoot) && !IsMe(list.Signer) ? await SignAsync(member, mine, record, list, members, owners) : 0;
                     await KeepAsync(r => r with { Lost = null, Changes = [.. (r.Changes ?? []).Concat(done.Select(c => c with { List = number })).TakeLast(32)] });
-                    if (done.Count > 0) Change($"Another owner has changed the hive at the same time, so this was done again: {string.Join(", ", names)}.");
+                    if (done.Count > 0) Change($"{(settled is null ? "Another owner has changed the hive at the same time, so this was done again" : settled + " What was changed here before was done again")}: {string.Join(", ", names)}.");
                     return;
                 }
                 catch (IOException ex) when (tries < 5) { log($"hive: {ex.Message} Once more."); } // another list has come meanwhile
@@ -651,7 +661,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         _ = session.Closed.ContinueWith(reason =>
         {
             Quietly(() => { if (_near.GetValueOrDefault(one.Id) == one) _near.Remove(one.Id); });
-            log($"hive: {name} has gone ({reason.Result})");
+            log($"hive: {name} has gone ({reason.Result}{(session.CloseDetail is { Length: > 0 } detail ? ", " + detail : "")})");
         }, TaskScheduler.Default);
         _ = ListenAsync(one, name);
     }
