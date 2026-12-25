@@ -263,6 +263,10 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .switch progress::-moz-progress-bar { background: var(--accent); }
 .search { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
 .search input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--fg); font: inherit; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.filters button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
+.filters button[aria-pressed=true] { background: var(--active); color: var(--fg); font-weight: 550; }
+.tag.good { color: var(--good); border-color: currentColor; } .tag.bad { color: var(--bad); border-color: currentColor; }
 .result + .result { border-top: 1px solid var(--line); }
 .files { margin: 0 0 14px 16px; padding-left: 16px; border-left: 2px solid var(--line); }
 .files > .note { padding: 8px 0; }

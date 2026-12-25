@@ -128,6 +128,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         return offer.Coming?.Find(c => c.Model.Name == model.Name) is { } coming ? new(model.Name, coming.State.Done, false, true, Download: coming.State) : null;
     }
 
+    /// <summary>How much memory models may take on the device that is looked at. 0: unknown, as in a browser.</summary>
+    public long MemoryThere => Shown is { Offer: { } offer } ? offer.Memory : Memory;
+
     public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory) : TooLarge(model);
 
     /// <summary>The model as it is used from here.</summary>

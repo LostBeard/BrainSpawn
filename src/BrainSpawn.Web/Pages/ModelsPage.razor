@@ -18,6 +18,7 @@
     <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
         <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
         <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>
+        @if (Search.Searched != "") { <button type="button" class="button" id="browse" @onclick="Search.BrowseAsync">Most downloaded</button> }
         @if (Search.Searched is not null) { <button type="button" class="button" id="search-close" @onclick="Search.Close">Back to my models</button> }
     </form>
     @if (Search.Searched is not null) { <HubResults @key="@($"{Search.Searched} {Brain.Shown?.Id}")" /> }

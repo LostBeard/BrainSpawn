@@ -17,7 +17,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
 
     public string Words { get; set; } = "";
 
-    /// <summary>What was searched for last. Null: nothing is shown.</summary>
+    /// <summary>What was searched for last. Empty: the most downloaded were asked for. Null: nothing is shown.</summary>
     public string? Searched { get; private set; }
     public bool Busy { get; private set; }
     public string? Error { get; private set; }
@@ -26,15 +26,53 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>How many more there were that do something else than chat.</summary>
     public int LeftOut { get; private set; }
 
-    public async Task SearchAsync()
+    /// <summary>What the user wants to see of it. Only what works here, unless they want to see the rest, too.</summary>
+    public HashSet<Wish> Wishes { get; } = [Wish.Works];
+
+    public enum Wish { Works, Fits, Thinks, Tools }
+
+    public void Toggle(Wish wish)
     {
-        if (string.IsNullOrWhiteSpace(Words)) { Close(); return; }
+        if (!Wishes.Remove(wish)) Wishes.Add(wish);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Those of <see cref="Found"/> that are wanted.</summary>
+    public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Wishes.All(w => w switch
+    {
+        Wish.Works => WorksHere(r) != Works.No,
+        Wish.Fits => FitOf(r) is Fit.Well or Fit.Tight,
+        Wish.Thinks => r.Thinks,
+        _ => r.Tools,
+    }))];
+
+    public static Works WorksHere(HubRepo repo) => ModelKinds.Of(repo.Architecture, repo.Parameters);
+
+    /// <summary>On the device that is looked at.</summary>
+    public Fit FitOf(HubRepo repo) => ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
+
+    public Task SearchAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(Words)) return FindAsync(Words.Trim(), 60);
+        Close();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The most downloaded ones, for a user who has no name to search for.</summary>
+    public Task BrowseAsync()
+    {
+        Words = "";
+        return FindAsync("", 100);
+    }
+
+    async Task FindAsync(string words, int most)
+    {
         var stop = Again();
-        (Searched, Busy, Error, Found, LeftOut) = (Words.Trim(), true, null, [], 0);
+        (Searched, Busy, Error, Found, LeftOut) = (words, true, null, [], 0);
         Changed?.Invoke();
         try
         {
-            var all = await _hub.SearchAsync(Searched, 40, stop);
+            var all = await _hub.SearchAsync(words, most, stop);
             var chat = all.Where(Chats).ToList();
             if (!stop.IsCancellationRequested) (Found, LeftOut) = (chat, all.Count - chat.Count);
         }
@@ -61,9 +99,6 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>Models that turn text into numbers for a search, or paint, are GGUF files too.</summary>
     static bool Chats(HubRepo repo) => repo.Architecture is { } kind && !kind.Contains("bert", StringComparison.OrdinalIgnoreCase)
         && repo.Task is null or "text-generation" or "image-text-to-text" or "any-to-any" or "audio-text-to-text" or "text2text-generation" or "question-answering" or "translation" or "summarization";
-
-    /// <summary>The kinds that the fast engine runs. Others may work on the slow one, and nobody has tried most of them.</summary>
-    public static bool IsKnown(HubRepo repo) => repo.Architecture is "qwen2" or "qwen3" or "llama";
 
     /// <summary>The files of a repository that can be read here, the smallest first, and how many cannot.</summary>
     public async Task<(IReadOnlyList<ModelInfo> Models, int Unreadable)> FilesAsync(HubRepo repo)
