@@ -162,6 +162,29 @@ public sealed class CoachTests(ITestOutputHelper output)
         Assert.Equal($"{ada.Told()}\n\n{Tools.Rule}", (await MarksAsync(window, ada)).Single(m => m.Id != without.Id).Messages[0].Content);
     }
 
+    /// <summary>What all share is no assistant's own, so a change of its own notes must not take that out, and one of the shared notes reaches everybody who was told it.</summary>
+    [Fact]
+    public async Task A_shared_note_that_is_forgotten_is_taken_out_of_what_all_of_them_learn()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await WindowAsync(rig);
+        var (ada, ben) = (await AddAsync(window, new(NewId(), "Ada", "", new(), Shares: true)), await AddAsync(window, new(NewId(), "Ben", "", new()))); // Ben has shared before
+        AiMemoryEntry sam = new() { Id = "1", Text = "The user is called Sam.", TimeTicks = 1 }, lund = new() { Id = "2", Text = "The user lives in Lund.", TimeTicks = 2 }, tea = new() { Id = "3", Text = "The user likes tea.", TimeTicks = 3 };
+        async Task WriteAsync(string whose, params AiMemoryEntry[] left) { using var put = await window.PutAsJsonAsync("/brain/memories?assistant=" + whose, [.. left], BrainJson.Default.ListAiMemoryEntry); Assert.Equal(HttpStatusCode.NoContent, put.StatusCode); }
+        async Task<string> ToldAsync(Assistant who) => (await MarksAsync(window, who)).Single().Messages[0].Content;
+        await WriteAsync(Memories.Shared, sam, lund);
+        foreach (var who in new[] { ada, ben })
+        {
+            await WriteAsync(who.Id, tea);
+            await MarkAsync(window, Of(who, NewId(), 1, "Hi", "Hello Sam") with { Messages = [new("system", $"{who.Told()}\n\n{Memories.Told([sam, lund, tea], "")}"), new("user", "Hi"), new("assistant", "Hello Sam")] });
+        }
+
+        await WriteAsync(ada.Id);
+        Assert.Equal(($"{ada.Told()}\n\n{Memories.Told([sam, lund], "")}", $"{ben.Told()}\n\n{Memories.Told([sam, lund, tea], "")}"), (await ToldAsync(ada), await ToldAsync(ben)));
+        await WriteAsync(Memories.Shared, lund);
+        Assert.Equal(($"{ada.Told()}\n\n{Memories.Told([lund], "")}", $"{ben.Told()}\n\n{Memories.Told([lund, tea], "")}"), (await ToldAsync(ada), await ToldAsync(ben)));
+    }
+
     /// <summary>What a user might have written instead of the answers of a mate on a ship: short, and always in the same manner. The last ones are for the test.</summary>
     internal static readonly (string Question, string Answer)[] Manner =
     [

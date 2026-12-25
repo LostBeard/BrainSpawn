@@ -139,7 +139,7 @@ static class BrainRoutes
         app.MapPut("/brain/memories", (string assistant, List<AiMemoryEntry> entries) => TryAsync(async () =>
         {
             await memories.WriteAsync(assistant, entries);
-            if (coach is not null) await coach.NotesAsync(assistant, entries.Select(e => e.Text));
+            if (coach is not null) await coach.NotesAsync(assistant, memories);
             return Results.NoContent();
         }));
     }

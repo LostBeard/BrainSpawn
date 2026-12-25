@@ -2,6 +2,7 @@ using System.Text.Json;
 using BrainSpawn.Brain;
 using BrainSpawn.Hive;
 using BrainSpawn.TestTools;
+using SpawnDev.AI;
 using SpawnDev.SpawnJS.Cryptography;
 using SpawnDev.Swarm.Identity;
 
@@ -708,6 +709,34 @@ public sealed partial class HiveTests
         Assert.InRange(lines[^1].Read ?? 0, 60, 300); // so the page knows how long its chat is for that model
     }
 
+    /// <summary>At temperature 0 the same words in give the same words out, so the answers show what it was told.</summary>
+    [Fact]
+    public async Task An_assistant_there_is_told_what_all_share_if_it_shares()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, toy: true);
+        await using var laptop = new Device("The laptop", hub);
+        var rex = new Assistant(Guid.NewGuid().ToString("N"), "Rex", "", new(Temperature: 0), Model: Toy);
+        await pc.People.Assistants.SaveAsync(rex);
+        await LetInAsync(pc, laptop);
+        await pc.Hive.LendAssistantsAsync(true);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Assistants.Count: 1, Models.Count: 1 }, "an assistant and its model on the PC");
+        async Task<string> AskAsync(bool shares, string place, params AiMemoryEntry[] notes)
+        {
+            await pc.People.Assistants.SaveAsync(rex with { Shares = shares });
+            await pc.People.Memories.WriteAsync(rex.Id, []);
+            await pc.People.Memories.WriteAsync(Memories.Shared, []);
+            await pc.People.Memories.WriteAsync(place, [.. notes]);
+            var text = (await laptop.AskAssistantAsync(pc, rex.Id, "Tell me about a dog")).Text;
+            Assert.True(text.Length > 20 && !text.StartsWith("ERROR"), text);
+            return text;
+        }
+        AiMemoryEntry note = new() { Id = "1", Text = "The user has a dog named Bello.", TimeTicks = 1 };
+        var (nothing, own) = (await AskAsync(false, rex.Id), await AskAsync(false, rex.Id, note));
+        Assert.NotEqual(nothing, own);
+        Assert.Equal((nothing, own), (await AskAsync(false, Memories.Shared, note), await AskAsync(true, Memories.Shared, note)));
+    }
+
     /// <summary>What it is told, what it knows and what it can do is its device's business. The others get its name, and only once the user has said so.</summary>
     [Fact]
     public async Task An_assistant_is_lent_only_when_its_user_wants_that()
@@ -765,7 +794,7 @@ public sealed partial class HiveTests
         var list = Path.Combine(pc.Data.Path, "list.txt");
         string List() => File.Exists(list) ? File.ReadAllText(list).ToLowerInvariant() : "";
         await pc.People.Tools.SaveAsync(new("shop", "Shop", Program: ToolsRig.Program, Arguments: [], Secrets: new Dictionary<string, string> { ["NOTES"] = list }));
-        var rex = new Assistant(Guid.NewGuid().ToString("N"), "Rex", "", new("Answer in one short sentence.", Temperature: 0), Model: "qwen3:0.6b-q8_0", Tools: ["calculate", "shop__add_note", "gone__tool"], Learns: true);
+        var rex = new Assistant(Guid.NewGuid().ToString("N"), "Rex", "", new("Answer in one short sentence.", Temperature: 0), Model: "qwen3:0.6b-q8_0", Tools: ["calculate", "shop__add_note", "gone__tool"], Learns: true, Shares: true);
         await pc.People.Assistants.SaveAsync(rex);
         await pc.People.Memories.WriteAsync(rex.Id, [new() { Id = "1", Text = "The user has a dog named Bello.", TimeTicks = 1 }]);
         await LetInAsync(pc, laptop);
@@ -803,8 +832,8 @@ public sealed partial class HiveTests
         var chat = Guid.NewGuid().ToString("N");
         await laptop.AskAssistantAsync(pc, rex.Id, "My name is Mia and I live in Oslo.", _ => Task.FromResult(false), chat);
         using var limit = new CancellationTokenSource(Long);
-        while (!(await pc.People.Memories.ReadAsync(rex.Id)).Exists(m => m.Text.Contains("Mia") && m.Source == chat)) await Task.Delay(200, limit.Token);
-        Assert.Contains((await pc.People.Memories.ReadAsync(rex.Id)), m => m.Text.Contains("Bello")); // and nothing is lost by that
+        while (!(await pc.People.Memories.ReadAsync(Memories.Shared)).Exists(m => m.Text.Contains("Mia") && m.Source == chat)) await Task.Delay(200, limit.Token); // for all that share
+        Assert.Contains("Bello", Assert.Single(await pc.People.Memories.ReadAsync(rex.Id)).Text); // and what it knew itself is as it was
     }
 
     /// <summary>Stop reaches the other device: it does not write on for nobody.</summary>

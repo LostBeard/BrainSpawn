@@ -103,7 +103,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     public string? Writer { get; private set; }
     public string? Error { get; private set; }
     /// <summary>What the assistant has noted since the last question.</summary>
-    public IReadOnlyList<AiMemoryEntry> Noted => _chat.Noted.Count == 0 ? [] : [.. Members.SelectMany(m => book.Of(m.Id)).Where(e => _chat.Noted.Contains(e.Id)).DistinctBy(e => e.Text)];
+    public IReadOnlyList<AiMemoryEntry> Noted => _chat.Noted.Count == 0 ? [] : [.. Places.SelectMany(book.Of).Where(e => _chat.Noted.Contains(e.Id)).DistinctBy(e => e.Text)];
+    /// <summary>Where a note from this chat can be.</summary>
+    IEnumerable<string> Places => [.. Members.Select(m => m.Id), Memories.Shared];
     /// <summary>It is going through what the user has written.</summary>
     public bool Noting => _noting is not null;
     /// <summary>Why the last question has no answer, when nothing failed. Null when it has one, or is being answered. A saved chat may end so too.</summary>
@@ -486,7 +488,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     /// <summary>What it knows of the user, except from this chat: that is in the chat itself, unless its beginning is left out.</summary>
     async Task<string> RememberedAsync(Assistant who, OpenChat chat)
     {
-        try { return Memories.Told([.. (await book.ReadAsync(who.Id)).Where(e => e.Source != chat.Id || chat.Tree.Shown.Any(m => m.Message.Gist is not null))], chat.Tree.Shown.Last(m => m.Message.Role == "user").Message.Text) is { Length: > 0 } told ? "\n\n" + told : ""; }
+        try { return Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != chat.Id || chat.Tree.Shown.Any(m => m.Message.Gist is not null))], chat.Tree.Shown.Last(m => m.Message.Role == "user").Message.Text) is { Length: > 0 } told ? "\n\n" + told : ""; }
         catch (Exception ex) { Console.WriteLine($"[memory] {who.Name} answers without it: {ex.Message}"); return ""; } // its page says what is wrong
     }
 
@@ -520,7 +522,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
                     await brain.AskAsync(model, Memories.Ask(said), new() { MaxOutputTokens = 80, Strategy = "greedy", Temperature = 0 }, null, piece => answer.Append(piece), _ => { }, stop);
                     if (stop.IsCancellationRequested) return;
                     foreach (var who in learning)
-                        if (Memories.Read(answer.ToString(), said, await book.ReadAsync(who.Id)) is { Count: > 0 } notes) chat.Noted.AddRange(await book.AddAsync(who.Id, notes, chat.Id));
+                        if (Memories.Read(answer.ToString(), said, await book.KnownAsync(who)) is { Count: > 0 } notes) chat.Noted.AddRange(await book.AddAsync(MemoryBook.PlaceOf(who), notes, chat.Id));
                 }
                 chat.Read = index + 1;
                 await SaveAsync(chat, false);
@@ -535,7 +537,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         const string Start = "The user said: ";
         var (text, most) = (shown.Message.Text.ReplaceLineEndings(" "), Memories.LongestNote - Start.Length);
-        try { foreach (var who in Members) _chat.Noted.AddRange(await book.AddAsync(who.Id, [Start + (text.Length > most ? text[..(most - 3)] + "..." : text)], _chat.Id)); }
+        try { foreach (var place in Members.Select(MemoryBook.PlaceOf).Distinct()) _chat.Noted.AddRange(await book.AddAsync(place, [Start + (text.Length > most ? text[..(most - 3)] + "..." : text)], _chat.Id)); }
         catch (Exception ex) { Error = "That could not be noted: " + ex.Message; }
         Changed?.Invoke();
     }
@@ -545,8 +547,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, ChatSettings
     {
         try
         {
-            foreach (var who in Members)
-                foreach (var same in book.Of(who.Id).Where(e => _chat.Noted.Contains(e.Id) && e.Text == note.Text).ToList()) await book.ForgetAsync(who.Id, same.Id);
+            foreach (var place in Places)
+                foreach (var same in book.Of(place).Where(e => _chat.Noted.Contains(e.Id) && e.Text == note.Text).ToList()) await book.ForgetAsync(place, same.Id);
         }
         catch (Exception ex) { Error = "That could not be taken back: " + ex.Message; }
         Changed?.Invoke();

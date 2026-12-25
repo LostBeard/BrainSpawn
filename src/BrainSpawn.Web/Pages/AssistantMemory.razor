@@ -5,10 +5,18 @@
 @inject ChatSession Chat
 
 <section class="page-body" id="memory" data-looked="@(_looked ? "yes" : "no")">
-    @if (_who is { } who)
+    @if (_who is not null || All)
     {
+        @if (_who is { } who)
+        {
         <div class="title-row"><h1>What @who.Name remembers</h1><a class="button" href="@($"#/assistants/{who.Id}")">Change @who.Name</a></div>
-        <p class="lead">@who.Name is told this before every chat. It stays on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It takes no notes by itself.")</p>
+        <p class="lead">@who.Name is told this before every chat. It stays on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It takes no notes by itself.") @if (who.Shares) { <text>@(who.Learns ? " They go to" : " It is also told") <a id="to-shared" href="#/assistants/shared/memory">what your assistants share</a>@(who.Learns ? ", which it is told too." : ".")</text> }</p>
+        }
+        else
+        {
+        <h1>What your assistants share</h1>
+        <p class="lead" id="sharing">@(Sharing.Count > 0 ? $"{Listed(Sharing)} {(Sharing.Count > 1 ? "are" : "is")} told this before every chat, and what {(Sharing.Count > 1 ? "they note" : "it notes")} goes here." : "None of your assistants shares notes now, so nobody is told this. You can turn that on where you change an assistant.") It stays on this device.</p>
+        }
         <form class="search" @onsubmit="AddAsync" @onsubmit:preventDefault>
             <input id="memory-new" maxlength="@Memories.LongestNote" autocomplete="off" aria-label="Something to remember" placeholder="The user likes short answers." @bind="_new" @bind:event="oninput" />
             <button type="submit" class="button primary" id="memory-add" disabled="@string.IsNullOrWhiteSpace(_new)">Add</button>
@@ -32,9 +40,10 @@
                         {
                             <span><span>@entry.Text</span><span class="note">@if (Chat.Saved.Find(c => c.Id == entry.Source) is { } from) { <text>From <button type="button" class="link" @onclick="() => Open(from)">@from.Title</button>, </text> } else { @(entry.Source.Length > 0 ? "From a chat that is gone, " : "Written by you, ") }@Day(entry)</span></span>
                             <span class="tools-row">
-                                <button type="button" class="icon-button" aria-label="@($"Always tell it: {entry.Text}")" title="Always tell it, also when there is too much to tell all" aria-pressed="@(entry.Pinned ? "true" : "false")" @onclick="() => TryAsync(() => Book.PinAsync(Id, entry.Id, !entry.Pinned))"><Icon Name="pin" /></button>
+                                <button type="button" class="icon-button" aria-label="@($"Always tell it: {entry.Text}")" title="Always tell it, also when there is too much to tell all" aria-pressed="@(entry.Pinned ? "true" : "false")" @onclick="() => TryAsync(() => Book.PinAsync(Place, entry.Id, !entry.Pinned))"><Icon Name="pin" /></button>
+                                @if (_who is { Shares: true }) { <button type="button" class="icon-button" aria-label="@($"Share: {entry.Text}")" title="Share it with your other assistants" @onclick="() => TryAsync(() => Book.ShareAsync(Id, entry.Id))"><Icon Name="share" /></button> }
                                 <button type="button" class="icon-button" aria-label="@($"Change: {entry.Text}")" title="Change" @onclick="() => (_editing, _edited) = (entry.Id, entry.Text)"><Icon Name="edit" /></button>
-                                <button type="button" class="icon-button" aria-label="@($"Forget: {entry.Text}")" title="Forget" @onclick="() => TryAsync(() => Book.ForgetAsync(Id, entry.Id))"><Icon Name="trash" /></button>
+                                <button type="button" class="icon-button" aria-label="@($"Forget: {entry.Text}")" title="Forget" @onclick="() => TryAsync(() => Book.ForgetAsync(Place, entry.Id))"><Icon Name="trash" /></button>
                             </span>
                         }
                     </div>
@@ -63,7 +72,7 @@
 </section>
 
 @code {
-    /// <summary>Of the assistant.</summary>
+    /// <summary>Of the assistant. Or "shared", for what all know that share their notes.</summary>
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
     Assistant? _who;
@@ -71,14 +80,18 @@
     string? _editing, _problem;
     bool _asking, _looked, _unreadable;
 
-    IReadOnlyList<SpawnDev.AI.AiMemoryEntry> Entries => Book.Of(Id);
+    IReadOnlyList<SpawnDev.AI.AiMemoryEntry> Entries => Book.Of(Place);
+    bool All => Id == "shared";
+    string Place => All ? Memories.Shared : Id;
+    List<string> Sharing => [.. Assistants.All.Where(a => a.Shares).Select(a => a.Name)];
+    static string Listed(List<string> names) => names.Count > 1 ? string.Join(", ", names.SkipLast(1)) + " and " + names[^1] : names[0];
 
     protected override async Task OnInitializedAsync()
     {
         Book.Changed += OnChanged;
         await Assistants.LoadAsync();
         _who = Assistants.Own(Id);
-        if (_who is not null) await TryAsync(() => Book.ReadAsync(Id));
+        if (_who is not null || All) await TryAsync(() => Book.ReadAsync(Place));
         _unreadable = _problem is not null;
         _looked = true;
     }
@@ -91,11 +104,11 @@
         Nav.Go(AppNav.Chat);
     }
 
-    Task AddAsync() => string.IsNullOrWhiteSpace(_new) ? Task.CompletedTask : TryAsync(async () => { await Book.AddAsync(Id, [_new]); _new = ""; });
+    Task AddAsync() => string.IsNullOrWhiteSpace(_new) ? Task.CompletedTask : TryAsync(async () => { await Book.AddAsync(Place, [_new]); _new = ""; });
 
-    Task RewriteAsync(string id) => string.IsNullOrWhiteSpace(_edited) ? Task.CompletedTask : TryAsync(async () => { await Book.RewriteAsync(Id, id, _edited); _editing = null; });
+    Task RewriteAsync(string id) => string.IsNullOrWhiteSpace(_edited) ? Task.CompletedTask : TryAsync(async () => { await Book.RewriteAsync(Place, id, _edited); _editing = null; });
 
-    Task ForgetAllAsync() => TryAsync(async () => { await Book.ForgetAllAsync(Id); _asking = _unreadable = false; });
+    Task ForgetAllAsync() => TryAsync(async () => { await Book.ForgetAllAsync(Place); _asking = _unreadable = false; });
 
     async Task TryAsync(Func<Task> work)
     {

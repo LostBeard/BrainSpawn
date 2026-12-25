@@ -9,7 +9,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
 
     static Task<AppRig> OpenAsync(Site site, bool phone = false) => AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
 
-    static async Task MakeAsync(IPage page, string name, string? model = null)
+    static async Task MakeAsync(IPage page, string name, string? model = null, bool shares = false)
     {
         await page.EvaluateAsync("location.hash = '#/assistants/new'");
         await page.Locator("#assistant-name").FillAsync(name);
@@ -18,8 +18,26 @@ public class MemoryTests(Site site) : IClassFixture<Site>
             await page.Locator("#temperature").FillAsync("0");
             await page.Locator("#assistant-model").SelectOptionAsync(model);
         }
+        if (shares) await page.Locator("#assistant-shares").CheckAsync();
         await page.Locator("#assistant-save").ClickAsync();
         await Assertions.Expect(page.Locator($"[data-assistant='{name}']")).ToBeVisibleAsync();
+    }
+
+    static async Task<string> AskAsync(IPage page, string text)
+    {
+        await page.Locator("#composer").FillAsync(text);
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
+        if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        return await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+    }
+
+    static async Task ChatAsync(IPage page, string name)
+    {
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with " + name }).ClickAsync();
+        await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync(name);
     }
 
     static ILocator Notes(IPage page) => page.Locator("#memories [data-memory] > span:first-child > span:first-child");
@@ -67,21 +85,8 @@ public class MemoryTests(Site site) : IClassFixture<Site>
     {
         await using var app = await OpenAsync(site);
         var page = app.Page;
-        async Task<string> AskAsync(string text)
-        {
-            await page.Locator("#composer").FillAsync(text);
-            await page.Locator("#composer").PressAsync("Enter");
-            await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
-            if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
-            await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
-            return await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
-        }
-        async Task ChatAsync(string name)
-        {
-            await page.EvaluateAsync("location.hash = '#/assistants'");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Chat with " + name }).ClickAsync();
-            await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync(name);
-        }
+        Task<string> AskAsync(string text) => MemoryTests.AskAsync(page, text);
+        Task ChatAsync(string name) => MemoryTests.ChatAsync(page, name);
         const string Question = "Tell me about a dog";
         await MakeAsync(page, "Dot", Toy);
         await ChatAsync("Dot");
@@ -120,6 +125,116 @@ public class MemoryTests(Site site) : IClassFixture<Site>
             await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync("Dot");
             Assert.Equal(told, await AskAsync(Question));
         }
+        app.AssertClean();
+    }
+
+    /// <summary>With a real model at temperature 0, as above. Bob does not share, so he is told nothing of it.</summary>
+    [Fact]
+    public async Task What_one_notes_is_told_to_all_that_share()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        const string Question = "Tell me about a dog";
+        await MakeAsync(page, "Ada", Toy, shares: true);
+        await MakeAsync(page, "Bob", Toy);
+        await MakeAsync(page, "Dot", Toy, shares: true);
+        await ChatAsync(page, "Ada");
+        var ada = await AskAsync(page, Question);
+        await ChatAsync(page, "Bob");
+        var bob = await AskAsync(page, Question);
+        await ChatAsync(page, "Dot");
+        await AskAsync(page, "My cat is blue");
+        for (var taken = false; ; taken = true)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Remember this message" }).ClickAsync();
+            await Assertions.Expect(page.Locator("#noted")).ToContainTextAsync("Noted for later: The user said: My cat is blue");
+            if (taken) break;
+            await page.Locator("#noted button").ClickAsync();
+            await Assertions.Expect(page.Locator("#noted")).ToHaveCountAsync(0);
+        }
+        await ChatAsync(page, "Ada");
+        Assert.NotEqual(ada, await AskAsync(page, Question));
+        await ChatAsync(page, "Bob");
+        Assert.Equal(bob, await AskAsync(page, Question));
+
+        // The page of all shows it with the chat it comes from, and Dot's own has nothing.
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await app.ShotAsync("memory-shared-link");
+        await page.Locator("#shared-memory").ClickAsync();
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Ada and Dot are told this before every chat");
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user said: My cat is blue"]);
+        await Assertions.Expect(page.Locator("[data-memory] .link")).ToHaveCountAsync(1);
+        await app.ShotAsync("memory-shared");
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Dot" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
+
+        // Forgotten there, it is gone for all.
+        await page.EvaluateAsync("location.hash = '#/assistants/shared/memory'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Forget: The user said: My cat is blue" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
+        await ChatAsync(page, "Ada");
+        Assert.Equal(ada, await AskAsync(page, Question));
+        app.AssertClean();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_note_of_one_is_shared_with_all_and_stays_when_nobody_shares_any_more(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone);
+        var page = app.Page;
+        await MakeAsync(page, "Dot");
+        await MakeAsync(page, "Ada");
+        await Assertions.Expect(page.Locator("#shared-memory")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Dot" }).ClickAsync();
+        foreach (var note in new[] { "The user likes tea.", "The user is called Zoë." })
+        {
+            await page.Locator("#memory-new").FillAsync(note);
+            await page.Locator("#memory-new").PressAsync("Enter");
+            await Assertions.Expect(Notes(page).First).ToHaveTextAsync(note);
+        }
+        var share = page.GetByRole(AriaRole.Button, new() { Name = "Share: The user likes tea." });
+        await Assertions.Expect(share).ToHaveCountAsync(0); // with whom?
+        async Task SetAsync(bool shares)
+        {
+            await page.EvaluateAsync("location.hash = '#/assistants'");
+            await page.GetByRole(AriaRole.Link, new() { Name = "Change Dot" }).ClickAsync();
+            await page.Locator("#assistant-shares").SetCheckedAsync(shares);
+            await page.Locator("#assistant-shares").ScrollIntoViewIfNeededAsync();
+            await app.ShotAsync($"memory-share-{(shares ? "on" : "off")}{(phone ? "-phone" : "")}");
+            await page.Locator("#assistant-save").ClickAsync();
+            await Assertions.Expect(page.Locator("[data-assistant='Dot']")).ToBeVisibleAsync();
+        }
+        await SetAsync(true);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Dot" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#memory .lead")).ToHaveTextAsync("Dot is told this before every chat. It stays on this device. New notes come from what you write in your chats, never from the answers. They go to what your assistants share, which it is told too.");
+        await app.ShotAsync("memory-to-share" + (phone ? "-phone" : ""));
+        Assert.True(await page.EvaluateAsync<bool>("document.querySelector('main').scrollWidth <= innerWidth"), "The page scrolls sideways.");
+        await share.ClickAsync();
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user is called Zoë."]);
+        await page.Locator("#to-shared").ClickAsync();
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea."]);
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Dot is told this before every chat");
+        await page.Locator("#memory-new").FillAsync("The user has two cats.");
+        await page.Locator("#memory-new").PressAsync("Enter");
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user has two cats.", "The user likes tea."]);
+        await app.ShotAsync("memory-of-all" + (phone ? "-phone" : ""));
+
+        // Nobody is told it any more, but the user can still see and delete it.
+        await SetAsync(false);
+        await app.ReloadAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.Locator("#shared-memory").ClickAsync();
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("None of your assistants shares notes now");
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user has two cats.", "The user likes tea."]);
+        await page.Locator("#forget-all").ClickAsync();
+        await page.Locator("#forget-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await Assertions.Expect(page.Locator("[data-assistant='Dot']")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#shared-memory")).ToHaveCountAsync(0);
         app.AssertClean();
     }
 

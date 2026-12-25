@@ -15,6 +15,9 @@ public interface IMemoryStore
 /// <summary>What an assistant remembers of its user: how a model is asked for it, and how it is told later.</summary>
 public static class Memories
 {
+    /// <summary>In the place of an assistant's id: the notes that all those have together that share them.</summary>
+    public const string Shared = "00000000000000000000000000000000";
+
     /// <summary>In characters. More would be cut off, or be no note any more.</summary>
     public const int LongestNote = 200;
 
@@ -89,6 +92,9 @@ public static class Memories
         Id = entry.Id, Kind = entry.Kind, Text = text ?? entry.Text, Tags = [.. entry.Tags ?? []], Subjects = [.. entry.Subjects ?? []], Scope = entry.Scope ?? "", Source = entry.Source ?? "",
         TimeTicks = entry.TimeTicks, Importance = entry.Importance, Pinned = entry.Pinned, DerivedFrom = [.. entry.DerivedFrom ?? []], SupersededBy = entry.SupersededBy, Consolidated = entry.Consolidated,
     };
+
+    /// <summary>What an assistant has noted itself and what all share, in the order it was noted. What is in both, once.</summary>
+    public static List<AiMemoryEntry> Together(IEnumerable<AiMemoryEntry> own, IEnumerable<AiMemoryEntry> shared) => [.. own.Concat(shared).DistinctBy(e => Plain(e.Text)).OrderBy(e => e.TimeTicks)];
 
     static string Plain(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 

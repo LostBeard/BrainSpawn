@@ -32,7 +32,7 @@ public sealed class Coaching(DesktopClient desktop, Classroom room, BrainClient 
         var told = until[^1].Message.Told ?? throw new InvalidOperationException("Nobody knows any more what it was told before this answer.");
         List<ToolInfo> tools = told.Tools is { Count: > 0 } names ? [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))] : [];
         if (told.Tools?.Find(name => tools.TrueForAll(t => t.Name != name)) is { } gone) throw new InvalidOperationException($"It had the tool {gone} then, which is not here now.");
-        told = told with { First = Memories.Without(told.First, (await book.ReadAsync(who.Id)).Select(n => n.Text).ToHashSet()) }; // what was forgotten since is not to be learned
+        told = told with { First = Memories.Without(told.First, (await book.KnownAsync(who with { Shares = true })).Select(n => n.Text).ToHashSet()) }; // what was forgotten since is not to be learned. It may have shared then
         await desktop.MarkAsync(Make(who, chat, until, told, [.. tools.Select(Tools.Definition)]));
         await LoadAsync(who.Id);
     }

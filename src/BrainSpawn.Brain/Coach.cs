@@ -55,10 +55,18 @@ public sealed class Coach : IDisposable
         return true;
     });
 
-    /// <summary>The notes that an assistant has now. Those that it has no longer are taken out of what it was told, too.</summary>
-    public Task NotesAsync(string assistant, IEnumerable<string> notes) => InTurnAsync(async () =>
+    /// <summary>Notes have changed. Those that are gone are taken out of what an assistant was told, too.</summary>
+    /// <param name="changed">Whose: an assistant's, or <see cref="Memories.Shared"/>.</param>
+    public async Task NotesAsync(string changed, IMemoryStore memories)
     {
-        var known = notes.ToHashSet();
+        if (changed != Memories.Shared && !Directory.Exists(FolderOf(changed))) return; // nothing is marked
+        var shared = await memories.ReadAsync(Memories.Shared); // also for one that shares no more: it was told them then, and they are not forgotten
+        foreach (var assistant in changed == Memories.Shared ? [.. Everybody()] : new[] { changed })
+            await OnlyAsync(assistant, Memories.Together(await memories.ReadAsync(assistant), shared).Select(e => e.Text).ToHashSet());
+    }
+
+    Task OnlyAsync(string assistant, HashSet<string> known) => InTurnAsync(async () =>
+    {
         foreach (var mark in await MarksAsync(assistant))
         {
             if (mark.Messages[0] is not { Role: "system" } told || Memories.Without(told.Content, known) is var left && left == told.Content) continue;

@@ -36,6 +36,7 @@
             </label>
             <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
             <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
+            <label class="tick"><input type="checkbox" id="assistant-shares" checked="@now.Shares" @onchange="e => _now = now with { Shares = e.Value is true }" /><span>Share notes with my other assistants<span class="note">It is told what those have noted that share too, and they are told what it notes from now on.@if (_saved is { Shares: false }) { <text> What it knows already stays its own, until you share it on <a href="@($"#/assistants/{_saved.Id}/memory")">its page</a>.</text> }</span></span></label>
             @if (Coach.Available)
             {
                 <label class="tick"><input type="checkbox" id="assistant-coached" checked="@now.Coached" @onchange="e => _now = now with { Coached = e.Value is true }" /><span>Learn from the answers I mark<span class="note">Under its answers there are two buttons then: one says that it was good, the other lets you write it better. After ten or more marks its model can learn them, on this computer.@if (!IsNew) { <text> <a href="@($"#/assistants/{now.Id}/learning")">What it learns</a></text> }</span></span></label>
@@ -79,7 +80,7 @@
             @if (_deleting)
             {
                 <div class="card row" id="delete-consent" role="alertdialog" aria-labelledby="delete-title">
-                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">What it remembers@(_saved.Coached ? " and has learned" : "") is deleted too. Your chats with it stay, and go on with the model chosen for chats.</p></div>
+                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">What it remembers@(_saved.Coached ? " and has learned" : "") is deleted too@(_saved.Shares ? ", but not what your assistants share" : ""). Your chats with it stay, and go on with the model chosen for chats.</p></div>
                     <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="delete-agree" @onclick="DeleteAsync">Delete</button></div>
                 </div>
             }

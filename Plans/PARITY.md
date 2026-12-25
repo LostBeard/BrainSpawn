@@ -52,7 +52,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
 | Characters with voice and speaking style, group chats | voices yes: those of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
-| Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; one memory shared by all assistants: open | M2 |
+| Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; those that you let share have one memory together | M2 |
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth), pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |

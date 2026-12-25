@@ -27,6 +27,13 @@ public sealed class MemoryBook(IMemoryStore store)
         static (string, string, bool) Shown(AiMemoryEntry entry) => (entry.Id, entry.Text, entry.Pinned);
     }
 
+    /// <summary>All that an assistant is told: its own notes, and those of all when it shares.</summary>
+    public async Task<IReadOnlyList<AiMemoryEntry>> KnownAsync(Assistant who) =>
+        who.Shares ? Memories.Together(await ReadAsync(who.Id), await ReadAsync(Memories.Shared)) : await ReadAsync(who.Id);
+
+    /// <summary>Where what an assistant notes is kept.</summary>
+    public static string PlaceOf(Assistant who) => who.Shares ? Memories.Shared : who.Id;
+
     /// <summary>Returns the ids of the new ones.</summary>
     /// <param name="source">The chat it comes from. Empty: the user wrote it.</param>
     public async Task<List<string>> AddAsync(string assistant, IEnumerable<string> notes, string source = "")
@@ -38,6 +45,14 @@ public sealed class MemoryBook(IMemoryStore store)
     }
 
     public Task ForgetAsync(string assistant, string id) => ChangeAsync(assistant, entries => [.. entries.Where(e => e.Id != id)]);
+
+    /// <summary>From then on it is a note of all that share theirs.</summary>
+    public async Task ShareAsync(string assistant, string id)
+    {
+        if ((await ReadAsync(assistant)).FirstOrDefault(e => e.Id == id) is not { } entry) return;
+        await ChangeAsync(Memories.Shared, entries => [.. entries.Where(e => e.Id != id), entry]);
+        await ForgetAsync(assistant, id); // only now: it is never in neither of them
+    }
 
     /// <summary>Also what could not be read.</summary>
     public async Task ForgetAllAsync(string assistant)

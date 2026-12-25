@@ -93,7 +93,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         }
         var first = who.Told();
         // What was noted from this chat is told only when its beginning is not in it any more.
-        try { if (Memories.Told([.. (await book.ReadAsync(who.Id)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
+        try { if (Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
         catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
         if (given.Count > 0) first += "\n\n" + Tools.Rule;
         if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);
@@ -158,7 +158,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
                 if (next is null) return;
                 var answer = new StringBuilder();
                 await AskModelAsync(next.From, next.Model, Memories.Ask(next.Said), new() { MaxOutputTokens = 80, Strategy = "greedy", Temperature = 0 }, null, piece => answer.Append(piece), _ => { }, stop);
-                if (Memories.Read(answer.ToString(), next.Said, await book.ReadAsync(next.Who.Id)) is { Count: > 0 } notes) await book.AddAsync(next.Who.Id, notes, next.Chat);
+                if (Memories.Read(answer.ToString(), next.Said, await book.KnownAsync(next.Who)) is { Count: > 0 } notes) await book.AddAsync(MemoryBook.PlaceOf(next.Who), notes, next.Chat);
                 lock (_heard) _heard.Remove(next);
             }
         }

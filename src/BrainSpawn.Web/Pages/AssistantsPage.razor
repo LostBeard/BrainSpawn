@@ -3,6 +3,7 @@
 @inject AppNav Nav
 @inject BrainClient Brain
 @inject ChatSession Chat
+@inject MemoryBook Book
 
 @if (Argument.EndsWith("/memory", StringComparison.Ordinal))
 {
@@ -28,7 +29,7 @@ else if (Argument.Length > 0)
 else
 {
     <section class="page-body" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
-        <div class="title-row"><h1>Assistants</h1><div class="actions">@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
+        <div class="title-row"><h1>Assistants</h1><div class="actions">@if (_unreadable || Book.Of(Memories.Shared).Count > 0 || Assistants.All.Any(a => a.Shares)) { <a class="button" id="shared-memory" href="#/assistants/shared/memory">Shared memory</a> }@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
         <p class="lead">Someone for each task: with a name, instructions and a model of its own. Like your chats, they stay on this device, unless you lend them to <a href="#/hive">your hive</a>.</p>
         @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>They could not be read</strong><p class="note">@problem</p></div> }
         <div class="people">
@@ -71,15 +72,20 @@ else
 }
 
 @code {
-    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor", "group", an id, or an id and "/memory" or "/learning".</summary>
+    /// <summary>What follows "assistants" in the address: nothing, "new", "new/editor", "group", an id, an id and "/memory" or "/learning", or "shared/memory".</summary>
     [Parameter] public string Argument { get; set; } = "";
 
-    protected override void OnInitialized()
+    /// <summary>The shared notes, which are there even when nobody shares any more.</summary>
+    bool _unreadable;
+
+    protected override async Task OnInitializedAsync()
     {
         Assistants.Changed += OnChanged;
         Brain.Changed += OnChanged;
         _ = Assistants.LoadAsync();
         _ = Brain.LookAsync(); // for the names of the models
+        try { await Book.ReadAsync(Memories.Shared); }
+        catch (Exception) { _unreadable = true; } // their page says what is wrong
     }
 
     /// <summary>"Qwen3 0.6B on The PC".</summary>

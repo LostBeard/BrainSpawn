@@ -29,9 +29,10 @@ public sealed record ChatChoices(string Instructions = "", double Temperature = 
 /// <param name="Voice">The id of the voice it speaks with, on the device where it was chosen. Null: the one chosen in the settings.</param>
 /// <param name="ReadsAloud">Its answers are read aloud as soon as they are written.</param>
 /// <param name="Learns">It takes notes of what the user says about themselves. What it knows already it is told either way.</param>
+/// <param name="Shares">It is told what all know that share their notes, and what it notes goes there.</param>
 /// <param name="Coached">Its answers can be marked as good or written better, and its model learns from those. In the desktop app.</param>
 public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false, IReadOnlyList<string>? Tools = null, ToolPermission Permission = ToolPermission.AskWhenRisky,
-    string? Voice = null, bool ReadsAloud = false, bool Coached = false)
+    string? Voice = null, bool ReadsAloud = false, bool Coached = false, bool Shares = false)
 {
     public const int LongestName = 40, LongestAbout = 120, Colors = 6;
 
@@ -56,7 +57,7 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
     public string Told() => $"Your name is {Name}." + (Choices.Instructions.Trim() is { Length: > 0 } text ? "\n\n" + text : "");
 
     /// <summary>What another version or a curious user may have stored, brought back to what the app takes. Null when it is no assistant.</summary>
-    public static Assistant? Checked(Assistant? read) => read is null || !IsId(read.Id) || string.IsNullOrWhiteSpace(read.Name) ? null : read with
+    public static Assistant? Checked(Assistant? read) => read is null || !IsId(read.Id) || read.Id == Memories.Shared || string.IsNullOrWhiteSpace(read.Name) ? null : read with
     {
         Name = Short(read.Name, LongestName),
         About = Short(read.About ?? "", LongestAbout),
