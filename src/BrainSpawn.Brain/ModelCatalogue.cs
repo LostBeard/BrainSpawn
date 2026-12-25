@@ -78,7 +78,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false, bool tools = false)
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
-        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
+        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.{(ModelKinds.ForShortChats(start?.Architecture) ? " For short chats so far." : "")}", file.SizeBytes, file.Repo, file.File,
             start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
     }
 
@@ -103,8 +103,9 @@ public static class ModelCatalogue
     [
         new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("smollm2:360m-instruct-q8_0", "SmolLM2 360M", "Tiny and quick. Loses the thread in longer chats.", 386_404_992, "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", 40_960, LongestChat: 8192),
-        new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. Needs a device with about 4 GB of graphics memory.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
+        new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
+        new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
         new("tinystories:260k", "Story toy", "A 1 MB toy that only babbles children's stories. It shows whether chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
 

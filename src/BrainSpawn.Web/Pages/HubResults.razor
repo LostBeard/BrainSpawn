@@ -3,13 +3,9 @@
 @inject BrainClient Brain
 @inject HubSearch Search
 
-<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "The most downloaded on Hugging Face")</h2>
+<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "Popular on Hugging Face, the most downloaded first")</h2>
 <div class="filters" id="wishes" role="group" aria-label="Show only models that">
-    @foreach (var (wish, name) in new[] { (HubSearch.Wish.Works, "Works here"), (HubSearch.Wish.Fits, "Fits"), (HubSearch.Wish.Thinks, "Can think first"), (HubSearch.Wish.Tools, "Can use tools") })
-    {
-        if (wish == HubSearch.Wish.Fits && Brain.MemoryThere == 0) { continue; } @* nobody knows *@
-        <button type="button" @key="wish" aria-pressed="@(Search.Wishes.Contains(wish) ? "true" : "false")" @onclick="() => Search.Toggle(wish)">@name</button>
-    }
+    @foreach (var wish in Search.Possible) { <button type="button" @key="wish" aria-pressed="@(Search.Wishes.Contains(wish) ? "true" : "false")" @onclick="() => Search.Toggle(wish)">@InWords(wish)</button> }
 </div>
 @if (Search.Busy) { <p class="note" role="status">Searching</p> }
 else if (Search.Error is { } error) { <p class="note" role="alert" id="search-error">@error</p> }
@@ -18,18 +14,20 @@ else
 {
     var wanted = Search.Wanted;
     if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">None of the @Search.Found.Count models found is like that. Press one of the buttons above again to see more.</p> }
+    else { <p class="note" role="status" id="result-count">@(wanted.Count == 1 ? "1 model" : $"{wanted.Count} models")</p> }
     <div class="card list" id="results" hidden="@(wanted.Count == 0)">
-        @foreach (var repo in wanted)
+        @foreach (var repo in wanted.Take(_most))
         {
             var works = HubSearch.WorksHere(repo);
             var fit = Search.FitOf(repo);
             <div class="result" @key="repo.Id" data-repo="@repo.Id">
                 <div class="switch">
                     <span>
-                        <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]<span class="tag @(works == Works.Checked ? "good" : works == Works.No ? "bad" : "")" data-works="@works">@InWords(works)</span>@if (works != Works.No && fit != Fit.Unknown) { <span class="tag @(fit == Fit.Well ? "good" : fit == Fit.No ? "bad" : "")" data-fit="@fit">@InWords(fit)</span> }</strong>
+                        <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]<span class="tag @(works == Works.Checked ? "good" : works == Works.No ? "bad" : "")" data-works="@works">@InWords(works)</span>@if (works != Works.No && fit != Fitting.Unknown) { <span class="tag @(fit == Fitting.Well ? "good" : fit == Fitting.No ? "bad" : "")" data-fit="@fit">@InWords(fit)</span> }</strong>
                         <span class="note">@Facts(repo)</span>
-                        @if (works == Works.Untried) { <span class="note">The engine knows this kind (@repo.Architecture), but nobody has tried one of this size with BrainSpawn.</span> }
-                        else if (works == Works.No) { <span class="note">BrainSpawn cannot run this kind (@repo.Architecture) yet.</span> }
+                        @if (works == Works.Untried) { <span class="note">Nobody has tried one of this kind (@repo.Architecture) and size with BrainSpawn yet.</span> }
+                        @if (works != Works.No && ModelKinds.ForShortChats(repo.Architecture)) { <span class="note">For short chats so far. A long one can be too much for a small graphics chip.</span> }
+                        @if (works == Works.No) { <span class="note">BrainSpawn cannot run this kind (@repo.Architecture) yet.</span> }
                     </span>
                     <span class="actions">
                         @if (works == Works.No) { }
@@ -54,11 +52,14 @@ else
             </div>
         }
     </div>
+    @if (wanted.Count > _most) { <button type="button" class="button" id="more-results" @onclick="() => _most += AtOnce">Show more</button> }
     @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not more @(not == 1 ? "is of a kind" : "are of kinds") that BrainSpawn cannot run yet.</p> }
     @if (Search.LeftOut > 0) { <p class="note">@Search.LeftOut more @(Search.LeftOut == 1 ? "does" : "do") something else than chat.</p> }
 }
 
 @code {
+    const int AtOnce = 40; // a phone takes its time to draw hundreds
+    int _most = AtOnce;
     string? _open, _error;
     (IReadOnlyList<ModelInfo> Models, int Unreadable)? _files;
 
@@ -86,14 +87,16 @@ else
         catch (Exception ex) { if (_open == repo.Id) _error = ex.Message; }
     }
 
+    static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Small => "Under 2 GB", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
     static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", _ => "Does not work yet" };
-    static string InWords(Fit fit) => fit switch { Fit.Well => "Fits", Fit.Tight => "Just fits", _ => "Too large" };
+    static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "Too large" };
 
     static string Facts(HubRepo repo) => string.Join(" · ", new[]
     {
         "by " + repo.Id[..repo.Id.IndexOf('/')],
         repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
-        repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
+        HubSearch.WorksHere(repo) != Works.No && repo.Parameters > 0 ? $"needs about {ModelInfo.InWords(ModelKinds.MemoryOf(repo.Parameters))} of memory" : null,
+        repo.ContextLength > 0 && !ModelKinds.ForShortChats(repo.Architecture) ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
         repo.Thinks ? "can think first" : null,
         repo.Tools ? "can use tools" : null,
         $"{repo.Downloads:N0} downloads a month",

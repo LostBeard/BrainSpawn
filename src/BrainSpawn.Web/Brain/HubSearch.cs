@@ -17,7 +17,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
 
     public string Words { get; set; } = "";
 
-    /// <summary>What was searched for last. Empty: the most downloaded were asked for. Null: nothing is shown.</summary>
+    /// <summary>What was searched for last. Empty: the popular ones were asked for. Null: nothing is shown.</summary>
     public string? Searched { get; private set; }
     public bool Busy { get; private set; }
     public string? Error { get; private set; }
@@ -29,7 +29,13 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>What the user wants to see of it. Only what works here, unless they want to see the rest, too.</summary>
     public HashSet<Wish> Wishes { get; } = [Wish.Works];
 
-    public enum Wish { Works, Fits, Thinks, Tools }
+    /// <summary>"Fits" where the memory is known, and "Small" where it is not, as in a browser.</summary>
+    public enum Wish { Works, Fits, Small, Thinks, Tools }
+
+    public const long Small = 2_000_000_000;
+
+    /// <summary>What can be wished for on the device that is looked at.</summary>
+    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w != (brain.MemoryThere == 0 ? Wish.Fits : Wish.Small));
 
     public void Toggle(Wish wish)
     {
@@ -38,10 +44,11 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     }
 
     /// <summary>Those of <see cref="Found"/> that are wanted.</summary>
-    public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Wishes.All(w => w switch
+    public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Possible.Where(Wishes.Contains).All(w => w switch
     {
         Wish.Works => WorksHere(r) != Works.No,
-        Wish.Fits => FitOf(r) is Fit.Well or Fit.Tight,
+        Wish.Fits => FitOf(r) is Fitting.Well or Fitting.Tight,
+        Wish.Small => r.Parameters > 0 && ModelKinds.MemoryOf(r.Parameters) < Small,
         Wish.Thinks => r.Thinks,
         _ => r.Tools,
     }))];
@@ -49,7 +56,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     public static Works WorksHere(HubRepo repo) => ModelKinds.Of(repo.Architecture, repo.Parameters);
 
     /// <summary>On the device that is looked at.</summary>
-    public Fit FitOf(HubRepo repo) => ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
+    public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
 
     public Task SearchAsync()
     {
@@ -58,21 +65,22 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         return Task.CompletedTask;
     }
 
-    /// <summary>The most downloaded ones, for a user who has no name to search for.</summary>
+    /// <summary>The most downloaded ones, of all and of each kind that works here, for a user who has no name to search for.</summary>
     public Task BrowseAsync()
     {
         Words = "";
-        return FindAsync("", 100);
+        return FindAsync("", 100, ModelKinds.Popular);
     }
 
-    async Task FindAsync(string words, int most)
+    async Task FindAsync(string words, int most, IReadOnlyList<string>? more = null)
     {
         var stop = Again();
         (Searched, Busy, Error, Found, LeftOut) = (words, true, null, [], 0);
         Changed?.Invoke();
         try
         {
-            var all = await _hub.SearchAsync(words, most, stop);
+            var lists = await Task.WhenAll([_hub.SearchAsync(words, most, stop), .. (more ?? []).Select(kind => _hub.SearchAsync(kind, 50, stop))]);
+            var all = lists.Length == 1 ? lists[0] : [.. lists.SelectMany(l => l).DistinctBy(r => r.Id).OrderByDescending(r => r.Downloads)];
             var chat = all.Where(Chats).ToList();
             if (!stop.IsCancellationRequested) (Found, LeftOut) = (chat, all.Count - chat.Count);
         }
@@ -106,7 +114,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         try
         {
             var files = await _hub.FilesAsync(repo.Id);
-            var readable = files.Where(f => IsReadable(f.Quantization)).ToList();
+            var readable = files.Where(f => IsReadable(f.Quantization, repo.Architecture)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
             return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools))], files.Count - readable.Count);
         }
@@ -120,12 +128,13 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     }
 
     /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>
-    static bool IsReadable(string quantization)
+    static bool IsReadable(string quantization, string? architecture)
     {
         if (quantization == "F32") return true; // the other engine's
         var name = Mix().Replace(quantization, "");
         // Files of the K kind keep some of their parts in more bits: Q4_K_S has some in Q5_K, all of them their last one in Q6_K.
         string[] parts = name is "Q4_K" ? quantization is "Q4_K" or "Q4_K_M" ? [name, "Q6_K"] : [name, "Q5_K", "Q6_K"] : name is "Q5_K" ? [name, "Q6_K"] : [name];
+        if (architecture == "qwen35" && name is "Q4_K") parts = [.. parts, "Q5_K"]; // its attention is in one piece, and llama.cpp keeps such pieces in more bits
         return parts.All(p => Enum.TryParse<GGMLType>(p, out var type) && FusedDequantMatMul.Accepts(type));
     }
 

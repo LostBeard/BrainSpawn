@@ -3,7 +3,7 @@
 
 <div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0 } ? "no" : State.Complete ? "yes" : "part")">
     <span>
-        <strong>@(Short ? Quantization : Model.Title)@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not { Complete: true } && Fits is Fit.Well or Fit.Tight) { <span class="tag @(Fits == Fit.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fit.Tight ? "With short chats only" : null)">@(Fits == Fit.Well ? "Fits" : "Just fits")</span> }</strong>
+        <strong>@(Short ? Quantization : Model.Title)@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not { Complete: true } && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
         <span class="note">@Facts</span>
@@ -42,7 +42,7 @@
 
     /// <summary>The other device that is looked at. Null: this one.</summary>
     HiveDevice? There => Here ? null : Brain.Shown;
-    Fit Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
+    Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     JobState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
@@ -60,10 +60,10 @@
                 _ => "",
             };
             var chat = State is { TooLarge: false, Chat: > 0 } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
+            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(Model.MemoryWith(ModelCatalogue.ShortestChat))} of memory";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
-            var needs = State is { Complete: true } ? "" : $", needs {ModelInfo.InWords(Model.MemoryWith(ModelCatalogue.ShortestChat))} of memory";
-            return Model.Size + needs + place + chat + ((There is null ? Brain.Memory : There.Offer!.Memory) == 0 && Model.Bytes > 2_600_000_000
-                ? ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name ? ". It has worked in a browser on a Mac with 16 GB of memory" : ". Larger than any chat model tried in a browser so far" : "");
+            var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
+            return Model.Size + needs + place + chat + (others ? ". It has worked in a browser on a Mac with 16 GB of memory" : "");
         }
     }
 

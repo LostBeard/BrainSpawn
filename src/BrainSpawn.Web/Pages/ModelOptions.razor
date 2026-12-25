@@ -5,7 +5,7 @@
 @foreach (var own in new[] { Chosen, Own }.Distinct().Select(Brain.Find).OfType<ModelInfo>().Where(m => m.Private)) { <option @key="own.Name" value="@own.Name" selected="@(own.Name == Chosen)">@own.Title, as it has learned</option> }
 @if (On is null)
 {
-@foreach (var model in ModelCatalogue.All) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
+@foreach (var model in Listed) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
 @foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
 {
     if (models.All(Brain.TooLarge)) { continue; }
@@ -36,6 +36,10 @@
 
     /// <summary>Only those of this device of the hive, by its id.</summary>
     [Parameter] public string? On { get; set; }
+
+    /// <summary>Those that are here come first, and of the others only what has room.</summary>
+    static bool IsHere(BrainClient brain, ModelInfo model) => brain.StateOf(model) is { Complete: true };
+    IEnumerable<ModelInfo> Listed => ModelCatalogue.All.Where(m => m.Name == Chosen || IsHere(Brain, m) || !Brain.TooLarge(m)).OrderByDescending(m => IsHere(Brain, m));
 
     bool Fits(ModelInfo model) => On is null || model.On == On;
 

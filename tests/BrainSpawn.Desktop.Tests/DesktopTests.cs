@@ -413,6 +413,44 @@ public class DesktopTests
         Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
 
+    /// <summary>The desktop app knows how much memory there is, so each model says whether it has room, before it is downloaded.</summary>
+    [Fact]
+    public async Task Models_say_whether_they_fit_into_the_memory_of_this_device()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        var rows = page.Locator("#models [data-model]");
+        await Assertions.Expect(rows.Locator("[data-fit]").First).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#memory-unknown")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#models [data-model]:not(:has([data-fit])):not(:has-text('Too large for this device'))")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#models [data-model='tinystories:260k'] [data-fit]")).ToHaveTextAsync("Fits");
+        await ShotAsync(page, "desktop-models-fit");
+
+        await page.Locator("#browse").ClickAsync();
+        var results = page.Locator("#results");
+        await Assertions.Expect(results).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        async Task<int> CountAsync() => int.Parse((await page.Locator("#result-count").InnerTextAsync()).Split(' ')[0]);
+        var all = await CountAsync();
+        await ShotAsync(page, "desktop-models-browse");
+        await page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Fits", Exact = true }).ClickAsync();
+        await Assertions.Expect(results.Locator("[data-repo]:not(:has([data-fit=Well], [data-fit=Tight]))")).ToHaveCountAsync(0);
+        Assert.InRange(await CountAsync(), 20, all - 1); // small ones for every device, and always some for large servers
+        await ShotAsync(page, "desktop-models-browse-fit");
+
+        // The files of one repository, from the smallest to the one that no PC has room for.
+        await page.Locator("#search").FillAsync("bartowski Llama-3.2-3B-Instruct-GGUF");
+        await page.Locator("#search").PressAsync("Enter");
+        var found = page.Locator("[data-repo='bartowski/Llama-3.2-3B-Instruct-GGUF']");
+        await page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Fits", Exact = true }).ClickAsync();
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(found.Locator("[data-model]").First).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(found.Locator("[data-model]:not(:has([data-fit])):not(:has-text('Too large for this device'))")).ToHaveCountAsync(0);
+        await found.EvaluateAsync("e => e.scrollIntoView()");
+        await ShotAsync(page, "desktop-models-files-fit");
+    }
+
     [Fact]
     public async Task The_chip_is_chosen_in_the_settings_and_kept()
     {

@@ -45,7 +45,7 @@ a { color: var(--link); }
 .shell { display: flex; height: 100%; }
 .sidebar { width: 256px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 14px 10px; background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px; color: var(--fg); text-decoration: none; font-size: 18px; font-weight: 650; }
-.tag { font-size: 11px; font-weight: 500; color: var(--fg-2); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+.tag { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--fg-2); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
 .sidebar .bottom { margin-top: auto; }
 .item { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 10px; color: var(--fg); text-decoration: none; }
@@ -268,6 +268,8 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .filters button[aria-pressed=true] { background: var(--active); color: var(--fg); font-weight: 550; }
 .tag.good { color: var(--good); border-color: currentColor; } .tag.bad { color: var(--bad); border-color: currentColor; }
 .result + .result { border-top: 1px solid var(--line); }
+#result-count { margin-bottom: 8px; }
+#results ~ .note, #more-results { margin-top: 12px; }
 .files { margin: 0 0 14px 16px; padding-left: 16px; border-left: 2px solid var(--line); }
 .files > .note { padding: 8px 0; }
 

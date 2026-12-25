@@ -96,7 +96,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site, "models", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
         var found = (await SearchAsync(app, "TinyStories-656K")).Locator($"[data-repo='{Many}']");
-        await Assertions.Expect(found).ToContainTextAsync(new Regex(@"by mradermacher · \d{3} thousand parameters · chats of up to 380 words"));
+        await Assertions.Expect(found).ToContainTextAsync(new Regex(@"by mradermacher · \d{3} thousand parameters · needs about 1 MB of memory · chats of up to 380 words"));
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
         var files = found.Locator("[data-model]");
         await Assertions.Expect(files.First).ToHaveAttributeAsync("data-model", $"hf.co/{Many}:Q8_0", new() { Timeout = 20_000 });
@@ -135,13 +135,66 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>For a user who has no name to search for: what others download, with signs that say what works here.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_most_downloaded_are_shown_with_signs_and_can_be_filtered(bool phone)
+    {
+        var kind = phone ? "phone" : "desktop";
+        await using var app = await AppRig.OpenAsync(site, "models", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToBeVisibleAsync(); // a browser does not tell
+        await Assertions.Expect(app.Page.Locator("#models [data-fit]")).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator("#models .switch", new() { HasText = "Qwen2.5 Coder 1.5B" })).ToContainTextAsync("1.1 GB, needs 1.3 GB of memory");
+        await app.Page.Locator("#browse").ClickAsync();
+        var results = app.Page.Locator("#results");
+        await Assertions.Expect(results).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await Assertions.Expect(app.Page.Locator("#results-title")).ToHaveTextAsync("Popular on Hugging Face, the most downloaded first");
+        var (all, not) = (results.Locator("[data-repo]"), results.Locator("[data-works=No]"));
+        ILocator Wish(string name) => app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
+        await Assertions.Expect(Wish("Works here")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Assertions.Expect(Wish("Fits")).ToHaveCountAsync(0); // nobody knows
+        await Assertions.Expect(not).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator("#not-yet")).ToContainTextAsync("that BrainSpawn cannot run yet");
+        await app.ShotAsync($"models-browse-{kind}");
+        async Task<int> CountAsync() => int.Parse((await app.Page.Locator("#result-count").InnerTextAsync()).Split(' ')[0]);
+        var here = await CountAsync();
+        Assert.True(here > 100, $"only {here}"); // it searches for each kind that works, not only for what is popular at the moment
+        await Assertions.Expect(all).ToHaveCountAsync(40);
+        await app.Page.Locator("#more-results").ClickAsync();
+        await Assertions.Expect(all).ToHaveCountAsync(80);
+
+        await Wish("Works here").ClickAsync(); // now the rest, too, which can be looked at and not downloaded
+        await Assertions.Expect(not.First).ToHaveTextAsync("Does not work yet");
+        Assert.True(await CountAsync() > here);
+        await Assertions.Expect(results.Locator("[data-repo]:has([data-works=No]) button")).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator("#not-yet")).ToHaveCountAsync(0);
+        await not.First.EvaluateAsync("e => e.scrollIntoView({ block: 'center' })");
+        await app.ShotAsync($"models-browse-all-{kind}");
+
+        await Wish("Works here").ClickAsync();
+        await Wish("Can think first").ClickAsync();
+        await Assertions.Expect(results.Locator("[data-repo]:not(:has-text('can think first'))")).ToHaveCountAsync(0);
+        Assert.InRange(await CountAsync(), 1, here - 1);
+        await Wish("Can think first").ClickAsync();
+        await Wish("Under 2 GB").ClickAsync(); // instead of "Fits", because a browser does not tell what fits
+        Assert.InRange(await CountAsync(), 20, here - 1);
+        Assert.DoesNotContain(await all.AllInnerTextsAsync(), text => !Regex.IsMatch(text, @"needs about (1\.\d GB|\d+ [MK]B) of memory"));
+        await app.ShotAsync($"models-browse-small-{kind}");
+        Assert.Equal(0, await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));
+        await app.Page.Locator("#search-close").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#models")).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Searches_say_what_they_leave_out_and_what_needs_an_account()
     {
         await using var app = await AppRig.OpenAsync(site, "models");
         var results = await SearchAsync(app, "google gemma 3 qat q4_0 gguf");
         await Assertions.Expect(results.GetByRole(AriaRole.Link, new() { Name = "Needs an account" }).First).ToBeVisibleAsync();
-        await Assertions.Expect(results).ToContainTextAsync("BrainSpawn has not been tried with this kind (gemma3)");
+        await Assertions.Expect(results).ToContainTextAsync("Nobody has tried one of this kind (gemma3) and size with BrainSpawn yet.");
+        await Assertions.Expect(results).ToContainTextAsync("For short chats so far.");
         await app.ShotAsync("models-search-gated");
         await SearchAsync(app, "qwen3 embedding gguf");
         await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("something else than chat");

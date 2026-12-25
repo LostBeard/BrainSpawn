@@ -14,7 +14,7 @@ public enum Works
 }
 
 /// <summary>Whether a model has room in the memory of a device.</summary>
-public enum Fit
+public enum Fitting
 {
     /// <summary>A browser does not say how much memory the graphics chip has.</summary>
     Unknown,
@@ -44,17 +44,30 @@ public static class ModelKinds
         _ => Works.No,
     };
 
+    /// <summary>
+    /// What to search for to find the kinds that work. Among the 100 most downloaded of all only 32 do, and with 2 GB of graphics memory one of those has room; the most downloaded of each kind make it 279 and 85
+    /// (2026-12-25).
+    /// </summary>
+    public static readonly IReadOnlyList<string> Popular = ["qwen3", "qwen2.5", "llama-3", "smollm", "gemma-3", "lfm2", "mistral", "qwen3.5"];
+
+    /// <summary>
+    /// The general engine runs it, not the fast one. With ILGPU.ML 5.8.85 it reads a whole chat in one step: 1,700 tokens for LFM2 1.2B took longer than Windows allows a graphics chip (GeForce 940MX,
+    /// 2026-12-25), and the driver was reset. So the user is told that it is for short chats, until the engine reads in parts.
+    /// </summary>
+    public static bool ForShortChats(string? architecture) => architecture is not ("qwen2" or "qwen3" or "llama") && Of(architecture, 0) is not Works.No || architecture == "gemma4";
+
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
-    public static Fit In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);
+    public static Fitting In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);
 
     /// <summary>Before its files are looked at: as it would be in the usual 4 bits.</summary>
-    public static Fit Guess(long parameters, long memory)
+    public static Fitting Guess(long parameters, long memory) => parameters <= 0 ? Fitting.Unknown : Of(MemoryOf(parameters, 1), MemoryOf(parameters, 2), memory);
+
+    /// <summary>The memory it takes in the usual 4 bits, about, with room for so many times the shortest chat. 0: unknown.</summary>
+    public static long MemoryOf(long parameters, int chats = 1)
     {
-        if (parameters <= 0) return Fit.Unknown;
-        var bytes = parameters * 61 / 100;
-        var (model, chat) = (bytes + Math.Min(bytes, 110_000_000), Math.Min(bytes, 600_000_000)); // a chat of 4,096 tokens takes 470 to 670 MB, with 0.6 to 8 billion parameters
-        return Of(model + chat, model + chat * 2, memory);
+        var bytes = Math.Max(0, parameters) * 61 / 100;
+        return bytes + Math.Min(bytes, 110_000_000) + chats * Math.Min(bytes, 600_000_000); // a chat of 4,096 tokens takes 120 to 670 MB, with 0.6 to 8 billion parameters
     }
 
-    static Fit Of(long atLeast, long well, long memory) => memory <= 0 ? Fit.Unknown : atLeast > memory ? Fit.No : well <= memory * 0.82 ? Fit.Well : Fit.Tight; // as the length of a chat is chosen: 70 % of a chip's memory by itself, 85 % at most
+    static Fitting Of(long atLeast, long well, long memory) => memory <= 0 ? Fitting.Unknown : atLeast > memory ? Fitting.No : well <= memory * 0.82 ? Fitting.Well : Fitting.Tight; // as the length of a chat is chosen: 70 % of a chip's memory by itself, 85 % at most
 }

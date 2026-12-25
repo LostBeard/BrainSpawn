@@ -107,6 +107,10 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   2. One sign for "works": *checked*, *should work, not tried*, *not supported*. Not supported kinds cannot be downloaded: the library builds something for a kind it does not know, and the answers can be nonsense. ML will say
      it from the header alone (Tuvok); until then our own list: checked are qwen2, qwen3, llama, gemma3 (270M), qwen35 (0.8B), lfm2 (1.2B) and gemma4 12B (slow); mistral is not tried; phi, gemma2, granite, deepseek2, qwen3moe
      and the rest are not to be offered.
+  Done on `more-models` (2026-12-25): 1 without "reads pictures" (chats have no pictures yet), 2 with our own list (`ModelKinds`), and 3 in the desktop app from size and header; in a browser each model says how much memory it needs.
+     Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 Coder 1.5B 7 (now recommended), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
+     text), Qwen3.5 0.8B Q4_K_M 0 (parts in Q5_K; such files are left out). Llama 3.2 is to be recommended when it reads numbers right: ML 5.8.85 cuts them, and the indents of code, into other tokens than the models learned.
+     ML's master does it exactly as the originals, except for several spaces in a row with Gemma 3 (Tuvok has it).
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
      header alone), which comes with ML's next version.
   4. With ML's next version: Qwen4 35B-A3B (UD-Q2_K_XL, 27.7 GB: answers right on an RTX 2060 with 12 GB, 35 to 46 ms a token on the desktop and 110 to 127 in Chrome; Apple M6 with 16 GB 68 to 71; not on phones), Gemma 4 E2B and
@@ -127,7 +131,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
   about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
 - **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
-- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again. To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
+- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again (seen on 2026-12-25: the next model failed at once, too). To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
 
 ## Assistants
 
@@ -451,11 +455,24 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
+| Models in several files (Qwen4) | The provider opens one file, and a search leaves them out. I write it on a branch of `data/ai-next`, Data reviews it; it needs ML's next version. Also: no fixed budget of 4 GiB in a browser for mixtures of experts. |
 | `SpawnDev.AI.Hive` as a NuGet package | Agreed: comes with the next version, with the same number as SpawnDev.AI.Server |
 | Assistant and voice library types | In the demo project |
 | Training log and GPU lane | `TrainingLog` and `GpuLane` are in Vertex. Both apps need them, so the general part belongs here. |
 
-**SpawnDev.ILGPU.ML (Tuvok):** Qwen4 (in progress, with Lore); training for the qwen and gemma families; a GGUF writer and adapter merge (none exists); a memory estimate from a GGUF header alone, before download.
+**SpawnDev.ILGPU.ML (Tuvok):** training for the qwen and gemma families; a GGUF writer and adapter merge (none exists); and what models need that people download. Tuvok has this list since 2026-12-25 (TJ: every gap in what we support
+goes to him, and onto the plan) and keeps it in ML's `Plans/gguf-kinds-2026-12-25.md`, with the order of the work. "Next" is ML's version after 5.8.85.
+
+| Need | State with 5.8.85, and what comes |
+|---|---|
+| Long prompts on the general engine (lfm2, gemma3, gemma4, qwen35) | It reads them in one pass. LFM2 1.2B with about 1,700 tokens reset the driver of a GeForce 940MX. Tuvok takes it. Until then these kinds are "for short chats" here. |
+| Logits of the last position only | Gemma 3 270M ran out of 2 GB with the same prompt. Next. |
+| Q5_K | Unsloth's Qwen3.5 0.8B "Q4_K_M" has parts in it and is refused. Next. |
+| From the header alone: does the kind run, on which engine, can all tensors be read, does it fit | `GetFitAsync` (memory, storage): next. The rest: Tuvok takes it. The name of a file does not say what is in it. |
+| Qwen4 35B-A3B (qwen4exp: 20 of the 100 most downloaded), Gemma 4 E2B and E4B, gpt-oss | Next. |
+| Larger Qwen3.5 to 3.8 (qwen35: 28 of the 100) | Known to the engine, only the 0.8B is checked. Tuvok checks the 9B. |
+| Right tokens for code and numbers | 14 to 20 % of the tokens of C# source are others than the originals'. Next; Gemma 3 still differs with several spaces in a row. |
+| qwen35moe (6), muse-glimmer (3), inkling2_loop (2), qwen3vl (2), qwen3moe, lfm2moe, deepseek41, hunyuan-dense, k2-horizon, nemochonk, Gemma 4 26B and 31B | Not supported. Tuvok looks at qwen35moe. |
 
 **SpawnDev.Hive (Seven):** the phone milestone.
 
