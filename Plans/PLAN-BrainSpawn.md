@@ -273,8 +273,8 @@ there without a window; in a browser one tab has it for all of them (`PageHive`)
   nothing at all is served while lending is off. Requests are in Ollama's words, so both engines answer them with what they have.
 - **Offers are kept.** A device that is away stays in the list with its models, marked as not connected. A question to it waits up to 15 seconds after a start, then says what to do.
 - **A phone without WebGPU** starts with a model of another device, and sees those first on its Models page.
-- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). The web app leaves it out: `keep.xml` names what must stay whole, because its messages are
-  written by the names of their properties; `leave-out.xml` two sample files. The hive's browser tests run against the trimmed app, and fail when a message loses a field.
+- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). Since 2.5.21 the package leaves it out of a published web app by itself. The hive's browser tests run
+  against the trimmed app, and fail when a message loses a field.
 
 Steps, each with tests over real connections:
 

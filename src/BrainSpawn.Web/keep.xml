@@ -1,9 +1,0 @@
-<linker>
-  <!-- Its messages are written and read by the names of their properties, which the trimmer cannot see: some have no name (they need those of their constructor's parameters, see the project file). Its desktop half is not named here, so it goes. -->
-  <assembly fullname="SpawnDev.RTC">
-    <namespace fullname="SpawnDev.RTC" />
-    <namespace fullname="SpawnDev.RTC.Browser" />
-    <namespace fullname="SpawnDev.RTC.Signaling" />
-    <type fullname="&lt;&gt;f__AnonymousType*" />
-  </assembly>
-</linker>

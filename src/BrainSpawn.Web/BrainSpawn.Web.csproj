@@ -12,14 +12,14 @@
     <SpawnJSBootHook>boot-hook.js</SpawnJSBootHook>
     <!-- The libraries carry debug symbols: 10 MB, only for line numbers in error messages. -->
     <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
-    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --substitutions "$(MSBuildProjectDirectory)/leave-out.xml" --keep-metadata parametername</_ExtraTrimmerArgs>
+    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --substitutions "$(MSBuildProjectDirectory)/leave-out.xml"</_ExtraTrimmerArgs>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
     <ProjectReference Include="..\BrainSpawn.Hive\BrainSpawn.Hive.csproj" />
     <PackageReference Include="Markdig" Version="1.8.0" />
-    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.21" />
+    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.22" />
     <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.9" />
     <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.11" />
   </ItemGroup>
@@ -31,11 +31,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- A browser has WebRTC of its own. SpawnDev.RTC brings the desktop's along, which never runs here: 11 MB, unless the build may leave out what nothing calls. -->
-    <TrimmableAssembly Include="SpawnDev.RTC;SpawnDev.MultiMedia;SIPSorcery;SIPSorceryMedia.Abstractions;BouncyCastle.Cryptography;Concentus;websocket-sharp;DnsClient" />
     <!-- One codec of many is used. -->
     <TrimmableAssembly Include="SpawnDev.Codecs;SpawnDev.EBML" />
-    <TrimmerRootDescriptor Include="keep.xml" />
   </ItemGroup>
 
   <!-- Which build this is, as constants (they survive trimming): the commit, "+local" when the tree has uncommitted changes, and the UTC time. -->
