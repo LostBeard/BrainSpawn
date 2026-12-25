@@ -39,7 +39,7 @@ SpawnGen on 2026-12-23.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | OpenAI chat completions and responses, Anthropic messages | yes | M1 |
-| OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` no | M1 |
+| OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes (text only, without times) | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
@@ -71,7 +71,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
 | Video with live preview | videos of 1 to 5 seconds from words and from pictures (first, or first and last): yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
-| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as WAV or PCM; MP3: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
+| Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as MP3, Opus, WAV or PCM; FLAC and AAC: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
 | Music, stem separation | no | - |
 | Gallery / library, queue | yes, for pictures, videos, 3D objects and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
 | Translate page | no | - |

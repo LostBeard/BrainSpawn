@@ -233,7 +233,8 @@ Steps:
      (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
    - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
      phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
-   - SpawnDev.Codecs also writes MP3: speech as MP3 for `/v1/audio/speech` and for the library.
+   - SpawnDev.Codecs also writes MP3 and Opus: **done** for `/v1/audio/speech` (MP3 without a wish, as OpenAI's). For the library: open. FLAC waits for the next SpawnDev.Codecs, in both directions.
+   - Sound files of other programs are written down at `/v1/audio/transcriptions` (WAV, MP3, Ogg Opus). GeForce 940MX: 150 s of sound become an MP3 in 3 s and an Opus file in 80 s; Opus is made and read packet by packet.
 7. **Speech with a voice of one's own** (ZipVoice). Nobody's voice is to be used without their knowing, so:
    - The voice comes from a recording that is made in the app, never from a file. What is read aloud says "This is my own voice, and I agree that this device may speak with it", and Whisper listens
      whether it was said: in the desktop app on the server's side, in the web app in the page.
@@ -394,7 +395,7 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 |---|---|
 | Ollama: `/api/copy` | Missing. `/api/embed` and `/api/embeddings` come after 1.5.6 (ours). `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
 | One tool result that is longer than the context | The decoder cuts the beginning of the prompt, system prompt included. The result should be shortened instead. |
-| OpenAI: `/v1/audio/speech`, `/v1/audio/transcriptions` | Missing. `/v1/responses`, `/v1/completions` and `/v1/embeddings` come after 1.5.6 (ours). |
+| OpenAI: `/v1/audio/speech`, `/v1/audio/transcriptions` | In BrainSpawn itself, not in the library. `/v1/responses`, `/v1/completions` and `/v1/embeddings` come after 1.5.6 (ours). |
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
