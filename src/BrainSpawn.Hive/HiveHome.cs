@@ -53,6 +53,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     SwarmKey? _key;
     HiveRecord? _record;
     HiveMember? _member;
+    volatile bool _saves; // since it went in, and until it stops
     CancellationTokenSource? _inviting, _joining;
     TaskCompletionSource<bool>? _same;
     HiveInvite? _invite;
@@ -139,13 +140,19 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     Task IHive.ConnectAsync() => StartAsync();
 
-    /// <summary>Goes out of touch without leaving, so that another tab can take over.</summary>
+    /// <summary>Goes out of touch without leaving, so that another tab can take over. From then on this one saves nothing: it would put what it knows over what the other one has saved.</summary>
     public async Task StopAsync()
     {
         await StopInvitingAsync();
         await StopJoiningAsync();
         await _turn.WaitAsync();
-        try { await CloseAsync(); }
+        try
+        {
+            await CloseAsync();
+            await _writing.WaitAsync(); // what came before this is saved
+            _saves = false;
+            _writing.Release();
+        }
         finally { _turn.Release(); }
     }
 
@@ -195,6 +202,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             return;
         }
         Change(change: () => (_record, _entered) = (record, Environment.TickCount64));
+        _saves = true;
         var member = await HiveMember.StartAsync(crypto, new HiveMembership(mine, record.Root, record.HiveId, record.Registry, record.Tracker) { TrustState = record.Trust }, null, new HiveMemberOptions
         {
             KeepRegistry = list => { Tell(list); return KeepAsync(r => r with { Registry = list }); },
@@ -237,7 +245,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             HiveRecord record;
             lock (_lock)
             {
-                if (_record is null) return; // it has left meanwhile
+                if (_record is null || !_saves) return; // it has left meanwhile, or stopped
                 record = _record = change(_record);
             }
             await records.WriteAsync(record);
