@@ -22,9 +22,6 @@ public class FilesModelTests(ITestOutputHelper output)
     [ModelsFact]
     public async Task A_small_model_answers_from_a_long_file()
     {
-        var plan = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(plan, "Plans", "PLAN-BrainSpawn.md"))) plan = Path.GetDirectoryName(plan)!;
-        plan = Path.Combine(plan, "Plans", "PLAN-BrainSpawn.md");
         var folder = Directory.CreateTempSubdirectory("brainspawn-files-").FullName;
         try
         {
@@ -52,7 +49,7 @@ public class FilesModelTests(ITestOutputHelper output)
             {
                 await page.GetByRole(AriaRole.Link, new() { Name = "New chat" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "New chat" })).First.ClickAsync();
                 await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
-                if (file) await page.Locator("#add-files").SetInputFilesAsync(plan);
+                if (file) await page.Locator("#add-files").SetInputFilesAsync(TextFileTests.Plan);
                 if (file) await Assertions.Expect(page.Locator("#files .file:not(#reading-file)")).ToHaveCountAsync(1);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 await page.Locator("#composer").FillAsync(question);

@@ -40,6 +40,9 @@ public class OfficeTextTests
         Assert.Equal(["Title\nA b  c\nCell | 2 |"], Pages("<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\"><office:body><office:text>"
             + "<text:tracked-changes><text:p>deleted</text:p></text:tracked-changes><text:h>Title</text:h><text:p>A <text:span>b</text:span><text:s/> c<office:annotation><text:p>a remark</text:p></office:annotation></text:p>"
             + "<table:table><table:table-column/><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell><table:table-cell><text:p>2</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>"));
+        Assert.Equal(["Before (A note. Of two.) and after.\nThe first", "page goes on.\nNext"], Pages("<office:document-content><text:p>Before<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>A note.</text:p><text:p>Of two.</text:p></text:note-body></text:note> and after.</text:p>"
+            + "<text:p>The first <text:soft-page-break/>page goes on.</text:p><text:p/><text:p>Next</text:p></office:document-content>"));
+        Assert.Equal(["One", "Two"], Pages("<office:document-content><draw:page><draw:frame><text:p>One</text:p></draw:frame><presentation:notes><text:p>Say hello</text:p></presentation:notes></draw:page><draw:page><text:p>Two</text:p></draw:page></office:document-content>"));
         Assert.Equal(["Our plan\nFirst\nSecond"], Pages("<p:sld><p:sp><p:txBody><a:p><a:r><a:t>Our plan</a:t></a:r></a:p></p:txBody></p:sp><p:sp><a:p><a:r><a:t>First</a:t></a:r></a:p><a:p><a:r><a:t>Second</a:t></a:r><a:endParaRPr/></a:p></p:sp></p:sld>"));
     }
 

@@ -6,10 +6,21 @@ namespace BrainSpawn.Server.Tests;
 /// <summary>What a model gets of a file that is too long for it.</summary>
 public class TextFileTests(ITestOutputHelper output)
 {
+    /// <summary>A long text that somebody wrote for people, and not for this test.</summary>
+    internal static string Plan
+    {
+        get
+        {
+            var folder = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(folder, "tests", "texts", "plan.md"))) folder = Path.GetDirectoryName(folder) ?? throw new InvalidOperationException("tests/texts/plan.md is missing.");
+            return Path.Combine(folder, "tests", "texts", "plan.md");
+        }
+    }
+
     static string Lines(int from, int count, string about) => string.Join('\n', Enumerable.Range(from, count).Select(i => $"Line {i} says something about {about}, and nothing else that anybody would look for."));
 
     [Fact]
-    public void A_file_is_taken_apart_without_losing_a_word()
+    public async Task A_file_is_taken_apart_without_losing_a_word()
     {
         List<string> pages = ["The first page.\n\n  It has   two lines.", Lines(1, 40, "bread"), "", new string('x', 2000) + " " + string.Join(' ', Enumerable.Range(0, 400).Select(i => $"Sentence number {i} is here.")), "\U0001F40E" + string.Concat(Enumerable.Repeat("\U0001F40E", 900))];
         var all = new Passages(pages).All;
@@ -19,6 +30,8 @@ public class TextFileTests(ITestOutputHelper output)
         static string Letters(IEnumerable<string> texts) => string.Concat(texts.SelectMany(t => t.Where(c => !char.IsWhiteSpace(c))));
         Assert.Equal(Letters(pages), Letters(all.Select(p => p.Text)));
         Assert.DoesNotContain(all, p => char.IsLowSurrogate(p.Text[0]) || char.IsHighSurrogate(p.Text[^1]));
+        var pauses = 0;
+        Assert.Equal(all, (await Passages.OfAsync(pages, () => Task.CompletedTask)).All);
         Assert.Equal(["The first page.\nIt has two lines."], all.Where(p => p.Page == 1).Select(p => p.Text));
         Assert.All(all.Where(p => p.Page == 4).Skip(3).SkipLast(1), p => Assert.EndsWith("is here.", p.Text)); // where a sentence ends
         Assert.All(new Passages(["No pages here."]).All, p => Assert.Equal(0, p.Page));
@@ -36,6 +49,7 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.Contains(18, PagesOf("When does the tenant have to pay?"));
         Assert.Contains(18, PagesOf("Until when is an invoice paid?")); // "invoice" is not a word there, "invoices" is
         Assert.Equal([42], PagesOf("\u5730\u9707\u4FDD\u967A\u306B\u3064\u3044\u3066")); // "About earthquake insurance"
+        Assert.Equal([31], new Passages([.. Enumerable.Range(1, 60).Select(p => p == 31 ? "\u0915\u093F\u0930\u093E\u092F\u093E 900" : Lines(p, 3, "bread"))]).Find(["\u0915\u093F\u0930\u093E\u092F\u093E?"], 900).Select(p => p.Page)); // "rent" in Hindi, whose vowels are marks
         Assert.Contains(18, PagesOf("And if they do not?", "When does the tenant have to pay?")); // what was asked before helps
         var nothing = PagesOf("Summarize xyzzy");
         Assert.Equal(1, nothing[0]); // the beginning, and some from everywhere
@@ -93,14 +107,23 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.Empty(FileRead.For([File("empty", "")], ["What is this?"], 1300, []));
     }
 
-    /// <summary>Questions in other words than the text's, as people ask them, about this project's own plan. Measured, so that a change of the search shows whether it finds more or less.</summary>
+    [Fact]
+    public void Lines_of_a_pdf_become_text()
+    {
+        static string Page(params string[] lines) => PdfText.Page(lines.Select(l => new PdfPiece(l, true)), Plain);
+        static string Plain(string letters) => letters.Normalize(System.Text.NormalizationForm.FormKC);
+        Assert.Equal("The tenant pays the\nrent. Well-\nKnown, and 3-\n4 days.", Page("The ten-", "ant pays the", "rent. Well-", "Known, and 3-", "4 days."));
+        Assert.Equal("A line of two pieces", PdfText.Page([new("A line ", false), new("of two", false), new(null, false), new(" pie\u00ADces", true), new("", true)], Plain));
+        Assert.Equal("find \u0627\u0644\u0639\u0631\u0628\u064A\u0629, 5 m\u00B2", Page("\uFB01nd \uFE8D\uFEDF\uFECC\uFEAE\uFE91\uFEF4\uFE94, 5 m\u00B2"));
+        Assert.Equal("", Page());
+    }
+
+    /// <summary>Questions in other words than the text's, as people ask them, about this project's plan as it was on 2026-12-25. Measured, so that a change of the search shows whether it finds more or less.</summary>
     [Fact]
     public void Most_questions_about_a_real_text_find_their_answer()
     {
-        var folder = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(folder, "Plans", "PLAN-BrainSpawn.md"))) folder = Path.GetDirectoryName(folder) ?? throw new InvalidOperationException("Where is the plan?");
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var file = new Passages([File.ReadAllText(Path.Combine(folder, "Plans", "PLAN-BrainSpawn.md"))]);
+        var file = new Passages([File.ReadAllText(Plan)]);
         output.WriteLine($"{file.All.Count} passages, {file.Tokens} tokens, taken apart in {clock.ElapsedMilliseconds} ms");
         (string Asked, string Answer)[] questions =
         [

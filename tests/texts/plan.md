@@ -1,0 +1,485 @@
+# Plan: BrainSpawn
+
+Run, serve, train and share AI models on your own devices. A desktop app and a web app with one UI, on SpawnDev.ILGPU.ML and SpawnDev.AI:
+no Python, no llama.cpp, no native inference binaries.
+
+Status: PLAN, 2026-12-23 (Worf). No code yet. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
+
+## What makes it different
+
+Unsloth Desktop, LM Studio, Jan and Ollama all wrap native engines, so they stop at the machine they are installed on. Ours is C# down to the
+kernels, so the same engine runs in a browser tab, in a phone's browser and natively on CUDA / OpenCL. Three things follow, and they are the
+reasons to choose BrainSpawn:
+
+1. **Nothing to install to try it.** brain.spawndev.com is the whole app, running on the visitor's GPU.
+2. **The hive.** Every device you own joins by QR code. A phone can use the desktop's models, and lend its own GPU back.
+3. **Assistants that are yours, and learn.** Persona, voice, memory and tools, stored on your devices. With your consent an assistant also trains its own adapter from how you
+   use it, on your GPU, and only keeps a version that tests better. Vertex has shown this loop works.
+
+## Projects
+
+```
+SpawnDev.SpawnJS -> SpawnDev.ILGPU -> SpawnDev.ILGPU.ML -> SpawnDev.AI(.Server) -> BrainSpawn.Brain -> BrainSpawn.Web
+                     SpawnDev.Swarm -> SpawnDev.Hive -> SpawnDev.AI.Hive ---^              \-> BrainSpawn.Server -> BrainSpawn.Desktop
+```
+
+BrainSpawn.Server also serves BrainSpawn.Web's published files.
+
+| Project | What it is | Must not contain |
+|---|---|---|
+| `src/BrainSpawn.Brain` | Headless library (net10.0, browser-safe). Composes SpawnDev.AI's engines and router; adds the model manager, jobs (training, image, video, audio), assistants, MCP connections, settings, and `BrainClient`, the typed client every UI uses. | ASP.NET, Photino, any UI |
+| `src/BrainSpawn.Web` | Blazor WebAssembly app: the only UI. Rendered by SpawnDev.SpawnJS.RazorRenderer with no Blazor JS runtime, as SpawnGen's Studio and the SpawnDev.AI demo are, so the same build boots in a worker. | Engine code |
+| `src/BrainSpawn.Server` | Native host for a Brain: Kestrel, both listeners, keys, stdio MCP servers. Runs by itself on a PC with no screen (Linux included), and is what the API tests start. | Window or tray code |
+| `src/BrainSpawn.Desktop` | The app people install: Server in the process, plus a Photino window, tray icon, start with Windows and self-update. `--tray` starts with no window. | UI other than the tray menu |
+| `tests/*` | PlaywrightMultiTest (desktop and browser lanes), plus desktop shell and update tests. | Mocks |
+
+Anything another app could use goes into the library that owns it (Rule 2), not into BrainSpawn. See "Library work".
+
+### How the Web app reaches a Brain
+
+In a browser the Web app runs a Brain in its own workers; in the desktop app it uses the native Brain in the desktop process.
+
+There is one protocol and one UI. `BrainClient` speaks routes, and a route does not know what carries it. All three carriers exist in SpawnDev.AI today:
+
+| Where the UI runs | Brain | Carrier |
+|---|---|---|
+| Any browser (brain.spawndev.com) | In a worker of the page: SharedWorker, one Brain for all tabs; a dedicated worker where a browser has none | MessagePort (`AiWorkerClient`) |
+| Desktop window | Native, in the desktop process | HTTP on loopback |
+| Any member of a hive | Another device's Brain | A Swarm session over WebRTC (`HiveAiClient`) |
+
+The desktop app writes a line into the page it serves (`meta name="brainspawn-host"`), so the page knows without asking. Without it the page starts its own worker.
+
+**Why HTTP for the desktop, and not Photino message calls:** SpawnGen ships this shape, streaming and binary bodies work as they are, and a phone or second PC
+uses the identical routes. Photino messages would be a second path to test for the same result.
+
+## Desktop shell
+
+- **Lifetime:** the process owns the server and the tray icon; the window is a view that comes and goes. Closing it leaves the tray (setting: exit instead).
+  Settled in M0: Photino serves only the first window of a process, so BrainSpawn runs its own message loop. A new window then opens in about half a second,
+  and closing one frees all of WebView2's memory.
+- **Tray menu:** Open, model loaded now / unload, server on or off with its address, pause GPU work, check for updates, Quit. Photino has no tray support, so
+  this is Win32 `Shell_NotifyIcon`. It belongs in our Photino library, where SpawnGen can use it too.
+- **Start with Windows:** a per-user Run entry (`--tray`), off until the user turns it on. No admin rights, no service.
+- **One instance:** a second start shows the first one's window.
+
+### Install and self-update
+
+[Velopack](https://docs.velopack.io) (MIT, .NET-native) makes the installer and the updates from one command: `Setup.exe` installs per user under
+`%LocalAppData%\BrainSpawn` without admin rights, delta packages keep updates small, and it reads GitHub Releases directly, so there is no update server to run.
+
+- A tag builds, tests, packs and publishes a GitHub Release. Installed apps find it.
+- The app checks after start and daily, downloads in the background, and applies on restart. **Never while a job runs:** training or a video render finishes first.
+- Settings: automatic, ask first, or off; stable or preview channel.
+- **User data lives outside the install folder.** Velopack replaces that whole folder on install and removes it on uninstall, so models, chats and memories go in
+  `%LocalAppData%\BrainSpawnData` (movable: models are large).
+- Later: a winget entry, and the same pipeline for Linux and macOS.
+- **The first public build must already be able to update itself**, or everyone who installs it is stranded. That is why updating is in M0.
+
+**Signing.** An unsigned installer shows Windows' "unrecognized app" warning. Per Microsoft, signing alone does not remove it at once either: reputation builds with
+downloads. SignPath Foundation signs open-source projects for free (public repo, OSI licence, built on CI, MFA for maintainers); Azure Artifact Signing is the paid
+route. Both need an application in TJ's name. SignPath requires that the project **is already released** in the form to be signed, so an unsigned preview comes first.
+
+## Server
+
+Two listeners, so that nothing meant for the UI is ever reachable from outside:
+
+| Listener | Serves | Who can reach it |
+|---|---|---|
+| App | the Web app, `/brain/*` (settings, jobs, assistants, files) | Loopback only, random port, session token |
+| API | Ollama, OpenAI and Anthropic routes, `/mcp` | Loopback on 11434 by default; the local network only when switched on |
+
+- If Ollama already holds 11434, say so and offer another port. Never fail silently.
+- API keys: not needed on loopback, **required** on the network. Stored hashed, shown once, revocable. With one, a device can use the models, but not download or delete them.
+- Tests are "another device" from 127.0.0.2: for the server not this machine, and no firewall asks about it. One opt-in test (`BRAINSPAWN_TEST_NETWORK=1`) uses the real network.
+- Other programs use only what is on the disk, as with Ollama: a download happens when one asks for it ("pull"), never as a side effect of a question.
+- Checked with the programs themselves, not only with requests we wrote: `ollama.exe`, OpenAI's .NET library, Claude Code. Each found faults no test of ours had. The toy model cannot call tools: `BRAINSPAWN_TEST_MODELS=<models folder with Qwen3 0.6B>` adds tests with a call, its result and the answer from it, and with a model that thinks first.
+- Every web page a user visits can send requests to localhost. Both listeners check `Host` and `Origin`; the API listener has an allow list of origins.
+
+## Models
+
+- **Find:** Hugging Face search, the Ollama registry and models.spawndev.com, with a curated front page of models *we have verified*. Unverified architectures are marked,
+  not hidden.
+  Done for Hugging Face (`HubSearch`, on the library's `HuggingFaceModels`): results that do not chat and files in formats the engine cannot read are left out and counted. The library is asked which
+  formats those are (`FusedDequantMatMul.Accepts`), because each version reads more: 5.8.62 refuses Q5_K, and with it Q4_K_S. Still open: models behind an account, the Ollama registry.
+- **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
+- **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
+  Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.
+- **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
+  Done (`OtherModels`, on the library's `LocalModels`): the header of each file gives the length of its chats and what they cost in memory. Search models (BERT) are left out. Still open: models cut
+  into several files, models that read pictures, and a folder of the user's own.
+- **Browser:** OPFS, streamed to the GPU without entering the .NET heap. Chrome invents its quota number, so room is checked by reserving it and giving it back.
+- **Length of a chat:** its cache is allocated when the model loads, 41 to 147 KB per token for the models offered now. In the browser 4,096 tokens; on the desktop as much as fits into 70%
+  of the chip's memory (up to 32,768), or what the user chose if that fits into 85%. Measured on a 2 GB card: 8,192 tokens fit with Qwen3 0.6B, 10,240 do not. Speed does not depend on it.
+- **Folder:** in the data folder, or where the user wants them (Settings). A move copies and compares everything first and removes the originals last. A drive that is missing at the start is
+  named, and the standard folder is used until it is back.
+- **Claude Code with all its tools works** (2026-12-23, Qwen3 0.6B, 16,384 tokens, Intel HD 620): a prompt of 12,320 tokens. Reading it took 14 minutes there (15 tokens a second).
+  Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
+  about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
+- **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
+- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again. To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
+
+## Assistants
+
+An assistant is a named agent: persona, model and sampling, voice, avatar, allowed tools and MCP servers, its own chats and its own memory. "Default" is one too.
+
+What exists in SpawnDev.AI, and what becomes of it:
+
+| Today | In BrainSpawn |
+|---|---|
+| `SavedCharacter` / `CharacterLibrary` (demo) | The assistant record. The demo code is the design reference; the reusable part moves down into SpawnDev.AI with Data's agreement. |
+| `AiMemoryStore`: facts, episodes, lessons, `Scope`, `ForgetScope`, supersede, consolidate | One scope per assistant plus one shared "about me" scope that an assistant may read only if allowed |
+| `CharacterLibrary.ToolsFor`: a tool the model never receives is one it cannot call | The permission rule for all tools, MCP included |
+| `AgentRoom`: several agents, a scene, a cap on turns | Group chats |
+| Voices, cloning, VAD, turn detection, streaming STT | Talk to an assistant, hands-free |
+
+**Group chats, built (2026-12-24).** One answers after the other, once for each question; with a name first, or an @, only that one. They talk on without the user only when told to, one round at a time.
+How a model is told decides whether it stays itself. Measured with Qwen3 0.6B on the 940MX (`GroupTalk.Told`):
+
+- Everyone's words as messages, its own as its answers (the usual way): 6 of 23 answers repeat someone, 5 of 7 know their trade. The accountant became a baker.
+- The talk as one text with the question in it: 7 of 7 know who they are, but none of 8 sums was given to the calculator.
+- The talk first in the system text, then the persona, and last the question alone, as in any chat: 7 of 7, the calculator for 8 of 8 sums, and 0, 1 and 3 of 30 answers repeat someone (three seeds). All of them share the beginning, so the engine reads only what is new.
+- An answer that repeats someone is asked for once more, without that sentence in what the model reads.
+
+Memory is visible: a page lists what an assistant remembers and where it learned it; every entry can be edited, pinned or deleted, and learning can be paused.
+
+**Built (2026-12-23), one memory per assistant.** The library's `AiMemoryEntry` as the record, a JSON file per assistant (`memories` in the data folder, OPFS in a browser).
+
+- **What is noted** comes from the user's own messages, never from an answer: what a model made up must not become a memory. The chat's own model is asked, with six examples; what
+  has not the form of a note, or repeats an example, is dropped. Measured with Qwen3 0.6B on 32 messages (16 of them not used while the examples were chosen): 31 right, 1 missed, no
+  false note, about 1 s each on a GeForce 940MX. A pin at every message notes it by hand.
+- **When:** the engine keeps one text per model, so taking notes makes it read the open chat again. A short chat is gone through after each answer, a long one when the user leaves it,
+  and what is left over before the first answer of the next chat with that assistant. Each chat stores how far that came, so closing the app loses nothing.
+- **What is told:** all notes up to 2,400 characters, then the pinned ones, those that share words with the question, and the newest. Search by meaning (`AiMemoryEngine`) needs a
+  second model on the chip, and is worth that only for more notes than fit. The model is told that the notes are about the user: without that, Qwen3 0.6B took them for its own life
+  in 5 of 10 questions, with it in 3.
+- **Shared notes (2026-12-25):** an assistant shares only when the user says so, and then both ways: it is told what the others that share have noted, and what it notes from then on goes
+  there. What it knew before stays its own until the user shares it, note by note. The shared ones are a book like any other, under an id that no assistant can have, so files, page and routes
+  are the same. What an assistant learns from (its marked answers) loses a shared note as soon as that is forgotten, also when it shares no more.
+- Open: facts that replace older ones (`SupersededBy` is honored already).
+
+**Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
+are the export format, so moving an assistant between devices is a copy.
+
+### Long chats
+
+A model reads only so much at once: 4,096 tokens in a browser, and what fits beside it into the memory of a chip on the desktop. The engine leaves out the oldest messages of a chat that is
+longer, and the model then knows neither the user's name nor what they were at. So before that happens, the
+page gives it the beginning as a few of its sentences, and the rest word for word (`Gist`, in BrainSpawn.Brain):
+
+- That begins when the chat is longer than what the model can read, less room for an answer of a quarter of it. About half of the room stays free then, so that the next time is a while away. What is
+  kept word for word begins with a question.
+- The sentences take an eighth of what the model can read. First come those that the user has stated in short messages, the very first message before all others; then how each answer begins; then what
+  was asked, and how long texts begin and end. The next time they are chosen from all of the older messages again, not from the sentences.
+- They belong to a message: everything up to there. So they are right in every branch of a chat, and nothing of the chat is ever taken out. The page shows a line there that opens.
+- Tokens are guessed from the length of the text, rather too many, and the guess is corrected by what the engine has counted for the last answer.
+- What an assistant had noted from this very chat is told again once the beginning is left out. A model that reads much more gets every word again. In a group the same sentences are for all of them.
+- For an assistant of another device the page does the same, and the question brings the sentences along.
+
+The model does not sum up, though that is the usual way, because small models do it badly. Measured with Qwen3 0.6B at 4,096 tokens, six chats with four facts each at the beginning and long texts after
+it. The wording of the task and the order of the sentences were chosen with these same chats, so both rows are rather too good:
+
+| | facts it still had | after more rounds | work on a GeForce 940MX |
+|---|---|---|---|
+| the model writes notes | 19 to 22 of 24 | 2 of 24 after five rounds with room for 2,048 tokens: "[Insert Name]" | 8 to 47 s each time |
+| sentences are chosen | 23 of 24 | 24 of 24 after fifteen | none |
+
+The first row counts what is in the notes, the second what the model answers when it is asked for the four. With the opening itself before the question it was 24 of 24. Asked "What have I told you about
+myself?" it answers with hardly any of them, although all are there: such a small model needs a question that says what it wants. Open: the user changes which sentences it gets.
+
+## Tools and MCP
+
+- **MCP client** (new): Streamable HTTP everywhere; stdio servers on the desktop only, since a browser cannot start a process. A web page can also only reach servers that allow
+  cross-origin calls. The UI says so per server, and a hive member can use the desktop's connections instead.
+- **MCP server** (exists): `/mcp` offers our tools, images included, to other agents.
+- **Permissions:** ask / ask only for risky / automatic / full access, per assistant. Reading, writing, network and running code are separate grants.
+- Text that arrives through a tool is data. It cannot grant itself a permission.
+
+## Generation
+
+Images, video, audio and 3D are jobs in one queue: progress, live preview, cancel, and a gallery that keeps prompt, seed and model with each result. They run on
+SpawnDev.ILGPU.ML's pipelines, so BrainSpawn adds no model code. SpawnGen stays the node editor; "Open in SpawnGen" is the way to go further.
+
+Licences are shown before download. A model whose licence limits commercial use may be offered, and may be a default (decided 2026-12-24): BrainSpawn is not commercial, and whoever uses a model
+answers for keeping to its licence. So each such model says what it does not allow, with a link, before it is downloaded.
+
+| Model | Licence | Download | Graphics memory |
+|---|---|---|---|
+| Kokoro 82M (speech, English) | Apache-2.0 | 340 MB with 28 voices | 700 MB, saying long texts in parts (GeForce 940MX) |
+| ZipVoice, with a vocoder of its own (speech with a recorded voice, English) | CC BY-NC: nothing commercial. The page says so before the download. | 184 MB | 710 MB after a short sentence (GeForce 940MX), 1 GB declared |
+| FLUX.2 klein 4B, 4 bits (pictures, and changing them) | Apache-2.0 | 4.6 GB | 2.6 GB of weights at a time, and room to work |
+| SD-Turbo (pictures of 512 x 512, one step) | Stability AI's own: for research only, nothing commercial. The page says so before the download. | 2.5 GB | all three parts at once |
+
+Steps:
+
+1. **Natural voices** (Kokoro), in the desktop app and in the browser: for reading aloud, for each assistant, and for other programs (`/v1/audio/speech`).
+2. **The Create page, the queue and the library**, with speech as the first kind: a text becomes a sound file. In the desktop app the library is a folder (`library` in the data folder, not in Documents,
+   which many PCs copy to a cloud), with names that people can read; how each was made lies beside it in `about`. The app makes things itself, so its window may be closed. In the browser the page makes them
+   and keeps them in the site's private storage, as WAV with 32-bit samples: that way the sound never passes through .NET. Downloads and creations share one queue class (`JobQueue`), each has its own queue.
+3. **Pictures** with FLUX.2 klein. The engine library's picture service knows SD-Turbo only, shows no steps and cannot be stopped: that is fixed there first. Then `/v1/images/generations`,
+   and an assistant's tool that draws.
+4. **Changing pictures**: up to four of the library are the model for a new one, and what the user brings goes into the library first. The page turns any kind of picture into a PNG of at most 1024 x 1024 dots
+   (the browser reads it, no pixel passes through .NET), so the engine needs to read only that.
+5. **Create on another device of the hive**: the phone asks, the PC draws.
+   - A device says in its offer which of its models make things (`DeviceOffer.Makes`). Whoever lends models lends these, too. Create names the device beside the model, and what is made is kept where it was asked for;
+     the device that makes it keeps nothing.
+   - `POST /hive/make` takes the `Creation` and answers with lines: how far it is, and at the end what it has become. Pictures to change are announced in the request, with their sizes, and refused if they are
+     too many or too large before one is sent.
+   - The files go beside that, as messages of their own on the session's bulk channel, in pieces, each with the id of its file. A sound is written while it is still being spoken. A piece that nobody expects is dropped.
+   - In a browser no piece passes through .NET: the hive's code never looks into one, and hands it to `IPieceWire`. The web app's (`PageWire`) uses `SendAsync(Uint8Array)` and `RegisterInJS` of SpawnDev.Swarm 0.3.18.
+     A test plays the phone in a browser, has a PC make a picture, a video that begins with it and ten minutes of sound, and compares every byte. 30 MB in one piece leave .NET's memory in the page as it was; through .NET it grew by 108 MB.
+   - Not checked: a browser that makes things for others. It needs one with WebGPU.
+6. **Video**.
+   - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
+     come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
+     a year to buy one, and the uses it forbids (Attachment A) bind whoever uses the model: Create says both, with a link to it, before the download. Wan 2.2 5B (Apache-2.0) may follow.
+   - The file: `VideoFileEncoderGpu` of SpawnDev.Codecs makes VP9 in MP4 from frames on the chip, in the browser and on the desktop, with sound if there is any. No frame passes through .NET.
+   - An `AiVideoEngine` in SpawnDev.AI beside the picture engine: one gate, room by `NeededBytes`, progress by stage, stop between steps, frames that stay on the device. SpawnDev.AI gets no codec
+     (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
+   - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
+     phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
+   - SpawnDev.Codecs also writes MP3 and Opus: **done** for `/v1/audio/speech` (MP3 without a wish, as OpenAI's). For the library: open. FLAC waits for the next SpawnDev.Codecs, in both directions.
+   - Sound files of other programs are written down at `/v1/audio/transcriptions` (WAV, MP3, Ogg Opus). GeForce 940MX: 150 s of sound become an MP3 in 3 s and an Opus file in 80 s; Opus is made and read packet by packet.
+7. **Speech with a voice of one's own** (ZipVoice). Nobody's voice is to be used without their knowing, so:
+   - The voice comes from a recording that is made in the app, never from a file. What is read aloud says "This is my own voice, and I agree that this device may speak with it", and Whisper listens
+     whether it was said: in the desktop app on the server's side, in the web app in the page.
+   - The recording is a thing in the library like the others (kind `recording`): it can be heard, and deleted. Speech names it as its source, as a changed picture names the first one, so it goes
+     to another device of the hive the same way, and is not kept there.
+   - Other programs do not get these voices (`/v1/audio/speech` knows the 28 natural ones). Every sound file of the library says in itself that it was made by AI.
+   - After each part Whisper hears what was said, if it is there, and a part with wrong words is said again: with some seeds the model says others.
+8. **3D** from a picture or from words: TRELLIS.2 in ML (`Trellis2ImageTo3D`; 11 GB with what it needs; 3 GB peak on CUDA and 40 s on an RTX 4070, 148 s in Chrome there). It gives a GLB file with its
+   colours. TRELLIS.2 itself is MIT, the model that looks at the picture has the DINOv3 licence, and the one that cuts out the object (RMBG-1.4) is not for commercial use: the page shows the terms.
+
+PIGEON's chip has 2 GB, so none of the picture models runs there. Its tests use a toy with SD-Turbo's three files, as the Story toy is one for chats; the real models are tried on
+BrowserStack's Macs and on a PC with 12 GB. On a Mac with 16 GB, in Chrome, a picture of 512 x 512 takes FLUX.2 34 s once it is loaded. Private windows of Chrome take no file above 2 GB, so
+these models need a normal one.
+
+**SpawnDev.ILGPU.ML 5.8.84 is the least for a release with pictures** (Tuvok, 2026-12-24): readers before it did not survive every file. `Files_that_are_made_to_hurt_do_not` sends the server four such
+files, and it still answers afterwards.
+
+## Training
+
+`GgufLoraTrainer` already fine-tunes llama3.1:8b on a 12 GB card, checked against PyTorch. BrainSpawn adds what surrounds it: choose a model, bring data (JSONL, CSV, chat formats, or
+your own chats), preview the exact tokens and which are learned, start, watch loss and memory, stop and save, resume, compare base and tuned side by side, and use the adapter in chat or
+export it as PEFT.
+
+Said plainly in the UI: LoRA only. Llama, SmolLM2 and Qwen3 have been seen to learn. Full fine-tuning, QLoRA variants, GRPO, vision / audio / diffusion training and merged GGUF export do not
+exist in our libraries yet. Training takes the whole card, so no model answers on that device meanwhile.
+
+**Where it stands.** The desktop app teaches models from files and from the user's chats: `AiTrainingEngine` in SpawnDev.AI (which part of an example is learned, a tenth kept aside, the best round
+comes back), `School` in BrainSpawn.Brain (one lesson after the other, what came of them), and the Train page. A GeForce 940MX with 2 GB teaches Qwen3 0.6B short examples of up to about 400 tokens.
+Open: longer examples there (the loss is worked out for a whole example at once; ILGPU.ML does it in parts after 5.8.85), and training in a browser, for which the same version reads the model
+from a stream.
+
+### Assistants that learn
+
+From Vertex (`Docs/Training.md`, `Brain/TrainingLog.cs`, `Vertex.Tests/Training`), our Minecraft companion, which has run every step below on an RTX 2060 12 GB except the
+nightly automation. Its live adapter took strict tool choice from 59/100 (plain model, tool names only) to 100/100 and honesty on unseen events from 17/20 to 20/20, with a prompt about
+half the size of the full tool list's.
+
+| Tier | What it holds | Vertex | BrainSpawn |
+|---|---|---|---|
+| In the moment | What just failed or was corrected in this chat | `DangerLearner` | Chat context |
+| Memory | Facts, episodes, lessons, searched by meaning | `VertexMemory` over `AiMemoryStore` | M2 |
+| Adapter | How to behave: which tool, what form, what tone | v2.2, live | Built in M5, started by the user |
+| Nightly | The day's examples trained in, tested before use | Planned there, not built | After M5, off by default |
+
+What Vertex learned the hard way, taken over as rules:
+
+1. **Record exactly what the model saw.** Its log keeps the engine's own prompt and reply token ids (`AiChatEngine.PassObserver`). A template that differs between training and use is the
+   commonest way for an adapter to do nothing.
+2. **The model never judges itself.** In Minecraft the game is the judge. Here it is a tool that succeeded or failed, a reply the user edited, or a thumb up or down. No signal, no example.
+3. **Never train on its own output by accident.** Every line names the adapter that wrote it.
+4. **Hold out whole sessions, and test on things not in the data.** v2.1 scored 25/25 on held-out lines that were nearly the same as its training lines, and had learned a garbled sentence.
+5. **A gate before the swap.** A new adapter replaces the old one only if it beats both it and the base model on a fixed check. The old one is kept for one-click return.
+6. **Keep the old data in the mix**, or each run forgets the one before.
+7. **One lane for the GPU, and a tool called inside a reply already holds it.** Asking for it again waits forever; it happened.
+
+**Privacy.** An adapter is a copy of what it was trained on, so:
+
+- Learning from chats is off until switched on, per assistant, and the examples can be read and deleted before a run.
+- Deleting a chat or memory that was trained on marks the adapter out of date and offers to rebuild it without that data. Deleting only the text would not make the assistant forget it.
+- Exporting or sharing an assistant leaves its adapter and memory out unless the user adds them.
+
+**How it is built (first version, desktop app only).**
+
+- *Marks* (`Mark`, one file each in the data folder): the user presses "good" under an answer, or writes a better one, which then stands in the chat as a version of its own. A mark holds the very
+  words the model got (instructions, notes, tools, the chat until then) and which of its own earlier answers are only there to be read. The chat remembers what an answer was given with, because
+  notes and tools change. An answer that was cut off can only be rewritten: as an example it would teach to stop in the middle.
+- *Whole chats are the test.* About one chat in five is kept aside, and never changes sides. It takes 8 answers to learn from and 2 for the test.
+- *The coach* (`Coach`) always teaches the model as it was downloaded, from all marks, so nothing is forgotten from one time to the next (rule 6), and no assistant learns from an assistant.
+- *The gate.* The best round is compared with the model as it was, and with what the assistant has now, on the answers kept aside. If it is not better than both, it is thrown away, and the page
+  says so with the numbers. Otherwise the assistant answers with it, and "as it was before" is one press away.
+- *When to stop.* A lesson ends when three rounds have not made a noticeable difference with the test: what a small model learns by heart after that, it pays for with other things it knew.
+- *Forgetting.* A mark goes with its chat, and with its assistant. A note that is deleted is cut out of the marks. A version that has learned from something deleted is named as such, and goes on request.
+- *What was learned is a copy of private words.* It is on no list for other programs, nor on the list of models to choose from. Only the assistant answers with it, also for the user's other devices.
+
+Not in it yet: groups, assistants of other devices, "that was wrong" without a better answer, tools' results as a judge, the nightly run, and shortening what is too long for the chip.
+
+## Hive
+
+Built on SpawnDev.Hive / Swarm, as SpawnGen's is: pair by QR code and a 6-digit check, owner-signed membership, end-to-end WebRTC, hub.spawndev.com to introduce devices.
+
+"Once a phone joins a desktop hive, it can then use models that device supports" has two readings. **Both are planned:**
+
+1. **The phone uses the desktop.** Its model picker lists the hive's models, assistants included. This also replaces what Unsloth needs a Cloudflare tunnel or an unencrypted LAN port for.
+2. **The desktop uses the phone.** The phone holds a model that fits it (speech, embeddings, a small LLM), which leaves the desktop's memory for the large one.
+
+Models are placed whole, never split across devices (SpawnDev.Hive's decision).
+
+### How it is built
+
+`BrainSpawn.Hive` holds what is the same on every device (`HiveHome`): begin, invite, join, remove, leave, and asking another device. The desktop app keeps it in its server, so it is
+there without a window; in a browser one tab has it for all of them (`PageHive`), because workers have no WebRTC. The page sees both as `IHive`.
+
+- **What another device may ask** is a short list in one place (`Counter`): what is offered, a chat with an offered model or assistant, and how far that model is loaded. Everything else is refused, and
+  nothing at all is served while lending is off. Requests are in Ollama's words, so both engines answer them with what they have.
+- **Offers are kept.** A device that is away stays in the list with its models, marked as not connected. A question to it waits up to 15 seconds after a start, then says what to do.
+- **A phone without WebGPU** starts with a model of another device, and sees those first on its Models page.
+- **Trimming.** SpawnDev.RTC brings the desktop's WebRTC along (11 MB that a browser never runs). Since 2.5.21 the package leaves it out of a published web app by itself. The hive's browser tests run
+  against the trimmed app, and fail when a message loses a field.
+
+Steps, each with tests over real connections:
+
+1. **Done:** pair by QR code, link and six digits; use each other's chat models; lend or not; one tab of several; remove and leave.
+2. **Done:** real phones, with the real hub between them and this PC (`HivePhoneTests`, on BrowserStack): a Galaxy S20 with Android 10, whose browser has no WebGPU, chats with a model of the
+   PC; a Galaxy S25 and a Pixel 9 lend their own models as well. The connections were direct.
+3. **Done:** assistants of another device (`AssistantDesk`). The whole answer is made where the assistant lives, with its instructions, notes and tools; only the chat goes there, and text,
+   steps and the question "may it use this?" come back. Off until its user turns it on. One loop (`Turn`) serves this and the device's own chats.
+4. **Done:** a device downloads a model for another one, where its user has allowed that with a switch of its own. "Fastest device" in the choice of models has the hive find the
+   device for each answer: SpawnDev.Hive's planner decides on the device that asks, from how busy and how fast the others say they are. When one goes away during an answer, the next one
+   goes on where it stopped.
+5. **Done:** the hive's models for other programs on the same computer, through the desktop app's Ollama address: `hive/<name>`, each once, however many devices have it. Not for
+   devices that come in with a key: they are not in the hive, and nobody has lent them anything.
+6. A second owner, so that a hive survives the loss of the first. Any owner can invite and remove devices, and make others owners. When the device that began the hive is lost, the owner that removes it takes
+   its place, so nobody who finds it can sign anything any more. What two owners change while they are apart: only one list can count, and the device whose list does not makes its own changes again on top of
+   the other one, so nobody who was removed comes back. Whoever has the first place always signs the list that counts: a new device can check only what comes from there. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
+   SpawnDev.Swarm 0.3.19 and SpawnDev.Hive 0.3.11 or later.
+
+**Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
+run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
+
+## UI
+
+The layout people know from this kind of app, in our own design:
+
+- **Sidebar:** New chat, Assistants, Models, Create (images, video, audio), Train, Library, Hive; then Projects and recent chats; profile and Settings at the bottom. Collapses; a drawer on phones.
+- **Chat:** composer with a `+` menu, permission and tool switches, model and thinking picker, microphone; context meter; collapsible thinking and tool calls; branches, edit, retry.
+- **Models:** Discover / On device, a list and a detail pane, one row per quantization with its fit.
+- **Settings:** General, Appearance, Models and storage, Server and API keys, Assistants and memory, Tools and MCP, Hive, Updates, About (build, versions, "copy build info").
+- **Command palette:** Ctrl+K.
+
+**Themes:** follow the system, dark when the system does not say, or a fixed choice. The theme is set before first paint, so there is no flash. Every colour is a variable with a light
+and a dark value, and contrast is tested in both.
+
+## Clean-room rule
+
+Unsloth's app code is **AGPL-3.0**; BrainSpawn is MIT. SpawnGen's `docs/CLEANROOM.md` rules apply:
+
+- **Allowed:** using the app, its public documentation, changelog and screenshots; specifications; permissively licensed code with its notice kept.
+- **Not allowed:** reading or copying its source, CSS, text, icons, mascot or colours.
+
+This plan was written from public documentation only.
+
+## Hosting
+
+- **brain.spawndev.com on GitHub Pages**, deployed by a workflow as SpawnGen's is. `*.spawndev.com` is a wildcard to the main site today, so `brain` needs one explicit CNAME to
+  `lostbeard.github.io`. An own domain also lets the app live at `/`.
+- Pages refuses files over 100 MB and cannot set headers. SpawnGen's `gzboot.sh` solves the first; the service worker our ML demo uses solves the second (multi-threaded Wasm needs it, WebGPU does not).
+- Models never come from Pages: Hugging Face and models.spawndev.com, as now.
+- If Pages becomes the limit, R2 with a small Worker is the next step; nothing in the app depends on the host.
+- Published trimmed, not AOT: the heavy work runs in WebGPU shaders, and AOT makes the files much larger. With the AI libraries the site has about 25 MB of files.
+
+## Library work
+
+Found by reading the code at today's master. Each goes to the library's owner; BrainSpawn does not work around it.
+
+**SpawnDev.AI (Data)**
+
+| Need | Today |
+|---|---|
+| Ollama: `/api/copy` | Missing. `/api/embed` and `/api/embeddings` come after 1.5.6 (ours). `/api/pull`, `/api/delete` and `/api/ps` come with 1.5.6 (ours). |
+| One tool result that is longer than the context | The decoder cuts the beginning of the prompt, system prompt included. The result should be shortened instead. |
+| OpenAI: `/v1/audio/speech`, `/v1/audio/transcriptions` | In BrainSpawn itself, not in the library. `/v1/responses`, `/v1/completions` and `/v1/embeddings` come after 1.5.6 (ours). |
+| Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
+| MCP client | Missing (server only) |
+| Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
+| `SpawnDev.AI.Hive` as a NuGet package | Agreed: comes with the next version, with the same number as SpawnDev.AI.Server |
+| Assistant and voice library types | In the demo project |
+| Training log and GPU lane | `TrainingLog` and `GpuLane` are in Vertex. Both apps need them, so the general part belongs here. |
+
+**SpawnDev.ILGPU.ML (Tuvok):** Qwen4 (in progress, with Lore); training for the qwen and gemma families; a GGUF writer and adapter merge (none exists); a memory estimate from a GGUF header alone, before download.
+
+**SpawnDev.Hive (Seven):** the phone milestone.
+
+**Photino library:** tray icon and window re-creation. The SpawnJS port sits in `L:\Projects\SpawnDev.SpawnJS.Photino` and is in neither git nor NuGet. It needs a repo before anything can depend on it.
+
+## Milestones
+
+Each ends with something installed or opened by a person, green tests, and screenshots of every page looked at in light, dark, desktop and phone sizes.
+
+| | Delivers | Done when |
+|---|---|---|
+| **M0 Shell** (done 2026-12-23: v0.1.0 updated itself to v0.1.1 from GitHub) | Solution, theme, empty pages, tray, start with Windows, installer, self-update, web deploy, CI | An installed build updates itself from one real GitHub Release to the next with settings kept, and brain.spawndev.com serves the same UI |
+| **M1 Chat and models** | Find, download, manage, chat, settings, the API server | A clean PC goes from Setup.exe to a first answer without a terminal, and the Ollama CLI, an OpenAI client and Claude Code work against it |
+| **M2 Assistants** | Assistants, memory, voices, group chat, MCP client, permissions | An assistant recalls a fact in a new chat after a restart, and one without a tool cannot be talked into using it |
+| **M3 Hive** | Pairing, shared models and assistants, offloading | A real phone chats through the desktop's model, and the desktop uses a model on the phone |
+| **M4 Create** | Images, video, audio, gallery, queue | Each kind runs on the desktop and in Chrome from an empty cache |
+| **M5 Train** | Data, LoRA training, monitor, compare, export; assistants that learn from chosen chats, with the gate | A tuned adapter beats its base model on held-out examples, made entirely in the UI; an assistant's worse adapter is refused |
+| **M6 Further** | Projects with documents, compare view, outside providers, web search, scheduled tasks, code sandbox | Chosen from PARITY.md once M1 to M5 are in use |
+
+The hive comes before Create (TJ, 2026-12-23): it is what nobody else has. It needs SpawnDev.AI.Hive as a package.
+
+## Decisions
+
+| | Decided by TJ, 2026-12-23 |
+|---|---|
+| Names and structure | Left to Worf |
+| `brain.spawndev.com` | CNAME to `lostbeard.github.io`, in place |
+| Signing | Try SignPath Foundation (free for open source). Builds are unsigned until it is granted. |
+| Order | Hive (M3) before Create (M4) |
+
+Taken as the default unless TJ says otherwise: Windows x64 first, with Linux and macOS kept compiling in CI and released later, because the tray and start-up are per-platform work.
+
+## Phones and headsets
+
+No hive member has run on a phone yet, and SpawnGen crashed on TJ's Android 10 phone (cause not known; its web runtime is about 91 MB). So the web app starts small, and its first
+feature is a **device check** (`#/device`): it tries a .NET worker, WebGPU compute, storage and WebRTC, and saves each step before it starts. A step that kills the page is named on
+the next visit. The AI libraries are only added once there are reports from real devices, and then loaded so that a device that cannot take them still gets the app.
+
+Devices to test: the Android 10 phone, a newer phone, a Quest 3, a Lenovo Android tablet.
+BrowserStack adds real Macs (Apple graphics, WebGPU buffers up to 4 GB), run with `BRAINSPAWN_REMOTE=mac`. Measured there on 2026-12-23: two peers in one page do not connect directly,
+and a STUN server does not change that over IPv4 (ours and Google's alike), so hive tests between those Macs run through the hub's TURN relay. The device check calls this unclear, not a failure.
+
+### Where step 8 (3D objects) stands, 2026-12-24
+
+- **It works in the app**, branch `objects`, with SpawnDev.AI `worf/3d` (packages `1.5.6-local.worf31`). In Chrome on a Mac with 16 GB (WebGPU, BrowserStack) an object takes 12 to 13 minutes: rough
+  shape 288 s, surface 270 to 290 s, colouring 160 to 173 s, the rest a few seconds. It has 149,250 triangles and 7 MB. The 11 GB are there after 2 to 16 minutes.
+- **The same seed gives nearly the same object, not the same file** (6,591,640 and 6,584,448 bytes on that Mac). The page says so.
+- What the cut-out leaves of a shadow becomes a plate under the object. SpawnDev.AI clears what is fainter than 26 of 255: the mushroom of the second run stands free.
+- The view in the library is three.js, vendored, with its own light and shadow. It turns with the pointer, the wheel and the arrow keys.
+- **Not checked:** the desktop app with the real model (it needs a chip with more than this PC's 2 GB), and Safari.
+- Open: from words in one step (today: draw a picture first, then make the object from it), other formats than GLB, a preview while it is made.
+
+### Where step 7 (own voices) stands, 2026-12-24
+
+- **It works in the app**, branch `own-voices`, with SpawnDev.AI `worf/own-voice` and `worf/video` together (packages `1.5.6-local.worf29`). In Chrome on a Mac with 16 GB (BrowserStack, one of
+  Kokoro's voices played into its microphone): 7 s of speech were ready after 13 s with loading, all words right. Intel HD 620, OpenCL: 5.6 s of work for each second of sound, and
+  text for 21 s with 1% of the words wrong, at the pitch of the person (115 and 121 Hz; another voice has 197).
+- **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
+  every update for every output. Tuvok has rewritten it, for the version after 5.8.85. **No release with own voices before that version is in, and own-voice-test is green on that chip.**
+- The same day showed why Kokoro lost the driver with long texts: too much work queued without a wait, not one long kernel. When ML waits in time, SpawnDev.AI's short parts for slow chips can go. They cut
+  sentences: "and put the butter" was heard as "input the butter".
+- What a voice may be used for is not checked beyond the consent and the note in each file. Whoever records somebody else has to have them read the sentences.
+- Open: assistants that read aloud with such a voice, Chinese (the model knows it, the parts and the listening are for English), ZipVoice for other programs (`/v1/audio/speech`).
+
+### Where step 6 (video) stands, 2026-12-24
+
+- **It works in the app**, branch `video`, with SpawnDev.AI `worf/video` (packages `1.5.6-local.worf28`, with `data/ai-next` merged in). Made in Chrome on a Mac with 16 GB (WebGPU, BrowserStack), 704x480:
+  49 frames in 90 s with loading and 68 s the second time, byte for byte the same file; 25 frames from a picture in 42 to 46 s. The whole model is there after about 100 s.
+- **A flat drawing stands still.** The same drawing as a JPEG file of low quality moves, and so does the clean one when three sentences describe the movement. LTX-Video has learned from frames of
+  compressed videos. Tuvok builds that step into `LtxPipeline` (a number on `LtxCondition`, done on the chip); the app takes it over with that version and does nothing of its own until then.
+- **Size of the web app**: SpawnDev.Codecs brings 29 MB, 22 of them shaders for all of its codecs. `leave-out.xml` leaves those out, and the library is trimmed: 27 MB with video, 32 MB before it.
+- In the hive a PC makes the video, and the desktop app or the web app that asked for it keeps it.
+- **Not checked:** a real video in the desktop app (this PC's chip has 2 GB; `video-test ltx-video cuda` is for a PC with 12 GB), and how much memory the encoder takes beside the model.
+- Open: a route for other programs (`/v1/videos`), a live preview, sound.
+- Tuvok, for pictures: with ML's next version `Flux2ReferencePrep.PrepareDeviceAsync` and the new `Flux2ReferenceImage.FromPrepared` let AiImageEngine shrink each picture as it arrives. The limit of 4096x4096 for all together then becomes one for each.

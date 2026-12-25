@@ -82,11 +82,12 @@ public class FilesTests(Site site) : IClassFixture<Site>
             Of("letter.odt", Zip(("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", "<office:document-content><text:p>Written with LibreOffice.</text:p></office:document-content>"))),
             Of("talk.pptx", Zip([.. Enumerable.Range(1, 11).Select(i => ($"ppt/slides/slide{i}.xml", $"<p:sld><a:p><a:r><a:t>Slide {i}</a:t></a:r></a:p></p:sld>")), ("ppt/presentation.xml", "<p/>")])),
             Of("lease.pdf", await PdfAsync("<h1>Lease</h1><p>Tür und Tor für Zoë, 90 €.", "<p>猫は二匹まで飼えます。", "<p>Signed in the harbour of Kiel.")),
+            Of("arabic.pdf", Arabic),
             Of("old-japanese.pdf", Japanese), // what its letters are is in a file of its own, which is loaded for it
         ]);
         await Assertions.Expect(page.Locator("#reading-file")).ToHaveCountAsync(0, new() { Timeout = 60_000 });
         Assert.Equal([], await page.Locator(".unread").AllInnerTextsAsync());
-        await Assertions.Expect(Chips(page)).ToHaveTextAsync(["notes.md", "old.txt", "wide.csv", "letter.docx", "letter.odt", "talk.pptx", "lease.pdf", "old-japanese.pdf"]);
+        await Assertions.Expect(Chips(page)).ToHaveTextAsync(["notes.md", "old.txt", "wide.csv", "letter.docx", "letter.odt", "talk.pptx", "lease.pdf", "arabic.pdf", "old-japanese.pdf"]);
         await Assertions.Expect(page.Locator("[data-file='talk.pptx'] .note")).ToHaveTextAsync("11 pages");
         await Assertions.Expect(page.Locator("[data-file='lease.pdf'] .note")).ToHaveTextAsync("3 pages");
         await app.ShotAsync("files-many");
@@ -101,8 +102,36 @@ public class FilesTests(Site site) : IClassFixture<Site>
         Assert.Equal(["Written with LibreOffice."], kept["letter.odt"]);
         Assert.Equal(Enumerable.Range(1, 11).Select(i => $"Slide {i}"), kept["talk.pptx"]);
         Assert.Equal(["Lease\nTür und Tor für Zoë, 90 €.", "猫は二匹まで飼えます。", "Signed in the harbour of Kiel."], kept["lease.pdf"].Select(p => p.Replace("\n\n", "\n")));
+        Assert.Equal(["\u0627\u0644\u0639\u0631\u0628\u064A\u0629 find"], kept["arabic.pdf"]); // plain letters, as people ask with them
         Assert.Equal(["猫です"], kept["old-japanese.pdf"]);
         app.AssertClean();
+    }
+
+    /// <summary>Its font says of each letter which form it has in the word, as Arabic files do.</summary>
+    static string Arabic
+    {
+        get
+        {
+            var table = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange "
+                + "9 beginbfchar <01> <FE8D> <02> <FEDF> <03> <FECC> <04> <FEAE> <05> <FE91> <06> <FEF4> <07> <FE94> <08> <FB01> <09> <0020> endbfchar endcmap end end";
+            const string Shown = "BT /F1 12 Tf 50 100 Td <01020304050607> Tj ET BT /F1 12 Tf 250 100 Td <08> Tj /F2 12 Tf (nd) Tj ET";
+            return $"""
+                %PDF-1.4
+                1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+                2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+                3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 7 0 R>>>>>> endobj
+                4 0 obj <</Length {Shown.Length}>> stream
+                {Shown}
+                endstream endobj
+                5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica/FirstChar 1/LastChar 9/Widths[600 600 600 600 600 600 600 600 300]/ToUnicode 6 0 R>> endobj
+                6 0 obj <</Length {table.Length}>> stream
+                {table}
+                endstream endobj
+                7 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj
+                trailer <</Root 1 0 R/Size 8>>
+                %%EOF
+                """;
+        }
     }
 
     /// <summary>In Shift-JIS, as older Japanese programs wrote them, without a table of what the letters are.</summary>

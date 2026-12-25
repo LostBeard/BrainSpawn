@@ -203,8 +203,9 @@ The user adds a file with the paper clip or drops it on the page, and asks about
 - The text of a file is kept in the browser's storage beside the chats, a file each, up to 3 million characters. It goes when it is taken out, and with its chat.
 - An answer that rests on a file is mostly longer than what an assistant learns from (1,024 tokens to begin with), and is left out of a lesson then, as any other long example.
 
-Measured on this plan itself (78 passages, asked in other words than it uses): the passage with the answer is among those for 14 of 16 questions at 4,096 tokens. It misses "How does the app update
-itself?", because the text says Velopack and Setup there. An embedding model would find that; it is a second model in a memory that is small already, so it waits until somebody misses it.
+Measured on this plan as it was on 2026-12-25 (`tests/texts/plan.md`, 78 passages, asked in other words than it uses): the passage with the answer is among those for 14 of 16 questions at 4,096 tokens. It misses "How does the app update
+itself?", because the text says Velopack and Setup there. An embedding model would find that; it is a second model in a memory that is small already, so it waits until somebody misses it. Qwen3 0.6B then
+answers 4 of 6 such questions right, and none of them without the file, in 8 to 20 s each on a GeForce 940MX. The two others are its own mistakes or missing passages, and what it read is there to check.
 
 Open: pictures in chats, scanned pages, tables of Excel files, and a folder that several chats share (M6).
 

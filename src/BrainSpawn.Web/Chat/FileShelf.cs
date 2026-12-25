@@ -10,12 +10,14 @@ public sealed class FileShelf
     readonly HashSet<string> _unsaved = [];
 
     /// <summary>Takes it in without saving it: a chat that nothing is written in leaves nothing behind.</summary>
-    public AddedFile Add(TextFile file)
+    public async Task<AddedFile> AddAsync(TextFile file)
     {
-        _open[file.Id] = (file, new(file.Pages));
+        _open[file.Id] = (file, await Passages.OfAsync(file.Pages, PauseAsync));
         _unsaved.Add(file.Id);
         return new(file.Id, file.Name, file.Pages.Count, file.Cut);
     }
+
+    static Task PauseAsync() => Task.Delay(1);
 
     public async Task SaveAsync(IEnumerable<AddedFile> files)
     {
@@ -37,7 +39,7 @@ public sealed class FileShelf
                 try { saved = await _files.ReadAsync(file.Id); }
                 catch (System.Text.Json.JsonException) { saved = null; }
                 if (saved is null) throw new IOException($"{file.Name} is not on this device any more. Take it out of this chat, and add it again.");
-                _open[file.Id] = open = (saved, new(saved.Pages));
+                _open[file.Id] = open = (saved, await Passages.OfAsync(saved.Pages, PauseAsync));
             }
             all.Add(open);
         }

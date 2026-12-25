@@ -17,7 +17,7 @@ public sealed partial class OfficeText
     readonly StringBuilder _text = new();
     string _rest = ""; // of the last piece: a mark that goes on in the next one
     bool _taking, _open; // in a mark for text; an OpenDocument file, where the text stands in the paragraph itself
-    int _depth, _hidden; // tables around it; in something that is no text of the file
+    int _paragraphs, _depth, _hidden; // around it: paragraphs of an OpenDocument file, as a footnote stands in one; tables and footnotes; something that is no text of the file
 
     /// <summary>How much text there is until now, in characters.</summary>
     public int Length => _done + _text.Length;
@@ -34,7 +34,7 @@ public sealed partial class OfficeText
     /// <summary>The pages. A slide is one. Word notes where its pages ended when it saved the file last; other programs do not, and then all of it is one.</summary>
     public List<string> End()
     {
-        Page();
+        if (_pages.Count == 0 || _text.Length > 0) Page();
         return _pages;
     }
 
@@ -68,7 +68,8 @@ public sealed partial class OfficeText
                 case "w:t" or "a:t": _taking = !closes && !empty; break;
                 case "office:document-content": _open = true; break;
                 case "text:p" or "text:h" when _open:
-                    _taking = !closes && !empty;
+                    _paragraphs = Math.Max(0, _paragraphs + (closes ? -1 : empty ? 0 : 1));
+                    _taking = _paragraphs > 0;
                     if (closes) Paragraph();
                     break;
                 case "w:p" or "a:p" when closes: Paragraph(); break;
@@ -77,8 +78,14 @@ public sealed partial class OfficeText
                 case "w:tr" or "a:tr" or "table:table-row" when closes: Line(); break;
                 case "w:tab" or "text:tab" or "text:s": if (_taking || !_open && !mark.Contains("w:val", StringComparison.Ordinal)) _text.Append(name is "text:s" ? ' ' : '\t'); break; // with a value it says where tabs are
                 case "w:br" or "w:cr" or "a:br" or "text:line-break": Line(); break;
-                case "w:lastRenderedPageBreak": Page(); break;
-                case "office:annotation" or "text:tracked-changes" or "mc:Fallback": _hidden = Math.Max(0, _hidden + (closes ? -1 : empty ? 0 : 1)); break; // notes of others, what was deleted, and the same once more for old programs
+                case "w:lastRenderedPageBreak" or "text:soft-page-break": Page(); break;
+                case "draw:page" when closes: Page(); break;
+                case "text:note-body" when !empty:
+                    _depth = Math.Max(0, _depth + (closes ? -1 : 1));
+                    if (closes) while (_text.Length > 0 && _text[^1] == ' ') _text.Length--;
+                    _text.Append(closes ? ")" : " (");
+                    break;
+                case "office:annotation" or "text:tracked-changes" or "text:note-citation" or "presentation:notes" or "mc:Fallback": _hidden = Math.Max(0, _hidden + (closes ? -1 : empty ? 0 : 1)); break; // remarks, what was deleted, the number of a footnote, and the same once more for old programs
             }
 
             int After(string what) => xml.IndexOf(what, next, StringComparison.Ordinal) is >= 0 and var found ? found + what.Length : -1;

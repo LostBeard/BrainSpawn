@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -31,48 +32,70 @@ public sealed partial class Passages
 
     readonly Dictionary<string, List<(int Place, int Times)>> _with = []; // the passages that have a word
     readonly List<int> _lengths = [];
-    readonly double _usual;
+    readonly List<Passage> _all = [];
+    double _usual = 1;
+
+    Passages() { }
 
     public Passages(IReadOnlyList<string> pages)
     {
-        All = Of(pages);
-        foreach (var passage in All)
+        foreach (var _ in Take(pages)) { }
+    }
+
+    /// <summary>The same, with pauses: in a browser nothing else happens meanwhile, and a thousand pages take seconds.</summary>
+    /// <param name="pause">Called every now and then. The page can draw and listen in it.</param>
+    public static async Task<Passages> OfAsync(IReadOnlyList<string> pages, Func<Task> pause)
+    {
+        const int Longest = 25; // ms: one picture of the page may be left out for it
+        var (made, since) = (new Passages(), Environment.TickCount64);
+        foreach (var _ in made.Take(pages))
         {
+            if (Environment.TickCount64 - since < Longest) continue;
+            await pause();
+            since = Environment.TickCount64;
+        }
+        return made;
+    }
+
+    /// <summary>Takes in one passage after the other.</summary>
+    IEnumerable<Passage> Take(IReadOnlyList<string> pages)
+    {
+        foreach (var passage in Of(pages))
+        {
+            _all.Add(passage);
+            Tokens += Size(passage);
             var terms = Terms(passage.Text);
             foreach (var (term, times) in terms) (_with.TryGetValue(term, out var with) ? with : _with[term] = []).Add((passage.Place, times));
             _lengths.Add(terms.Values.Sum());
+            yield return passage;
         }
-        _usual = Math.Max(1, _lengths.Count > 0 ? _lengths.Average() : 1);
-        Tokens = All.Sum(Size);
+        if (_lengths.Count > 0) _usual = Math.Max(1, _lengths.Average());
     }
 
-    public IReadOnlyList<Passage> All { get; }
+    public IReadOnlyList<Passage> All => _all;
 
     /// <summary>Of all of it, roughly.</summary>
-    public int Tokens { get; }
+    public int Tokens { get; private set; }
 
     static int Size(Passage passage) => Gist.Tokens(passage.Text) + 4; // with its page
 
-    static List<Passage> Of(IReadOnlyList<string> pages)
+    static IEnumerable<Passage> Of(IReadOnlyList<string> pages)
     {
-        var all = new List<Passage>();
+        var place = 0;
         for (var p = 0; p < pages.Count; p++)
         {
             var text = new StringBuilder();
-            void End()
+            foreach (var block in Blocks(pages[p]).Append(null)) // null: the page ends
             {
-                if (text.Length > 0) all.Add(new(pages.Count > 1 ? p + 1 : 0, all.Count, text.ToString()));
-                text.Clear();
-            }
-            foreach (var block in Blocks(pages[p]))
-            {
-                if (text.Length > 0 && text.Length + block.Length > Usual) End();
+                if (text.Length > 0 && (block is null || text.Length + block.Length > Usual))
+                {
+                    yield return new(pages.Count > 1 ? p + 1 : 0, place++, text.ToString());
+                    text.Clear();
+                }
                 if (text.Length > 0) text.Append('\n');
                 text.Append(block);
             }
-            End();
         }
-        return all;
     }
 
     /// <summary>The lines of a page. One that is too long is taken apart where a sentence ends, or else between two words.</summary>
@@ -143,19 +166,25 @@ public sealed partial class Passages
         const int Enough = 5;
         var terms = new Dictionary<string, int>();
         void Add(string term) => terms[term] = terms.GetValueOrDefault(term) + 1;
-        foreach (Match match in Word().Matches(text))
+        for (var i = 0; i < text.Length;)
         {
-            var word = match.Value.ToLowerInvariant();
-            if (word[0] >= '\u2E80')
+            if (!InWord(text[i])) { i++; continue; }
+            var (start, dense) = (i, IsDense(text[i]));
+            while (i < text.Length && InWord(text[i]) && IsDense(text[i]) == dense) i++;
+            var word = text[start..i].ToLowerInvariant();
+            if (dense)
             {
                 if (word.Length == 1) Add(word);
-                for (var i = 0; i + 1 < word.Length; i++) Add(word.Substring(i, 2));
+                for (var two = 0; two + 1 < word.Length; two++) Add(word.Substring(two, 2));
                 continue;
             }
             Add(word);
             if (word.Length > Enough) Add(Beginning + word[..Enough]);
         }
         return terms;
+
+        static bool InWord(char c) => char.IsLetterOrDigit(c) || c >= '\u0300' && char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark; // the accents, and the vowels of Hindi
+        static bool IsDense(char c) => c is >= '\u2E80' and <= '\u9FFF' or >= '\uF900' and <= '\uFAFF';
     }
 
     /// <summary>What a model is told before the question.</summary>
@@ -180,9 +209,6 @@ public sealed partial class Passages
     /// <summary>The end of a sentence. Not after a digit, as in "on the 12. of May".</summary>
     [GeneratedRegex(@"(?<=[^\d\s])[.!?\u2026][""'\u201D\u00BB)]*\s+|[\u3002\uFF01\uFF1F]")]
     private static partial Regex Sentence();
-
-    [GeneratedRegex(@"[\u2E80-\u9FFF\uF900-\uFAFF]+|[\p{L}\p{M}\p{N}-[\u2E80-\u9FFF\uF900-\uFAFF]]+")]
-    private static partial Regex Word();
 }
 
 /// <summary>A piece of a line, as pdf.js gives it.</summary>
@@ -242,10 +268,15 @@ public sealed record FileRead(string File, string Name, string Text, List<int>? 
     }
 }
 
-public static class PdfText
+public static partial class PdfText
 {
+    /// <summary>Letters in the form they have at one place of a word, as in Arabic, or two in one, as in "fi". Nobody asks with those.</summary>
+    [GeneratedRegex(@"[\uFB00-\uFDFF\uFE70-\uFEFC]+")]
+    private static partial Regex Forms();
+
     /// <summary>The text of a page. A PDF file knows no paragraphs, only lines. A word that was divided at the end of a line is put together again.</summary>
-    public static string Page(IEnumerable<PdfPiece> pieces)
+    /// <param name="plain">Brings such forms back to plain letters, all of a page at once. .NET itself cannot in a browser: there it runs without its language tables, and gives them back as they are.</param>
+    public static string Page(IEnumerable<PdfPiece> pieces, Func<string, string> plain)
     {
         var (text, divided) = (new StringBuilder(), false);
         foreach (var piece in pieces)
@@ -261,6 +292,10 @@ public static class PdfText
             divided = text.Length > 1 && text[^1] is '-' or '\u2010' && char.IsLetter(text[^2]);
             text.Append('\n');
         }
-        return text.ToString().Trim();
+        var (page, at) = (text.ToString().Trim(), 0);
+        var forms = Forms().Matches(page);
+        if (forms.Count == 0) return page;
+        var letters = plain(string.Join('\n', forms.Select(m => m.Value))).Split('\n');
+        return Forms().Replace(page, _ => letters[at++]);
     }
 }

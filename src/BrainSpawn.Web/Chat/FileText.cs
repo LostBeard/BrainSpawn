@@ -174,7 +174,7 @@ public static class FileText
                     using var page = await pdf.CallAsync<int, SpawnJSObjectReference>("getPage", i);
                     using var content = await page.CallAsync<SpawnJSObjectReference>("getTextContent");
                     using var items = content.Get<SpawnJSObjectReference>("items");
-                    var text = PdfText.Page(JsonSerializer.Deserialize(js.Call<SpawnJSObjectReference, string[], string>("JSON.stringify", items, ["str", "hasEOL"]), ChatJson.Default.ListPdfPiece) ?? []);
+                    var text = PdfText.Page(JsonSerializer.Deserialize(js.Call<SpawnJSObjectReference, string[], string>("JSON.stringify", items, ["str", "hasEOL"]), ChatJson.Default.ListPdfPiece) ?? [], letters => js.Call<string, string, string>("String.prototype.normalize.call", letters, "NFKC"));
                     page.CallVoid("cleanup");
                     if (letters + text.Length > TextFile.Longest) return (pages, true);
                     letters += text.Length;

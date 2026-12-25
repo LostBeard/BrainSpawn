@@ -180,8 +180,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <param name="chat">The <see cref="Id"/> of the chat that was open when the user added it. Reading a long one takes a while.</param>
     public async Task AddAsync(TextFile file, string chat)
     {
-        if (chat != Id) return;
-        _chat.Files.Add(shelf.Add(file));
+        var added = await shelf.AddAsync(file);
+        if (chat != Id) { await shelf.DeleteAsync(added); return; }
+        _chat.Files.Add(added);
         Changed?.Invoke();
         if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
     }
