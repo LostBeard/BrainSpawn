@@ -156,6 +156,7 @@ label.switch { cursor: pointer; }
 .chat.empty { justify-content: center; }
 .chat.empty .transcript { flex: none; }
 .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.welcome h1 { max-width: 100%; overflow-wrap: anywhere; }
 .message.user { display: flex; flex-direction: column; align-items: flex-end; }
 .transcript > .message.user { margin-bottom: 0; }
 .message.user .under { min-height: 36px; margin: 0; }

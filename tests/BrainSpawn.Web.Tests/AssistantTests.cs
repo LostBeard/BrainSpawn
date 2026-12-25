@@ -236,6 +236,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await page.Locator("#palette [role=option]").ClickAsync();
         await Assertions.Expect(page.Locator(".welcome h1")).ToHaveTextAsync("Donaudampfschifffahrtsgesellschaftskapit");
         await app.ShotAsync("assistant-chat-phone");
+        Assert.True(await page.EvaluateAsync<bool>("() => { const name = document.querySelector('.welcome h1').getBoundingClientRect(); return name.left >= 0 && name.right <= innerWidth; }"), "The name is wider than the phone.");
         await FitsAsync();
         app.AssertClean();
     }
