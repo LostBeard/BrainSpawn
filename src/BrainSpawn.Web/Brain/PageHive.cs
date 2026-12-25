@@ -29,7 +29,7 @@ public sealed class PageHive : IHive
         var lender = new PageLender(engine, worker, device);
         var desk = new AssistantDesk(assistants, book, tools, lender, Log);
         _tabs = new("brainspawn-hive", js);
-        _home = new(new BrowserWASMCrypto(js), new StoredHive(store), lender, desk, "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), Log, store.Get(HubKey));
+        _home = new(new BrowserWASMCrypto(js), new StoredHive(store), lender, desk, "brainspawn-device", BrowserName.Of(js.Get<string?>("navigator.userAgent") ?? ""), Log, store.Get(HubKey), new PageWire());
         if (!js.IsWindow) return;
         _home.Changed += () => Changed?.Invoke();
         engine.ModelsChanged += _home.OfferChanged;

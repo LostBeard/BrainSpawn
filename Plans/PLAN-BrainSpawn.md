@@ -222,8 +222,9 @@ Steps:
    - `POST /hive/make` takes the `Creation` and answers with lines: how far it is, and at the end what it has become. Pictures to change are announced in the request, with their sizes, and refused if they are
      too many or too large before one is sent.
    - The files go beside that, as messages of their own on the session's bulk channel, in pieces, each with the id of its file. A sound is written while it is still being spoken. A piece that nobody expects is dropped.
-   - In a browser no piece may pass through .NET. SpawnDev.Swarm gets calls for that in 0.3.18 (`SendAsync(Uint8Array)`, `RegisterInJS`; agreed with Seven), so the hive's code never looks into a piece, and the
-     desktop side comes first.
+   - In a browser no piece passes through .NET: the hive's code never looks into one, and hands it to `IPieceWire`. The web app's (`PageWire`) uses `SendAsync(Uint8Array)` and `RegisterInJS` of SpawnDev.Swarm 0.3.18.
+     A test plays the phone in a browser, has a PC make a picture, a video that begins with it and ten minutes of sound, and compares every byte. 30 MB in one piece leave .NET's memory in the page as it was; through .NET it grew by 108 MB.
+   - Not checked: a browser that makes things for others. It needs one with WebGPU.
 6. **Video**.
    - The model: LTX-Video 2B 0.9.8 distilled (`LtxPipeline` in ML; 10.0 GB in the 8-bit files: transformer 2.2, text encoder 5.4, decoder 1.1, encoder for pictures 1.4). Its stages
      come one after the other, so its peak is about 4.5 GB at 704x480 and 97 frames, measured by ML on CUDA. Its licence (LTXV Open Weights License 0.X) asks companies above 10 million dollars
@@ -348,7 +349,7 @@ Steps, each with tests over real connections:
    devices that come in with a key: they are not in the hive, and nobody has lent them anything.
 6. A second owner, so that a hive survives the loss of the first. Any owner can invite and remove devices, and make others owners. When the device that began the hive is lost, the owner that removes it takes
    its place, so nobody who finds it can sign anything any more. What two owners change while they are apart: only one list can count, and the device whose list does not makes its own changes again on top of
-   the other one, so nobody who was removed comes back. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
+   the other one, so nobody who was removed comes back. Whoever has the first place always signs the list that counts: a new device can check only what comes from there. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
    SpawnDev.Swarm 0.3.18 and SpawnDev.Hive 0.3.11 or later.
 
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
@@ -475,7 +476,7 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
 - **A flat drawing stands still.** The same drawing as a JPEG file of low quality moves, and so does the clean one when three sentences describe the movement. LTX-Video has learned from frames of
   compressed videos. Tuvok builds that step into `LtxPipeline` (a number on `LtxCondition`, done on the chip); the app takes it over with that version and does nothing of its own until then.
 - **Size of the web app**: SpawnDev.Codecs brings 29 MB, 22 of them shaders for all of its codecs. `leave-out.xml` leaves those out, and the library is trimmed: 27 MB with video, 32 MB before it.
-- In the hive a PC makes the video and the other desktop app keeps it. The web app's side waits for SpawnDev.Swarm 0.3.18, as for pictures.
+- In the hive a PC makes the video, and the desktop app or the web app that asked for it keeps it.
 - **Not checked:** a real video in the desktop app (this PC's chip has 2 GB; `video-test ltx-video cuda` is for a PC with 12 GB), and how much memory the encoder takes beside the model.
 - Open: a route for other programs (`/v1/videos`), a live preview, sound.
 - Tuvok, for pictures: with ML's next version `Flux2ReferencePrep.PrepareDeviceAsync` and the new `Flux2ReferenceImage.FromPrepared` let AiImageEngine shrink each picture as it arrives. The limit of 4096x4096 for all together then becomes one for each.
