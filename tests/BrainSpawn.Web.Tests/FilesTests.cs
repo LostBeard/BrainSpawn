@@ -53,7 +53,8 @@ public class FilesTests(Site site) : IClassFixture<Site>
         var all = await page.EvaluateAsync<string[]>("""
             async () => {
                 const texts = [], folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('documents', { create: true });
-                for await (const file of folder.values()) texts.push(await (await file.getFile()).text());
+                for await (const file of folder.values())
+                    try { texts.push(await (await file.getFile()).text()); } catch (e) { if (e.name !== 'NotFoundError') throw e; } // deleted since
                 return texts;
             }
             """);
@@ -107,14 +108,14 @@ public class FilesTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
-    /// <summary>Its font says of each letter which form it has in the word, as Arabic files do.</summary>
+    /// <summary>Its font says of each letter which form it has in the word, as Arabic files do. They are drawn from the left as one sees them, so the last letter comes first.</summary>
     static string Arabic
     {
         get
         {
             var table = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange "
                 + "9 beginbfchar <01> <FE8D> <02> <FEDF> <03> <FECC> <04> <FEAE> <05> <FE91> <06> <FEF4> <07> <FE94> <08> <FB01> <09> <0020> endbfchar endcmap end end";
-            const string Shown = "BT /F1 12 Tf 50 100 Td <01020304050607> Tj ET BT /F1 12 Tf 250 100 Td <08> Tj /F2 12 Tf (nd) Tj ET";
+            const string Shown = "BT /F1 12 Tf 50 100 Td <07060504030201> Tj ET BT /F1 12 Tf 250 100 Td <08> Tj /F2 12 Tf (nd) Tj ET";
             return $"""
                 %PDF-1.4
                 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj

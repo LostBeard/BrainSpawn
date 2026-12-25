@@ -93,6 +93,9 @@ public sealed partial class HiveTests
             return state;
         }
 
+        /// <summary>Not being in it is not enough: so is every device that has only just started, and has not read yet what it belongs to.</summary>
+        public Task<HiveState> UntilRemovedAsync() => UntilAsync(s => s is { In: false, Said: "This device was removed from the hive." }, "its removal");
+
         public HiveDevice? Sees(Device other) => Hive.State.Devices.Find(d => d.Name == other.Name);
 
         /// <summary>The words of the answer.</summary>
@@ -495,7 +498,7 @@ public sealed partial class HiveTests
         await Assert.ThrowsAsync<IOException>(() => tablet.Hive.InviteAsync());
 
         await pc.Hive.RemoveAsync(pc.Sees(tablet)!.Id);
-        var gone = await tablet.UntilAsync(s => !s.In, "its removal");
+        var gone = await tablet.UntilRemovedAsync();
         Assert.Equal(("This device was removed from the hive.", true), (gone.Said, gone.Wrong));
         await laptop.UntilAsync(s => s.Devices.Count == 2, "the shorter list");
         await tablet.StopAsync();
@@ -540,7 +543,7 @@ public sealed partial class HiveTests
         await laptop.UntilAsync(_ => laptop.Sees(phone) is { Here: true } && laptop.Sees(tablet) is { Here: true }, "the others after a restart");
 
         pc.Start(); // found by somebody else
-        await pc.UntilAsync(s => !s.In, "its removal");
+        await pc.UntilRemovedAsync();
         foreach (var device in new[] { laptop, tablet, phone }) Assert.Null(device.Sees(pc));
     }
 
@@ -560,7 +563,7 @@ public sealed partial class HiveTests
         await laptop.UntilAsync(s => s.Owner, "being an owner");
         await pc.StopAsync();
         await laptop.Hive.RemoveAsync(laptop.Sees(phone)!.Id);
-        await phone.UntilAsync(s => !s.In, "its removal");
+        await phone.UntilRemovedAsync();
         tablet.Start();
         await tablet.UntilAsync(_ => tablet.Sees(phone) is null && tablet.Sees(laptop) is { Here: true, Owner: true }, "what the laptop has changed");
     }
@@ -613,7 +616,7 @@ public sealed partial class HiveTests
         foreach (var device in new[] { tablet, phone })
         {
             device.Start();
-            await device.UntilAsync(s => !s.In, "its removal");
+            await device.UntilRemovedAsync();
         }
     }
 
@@ -697,7 +700,7 @@ public sealed partial class HiveTests
         await tablet.UntilAsync(s => s.Devices.Count == 5, "two new ones");
         pc.Start();
         phone.Start();
-        foreach (var device in new[] { pc, phone }) await device.UntilAsync(s => !s.In, "its removal");
+        foreach (var device in new[] { pc, phone }) await device.UntilRemovedAsync();
     }
 
     [Fact]

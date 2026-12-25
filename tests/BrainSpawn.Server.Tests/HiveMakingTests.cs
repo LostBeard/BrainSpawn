@@ -36,7 +36,8 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         /// <summary>One is being saved just now.</summary>
         public bool Busy { get; private set; }
         public int Written => Volatile.Read(ref _written);
-        public Task<HiveRecord?> ReadAsync() => Task.FromResult(_record);
+        public int Read { get; private set; }
+        public Task<HiveRecord?> ReadAsync() { Read++; return Task.FromResult(_record); }
 
         public async Task WriteAsync(HiveRecord? record)
         {
@@ -68,6 +69,21 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await phone.Hive.StartAsync(); // in again, it saves as before
         await pc.Hive.LendAsync(!pc.Hive.State.Lends);
         for (var until = Pulse.Ran + (long)Long.TotalMilliseconds; phone.Kept.Written == written; await Task.Delay(10)) Assert.True(Pulse.Ran < until, "Nothing was saved after the start.\n" + Logs(phone));
+    }
+
+    /// <summary>It is started beside everything else, and the app may be closed again before that has its turn. It would stay in the hive then, with nobody left to stop it.</summary>
+    [Fact]
+    public async Task A_device_that_was_closed_does_not_go_in_any_more()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var phone = new Device("The phone", hub, lender: new TestLender((_, _, _, _, _) => throw new NotSupportedException()));
+        await LetInAsync(pc, phone);
+        var read = phone.Kept.Read;
+        await phone.Hive.DisposeAsync();
+        await phone.Hive.StartAsync();
+        Assert.Equal(read, phone.Kept.Read);
+        lock (phone.Log) Assert.Single(phone.Log, l => l.Contains("hive: in, "));
     }
 
     static Workshop WorkshopOf(Device device) => new(device.Models.Brain, Path.Combine(device.Data.Path, "library"), line => { lock (device.Log) device.Log.Add(line); }) { Elsewhere = device.Hive.MakerOn };

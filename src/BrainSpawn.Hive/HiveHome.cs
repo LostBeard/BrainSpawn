@@ -6,6 +6,7 @@ using SpawnDev.AI.Server;
 using SpawnDev.Hive.Membership;
 using SpawnDev.RTC;
 using SpawnDev.SpawnJS.Cryptography;
+using SpawnDev.Swarm.Handshake;
 using SpawnDev.Swarm.Identity;
 using SpawnDev.Swarm.Pairing;
 using SpawnDev.Swarm.Registry;
@@ -54,6 +55,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     HiveRecord? _record;
     HiveMember? _member;
     volatile bool _saves; // since it went in, and until it stops
+    volatile bool _over; // closed for good
     CancellationTokenSource? _inviting, _joining;
     TaskCompletionSource<bool>? _same;
     HiveInvite? _invite;
@@ -124,7 +126,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await _turn.WaitAsync();
         try
         {
-            if (_member is not null) return;
+            if (_member is not null || _over) return;
             var record = await records.ReadAsync();
             if (record is not null) await KeyAsync(); // to know which of the devices this one is
             Quietly(() => _record = record);
@@ -231,7 +233,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             member.RemovedFromHive += () => _ = RemovedAsync(member);
             member.RegistryForked += fork => _ = LostAsync(member, fork);
             member.RotationConflicted += _ => { log("hive: two devices have taken the place of the one that began it. The user has to choose"); Change(); };
-            member.HandshakeFailed += result => log($"hive: a device was turned away ({result.Failure}: {result.Detail})");
+            member.HandshakeFailed += result => log($"hive: {(result.Failure == HandshakeFailure.Timeout ? "no connection came about" : "a device was turned away")} ({result.Failure}: {result.Detail})");
             member.KeepRegistryFailed += ex => log($"hive: the list of devices could not be saved: {ex.Message}");
         }
     }
@@ -808,5 +810,9 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         }
     }
 
-    public async ValueTask DisposeAsync() => await StopAsync();
+    public async ValueTask DisposeAsync()
+    {
+        _over = true; // a start that waits for its turn does nothing any more
+        await StopAsync();
+    }
 }
