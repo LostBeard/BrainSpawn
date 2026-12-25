@@ -53,7 +53,8 @@ public sealed partial class HiveTests
         await ShotAsync("hive-claims-narrow");
 
         await page.Locator("[aria-label='Choose The mini']").ClickAsync();
-        await Expect("#hive-said").ToHaveTextAsync("The mini has the first place in the hive now.");
+        await Task.Delay(1000); // the list of before is back, with the PC on it, and the laptop removes it again: that must not hide the answer to what the user has just done
+        await Expect("#hive-said").ToHaveTextAsync("The mini has the first place in the hive now. What was changed here before was done again: The PC was removed.");
         await Expect("#claims").ToHaveCountAsync(0);
         await mini.Hive.SettleAsync(claims.Single(c => !c.Me).Id);
         await Assertions.Expect(page.Locator("#devices [data-device='The mini']")).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 40_000 });
