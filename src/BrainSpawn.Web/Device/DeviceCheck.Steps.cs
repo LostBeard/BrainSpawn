@@ -142,7 +142,7 @@ public sealed partial class DeviceCheck
         using var storage = navigator.Storage;
         var estimate = await storage.Estimate();
         var space = $"Room for {Size(estimate.Quota - estimate.Usage)}, protected from clean-up: {YesNo(await storage.Persisted())}";
-        using var folder = await storage.GetDirectory();
+        using var folder = await Chat.SiteFiles.RootAsync();
         try
         {
             using var file = await folder.GetFileHandle(name, true);

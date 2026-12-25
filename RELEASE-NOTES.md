@@ -43,6 +43,7 @@ More models, on more devices.
 - **Choose the chip** that runs the models, in the settings of the desktop app: useful on a computer with two graphics chips.
 - **A question without an answer** says why, and can be asked again.
 - **A model that is already here** is used without asking about a download, also after you chose another models folder.
+- **Older Safari and private windows**: chats, assistants, notes and tool servers are now kept there, too, in a private window until you close it. Models still need a newer Safari or a normal window, and BrainSpawn says so before it downloads one.
 - **Two tabs at once**: the list of chats no longer stays empty when another tab saves a chat at that moment.
 
 Llama and Qwen (2, 2.5 and 3) run on the fast engine. Other kinds are marked: they may be slow, or not work. Models that need a Hugging Face account cannot be downloaded yet.

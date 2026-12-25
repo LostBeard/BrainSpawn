@@ -61,8 +61,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return states;
     }
 
+    /// <exception cref="Chat.NoFilesException">No model has any room here.</exception>
     public async Task<Shortage?> ShortageAsync(ModelInfo model)
     {
+        using (await Chat.SiteFiles.RootAsync()) { }
         var here = Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key));
         return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }

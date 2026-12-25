@@ -31,9 +31,7 @@ public sealed class BrowserWorkshop : IWorkshop
 
     static async Task<FileSystemDirectoryHandle> FolderAsync()
     {
-        using var navigator = new Navigator();
-        using var storage = navigator.Storage;
-        using var root = await storage.GetDirectory();
+        using var root = await SiteFiles.RootAsync();
         return await root.GetDirectoryHandle(Files, true);
     }
 
@@ -43,7 +41,12 @@ public sealed class BrowserWorkshop : IWorkshop
         if (_made is null || !_queue.Busy) // while something is made this is asked twice a second
         {
             var made = (await _about.ListAsync()).Select(Creation.Checked).OfType<Creation>().Where(c => c.FileName is not null).OrderByDescending(c => c.At).ToList();
-            if (!_tidy) { _tidy = true; await TidyAsync(made); }
+            if (!_tidy)
+            {
+                _tidy = true;
+                try { await TidyAsync(made); }
+                catch (IOException ex) { Console.WriteLine("[made] " + ex.Message); } // nothing can be made here, and nothing is there
+            }
             _made = made;
         }
         return new(making, [.. _made.Where(c => !making.Exists(m => m.What.Id == c.Id))]);

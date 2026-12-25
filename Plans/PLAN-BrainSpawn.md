@@ -160,6 +160,11 @@ Memory is visible: a page lists what an assistant remembers and where it learned
 **Storage** is one format everywhere, over `SpawnDev.AsyncFileSystem` (OPFS in the browser, a folder on the desktop): JSON records and append-only chat logs. The same files
 are the export format, so moving an assistant between devices is a copy.
 
+**Browsers without files** (`Texts`, 2026-12-25): Safari before version 26 lets a page read its files but not write them (seen on a real Safari 18.4; 26.4 and iOS 26 can), and private windows of Safari
+and Firefox have none. There the same JSON texts go into a table of the browser's database (IndexedDB). What was chosen once is remembered: after an update of Safari the texts stay where they are, and a
+browser that fails to open its files once says so instead of showing an empty list. Models, pictures and sounds need files, so there the app says before a download that there is no room for them.
+Open: moving the texts into files after such an update.
+
 ### Long chats
 
 A model reads only so much at once: 4,096 tokens in a browser, and what fits beside it into the memory of a chip on the desktop. The engine leaves out the oldest messages of a chat that is

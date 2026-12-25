@@ -1,0 +1,80 @@
+using Microsoft.Playwright;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>Browsers that give the site no files: Safari before version 26, which lets a page only read them, and private windows of Safari and Firefox. Chats and assistants stay all the same.</summary>
+public class StorageTests(Site site) : IClassFixture<Site>
+{
+    const string OldSafari = "delete FileSystemFileHandle.prototype.createWritable;";
+    const string NoFiles = "StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('Security error', 'SecurityError'));";
+
+    static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);
+
+    static async Task AddAsync(IPage page, string name)
+    {
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync(name);
+        await page.Locator("#assistant-save").ClickAsync();
+        await Assertions.Expect(page.Locator($"[data-assistant={name}]")).ToBeVisibleAsync();
+    }
+
+    [Theory]
+    [InlineData(OldSafari, "old", false)]
+    [InlineData(NoFiles, "private", true)]
+    public async Task What_the_user_makes_stays_without_files(string lack, string kind, bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "assistants", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        await app.Context.AddInitScriptAsync($"if (localStorage.getItem('test.updated') === null) {{ {lack} }}");
+        await app.Page.EvaluateAsync("localStorage.removeItem('brainspawn.texts')"); // the first start was one with files
+        await app.ReloadAsync();
+        var page = app.Page;
+        await AddAsync(page, "Ann");
+        await AddAsync(page, "Ben");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ann" }).ClickAsync();
+        await page.Locator("#assistant-name").FillAsync("Zoë");
+        await page.Locator("#assistant-save").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync();
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("[data-assistant=Ann]")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ben" }).ClickAsync();
+        await page.Locator("#assistant-delete").ClickAsync();
+        await page.Locator("#delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync();
+
+        // A model is a large file. Why it has no place here is said before anything is downloaded.
+        await GoAsync(page, "#/");
+        await page.Locator("#composer").FillAsync("Hello");
+        await page.Locator("#send").ClickAsync();
+        await Assertions.Expect(page.Locator("#consent")).ToContainTextAsync("This browser gives websites no room for large files.", new() { Timeout = 30_000 });
+        await app.ShotAsync("storage-none-" + kind);
+
+        await app.ReloadAsync();
+        await GoAsync(page, "#/assistants");
+        await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("[data-assistant=Ben]")).ToHaveCountAsync(0);
+        if (lack != OldSafari) return;
+
+        // Safari was updated, and can write files now. What the user has is still where it was.
+        await page.EvaluateAsync("localStorage.setItem('test.updated', 'yes')");
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+    }
+
+    /// <summary>A browser that has files and once cannot open them must not get an empty second place: the user would believe that everything is lost.</summary>
+    [Fact]
+    public async Task Files_that_cannot_be_opened_once_are_not_given_up()
+    {
+        await using var app = await AppRig.OpenAsync(site, "assistants");
+        var page = app.Page;
+        await AddAsync(page, "Ann");
+        await app.Context.AddInitScriptAsync($"if (localStorage.getItem('test.stumbles')) {{ {NoFiles} }}");
+        await page.EvaluateAsync("localStorage.setItem('test.stumbles', 'yes')");
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("main [role=alert]").First).ToContainTextAsync("Restart the browser and try again.", new() { Timeout = 60_000 });
+        await app.ShotAsync("storage-stumbles");
+        await page.EvaluateAsync("localStorage.removeItem('test.stumbles')");
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("[data-assistant=Ann]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+    }
+}

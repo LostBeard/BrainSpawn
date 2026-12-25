@@ -226,6 +226,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
             if (shortage is Shortage.Memory) return $"{model.Title} is too large for the memory of {Device ?? "this device"}. Choose a smaller model.";
             return $"{model.Title} needs {model.Size}, and there is not that much left for BrainSpawn. A private window gets little room. Otherwise free some space on the disk, or choose a smaller model.";
         }
+        catch (Chat.NoFilesException ex) { return ex.Message; }
         catch (Exception ex)
         {
             Console.WriteLine($"[storage] the room is unknown: {ex.Message}");

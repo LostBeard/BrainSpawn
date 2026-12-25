@@ -1,3 +1,4 @@
+using BrainSpawn.Web.Chat;
 using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Brain;
@@ -12,9 +13,7 @@ public static class Room
     /// </summary>
     public static async Task<bool> FitsAsync(long bytes)
     {
-        using var navigator = new Navigator();
-        using var storage = navigator.Storage;
-        using var root = await storage.GetDirectory();
+        using var root = await SiteFiles.RootAsync();
         var name = $"room-{Guid.NewGuid():N}";
         using var file = await root.GetFileHandle(name, true);
         using var stream = await file.CreateWritable();
