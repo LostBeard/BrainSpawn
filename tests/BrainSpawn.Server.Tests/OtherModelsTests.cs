@@ -112,6 +112,26 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Text("general.architecture"); file.Write(8u); Text(kind);
     }
 
+    /// <summary>The app reads the start of every file that other programs have downloaded, whoever made it, each time it starts.</summary>
+    [Fact]
+    public async Task A_malicious_file_is_left_out_and_the_others_answer()
+    {
+        var folder = Path.GetDirectoryName(Put("stories-Q8_0.gguf", "lms", "some-one", "Stories-GGUF"))!;
+        void Write(string name, Action<BinaryWriter> rest)
+        {
+            using var file = new BinaryWriter(File.Create(Path.Combine(folder, name)));
+            file.Write("GGUF"u8); file.Write(3u); file.Write(0ul); file.Write(1ul); file.Write(4ul); file.Write("list"u8); file.Write(9u); // one entry, and that is an array
+            rest(file);
+        }
+        Write("nested-Q4_0.gguf", file => { for (var i = 0; i < 200_000; i++) { file.Write(9u); file.Write(1ul); } file.Write(4u); file.Write(0ul); }); // of an array, of an array
+        Write("endless-Q6_K.gguf", file => { file.Write(4u); file.Write(1ul << 60); }); // of more numbers than there is memory
+        await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindLmStudio(Path.Combine(_place, "lms")));
+        using var window = await rig.WindowAsync();
+        Assert.Equal(Theirs, Assert.Single(await StatesAsync(window), s => s.Other is not null).Name);
+        lock (rig.Log) foreach (var name in new[] { "nested-Q4_0", "endless-Q6_K" }) output.WriteLine(Assert.Single(rig.Log, l => l.Contains(name) && l.Contains("cannot be used")));
+        Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Theirs)).Length > 20);
+    }
+
     [Fact]
     public async Task A_kind_of_model_the_engine_does_not_know_is_an_error_and_the_next_one_answers()
     {
