@@ -114,7 +114,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
      header alone), which comes with ML's next version.
   4. With ML's next version: Qwen4 35B-A3B (UD-Q2_K_XL, 27.7 GB: answers right on an RTX 2060 with 12 GB, 35 to 46 ms a token on the desktop and 110 to 127 in Chrome; Apple M6 with 16 GB 68 to 71; not on phones), Gemma 4 E2B and
-     E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI cannot open yet (Data), and the page has to be cross-origin isolated.
+     E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI cannot open yet (branch `worf/split-models`). Cross-origin isolation of the page makes
+     it faster (48 ms instead of 73 to 80 for the reads of a token) but is not needed; it takes a service worker on GitHub Pages and cuts the tie to pop-up windows, so it comes last, after a look at the sign-in to tool servers.
   5. Models behind an account, and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
