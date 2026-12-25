@@ -349,7 +349,7 @@ Steps, each with tests over real connections:
 6. A second owner, so that a hive survives the loss of the first. Any owner can invite and remove devices, and make others owners. When the device that began the hive is lost, the owner that removes it takes
    its place, so nobody who finds it can sign anything any more. What two owners change while they are apart: only one list can count, and the device whose list does not makes its own changes again on top of
    the other one, so nobody who was removed comes back. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
-   SpawnDev.Swarm 0.3.18 and SpawnDev.Hive 0.3.11 or later.
+   SpawnDev.Swarm 0.3.19 and SpawnDev.Hive 0.3.11 or later.
 
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
 run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
