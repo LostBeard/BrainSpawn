@@ -303,8 +303,8 @@ Steps:
      (Data's decision: apps that only chat would carry 6 MB for nothing). It has `IAiVideoEncoder`, and BrainSpawn registers the one around SpawnDev.Codecs, on the desktop and in the worker.
    - In Create: words, size (704x480, 480x704, 480x320), length (1 to 5 seconds), seed; or begin with a picture from the library, which is what makes a drawn picture move. In the hive the
      phone asks and the PC makes it, with what step 5 has built: `Creation.On`, pieces, `Makes`.
-   - SpawnDev.Codecs also writes MP3 and Opus: **done** for `/v1/audio/speech` (MP3 without a wish, as OpenAI's). For the library: open. FLAC waits for the next SpawnDev.Codecs, in both directions.
-   - Sound files of other programs are written down at `/v1/audio/transcriptions` (WAV, MP3, Ogg Opus). GeForce 940MX: 150 s of sound become an MP3 in 3 s and an Opus file in 80 s; Opus is made and read packet by packet.
+   - SpawnDev.Codecs also writes MP3 and Opus: **done** for `/v1/audio/speech` (MP3 without a wish, as OpenAI's). For the library: open. FLAC in both directions since SpawnDev.Codecs 1.1.22.
+   - Sound files of other programs are written down at `/v1/audio/transcriptions` (WAV, FLAC, MP3, Ogg Opus). GeForce 940MX: 150 s of sound become an MP3 in 3 s and an Opus file in 80 s; Opus is made and read packet by packet.
 7. **Speech with a voice of one's own** (ZipVoice). Nobody's voice is to be used without their knowing, so:
    - The voice comes from a recording that is made in the app, never from a file. What is read aloud says "This is my own voice, and I agree that this device may speak with it", and Whisper listens
      whether it was said: in the desktop app on the server's side, in the web app in the page.

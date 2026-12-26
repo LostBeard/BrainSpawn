@@ -29,7 +29,7 @@ static class SpeechRoute
         if (model is not null && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' does not speak. Use {ModelCatalogue.ForSpeaking.Name}.", StatusCodes.Status404NotFound); return; }
         if (string.IsNullOrWhiteSpace(text)) { await RefuseAsync("'input' is missing: the text to say."); return; }
         if ((wanted is null ? NaturalVoice.Default : NaturalVoice.Find(wanted)) is not { } voice) { await RefuseAsync($"There is no voice '{wanted}'. There are {string.Join(", ", NaturalVoice.All.Select(v => v.Id.Split(':')[1]))}."); return; }
-        if (format is not ("wav" or "pcm") && !AnySound.Kinds.ContainsKey(format)) { await RefuseAsync($"The sound cannot be made as '{format}'. Ask for \"response_format\": \"mp3\", \"opus\", \"wav\" or \"pcm\"."); return; }
+        if (format is not ("wav" or "pcm") && !AnySound.Kinds.ContainsKey(format)) { await RefuseAsync($"The sound cannot be made as '{format}'. Ask for \"response_format\": \"mp3\", \"opus\", \"flac\", \"wav\" or \"pcm\"."); return; }
         if (body.TryGetProperty("speed", out var speed) && !(speed.ValueKind == JsonValueKind.Number && speed.GetDouble() == 1)) { await RefuseAsync("Another speed than 1 is not possible yet."); return; }
 
         try

@@ -149,7 +149,7 @@ public sealed class HearingTests(ITestOutputHelper output)
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.DataPath, "*", SearchOption.AllDirectories), f => f.Contains("whisper"));
     }
 
-    /// <summary>OpenAI's own client sends the files, as WAV, MP3 and Ogg Opus. A damaged one is no more than a refusal.</summary>
+    /// <summary>OpenAI's own client sends the files, as WAV, FLAC, MP3 and Ogg Opus. A damaged one is no more than a refusal.</summary>
     [ModelsFact]
     public async Task OpenAIs_client_has_sound_files_of_every_kind_written_down()
     {
@@ -170,9 +170,10 @@ public sealed class HearingTests(ITestOutputHelper output)
             output.WriteLine($"{kind}, {file.Length:N0} bytes, {clock.Elapsed.TotalSeconds:0.0} s: {text}");
             return text;
         }
-        Assert.Contains("FLAC files cannot be read yet", (await Assert.ThrowsAsync<ClientResultException>(() => HearAsync("flac", [.. "fLaC"u8, .. new byte[60]]))).Message);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ClientResultException>(() => HearAsync("flac", [.. "fLaC"u8, .. new byte[60]]))).Status);
         foreach (var (kind, file) in files) Assert.Equal(Said, await HearAsync(kind, file));
         Assert.InRange(files.Single(f => f.Kind == "mp3").File.Length, 10_000, files[0].File.Length / 5);
+        Assert.InRange(files.Single(f => f.Kind == "flac").File.Length, 10_000, files[0].File.Length / 2); // that one has two channels with 24 bits
 
         var noise = new byte[20_000];
         new Random(1).NextBytes(noise);
