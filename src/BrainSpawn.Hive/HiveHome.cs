@@ -308,6 +308,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             var first = list.Current?.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(list.PinnedRoot))?.Label ?? "Another device";
             throw new IOException($"{first} has the first place in the hive now, and this device has heard nothing from it since. As soon as the two are connected, this one can let new devices in again.");
         }
+        var began = list.Current!;
         var host = new PairingHost(crypto, mine, list);
         var invite = host.CreateInvite(InviteLasts, record.Tracker, SwarmRole.Coordinator); // no second owner: a new device would refuse the list it signs (Swarm 0.3.16)
         var stop = _inviting = new CancellationTokenSource();
@@ -323,7 +324,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             if (stop.IsCancellationRequested) return;
             log($"hive: the invitation ended with {result.Outcome} ({result.Detail})");
             var name = _invite?.Name ?? "The device";
-            if (result.Succeeded) await LetInAsync(member, list.Current!);
+            if (result.Succeeded) await LetInAsync(member, began, list.Current!);
             Change(Sentence(result.Outcome, name), !result.Succeeded, () => _invite = null);
         }
 
@@ -413,38 +414,42 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         return Task.CompletedTask;
     }
 
-    public async Task RemoveAsync(string id)
+    public Task RemoveAsync(string id) => SignOnTopAsync(async (member, record, list, mine) =>
+    {
+        if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
+        if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
+        if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list); // whoever began the hive may always sign, also when it is not on the list any more: a stolen device could let itself in again
+        await NoteAsync(new(await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]), Removed: id));
+        await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
+        Change($"{gone.Label} does not belong to the hive any more.");
+    });
+
+    public Task MakeOwnerAsync(string id) => SignOnTopAsync(async (member, record, list, mine) =>
+    {
+        if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } chosen || list.IsActiveOwner(chosen.DevicePublicKey)) return;
+        await NoteAsync(new(await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, Promoted(chosen)]), MadeOwner: id));
+        Change($"{chosen.Label} can add and remove devices now, too.");
+    });
+
+    /// <summary>Changes the list of devices. Another owner's list can come while the new one is being signed. Nobody has done anything wrong then: the change is made on top of that one.</summary>
+    async Task SignOnTopAsync(Func<HiveMember, HiveRecord, SwarmRegistry, SwarmKey, Task> change)
     {
         await StopInvitingAsync(); // it would go on from the list as it was
         await _turn.WaitAsync();
         try
         {
-            var (member, record) = Mine();
-            var (list, mine) = (member.Registry!, await KeyAsync());
-            if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
-            if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
-            if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list); // whoever began the hive may always sign, also when it is not on the list any more: a stolen device could let itself in again
-            await NoteAsync(new(await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]), Removed: id));
-            await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
-            Change($"{gone.Label} does not belong to the hive any more.");
+            for (var tries = 0; ; tries++)
+            {
+                var (member, record) = Mine();
+                try { await change(member, record, member.Registry!, await KeyAsync()); return; }
+                catch (OlderListException ex) when (tries < 5) { log($"hive: {ex.Message} Once more."); }
+            }
         }
         finally { _turn.Release(); }
     }
 
-    public async Task MakeOwnerAsync(string id)
-    {
-        await StopInvitingAsync(); // it would go on from the list as it was
-        await _turn.WaitAsync();
-        try
-        {
-            var (member, record) = Mine();
-            var (list, mine) = (member.Registry!, await KeyAsync());
-            if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } chosen || list.IsActiveOwner(chosen.DevicePublicKey)) return;
-            await NoteAsync(new(await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, Promoted(chosen)]), MadeOwner: id));
-            Change($"{chosen.Label} can add and remove devices now, too.");
-        }
-        finally { _turn.Release(); }
-    }
+    /// <summary>Another list has come since the one that was to be changed.</summary>
+    sealed class OlderListException(string message) : IOException(message);
 
     public async Task SettleAsync(string id)
     {
@@ -468,16 +473,16 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     static SwarmOwner Promoted(SwarmMember chosen) => new(chosen.DevicePublicKey, chosen.Label, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-    /// <summary>An invitation has signed its own list, on top of the one that was there when it began.</summary>
-    async Task LetInAsync(HiveMember member, SwarmRegistry signed)
+    /// <summary>An invitation has signed its own list, on top of the one that was there when it began. If another owner has changed the hive since, the new device is let in on top of that.</summary>
+    async Task LetInAsync(HiveMember member, SwarmRegistry began, SwarmRegistry signed)
     {
         var counts = true;
         await _turn.WaitAsync();
         try
         {
-            var known = member.Registry!.Members.Select(m => Id(m.DevicePublicKey)).ToHashSet();
+            var known = began.Members.Select(m => Id(m.DevicePublicKey)).ToHashSet();
             if (signed.Members.FirstOrDefault(m => !known.Contains(Id(m.DevicePublicKey))) is not { } added) return;
-            counts = await member.AcceptRegistryAsync(signed.ToWire()) == RegistryDecision.Accepted;
+            counts = Same(member.Registry, began) && await member.AcceptRegistryAsync(signed.ToWire()) == RegistryDecision.Accepted;
             if (counts) await NoteAsync(new(signed.Seq, Added: added));
             else await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], new(signed.Seq, Added: added)] }); // the hive has changed while the invitation was open
         }
@@ -561,12 +566,16 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         finally { _turn.Release(); }
     }
 
+    static bool Same(SwarmRegistry? one, SwarmRegistry other) => one?.Seq == other.Seq && one.ToWire().AsSpan().SequenceEqual(other.ToWire());
+
     /// <returns>The number of the new list.</returns>
     static async Task<ulong> SignAsync(HiveMember member, SwarmKey mine, HiveRecord record, SwarmRegistry list, IReadOnlyList<SwarmMember> members, IReadOnlyList<SwarmOwner> owners)
     {
         var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, members, owners, list.Revocations);
-        if (await member.AcceptRegistryAsync(next.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"The list of devices could not be changed ({decision}).");
-        return next.Seq;
+        if (!Same(member.Registry, list)) throw new OlderListException("The list of devices has changed meanwhile."); // of two lists with one number only one counts, and it can be this one: what the other owner has changed would be gone
+        var decision = await member.AcceptRegistryAsync(next.ToWire());
+        if (decision == RegistryDecision.NotNewer) throw new OlderListException("The list of devices has changed meanwhile.");
+        return decision == RegistryDecision.Accepted ? next.Seq : throw new IOException($"The list of devices could not be changed ({decision}).");
     }
 
     /// <summary>This device takes the place of the one that began the hive. What that one signs from now on counts no more.</summary>

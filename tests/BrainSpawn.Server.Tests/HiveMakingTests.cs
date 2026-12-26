@@ -6,6 +6,7 @@ using BrainSpawn.TestTools;
 using Microsoft.Playwright;
 using SpawnDev.AI;
 using SpawnDev.AI.Server;
+using SpawnDev.SpawnJS.Cryptography;
 using Xunit.Abstractions;
 
 namespace BrainSpawn.Server.Tests;
@@ -47,6 +48,89 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             Interlocked.Increment(ref _written);
             Busy = false;
         }
+    }
+
+    /// <summary>Lets something else happen between the moment in which a device begins to sign and its signature.</summary>
+    sealed class LateCrypto : DotNetCrypto, IPortableCrypto
+    {
+        sealed class Once { public Func<Task>? First; }
+        readonly AsyncLocal<Once?> _once = new(); // a device signs other things as well, all the time
+
+        /// <summary>Before the next signature of what the caller does from now on.</summary>
+        public void BeforeNext(Func<Task> first) => _once.Value = new() { First = first };
+
+        Task FirstAsync() => _once.Value is { } once && Interlocked.Exchange(ref once.First, null) is { } first ? first() : Task.CompletedTask;
+
+        async Task<byte[]> IPortableCrypto.Sign(PortableEd25519Key key, byte[] data) { await FirstAsync(); return await Sign(key, data); }
+        async Task<byte[]> IPortableCrypto.Sign(PortableECDSAKey key, byte[] data, string hashName) { await FirstAsync(); return await Sign(key, data, hashName); }
+    }
+
+    static TestLender Nothing => new((_, _, _, _, _) => throw new NotSupportedException());
+
+    /// <summary>The other owner is quicker, and its list comes while this device signs its own. Both changes count, and the user is not told that something went wrong.</summary>
+    /// <param name="first">It is the device that began the hive. Of two lists with the same number its own counts, so the other owner's change would be gone. Any other device's own does not.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_change_is_made_on_top_of_a_list_that_comes_while_it_is_signed(bool first, bool owner)
+    {
+        await using var hub = await LocalHub.StartAsync();
+        var late = new LateCrypto();
+        await using var pc = new Device("The PC", hub, lender: Nothing, crypto: first ? late : null);
+        await using var laptop = new Device("The laptop", hub, lender: Nothing, crypto: first ? null : late);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        foreach (var device in new[] { laptop, tablet, phone }) await LetInAsync(pc, device);
+        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await laptop.UntilAsync(s => s.Owner && s.Devices.Count == 4, "being an owner of four");
+
+        var (here, other, came) = (first ? pc : laptop, first ? laptop : pc, false);
+        late.BeforeNext(async () =>
+        {
+            await other.Hive.MakeOwnerAsync(other.Sees(tablet)!.Id);
+            await here.UntilAsync(_ => here.Sees(tablet)!.Owner, "the other owner's list");
+            came = true;
+        });
+        var id = here.Sees(phone)!.Id;
+        await (owner ? here.Hive.MakeOwnerAsync(id) : here.Hive.RemoveAsync(id));
+        Assert.True(came);
+        Assert.Equal(owner ? "The phone can add and remove devices now, too." : "The phone does not belong to the hive any more.", here.Hive.State.Said);
+        foreach (var device in new[] { pc, laptop, tablet })
+            await device.UntilAsync(_ => device.Sees(tablet) is { Owner: true } && (owner ? device.Sees(phone) is { Owner: true } : device.Sees(phone) is null), "both changes");
+    }
+
+    /// <summary>An invitation is open for minutes. The device that another owner has removed in that time stays removed, and the new one is let in all the same.</summary>
+    /// <param name="first">The device that began the hive invites.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_another_owner_changes_while_an_invitation_is_open_counts(bool first)
+    {
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub);
+        await using var laptop = new Device("The laptop", hub);
+        await using var tablet = new Device("The tablet", hub);
+        await using var phone = new Device("The phone", hub);
+        foreach (var device in new[] { laptop, tablet }) await LetInAsync(pc, device);
+        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await laptop.UntilAsync(s => s.Owner && s.Devices.Count == 3, "being an owner of three");
+
+        var (here, other) = first ? (pc, laptop) : (laptop, pc);
+        await here.Hive.InviteAsync();
+        await phone.Hive.JoinAsync(here.Hive.State.Invite!.Link, phone.Name);
+        await here.UntilAsync(s => s.Invite?.Code is not null, "a device that wants to join");
+        await other.Hive.RemoveAsync(other.Sees(tablet)!.Id);
+        await here.UntilAsync(_ => here.Sees(tablet) is null, "the other owner's list");
+        await here.Hive.AnswerAsync(true);
+        try
+        {
+            foreach (var device in new[] { pc, laptop, phone })
+                await device.UntilAsync(s => s.In && s.Devices.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(["The PC", "The laptop", "The phone"]) && s.Devices.TrueForAll(d => d.Here), "both changes");
+        }
+        catch (Exception ex) { throw new InvalidOperationException($"{ex.Message}\n{Logs(pc, laptop, phone)}", ex); }
+        await tablet.UntilRemovedAsync();
     }
 
     /// <summary>In a browser another tab takes over then. If the first one still saved something, the list of devices would be the older one again.</summary>

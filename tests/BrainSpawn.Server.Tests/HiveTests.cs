@@ -41,6 +41,7 @@ public sealed partial class HiveTests
         readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
         readonly string _hub;
         readonly ILender? _lender;
+        readonly IPortableCrypto _crypto;
         public string Name { get; }
         public DataFolder Data { get; }
         public ModelsHost Models { get; private set; } = null!;
@@ -52,9 +53,10 @@ public sealed partial class HiveTests
 
         /// <param name="real">With the models of <see cref="ModelsFactAttribute"/>.</param>
         /// <param name="lender">Lends this to the others, and nothing of its own.</param>
-        public Device(string name, LocalHub hub, bool toy = false, bool real = false, ILender? lender = null)
+        /// <param name="crypto">Only with a lender.</param>
+        public Device(string name, LocalHub hub, bool toy = false, bool real = false, ILender? lender = null, IPortableCrypto? crypto = null)
         {
-            _lender = lender;
+            (_lender, _crypto) = (lender, crypto ?? new DotNetCrypto());
             if (real)
             {
                 Directory.CreateDirectory(Path.Combine(_folder, "data"));
@@ -72,7 +74,7 @@ public sealed partial class HiveTests
             Models = new ModelsHost(Data, Write, Chip, () => []);
             People = new AssistantsHost(Data.Path, Write);
             Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
-                : new HiveHome(new DotNetCrypto(), Kept, _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
+                : new HiveHome(_crypto, Kept, _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
         }
 
         public async Task StopAsync()
