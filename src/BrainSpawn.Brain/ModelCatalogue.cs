@@ -81,7 +81,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false, bool tools = false)
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
-        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.{(ModelKinds.ForShortChats(start?.Architecture) ? " For short chats so far." : "")}", file.SizeBytes, file.Repo, file.File,
+        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
             start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
     }
 

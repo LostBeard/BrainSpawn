@@ -14,7 +14,7 @@ public sealed class ModelKindsTests
     [InlineData("qwen35", 0, Works.Untried)] // the hub does not say how large it is
     [InlineData("gemma3", 268_098_176, Works.Checked)]
     [InlineData("gemma3", 27_009_002_240, Works.Untried)]
-    [InlineData("lfm2", 1_170_340_608, Works.Untried)]
+    [InlineData("lfm2", 1_170_340_608, Works.Checked)]
     [InlineData("lfm2", 354_483_968, Works.Untried)]
     [InlineData("mistral3", 23_572_403_200, Works.Untried)]
     [InlineData("gemma4", 11_900_000_000, Works.Checked)]
@@ -25,18 +25,6 @@ public sealed class ModelKindsTests
     [InlineData("phi3", 3_800_000_000, Works.No)]
     [InlineData(null, 1_000_000_000, Works.No)]
     public void Only_what_the_engine_knows_is_offered(string? kind, long parameters, Works works) => Assert.Equal(works, ModelKinds.Of(kind, parameters));
-
-    [Theory]
-    [InlineData("qwen2", false)]
-    [InlineData("qwen3", false)]
-    [InlineData("llama", false)]
-    [InlineData("gemma3", true)]
-    [InlineData("gemma4", true)]
-    [InlineData("qwen35", true)]
-    [InlineData("lfm2", true)]
-    [InlineData("phi3", false)] // it is not offered at all
-    [InlineData(null, false)]
-    public void Kinds_that_read_a_chat_in_one_step_are_for_short_chats(string? kind, bool shortOnly) => Assert.Equal(shortOnly, ModelKinds.ForShortChats(kind));
 
     [Fact]
     public void A_model_fits_as_well_as_the_length_of_its_chats_allows()

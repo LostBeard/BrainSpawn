@@ -123,7 +123,10 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      knows them, such models are not to say *Works*: the search has to tell the format (SpawnDev.AI, with `worf/split-models`).
      Tuvok, the same evening: ML will run the template that each file carries (written, in tests, not in 5.8.86-local.1), and gets a call that judges a template without the file. 5.8.86 also brings 25 more kinds of
      models, so `ModelKinds` is to be asked of the library then, and right answers for LFM2: up to 5.8.85 the
-     2,048 factors of its last norm are left out, so its most likely word is mostly right and not always, and a chosen temperature acts like 2.5 times as much. It says *Should work* until it is tried again.
+     2,048 factors of its last norm are left out, so its most likely word is mostly right and not always, and a chosen temperature acts like 2.5 times as much.
+  6. **With 5.8.86-local.1** (branch `split-models`, 2026-12-25, GeForce 940MX, one run each): the six short questions and the one about 1,400 tokens of text again. LFM2 1.2B 7 of 7 (*Works* now), Llama 3.2 1B 7, Qwen3.5 0.8B
+     Q4_K_M 7 (its Q5_K parts are read now), Gemma 3 270M 6 (17 + 25). No driver reset, so "for short chats so far" is gone. Before a download starts, the header of the chosen file is read, and a model that the engine
+     cannot run is refused with the reason. Next: ask the library for each kind (`GgufSupport.OfKind`, on ML's master since b7a8b44a) instead of our own list, which brings 26 more kinds as *Should work*.
   6. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
@@ -479,14 +482,14 @@ goes to him, and onto the plan) and keeps it in ML's `Plans/gguf-kinds-2026-12-2
 
 | Need | State with 5.8.85, and what comes |
 |---|---|
-| Long prompts on the general engine (lfm2, gemma3, gemma4, qwen35) | It reads them in one pass. LFM2 1.2B with about 1,700 tokens reset the driver of a GeForce 940MX. Tuvok takes it. Until then these kinds are "for short chats" here. |
+| Long prompts on the general engine (lfm2, gemma3, gemma4, qwen35) | 5.8.85 reads them in one pass, and LFM2 1.2B with about 1,700 tokens reset the driver of a GeForce 940MX. Done in 5.8.86-local.1, in parts: 1,435 tokens at 112/s, no reset. |
 | Logits of the last position only | Gemma 3 270M ran out of 2 GB with the same prompt. Next. |
-| Q5_K | Unsloth's Qwen3.5 0.8B "Q4_K_M" has parts in it and is refused. Next. |
-| From the header alone: does the kind run, on which engine, can all tensors be read, does it fit | `GetFitAsync` (memory, storage): next. The rest: Tuvok takes it. The name of a file does not say what is in it. |
+| Q5_K | Unsloth's Qwen3.5 0.8B "Q4_K_M" has parts in it and is refused by 5.8.85. Done in 5.8.86-local.1, and the small IQ formats too. |
+| From the header alone: does the kind run, on which engine, can all tensors be read, does it fit | `GgufSupport.Of` is in 5.8.86-local.1 and asked before every download here. `GetFitAsync` (memory, storage): next. |
 | Qwen4 35B-A3B (qwen4exp: 20 of the 100 most downloaded), Gemma 4 E2B and E4B, gpt-oss | Next. |
 | Larger Qwen3.5 to 3.8 (qwen35: 28 of the 100) | Known to the engine, only the 0.8B is checked. Tuvok checks the 9B. |
 | Right tokens for code and numbers | 14 to 20 % of the tokens of C# source are others than the originals'. Next; Gemma 3 still differs with several spaces in a row. |
-| qwen35moe (6), muse-glimmer (3), inkling2_loop (2), qwen3vl (2), qwen3moe, lfm2moe, deepseek41, hunyuan-dense, k2-horizon, nemochonk, Gemma 4 26B and 31B | Not supported. Tuvok looks at qwen35moe. |
+| qwen35moe (6), muse-glimmer (3), inkling2_loop (2), qwen3vl (2), qwen3moe, lfm2moe, deepseek41, hunyuan-dense, k2-horizon, nemochonk, Gemma 4 26B and 31B | Not supported by 5.8.85. ML's master builds qwen35moe, qwen3moe, qwen3vl, muse-glimmer, lfm2moe, hunyuan-dense and k2-horizon, none of them compared with another engine yet. |
 
 **SpawnDev.Hive (Seven):** the phone milestone.
 
@@ -547,7 +550,9 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
 - **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
   every update for every output. Tuvok has rewritten it, for the version after 5.8.85. **No release with own voices before that version is in, and own-voice-test is green on that chip.**
   Measured on 12-25 with `MeasureLaunches()` of ILGPU 5.4.100-local.1 (Intel HD 620, OpenCL, 92 letters): `ScatterND` takes up to 863 ms in one launch and half of all chip time, every other kernel
-  at most 31 ms. With the new ML version: the same measurement on the Intel chip first, then once on the GeForce.
+  at most 31 ms. The same with ILGPU.ML 5.8.86-local.1: at most 32 ms on the Intel chip and half the chip time; on the GeForce 940MX at most 15 ms, **no driver reset**, 11 s of work for 5.2 s of sound.
+  own-voice-test is green there with that version (13 of 13): 21.8 s of sound in 32.7 s, no word wrong, and it sounds like the one recorded (0.86; another person 0.13). With Whisper beside it, 294 MB of the 2 GB stay
+  free. What is left before a release with own voices: ILGPU.ML 5.8.86 itself, and the page with it in the app.
 - The same day showed why Kokoro lost the driver with long texts: too much work queued without a wait, not one long kernel. When ML waits in time, SpawnDev.AI's short parts for slow chips can go. They cut
   sentences: "and put the butter" was heard as "input the butter".
 - What a voice may be used for is not checked beyond the consent and the note in each file. Whoever records somebody else has to have them read the sentences.

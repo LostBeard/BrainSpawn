@@ -28,7 +28,6 @@ else
                         <span class="note">@Facts(repo)</span>
                         @if (works == Works.Untried) { <span class="note">Nobody has confirmed right answers for this kind (@repo.Architecture) and size yet.</span> }
                         @if (works == Works.Partly) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
-                        @if (works != Works.No && ModelKinds.ForShortChats(repo.Architecture)) { <span class="note">For short chats so far. A long one can be too much for a small graphics chip.</span> }
                         @if (works == Works.No) { <span class="note">@(HubSearch.HasReadable(repo) ? $"BrainSpawn cannot run this kind ({repo.Architecture}) yet." : "Its files have formats that BrainSpawn cannot read yet.")</span> }
                     </span>
                     <span class="actions">
@@ -98,7 +97,7 @@ else
         "by " + repo.Id[..repo.Id.IndexOf('/')],
         repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
         HubSearch.WorksHere(repo) != Works.No && repo.Parameters > 0 ? $"needs about {ModelInfo.InWords(ModelKinds.MemoryOf(repo.Parameters))} of memory" : null,
-        repo.ContextLength > 0 && !ModelKinds.ForShortChats(repo.Architecture) ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
+        repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
         repo.Thinks ? "can think first" : null,
         repo.Tools ? "can use tools" : null,
         $"{repo.Downloads:N0} downloads a month",

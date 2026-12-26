@@ -278,7 +278,6 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         var results = await SearchAsync(app, "google gemma 3 qat q4_0 gguf");
         await Assertions.Expect(results.GetByRole(AriaRole.Link, new() { Name = "Needs an account" }).First).ToBeVisibleAsync();
         await Assertions.Expect(results).ToContainTextAsync("Nobody has confirmed right answers for this kind (gemma3) and size yet.");
-        await Assertions.Expect(results).ToContainTextAsync("For short chats so far.");
         await app.ShotAsync("models-search-gated");
         await SearchAsync(app, "qwen3 embedding gguf");
         await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("something else than chat");

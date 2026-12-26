@@ -47,7 +47,7 @@ public static partial class ModelKinds
         "qwen2" or "qwen3" or "llama" => Works.Checked,
         "qwen35" => parameters is > 0 and < 1_000_000_000 ? Works.Checked : Works.Untried,
         "gemma3" => parameters is > 0 and < 500_000_000 ? Works.Checked : Works.Untried,
-        "lfm2" => Works.Untried, // up to ILGPU.ML 5.8.85 the factors of its last norm are left out, so its right answers in our trials prove nothing. To be tried again with 5.8.86
+        "lfm2" => parameters is > 1_000_000_000 and < 1_500_000_000 ? Works.Checked : Works.Untried, // the 1.2B: 7 of 7 with ILGPU.ML 5.8.86, a question about 1,400 tokens of text among them
         "gemma4" => parameters is > 10_000_000_000 and < 14_000_000_000 ? Works.Checked : Works.No, // the 12B; the small ones need the next version of the engine, and the large ones are mixtures of experts
         "mistral" or "mistral3" => Works.Untried,
         _ => Works.No,
@@ -64,12 +64,6 @@ public static partial class ModelKinds
     /// (2026-12-25).
     /// </summary>
     public static readonly IReadOnlyList<string> Popular = ["qwen3", "qwen2.5", "llama-3", "smollm", "gemma-3", "lfm2", "mistral", "qwen3.5"];
-
-    /// <summary>
-    /// The general engine runs it, not the fast one. With ILGPU.ML 5.8.85 it reads a whole chat in one step: 1,700 tokens for LFM2 1.2B took longer than Windows allows a graphics chip (GeForce 940MX,
-    /// 2026-12-25), and the driver was reset. So the user is told that it is for short chats, until the engine reads in parts.
-    /// </summary>
-    public static bool ForShortChats(string? architecture) => architecture is not ("qwen2" or "qwen3" or "llama") && Of(architecture, 0) is not Works.No || architecture == "gemma4";
 
     /// <summary>
     /// How large a model of the hub is. The hub looks into one file of a repository, and that can be a small helper: it reported 1.9 billion for a Qwen3.8 27B (1 of 313, 2026-12-25), which then seemed to fit
