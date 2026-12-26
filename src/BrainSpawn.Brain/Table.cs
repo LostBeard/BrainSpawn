@@ -120,6 +120,22 @@ public sealed class Table
         return filled > values.Count ? [.. values.OrderByDescending(v => v.Value).Select(v => v.Key)] : null;
     }
 
+    readonly Dictionary<int, IReadOnlyCollection<string>?> _values = [];
+    const int MostValues = 20_000;
+
+    /// <summary>All different things that stand in a column. Null: there are too many to go through them with every question.</summary>
+    public async Task<IReadOnlyCollection<string>?> ValuesAsync(int column, Func<ValueTask> pause)
+    {
+        if (_values.TryGetValue(column, out var known)) return known;
+        var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var r = 0; r < Count && values.Count <= MostValues; r++)
+        {
+            if ((r & 63) == 0) await pause();
+            if (!IsTotal(r) && this[r, column] is { Length: > 0 } cell) values.Add(cell);
+        }
+        return _values[column] = values.Count > MostValues ? null : values;
+    }
+
     /// <summary>A row of a sheet: see <see cref="SheetText"/>.</summary>
     int Row(int at)
     {

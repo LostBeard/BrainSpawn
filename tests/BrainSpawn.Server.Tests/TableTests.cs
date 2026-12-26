@@ -14,10 +14,10 @@ public class TableTests(ITestOutputHelper output)
     static Task<List<Table>> OfAsync(string text, string name = "file.csv") => Table.OfAsync(new("0", name, [text]), NoPause);
     static Task<List<Table>> SheetsAsync(params (string Name, string Text)[] sheets) => Table.OfAsync(new("0", "book.xlsx", [.. sheets.Select(s => s.Text)], Sheets: [.. sheets.Select(s => s.Name)]), NoPause);
 
-    async Task<string> AskAsync(IReadOnlyList<Table> tables, object question, bool fails = false)
+    async Task<string> AskAsync(IReadOnlyList<Table> tables, object question, bool fails = false, string? said = null)
     {
         var asked = question as string ?? JsonSerializer.Serialize(question);
-        var result = await TableTool.UseAsync(tables, asked, NoPause, default);
+        var result = await TableTool.UseAsync(tables, said, asked, NoPause, default);
         output.WriteLine($"{asked}\n   => {result.Text.ReplaceLineEndings("\n      ")}");
         Assert.Equal(fails, result.Failed);
         return result.Text;
@@ -44,17 +44,17 @@ public class TableTests(ITestOutputHelper output)
 
         Assert.Equal("Sum of Amount: 1700.00 € (from 5 rows)\n(A row with the total was left out.)", await AskAsync(tables, new { operation = "sum", column = "Amount" }));
         Assert.StartsWith("Sum of Amount where Country = Germany: 1520.50 € (from 3 rows)", await AskAsync(tables, new { operation = "sum", column = "Amount", where = "Country = Germany" }));
-        Assert.StartsWith("Average of Amount where Country = germany and Paid = yes: 750.25 € (from 2 rows)", await AskAsync(tables, new { operation = "average", column = "amount", where = "Country = germany and Paid = yes" }));
+        Assert.StartsWith("Average of Amount where Country = germany and Paid = yes: 750.25 € (from 2 rows with a sum of 1500.50 €)", await AskAsync(tables, new { operation = "average", column = "amount", where = "Country = germany and Paid = yes" }));
         Assert.StartsWith("5 rows", await AskAsync(tables, new { operation = "count" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Amount > 200" }));
-        Assert.StartsWith("5 rows. They have 4 different values in Customer.", await AskAsync(tables, new { operation = "count", column = "Customer" }));
-        Assert.StartsWith("2 rows where Date = January 2026. The sum of Amount in them is 1280.50 €.", await AskAsync(tables, new { operation = "count", column = "Amount", where = "Date = January 2026" }));
+        Assert.StartsWith("5 rows. 4 different values in Customer: Miller (2), ", await AskAsync(tables, new { operation = "count", column = "Customer" }));
+        Assert.StartsWith("Sum of Amount where Date = January 2026: 1280.50 € (from 2 rows)", await AskAsync(tables, new { operation = "count", column = "Amount", where = "Date = January 2026" }));
         Assert.StartsWith("3 rows", await AskAsync(tables, new { operation = "count", where = "Country = Italy or Country = France or Amount >= 1,200.50" }));
         Assert.StartsWith("1 row", await AskAsync(tables, new { operation = "count", where = "Customer = Smith and Sons and Paid = yes" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Amount between 80 and 100" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Country in (Italy, 'France')" }));
         Assert.StartsWith("3 rows", await AskAsync(tables, new { operation = "count", where = "Country != 'Italy' and Amount < 1000" }));
-        Assert.StartsWith("The largest single Amount is 1,200.50 €. Its row: Date: 2026-01-05 | Customer: Miller | Country: Germany | Amount: 1,200.50 € | Paid: yes\nThis is one row. To find out which Customer or Country has the most altogether, call this again with the operation sum and group_by.\nAfter it: Date: 2026-02-02", await AskAsync(tables, new { operation = "largest", column = "Amount" }));
+        Assert.StartsWith("The largest single Amount is 1,200.50 €. Its row: Date: 2026-01-05 | Customer: Miller | Country: Germany | Amount: 1,200.50 € | Paid: yes\nAfter it: Date: 2026-02-02", await AskAsync(tables, new { operation = "largest", column = "Amount" }));
         Assert.Contains("is 20.00 €", await AskAsync(tables, new { operation = "smallest" })); // there is only one column with numbers
         Assert.StartsWith("Sum of Amount for each Country, the largest first:\nGermany: 1520.50 €\nFrance: 99.50 €\nItaly: 80.00 €\n(", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "Country" }));
         Assert.StartsWith("Sum of Amount for each month of Date:\n2026-01: 1280.50 €\n2026-02: 399.50 €\n2026-03: 20.00 €", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "month of Date" }));
@@ -89,6 +89,35 @@ public class TableTests(ITestOutputHelper output)
         Assert.Contains("Columns with dates: Date", await AskAsync(tables, new { operation = "count", group_by = "month of Customer" }, fails: true));
         Assert.StartsWith("Sum of Cost for each Month, the largest first:\nMay: 3", await AskAsync(await OfAsync("Month,Cost\nMay,1\nMay,2\nJune,2"), new { operation = "sum", column = "Cost", group_by = "month" }));
         foreach (var broken in new[] { "", "[]", "{", "3", "{\"operation\":5}" }) await AskAsync(tables, broken, fails: true);
+    }
+
+    /// <summary>What a question names and the model leaves out.</summary>
+    [Fact]
+    public async Task What_the_question_names_is_worked_out_too()
+    {
+        var tables = await SheetsAsync(("Sales", Sales));
+        object sum = new { operation = "sum", column = "Amount" }, largest = new { operation = "largest", column = "Amount" }, count = new { operation = "count" };
+        const string Germany = "Sum of Amount where Country = Germany: 1520.50 € (from 3 rows)\nFor all rows: 1700.00 € (from 5 rows)";
+        Assert.StartsWith(Germany, await AskAsync(tables, sum, said: "How much did we sell in Germany?"));
+        Assert.StartsWith(Germany, await AskAsync(tables, sum, said: "¿Cuánto vendimos en GERMANY?"));
+        Assert.StartsWith("Sum of Amount where Customer = Miller and Country = Germany: 1220.50 € (from 2 rows)\nFor all rows: 1700.00 €", await AskAsync(tables, sum, said: "What did Miller in Germany pay?"));
+        Assert.StartsWith("Sum of Amount where Country = Germany and Customer = Miller: 1220.50 € (from 2 rows)\nWithout that: 1520.50 € (from 3 rows)", await AskAsync(tables, new { operation = "sum", column = "Amount", where = "Country = Germany" }, said: "What did Miller in Germany pay?"));
+        Assert.StartsWith("Sum of Amount where Country = Italy: 80.00 € (from 1 row)\nSum of Amount where Country = France: 99.50 € (from 1 row)\nFor all rows: 1700.00 €", await AskAsync(tables, sum, said: "Compare Italy with France"));
+        Assert.StartsWith("1 row where Customer contains Smith\nFor all rows: 5 rows", await AskAsync(tables, count, said: "How often did Smith buy something?"));
+        Assert.StartsWith("Sum of Amount for each Country, the largest first: Germany 1520.50 €, France 99.50 €, Italy 80.00 €\nThe largest single Amount is 1,200.50 €.", await AskAsync(tables, largest, said: "Which country bought the most?"));
+        Assert.Contains("After it: ", (await AskAsync(tables, largest, said: "What was the largest sale, and which was the customer?")).Split("\nSum of Amount for each Customer")[0]); // the sale itself first
+        Assert.StartsWith("Rows for each Country, the largest first: Germany 3, Italy 1, France 1\n5 rows", await AskAsync(tables, count, said: "Which country bought most often?"));
+        Assert.StartsWith("Sum of Amount: 1700.00 € (from 5 rows)", await AskAsync(tables, new { operation = "count", column = "Amount" })); // nobody counts those
+        Assert.StartsWith("5 rows. Sum of Amount: 1700.00 €", await AskAsync(tables, count, said: "What amount is that?"));
+        foreach (var plain in new[] { "How much was sold altogether?", "Germ, Ital and Fran", "", new string('x', 5000) + " Germany", null }) Assert.StartsWith("Sum of Amount: 1700.00 € (from 5 rows)", await AskAsync(tables, sum, said: plain));
+        foreach (var asked in new[] { "Amount where Country = Germany", "Country != Germany" }) // what the model has thought of stays as it is
+            Assert.DoesNotContain("For all rows", await AskAsync(tables, new { operation = "sum", column = "Amount", where = asked.Replace("Amount where ", "") }, said: "And without Germany?"));
+
+        var stock = await OfAsync("Item,Kind,State,Pieces\nBolt M4,Table,US,1\nBolt M5,Chair,no,2\nBattery,Table,US,4\nAnn,Chair,no,8\nAnna,Lamp,no,16\nNew York,Lamp,no,32\nYork,Lamp,US,64");
+        foreach (var (said, right) in new[] { ("How many bolts?", "Item contains Bolt: 3 "), ("How many batteries?", "Item = Battery: 4 "), ("What about Anna?", "Item = Anna: 16 "), ("From New York?", "Item = New York: 32 "), ("From York?", "Item = York: 64 "),
+            ("How many chairs?", "Kind = Chair: 10 "), ("How many are for the US?", "State = US: 69 "), ("How many Tables?", "Kind = Table: 5 ") })
+            Assert.StartsWith("Sum of Pieces where " + right, await AskAsync(stock, new { operation = "sum", column = "Pieces" }, said: said));
+        foreach (var said in new[] { "What is the total of this table?", "Is there no other? Tell us.", "How many pieces are there?" }) Assert.StartsWith("Sum of Pieces: 127 (from 7 rows)", await AskAsync(stock, new { operation = "sum", column = "Pieces" }, said: said));
     }
 
     [Theory]
@@ -226,6 +255,6 @@ public class TableTests(ITestOutputHelper output)
         output.WriteLine($"three answers in {clock.ElapsedMilliseconds} ms");
         using var stop = new CancellationTokenSource();
         await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => TableTool.UseAsync(tables, """{"operation":"count"}""", NoPause, stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => TableTool.UseAsync(tables, null, """{"operation":"count"}""", NoPause, stop.Token));
     }
 }

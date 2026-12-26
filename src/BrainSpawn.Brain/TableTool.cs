@@ -42,18 +42,20 @@ public static partial class TableTool
     static int Totals(Table table) => Enumerable.Range(0, table.Count).Count(table.IsTotal);
 
     /// <summary>What an assistant has, and this.</summary>
+    /// <param name="question">What the user has written: see <see cref="UseAsync"/>.</param>
     /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
-    public static IToolBox With(IToolBox others, IReadOnlyList<Table> tables, Func<ValueTask> pause) => new Box(others, tables, pause);
+    public static IToolBox With(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause) => new Box(others, tables, question, pause);
 
-    sealed class Box(IToolBox others, IReadOnlyList<Table> tables, Func<ValueTask> pause) : IToolBox
+    sealed class Box(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause) : IToolBox
     {
         public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => others.ListAsync(only);
-        public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, arguments, pause, stop) : others.UseAsync(name, arguments, stop);
+        public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, question, arguments, pause, stop) : others.UseAsync(name, arguments, stop);
     }
 
     /// <summary>Does what the model asks for. What is wrong with its question is in the result, with what it could ask instead.</summary>
+    /// <param name="question">What the user has written. What that names of the table and the model leaves out is worked out, too: see <see cref="Meant"/>.</param>
     /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
-    public static async Task<ToolResult> UseAsync(IReadOnlyList<Table> tables, string arguments, Func<ValueTask> pause, CancellationToken stop)
+    public static async Task<ToolResult> UseAsync(IReadOnlyList<Table> tables, string? question, string arguments, Func<ValueTask> pause, CancellationToken stop)
     {
         try
         {
@@ -62,7 +64,7 @@ public static partial class TableTool
             string? Given(string name) => json.RootElement.TryGetProperty(name, out var value) && Text(value).Trim() is { Length: > 0 } text ? text : null;
             var table = Given("table") is { } which ? tables.FirstOrDefault(t => Same(t.Name, which)) ?? (tables.Count == 1 ? tables[0] : throw new FormatException($"There is no table \"{which}\". There are: {string.Join(", ", tables.Select(t => t.Name))}."))
                 : tables.Count == 1 ? tables[0] : Containing(tables, [Given("column"), Given("group_by")]) ?? throw new FormatException($"Say which table: {string.Join(", ", tables.Select(t => t.Name))}.");
-            return new(await new Query(table, Given("operation") ?? Given("function") ?? "", Given("column"), Given("where") ?? Given("filter"), Given("group_by")).AnswerAsync(pause, stop));
+            return new(await new Query(table, Given("operation") ?? Given("function") ?? "", Given("column"), Given("where") ?? Given("filter"), Given("group_by"), await Meant.OfAsync(table, question, pause)).AnswerAsync(pause, stop));
         }
         catch (Exception ex) when (ex is FormatException or JsonException) { return new(ex.Message, Failed: true); }
         catch (OverflowException) { return new("These numbers are too large to work with.", Failed: true); }
@@ -101,7 +103,7 @@ public static partial class TableTool
 
     enum Part { Day, Month, Quarter, Year, Weekday }
 
-    sealed partial class Query(Table table, string operation, string? column, string? where, string? groupBy)
+    sealed partial class Query(Table table, string operation, string? column, string? where, string? groupBy, Meant meant)
     {
         readonly List<string> _notes = [];
 
@@ -123,8 +125,9 @@ public static partial class TableTool
             var of = column is null or "*" ? -1 : Column(column);
             if (of < 0 && what is "sum" or "average" or "largest" or "smallest" && of < 0)
                 of = Enumerable.Range(0, table.Columns.Count).Where(c => table.Columns[c].Kind == ColumnKind.Numbers).ToList() is [var only] ? only : throw new FormatException($"Say which column. With numbers there are: {Named(ColumnKind.Numbers)}.");
+            _of = of;
             var (group, part) = groupBy is null ? (-1, Part.Day) : Grouping(groupBy);
-            var test = where is null ? null : Condition(where);
+            var test = where is null || !where.Any(char.IsLetterOrDigit) ? null : Condition(where); // small models also write "!=" and nothing else
 
             var (rows, totals) = (new List<int>(), 0);
             foreach (var loose in new[] { false, true })
@@ -144,19 +147,30 @@ public static partial class TableTool
             if (totals > 0) _notes.Add(totals == 1 ? "A row with the total was left out." : $"{totals} rows with totals were left out.");
             if (table.Cut) _notes.Add("The file is longer than what is kept of it: rows at its end are missing here. Tell the user.");
 
-            var condition = where is null ? "" : $" where {where.Trim()}";
+            var condition = test is null || rows.Count + totals == table.Count ? "" : $" where {where!.Trim()}";
             var title = of < 0 ? "" : table.Columns[of].Title;
-            var answer = rows.Count == 0 ? where is null ? "The table has no rows." : $"No row fits to: {where.Trim()}.{Hints()}"
+            var answer = rows.Count == 0 ? test is null ? "The table has no rows." : $"No row fits to: {where!.Trim()}.{Hints()}"
                 : group >= 0 ? Grouped(what, of, rows, group, part, condition)
-                : what switch
+                : Meant();
+
+            string Meant()
+            {
+                var narrower = Narrower(rows).ConvertAll(n => (n.Rows, Condition: (condition.Length > 0 ? condition + " and " : " where ") + n.Condition));
+                var parts = narrower switch { [] => Parts(what, of, rows, condition), [var one] => Parts(what, of, one.Rows, one.Condition), _ => "" };
+                var text = narrower.Count == 0 ? Answer(rows, condition) : $"{string.Join('\n', narrower.Select(n => Answer(n.Rows, n.Condition)))}\n{(condition.Length > 0 ? "Without that" : "For all rows")}: {InShort(what, of, rows)}";
+                return parts.Length == 0 ? text : what is "largest" or "smallest" && !meant.Which.Any(c => c != of) ? $"{text}\n{parts}" : $"{parts}\n{text}";
+            }
+
+            string Answer(List<int> rows, string condition) =>
+                what switch
                 {
                     "count" => Counted(of, rows, condition),
                     "rows" => Listed(rows, of, condition),
                     "different values" => Different(of < 0 ? throw new FormatException("Say which column.") : of, rows, condition),
                     "largest" or "smallest" => Extreme(what, of, rows, condition),
-                    _ => $"{(what == "sum" ? "Sum" : "Average")} of {title}{condition}: {Worked(what, of, rows)} (from {(rows.Count == 1 ? "1 row" : $"{rows.Count} rows")})",
+                    _ => Added(what, of, rows, condition),
                 };
-            if (_without > 0) _notes.Add(_without == 1 ? $"One cell in {title} has no number." : $"{_without} cells in {title} have no number.");
+            if (_without.Count > 0) _notes.Add(_without.Count == 1 ? $"One cell in {title} has no number." : $"{_without.Count} cells in {title} have no number.");
             foreach (var unsure in _days.Where(c => table.Columns[c].Unsure).Distinct()) _notes.Add($"It is not certain whether {table.Columns[unsure].Title} has the day or the month first: 03/04/2026 was read as the 4th of March.");
             return _notes.Count == 0 ? answer : $"{answer}\n({string.Join(" ", _notes)})";
         }
@@ -168,7 +182,8 @@ public static partial class TableTool
 
         // -------------------------------------------------------------- working it out
 
-        int _without;
+        readonly HashSet<int> _without = []; // rows with something in the column that is no number
+        int _of = -1;
 
         /// <summary>A sum or an average. What is counted in different units is never put together.</summary>
         string Worked(string what, int of, IReadOnlyList<int> rows)
@@ -176,7 +191,7 @@ public static partial class TableTool
             var units = new Dictionary<string, (decimal Sum, int Count, int Decimals)>();
             foreach (var r in rows)
             {
-                if (!table.Number(r, of, out var value, out var unit, out var decimals)) { if (table[r, of].Length > 0) _without++; continue; }
+                if (!table.Number(r, of, out var value, out var unit, out var decimals)) { if (of == _of && table[r, of].Length > 0) _without.Add(r); continue; }
                 var had = units.GetValueOrDefault(unit);
                 units[unit] = (had.Sum + value, had.Count + 1, Math.Max(had.Decimals, decimals));
             }
@@ -189,14 +204,72 @@ public static partial class TableTool
             return string.Join(" and ", units.OrderByDescending(u => u.Value.Count).Select(u => Written.Show(what == "sum" ? u.Value.Sum : u.Value.Sum / u.Value.Count, u.Key, u.Value.Decimals, what == "sum" ? 0 : 2)));
         }
 
+        string Added(string what, int of, IReadOnlyList<int> rows, string condition) => what == "sum"
+            ? $"Sum of {table.Columns[of].Title}{condition}: {Worked("sum", of, rows)} (from {Rows(rows.Count)})"
+            : $"Average of {table.Columns[of].Title}{condition}: {Worked("average", of, rows)} (from {Rows(rows.Count)} with a sum of {Worked("sum", of, rows)})";
+
+        static string Rows(int count) => count == 1 ? "1 row" : $"{count} rows";
+
         string Counted(int of, List<int> rows, string condition)
         {
             var filled = of < 0 ? rows.Count : rows.Count(r => table[r, of].Length > 0);
-            var text = $"{filled} {(filled == 1 ? "row" : "rows")}{condition}{(filled < rows.Count ? $" with something in {table.Columns[of].Title}, and {rows.Count - filled} without" : "")}";
-            // Small models count when they want one of these
-            if (of >= 0 && filled > 1 && table.Columns[of].Kind == ColumnKind.Numbers) return $"{text}. The sum of {table.Columns[of].Title} in them is {Worked("sum", of, rows)}.";
-            if (of >= 0 && filled > 1 && rows.Select(r => table[r, of]).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count() is > 1 and var different) return $"{text}. They have {different} different values in {table.Columns[of].Title}.";
+            var text = $"{Rows(filled)}{condition}{(filled < rows.Count ? $" with something in {table.Columns[of].Title}, and {rows.Count - filled} without" : "")}";
+            if (of >= 0 && filled > 0 && table.Columns[of].Kind == ColumnKind.Numbers && !_asked.Contains(of)) // small models count when they want the sum
+                text = filled == rows.Count ? Added("sum", of, rows, condition) : $"{text}. Their sum is {Worked("sum", of, rows)}";
+            else if (of >= 0 && Values(of, rows) is { Count: > 1 } all)
+                text += $". {all.Count} different values in {table.Columns[of].Title}: {string.Join(", ", all.Take(all.Count > 12 ? 5 : 12).Select(v => $"{v.Key} ({v.Count})"))}{(all.Count > 12 ? $" and {all.Count - 5} more" : "")}";
+            foreach (var c in meant.Columns.Where(c => c != of && table.Columns[c].Kind == ColumnKind.Numbers && !_asked.Contains(c)).Take(3)) text += $". Sum of {table.Columns[c].Title}: {Worked("sum", c, rows)}";
             return text;
+        }
+
+        List<(string Key, int Count)> Values(int column, IEnumerable<int> rows) =>
+            [.. rows.Select(r => table[r, column]).Where(v => v.Length > 0).GroupBy(v => v, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key.Length > 80 ? g.Key[..80] + "..." : g.Key, g.Count())).OrderByDescending(v => v.Item2)];
+
+        // -------------------------------------------------------------- what the user has named
+
+        /// <summary>The rows with what the question names and the model has left out.</summary>
+        List<(string Condition, List<int> Rows)> Narrower(List<int> rows)
+        {
+            var missing = meant.Values.Where(v => !_asked.Contains(v.Key)).OrderBy(v => v.Key).ToList();
+            var one = missing.Where(m => m.Value.Count == 1).Select(m => (Column: m.Key, Value: m.Value[0])).ToList();
+            foreach (var each in new[] { one, [.. one.Where(o => !o.Value.IsPart)] })
+            {
+                var several = missing.Find(m => m.Value.Count > 1); // "Rome and Oslo"
+                var all = several.Value is null ? [each] : several.Value.Select(v => each.Append((Column: several.Key, Value: v)).ToList());
+                var found = all.Where(a => a.Count > 0).Select(a => (string.Join(" and ", a.Select(o => $"{table.Columns[o.Column].Title} {(o.Value.IsPart ? "contains" : "=")} {o.Value.Text}")), rows.FindAll(r => a.TrueForAll(o => o.Value.Fits(table[r, o.Column]))))).Where(f => f.Item2.Count > 0).ToList();
+                if (found.Count > 0) return found.Exists(f => f.Item2.Count == rows.Count) ? [] : found;
+            }
+            return [];
+        }
+
+        string InShort(string what, int of, List<int> rows) => what switch
+        {
+            "sum" or "average" => $"{Worked(what, of, rows)} (from {Rows(rows.Count)})",
+            "largest" or "smallest" => $"the {what} {table.Columns[of].Title} is {table[Sorted(what, of, rows)[0].Row, of]}",
+            "different values" => $"{Values(of, rows).Count} different values",
+            _ when of >= 0 && table.Columns[of].Kind == ColumnKind.Numbers && !_asked.Contains(of) => $"{Worked("sum", of, rows)} (from {Rows(rows.Count)})",
+            _ => Rows(rows.Count),
+        };
+
+        /// <summary>"Which city...": the same for each of them.</summary>
+        string Parts(string what, int of, List<int> rows, string condition)
+        {
+            const int Most = 5;
+            if (what is "rows" or "different values" || of >= 0 && what != "count" && table.Columns[of].Kind == ColumnKind.Days) return "";
+            var lines = new List<string>();
+            foreach (var c in meant.Columns.Where(c => c != of && !_asked.Contains(c) && !meant.Values.ContainsKey(c) && table.Columns[c].Kind == ColumnKind.Words).OrderByDescending(meant.Which.Contains).Take(2))
+            {
+                var groups = rows.Where(r => table[r, c].Length > 0).GroupBy(r => table[r, c], StringComparer.OrdinalIgnoreCase).ToList();
+                if (groups.Count < 2 || groups.Count == rows.Count) continue;
+                var numbers = of >= 0 && table.Columns[of].Kind == ColumnKind.Numbers && !(what == "count" && _asked.Contains(of));
+                var how = !numbers ? "count" : what == "average" ? what : "sum";
+                decimal Of(IEnumerable<int> some) => some.Select(r => table.Number(r, of, out var value, out _, out _) ? value : (decimal?)null).OfType<decimal>().ToList() is not { Count: > 0 } all ? 0 : how == "sum" ? all.Sum() : all.Average();
+                var sorted = groups.ConvertAll(g => (g.Key, Rows: g.ToList(), Value: how == "count" ? g.Count() : Of(g)));
+                sorted = [.. what == "smallest" ? sorted.OrderBy(s => s.Value) : sorted.OrderByDescending(s => s.Value)];
+                lines.Add($"{(how == "count" ? "Rows" : $"{(how == "sum" ? "Sum" : "Average")} of {table.Columns[of].Title}")} for each {table.Columns[c].Title}{condition}, the {(what == "smallest" ? "smallest" : "largest")} first: "
+                    + string.Join(", ", sorted.Take(Most).Select(s => $"{s.Key} {(how == "count" ? s.Rows.Count : s.Rows.Exists(r => table.Number(r, of, out _, out _, out _)) ? Worked(how, of, s.Rows) : "no number")}")) + (sorted.Count > Most ? $" and {sorted.Count - Most} more" : ""));
+            }
+            return string.Join('\n', lines);
         }
 
         string Line(int row)
@@ -224,24 +297,26 @@ public static partial class TableTool
             return $"{all.Count} different values in {table.Columns[of].Title}{condition}{(all.Count > MostGroups ? $". The {MostGroups} most frequent" : "")}, with how many rows have each: {string.Join(", ", all.Take(MostGroups).Select(g => $"{(g.Key.Length > 80 ? g.Key[..80] + "..." : g.Key)} ({g.Count()})"))}";
         }
 
-        string Extreme(string what, int of, List<int> rows, string condition)
+        List<(decimal Value, int Row, string Unit)> Sorted(string what, int of, List<int> rows)
         {
             var found = new List<(decimal Value, int Row, string Unit)>();
             var days = table.Columns[of].Kind == ColumnKind.Days;
             if (days) _days.Add(of);
             foreach (var r in rows)
-                if (days ? table.Day(r, of, out var day) : false) found.Add((day.Ticks, r, ""));
-                else if (!days && table.Number(r, of, out var value, out var unit, out _)) found.Add((value, r, unit));
-                else if (table[r, of].Length > 0) _without++;
+                if (days) { if (table.Day(r, of, out var day)) found.Add((day.Ticks, r, "")); }
+                else if (table.Number(r, of, out var value, out var unit, out _)) found.Add((value, r, unit));
+                else if (table[r, of].Length > 0) _without.Add(r);
             if (found.Count == 0) throw new FormatException($"{table.Columns[of].Title} has no numbers. Columns with numbers: {Named(ColumnKind.Numbers)}. To see which value is there most often, use the operation different values.");
-            if (days) _without = 0;
-            if (found.Select(f => f.Unit).Where(u => u.Length > 0).Distinct().Count() > 1) _notes.Add("Not all are in the same unit, so they cannot really be compared.");
-            var sorted = (what == "largest" ? found.OrderByDescending(f => f.Value) : found.OrderBy(f => f.Value)).ToList();
+            return [.. what == "largest" ? found.OrderByDescending(f => f.Value) : found.OrderBy(f => f.Value)];
+        }
+
+        string Extreme(string what, int of, List<int> rows, string condition)
+        {
+            var (days, sorted) = (table.Columns[of].Kind == ColumnKind.Days, Sorted(what, of, rows));
+            if (sorted.Select(f => f.Unit).Where(u => u.Length > 0).Distinct().Count() > 1) _notes.Add("Not all are in the same unit, so they cannot really be compared.");
             var best = sorted.TakeWhile(f => f.Value == sorted[0].Value).ToList();
             var text = new StringBuilder($"{(days ? what == "largest" ? "The latest" : "The earliest" : $"The {what} single")} {table.Columns[of].Title}{condition} is {table[sorted[0].Row, of]}{(best.Count > 1 ? $", in {best.Count} rows" : "")}. {(best.Count > 1 ? "The first of them" : "Its row")}: {Line(sorted[0].Row)}");
             var next = sorted.Skip(best.Count > 1 ? 1 : best.Count).Take(4).ToList();
-            var parts = table.Columns.Where(c => c.Few is { Count: > 2 }).Select(c => c.Title).Take(4).ToList();
-            if (!days && parts.Count > 0) text.Append($"\nThis is one row. To find out which {string.Join(" or ", parts)} has the {(what == "largest" ? "most" : "least")} altogether, call this again with the operation sum and group_by.");
             if (next.Count > 0) text.Append("\nAfter it: ").AppendJoin("; ", next.Select(f => Line(f.Row)));
             return text.ToString();
         }

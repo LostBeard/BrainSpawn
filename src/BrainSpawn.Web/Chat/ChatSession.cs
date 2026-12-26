@@ -405,7 +405,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             }
             var tables = model.KnowsTools ? await shelf.TablesAsync(chat.Files) : [];
             if (TableTool.For(tables) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
-            var box = TableTool.With(toolBox, tables, shelf.Pause);
+            var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
             async Task<string> FirstAsync() => (who?.Told() ?? settings.Choices.Instructions) + (who is null ? "" : await RememberedAsync(who, chat)) + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
             var first = "";
             await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
