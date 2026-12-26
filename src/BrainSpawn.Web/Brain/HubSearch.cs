@@ -51,9 +51,9 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
         _ => r.Tools,
     }))];
 
-    public static Works WorksHere(HubRepo repo) => HasReadable(repo) ? ModelKinds.Of(repo.Architecture, repo.Parameters) : Works.No;
+    public static Works WorksHere(HubRepo repo) => ModelKinds.Of(repo);
 
-    /// <summary>One in twelve of the popular ones comes only in formats that the engine does not read (22 of 279, 2026-12-25). The names of the files tell it, before anyone opens the list of them.</summary>
+    /// <summary>The names of the files tell it, before anyone opens the list of them.</summary>
     public static bool HasReadable(HubRepo repo) => ModelKinds.HasReadable(repo.Quantizations, repo.Architecture);
 
     /// <summary>On the device that is looked at.</summary>

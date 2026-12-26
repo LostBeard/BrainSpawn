@@ -17,6 +17,16 @@ public sealed class ModelPartsTests
     }
 
     [Theory]
+    [InlineData("qwen3", "Q4_K_M", true, Works.Checked)]
+    [InlineData("qwen2", "Q4_K_M", false, Works.Partly)] // DeepSeek R1
+    [InlineData("mistral3", "Q4_K_M", true, Works.Untried)]
+    [InlineData("mistral3", "Q4_K_M", false, Works.Partly)]
+    [InlineData("phi3", "Q4_K_M", false, Works.No)]
+    [InlineData("qwen3", "Q2_K", true, Works.No)]
+    public void The_sign_says_the_worst_that_is_known(string kind, string format, bool chat, Works works)
+        => Assert.Equal(works, ModelKinds.Of(new HubRepo("a/b", 1, 1, kind, 4096, 1_500_000_000, false, null, null) { Quantizations = [format], KnownFormat = chat }));
+
+    [Theory]
     [InlineData("qwen35", "IQ2_XXS IQ3_S", false)]
     [InlineData("qwen35", "IQ2_XXS Q8_0", true)]
     [InlineData("qwen3", "Q4_K_M", true)]

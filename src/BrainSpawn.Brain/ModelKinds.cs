@@ -15,6 +15,9 @@ public enum Works
     /// <summary>The engine knows the kind, but nobody has confirmed right answers for this size.</summary>
     Untried,
 
+    /// <summary>The engine knows the kind and not the format of its chats. The model answers, but worse than it could: DeepSeek R1 1.5B got 5 of 7 right and wrote signs of another format into its answers (2026-12-25).</summary>
+    Partly,
+
     /// <summary>The engine does not know the kind. It would load it all the same, and the answers could be nonsense. So it is not offered.</summary>
     No,
 }
@@ -49,6 +52,12 @@ public static partial class ModelKinds
         "mistral" or "mistral3" => Works.Untried,
         _ => Works.No,
     };
+
+    /// <summary>
+    /// A model of the hub, by all that a search says of it. One in twelve of the popular ones comes only in formats that the engine does not read (22 of 279, 2026-12-25), and one in three wants a chat format that
+    /// it does not know (126 of 395 of the kinds qwen2, qwen3 and llama).
+    /// </summary>
+    public static Works Of(HubRepo repo) => !HasReadable(repo.Quantizations, repo.Architecture) ? Works.No : Of(repo.Architecture, repo.Parameters) is not Works.No and var works ? repo.KnownFormat ? works : Works.Partly : Works.No;
 
     /// <summary>
     /// What to search for to find the kinds that work. Among the 100 most downloaded of all only 32 do, and with 2 GB of graphics memory one of those has room; the most downloaded of each kind make it 279 and 85

@@ -26,6 +26,7 @@ else
                         <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]<span class="tag @(works == Works.Checked ? "good" : works == Works.No ? "bad" : "")" data-works="@works">@InWords(works)</span>@if (works != Works.No && fit != Fitting.Unknown) { <span class="tag @(fit == Fitting.Well ? "good" : fit == Fitting.No ? "bad" : "")" data-fit="@fit">@InWords(fit)</span> }</strong>
                         <span class="note">@Facts(repo)</span>
                         @if (works == Works.Untried) { <span class="note">Nobody has confirmed right answers for this kind (@repo.Architecture) and size yet.</span> }
+                        @if (works == Works.Partly) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
                         @if (works != Works.No && ModelKinds.ForShortChats(repo.Architecture)) { <span class="note">For short chats so far. A long one can be too much for a small graphics chip.</span> }
                         @if (works == Works.No) { <span class="note">@(HubSearch.HasReadable(repo) ? $"BrainSpawn cannot run this kind ({repo.Architecture}) yet." : "Its files have formats that BrainSpawn cannot read yet.")</span> }
                     </span>
@@ -88,7 +89,7 @@ else
     }
 
     static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Small => "Under 2 GB", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
-    static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", _ => "Does not work yet" };
+    static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Works partly", _ => "Does not work yet" };
     static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "Too large" };
 
     static string Facts(HubRepo repo) => string.Join(" · ", new[]
