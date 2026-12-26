@@ -28,6 +28,22 @@ public static class ModelsFolder
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} is not the name of a folder."); }
     }
 
+    /// <summary>A folder with model files of the user's own. It is only read. Throws an <see cref="IOException"/> with a sentence for the user when it cannot be used.</summary>
+    /// <param name="downloads">Where BrainSpawn keeps its models.</param>
+    public static string Own(string chosen, string downloads)
+    {
+        chosen = chosen.Trim().Trim('"');
+        if (!Path.IsPathFullyQualified(chosen)) throw new IOException("Type the whole path of a folder, with its drive.");
+        string folder;
+        try { folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} is not the name of a folder."); }
+        if (File.Exists(folder)) throw new IOException($"{folder} is a file. Choose the folder it is in.");
+        if (!Directory.Exists(folder)) throw new IOException($"{folder} is not there.");
+        if (string.Equals(folder, Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose the folder with the model files. To look through all of this drive takes too long.");
+        if (string.Equals(folder, Path.TrimEndingDirectorySeparator(downloads), StringComparison.OrdinalIgnoreCase)) throw new IOException("BrainSpawn keeps its own models there. It uses them already.");
+        return folder;
+    }
+
     /// <summary>
     /// Copies every file, then checks that all of them have arrived. Nothing is removed from the old folder. When it fails or is stopped, what was copied so far is removed again.
     /// </summary>

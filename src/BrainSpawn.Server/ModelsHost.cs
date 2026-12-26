@@ -7,7 +7,12 @@ namespace BrainSpawn.Server;
 /// <param name="Free">Bytes that are free on its drive.</param>
 /// <param name="Moving">While they are moved to another folder: how much is done, in percent.</param>
 /// <param name="Problem">Why the last choice did not work, or why the chosen folder is not used.</param>
-public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
+/// <param name="Own">The folder with model files of the user's own.</param>
+public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem, OwnFolderState? Own = null);
+
+/// <param name="Folder">Null: none was chosen.</param>
+/// <param name="Files">How many model files are in it.</param>
+public sealed record OwnFolderState(string? Folder, int Files, string? Problem);
 
 /// <summary>What the models run on.</summary>
 /// <param name="Chosen">By the user. Null: the best there is.</param>
@@ -22,13 +27,13 @@ public sealed class ModelsHost : IAsyncDisposable
     Task _move = Task.CompletedTask;
     readonly DataFolder _data;
     readonly Action<string> _log;
-    string? _problem;
+    string? _problem, _ownProblem;
 
     /// <param name="device">See <see cref="NativeBrain"/>, also for <paramref name="others"/>.</param>
     public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels };
+        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder };
     }
 
     public NativeBrain Brain { get; }
@@ -54,8 +59,21 @@ public sealed class ModelsHost : IAsyncDisposable
             var (bytes, free) = (0L, 0L);
             try { (bytes, free) = (folder.EnumerateFiles().Sum(f => f.Length), new DriveInfo(folder.FullName).AvailableFreeSpace); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem ??= ex.Message; } // the drive was taken out while we run
-            return new(folder.FullName, bytes, free, Brain.Moving is { } share ? (int)(share * 100) : null, _problem);
+            return new(folder.FullName, bytes, free, Brain.Moving is { } share ? (int)(share * 100) : null, _problem,
+                new(Brain.OwnFolder, Brain.InOwnFolder, _ownProblem ?? (Brain.OwnFolder is { } own && !Directory.Exists(own) ? $"{own} is not there now. Its models can be used again as soon as it is." : null)));
         }
+    }
+
+    /// <summary>Uses the model files of a folder from where they are. Nothing: those of no folder any more. <see cref="State"/> says what is wrong with it; the one before stays then.</summary>
+    public void UseFolder(string? folder)
+    {
+        try
+        {
+            var own = string.IsNullOrWhiteSpace(folder) ? null : ModelsFolder.Own(folder, Brain.Folder);
+            _data.Change(s => s.OwnFolder = own);
+            (Brain.OwnFolder, _ownProblem) = (own, null);
+        }
+        catch (IOException ex) { _ownProblem = ex.Message; }
     }
 
     /// <summary>Starts moving the models to another folder. Comes back at once when it takes long; <see cref="State"/> says how far it is and what went wrong.</summary>

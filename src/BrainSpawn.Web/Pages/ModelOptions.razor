@@ -6,7 +6,7 @@
 @if (On is null)
 {
 @foreach (var model in Listed) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
-@foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("From other programs", Brain.FromOthers) })
+@foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("Already on this computer", Brain.FromOthers) })
 {
     if (models.All(Brain.TooLarge)) { continue; }
     <optgroup label="@label">

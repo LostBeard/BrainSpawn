@@ -413,6 +413,72 @@ public class DesktopTests
         Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
 
+    [Fact]
+    public async Task Model_files_in_a_folder_of_the_users_own_are_used_from_there()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync(); // the real 1 MB model, to have a file
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        var mine = Directory.CreateDirectory(Path.Combine(rig.Data, "Model files from my old computer")).FullName;
+        File.Copy(Directory.GetFiles(Path.Combine(rig.Data, "models")).Single(f => new FileInfo(f).Length > 1_000_000), Path.Combine(mine, "Stories for children, Q8_0.gguf"));
+        await using (var other = new BinaryWriter(File.Create(Path.Combine(mine, "a-new-kind-of-model-Q4_K_M.gguf")))) // says what kind of model it is, and nothing else
+        {
+            void Text(string text) { other.Write((ulong)text.Length); other.Write(System.Text.Encoding.ASCII.GetBytes(text)); }
+            other.Write("GGUF"u8); other.Write(3u); other.Write(0ul); other.Write(1ul);
+            Text("general.architecture"); other.Write(8u); Text("novel");
+        }
+
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.Locator("#own-files a").ClickAsync();
+        var (folder, row) = (page.Locator("#own-folder"), page.Locator("#own-folder-row"));
+        await folder.FillAsync("my models");
+        await folder.PressAsync("Tab");
+        await Assertions.Expect(page.Locator("#own-problem")).ToContainTextAsync("whole path");
+        await folder.FillAsync(mine);
+        await folder.PressAsync("Tab");
+        await Assertions.Expect(page.Locator("#own-problem")).ToHaveCountAsync(0);
+        await Assertions.Expect(row).ToContainTextAsync("There are 2 in this folder.");
+        await row.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-own-folder");
+        await page.Locator("#browse-own").ClickAsync();
+        nint dialog = 0;
+        for (var i = 0; i < 100 && dialog == 0; i++) { await Task.Delay(100); dialog = FindWindow("#32770", "Which folder has your model files?"); }
+        Assert.NotEqual(0, dialog);
+        await Task.Delay(500);
+        PostMessage(dialog, 0x0010, 0, 0); // closed without a choice
+        for (var i = 0; i < 100 && IsWindow(dialog); i++) await Task.Delay(100);
+        Assert.False(IsWindow(dialog));
+
+        await page.EvaluateAsync("location.hash = '#/models'");
+        var (runs, fails) = (page.Locator("[data-model='Stories for children, Q8_0']"), page.Locator("[data-model='a-new-kind-of-model-Q4_K_M']"));
+        await Assertions.Expect(fails).ToContainTextAsync("Does not work yet", new() { Timeout = 10_000 });
+        await Assertions.Expect(fails).ToContainTextAsync("What is in the way");
+        await Assertions.Expect(fails.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await Assertions.Expect(fails).Not.ToContainTextAsync("Sees the last");
+        await Assertions.Expect(fails).Not.ToContainTextAsync("BrainSpawn uses");
+        await Assertions.Expect(runs.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Use"]); // it is not ours to delete
+        await fails.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-own-models");
+        await runs.GetByRole(AriaRole.Button).ClickAsync();
+        await page.EvaluateAsync("location.hash = '#/'");
+        await Assertions.Expect(page.Locator("#model option", new() { HasText = "a-new-kind" })).ToHaveCountAsync(0);
+        await page.Locator("#composer").FillAsync("Tell me about a dog");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("Stories for children", new() { Timeout = 60_000 }); // the note below a finished answer says who gave it
+
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.Locator("#no-own").ClickAsync();
+        await Assertions.Expect(folder).ToHaveValueAsync("");
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("#other-models")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        Assert.Equal(2, Directory.GetFiles(mine).Length);
+    }
+
     /// <summary>The desktop app knows how much memory there is, so each model says whether it has room, before it is downloaded.</summary>
     /// <summary>Only the answers of the engine are made up here: a driver is not to be reset for a test. The window, the button and the new start are real.</summary>
     [Fact]

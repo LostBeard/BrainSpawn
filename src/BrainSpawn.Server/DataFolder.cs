@@ -27,6 +27,8 @@ public sealed class HostSettings
     public string? ModelsFolder { get; set; }
     /// <summary>Also use the models that Ollama, LM Studio and Hugging Face's tools have downloaded.</summary>
     public bool OtherModels { get; set; } = true;
+    /// <summary>A folder with model files of the user's own, which are used from there. Null: none.</summary>
+    public string? OwnFolder { get; set; }
     /// <summary>Look for updates by itself.</summary>
     public bool AutoUpdate { get; set; } = true;
 }

@@ -31,6 +31,21 @@
             </select>
         </div>
         <label class="switch"><span><strong>Use models of other programs</strong><span class="note">The ones that Ollama, LM Studio and Hugging Face's tools have downloaded, from where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
+        @if (state.Models.Own is { } own)
+        {
+            <div class="switch column" id="own-folder-row">
+                <span>
+                    <strong>Your own model files</strong>
+                    <span class="note">A folder with GGUF files that you have already, with all folders in it. BrainSpawn uses them from where they are, and never changes or deletes them.@(own is { Folder: not null, Problem: null } ? own.Files switch { 0 => " There is no model file in this one.", 1 => " There is one in this folder.", _ => $" There are {own.Files:N0} in this folder." } : "")</span>
+                    @if (own.Problem is { } wrong) { <span class="note" role="alert" id="own-problem">@wrong</span> }
+                </span>
+                <span class="field wide">
+                    <input type="text" id="own-folder" aria-label="Folder with your own model files" placeholder="No folder chosen" spellcheck="false" autocomplete="off" value="@own.Folder" @onchange="e => ChangeAsync(new(OwnFolder: e.Value?.ToString() ?? string.Empty))" />
+                    <button type="button" class="button" id="browse-own" @onclick="() => TryAsync(Desktop.BrowseForOwnAsync)">Browse</button>
+                    @if (own.Folder is not null) { <button type="button" class="button" id="no-own" title="Do not use the files of this folder any more" @onclick="() => ChangeAsync(new(OwnFolder: string.Empty))">Stop using</button> }
+                </span>
+            </div>
+        }
         <div class="switch column" id="models-folder-row">
             <span>
                 <strong>Folder for models</strong>

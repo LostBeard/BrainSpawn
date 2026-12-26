@@ -16,10 +16,11 @@ public sealed record ChipState(string? Chosen, string Now, List<string> All, boo
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, List<string> Addresses, List<ApiKeyState> Keys, bool Hive = false);
 public sealed record ApiKeyState(string Start, string Name, DateTime Added);
 public sealed record NewKey(string? Name, string? Key = null);
-public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem);
+public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem, OwnFolderState? Own = null);
+public sealed record OwnFolderState(string? Folder, int Files, string? Problem);
 public sealed record UpdateState(string Status, string? Version = null, int Percent = 0, string? Error = null);
 public sealed record DesktopLink(string Url);
-public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null, bool? ApiNetwork = null, string? Chip = null, bool? ApiHive = null);
+public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToTray = null, bool? AutoUpdate = null, bool? Api = null, int? ApiPort = null, int? LongestChat = null, string? ModelsFolder = null, bool? OtherModels = null, bool? ApiNetwork = null, string? Chip = null, bool? ApiHive = null, string? OwnFolder = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(DesktopState))]
@@ -184,9 +185,12 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
         return await response.Content.ReadFromJsonAsync(DesktopJson.Default.DesktopState);
     }
 
-    public async Task BrowseForModelsAsync()
+    public Task BrowseForModelsAsync() => BrowseAsync("brain/desktop/models/browse");
+    public Task BrowseForOwnAsync() => BrowseAsync("brain/desktop/models/browse-own");
+
+    async Task BrowseAsync(string what)
     {
-        using var response = await _http.PostAsync("brain/desktop/models/browse", null);
+        using var response = await _http.PostAsync(what, null);
         response.EnsureSuccessStatusCode();
     }
 

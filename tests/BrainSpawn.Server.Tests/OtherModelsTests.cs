@@ -132,20 +132,93 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Theirs)).Length > 20);
     }
 
+    /// <summary>Any folder with model files. The names are those of the files, and the user is told of each one that does not run.</summary>
     [Fact]
-    public async Task A_kind_of_model_the_engine_does_not_know_is_an_error_and_the_next_one_answers()
+    public async Task Model_files_in_a_folder_of_the_users_own_answer_from_where_they_are()
+    {
+        var (mine, file) = (Path.Combine(_place, "my models"), Put("My stories.gguf", "my models", "small ones"));
+        HeaderOnly("novel", Path.Combine(mine, "new-Q4_0.gguf"));
+        HeaderOnly("nomic-bert", Path.Combine(mine, "search-F16.gguf"));
+        File.WriteAllText(Path.Combine(mine, "broken-Q4_0.gguf"), "this is no model");
+        await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindLmStudio(mine)); // another program has the same folder, and other names for what is in it
+        using var window = await rig.WindowAsync();
+        async Task<List<ModelState>> Mine() => [.. (await StatesAsync(window)).Where(s => s.Other is not null).OrderBy(s => s.Name, StringComparer.Ordinal)];
+        rig.Brain.UseOthers = false;
+        Assert.Empty(await Mine());
+        Assert.Equal(new(null, 0, null), rig.Models.State.Own);
+
+        rig.Models.UseFolder($"  \"{mine}\\\" "); // as Windows copies a path
+        Assert.Equal(new(mine, 4, null), rig.Models.State.Own);
+        var all = await Mine();
+        Assert.Equal(["My stories", "broken-Q4_0", "new-Q4_0", "search-F16"], all.Select(s => s.Name));
+        Assert.All(all, s => Assert.Equal(("your folder", s.WhyNot is null), (s.Owner, s.Complete)));
+        Assert.Null(all[0].WhyNot);
+        Assert.Equal($"In {Path.GetDirectoryName(file)}. BrainSpawn uses that file and leaves it as it is.", all[0].Other!.About);
+        Assert.All(all[1..], s => Assert.Equal($"In {mine}.", s.Other!.About));
+        Assert.Equal("This file is damaged, or it is not a model.", all[1].WhyNot);
+        Assert.StartsWith("BrainSpawn cannot run this model yet. What is in the way: ", all[2].WhyNot);
+        Assert.Contains("It cannot chat", all[3].WhyNot);
+        output.WriteLine(all[2].WhyNot);
+
+        var answer = await AnswerAsync(window, "/brain/ai/api/chat", "My stories");
+        Assert.True(answer.Length > 20, answer);
+        Assert.Empty(Directory.GetFiles(rig.Brain.Folder));
+        using var programs = await ApiAsync(rig);
+        Assert.Equal(answer, await AnswerAsync(programs.Client, "/api/chat", "My stories"));
+        var names = (await programs.Client.GetFromJsonAsync<JsonElement>("/api/tags")).GetProperty("models").EnumerateArray().Select(m => m.GetProperty("name").GetString()!).ToList();
+        Assert.Contains("My stories", names);
+        Assert.DoesNotContain(names, n => n.Contains("new-") || n.Contains("search-") || n.Contains("broken-"));
+        using (var delete = await AskAsync(programs.Client, "/api/delete", new { model = "My stories" }, "DELETE")) Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+
+        // A choice that cannot be used changes nothing.
+        foreach (var (wrong, why) in new[] { ("my models", "whole path"), (Path.Combine(_place, "nowhere"), "is not there"), (file, "is a file"), (Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!, "takes too long"), (rig.Brain.Folder, "its own models") })
+        {
+            rig.Models.UseFolder(wrong);
+            Assert.Contains(why, rig.Models.State.Own!.Problem);
+            Assert.Equal((mine, mine), (rig.Models.State.Own.Folder, rig.Data.Settings.OwnFolder));
+        }
+        Assert.Equal(4, (await Mine()).Count);
+
+        rig.Models.UseFolder(_place);
+        Assert.Equal(new(_place, 4, null), rig.Models.State.Own); // the toy has no ending
+        rig.Brain.UseOthers = true; // no file is there twice: what LM Studio has is LM Studio's, by its names, and what is broken there is not our business
+        Assert.Equal([("My stories", "LM Studio"), ("new-Q4_0", "LM Studio")], (await Mine()).Select(s => (s.Name, s.Owner!)));
+
+        Directory.Move(mine, mine + " away"); // a drive that is taken out
+        rig.Models.UseFolder(mine + " away");
+        Directory.Move(mine + " away", mine);
+        Assert.EndsWith("is not there now. Its models can be used again as soon as it is.", rig.Models.State.Own!.Problem);
+        rig.Models.UseFolder("");
+        Assert.Equal(new(null, 0, null), rig.Models.State.Own);
+        Assert.Null(rig.Data.Settings.OwnFolder);
+        Assert.DoesNotContain(await Mine(), s => s.Owner == "your folder");
+        Assert.Equal(File.ReadAllBytes(_toy), File.ReadAllBytes(file));
+    }
+
+    /// <summary>What BrainSpawn has downloaded has names of its own already.</summary>
+    [Fact]
+    public async Task Our_own_downloads_are_not_listed_again_when_their_folder_is_in_the_users_own()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        await AnswerAsync(window, "/brain/ai/api/chat", Toy);
+        Assert.Contains(Directory.GetFiles(rig.Brain.Folder), f => f.EndsWith(".gguf", StringComparison.Ordinal)); // otherwise this says nothing
+        rig.Models.UseFolder(Path.GetDirectoryName(rig.Brain.Folder));
+        Assert.Equal((null, 0), (rig.Models.State.Own!.Problem, rig.Models.State.Own.Files));
+        Assert.DoesNotContain(await StatesAsync(window), s => s.Owner is not null);
+    }
+
+    [Fact]
+    public async Task A_kind_of_model_the_engine_does_not_know_is_not_offered_and_the_next_one_answers()
     {
         var folder = Path.GetDirectoryName(Put("stories-Q8_0.gguf", "lms", "some-one", "Stories-GGUF"))!;
         HeaderOnly("novel", Path.Combine(folder, "novel-Q4_0.gguf"));
         await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindLmStudio(Path.Combine(_place, "lms")));
         using var window = await rig.WindowAsync();
-        using (var failed = await AskAsync(window, "/brain/ai/api/chat", Question("hf.co/some-one/Stories-GGUF:Q4_0")))
-        {
-            var said = await failed.Content.ReadAsStringAsync();
-            output.WriteLine($"{(int)failed.StatusCode} {said}");
-            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
-            Assert.False(string.IsNullOrWhiteSpace(JsonDocument.Parse(said).RootElement.GetProperty("error").GetString()));
-        }
+        var novel = Assert.Single(await StatesAsync(window), s => s.Name == "hf.co/some-one/Stories-GGUF:Q4_0");
+        Assert.Equal((false, "LM Studio"), (novel.Complete, novel.Owner));
+        Assert.Contains("cannot run this model yet", novel.WhyNot);
+        using (var failed = await AskAsync(window, "/brain/ai/api/chat", Question(novel.Name))) Assert.Equal(HttpStatusCode.NotFound, failed.StatusCode);
         Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Theirs)).Length > 20);
         File.Delete(Path.Combine(folder, "novel-Q4_0.gguf")); // it is not held open
     }

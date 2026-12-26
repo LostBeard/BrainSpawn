@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject HubSearch Search
+@inject DesktopClient Desktop
 
 <section class="page-body">
     <h1>Models</h1>
@@ -50,13 +51,14 @@
                 @foreach (var model in others) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
-        @if (Brain.FromOthers.Count > 0)
+        @if (Brain.FromOthers.Count + Brain.Unusable.Count > 0)
         {
-            <h2>From other programs</h2>
+            <h2>Already on this computer</h2>
             <div class="card list" id="other-models">
-                @foreach (var model in Brain.FromOthers) { <ModelRow @key="model.Name" Model="model" /> }
+                @foreach (var model in Brain.FromOthers.Concat(Brain.Unusable)) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
+        @if (Desktop.Available) { <p class="note" id="own-files">Do you have model files (GGUF) in a folder of your own? <a href="#/settings">Choose it in the settings</a>, and they are used from where they are.</p> }
         @if (Brain.Missing is null) { @OnOthers }
     }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }

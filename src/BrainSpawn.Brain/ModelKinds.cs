@@ -114,6 +114,9 @@ public static partial class ModelKinds
     [GeneratedRegex("(?<=_K)_(XS|S|M|L|XL)$")]
     private static partial Regex Mix();
 
+    /// <summary>What keeps the engine from running a model, for the user. Null: nothing does.</summary>
+    public static string? InTheWay(GgufSupport support) => support.Runs ? null : $"BrainSpawn cannot run this model yet. What is in the way: {support.Missing[0]}.";
+
     /// <summary>
     /// Three bits and fewer. The engine calculates such a file as llama.cpp does (96 of 96 words the same), and it still answers worse: Qwen3 1.7B in IQ3_XS called Venus the red planet and gave a week 4 days (2026-12-26).
     /// </summary>

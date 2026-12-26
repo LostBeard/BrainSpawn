@@ -91,6 +91,12 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Whether models that other programs have downloaded are used too, from where they are. Counts at once.</summary>
     public bool UseOthers { get => _others.Wanted; set => _others.Wanted = value; }
 
+    /// <summary>A folder with model files of the user's own. They are used from where they are. Counts at once.</summary>
+    public string? OwnFolder { get => _others.Folder; set => _others.Folder = value; }
+
+    /// <summary>How many model files are in it.</summary>
+    public int InOwnFolder => _others.InFolder;
+
     /// <summary>Where downloaded models are kept.</summary>
     public string Folder => _folder;
 
@@ -103,7 +109,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="added">The file that remembers which models the user has added. Null: they are forgotten at the end.</param>
     public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null)
     {
-        _others = new(others ?? LocalModels.FindAll, log);
+        _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
         _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
         {
@@ -241,9 +247,9 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
             var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
-            return !here.Complete && m.Taught is null && others.FirstOrDefault(o => IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
+            return !here.Complete && m.Taught is null && others.FirstOrDefault(o => o.WhyNot is null && IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
                 : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
-        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, true, true, o.File.Owner))], MemoryFor(chip));
+        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot })], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
             new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)); // it is listed for a moment longer

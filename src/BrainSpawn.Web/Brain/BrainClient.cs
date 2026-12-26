@@ -41,8 +41,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What assistants of this device, and of the others, have learned. It is not on any list, and answers only for them.</summary>
     IReadOnlyList<ModelInfo> _private = [], _privateThere = [];
 
-    /// <summary>Models that other programs have downloaded to this device. In the desktop app only.</summary>
+    /// <summary>Models that are on this device without BrainSpawn: other programs have downloaded them, or they are in a folder of the user's own. In the desktop app only.</summary>
     public IReadOnlyList<ModelInfo> FromOthers { get; private set; } = [];
+
+    /// <summary>The same, but the engine cannot run them. The Models page says why.</summary>
+    public IReadOnlyList<ModelInfo> Unusable { get; private set; } = [];
 
     /// <summary>What a model may take, in bytes, or 0 when nobody knows.</summary>
     public long Memory { get; private set; }
@@ -363,7 +366,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         _states = await engine.OnDeviceAsync();
         var added = _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>().ToLookup(m => m.Private);
         (Added, _private) = ([.. added[false]], [.. added[true]]);
-        FromOthers = [.. _states.Values.Where(s => s.Owner is not null).Select(s => s.Other).OfType<ModelInfo>()];
+        var others = _states.Values.Where(s => s is { Owner: not null, Other: not null }).ToLookup(s => s.WhyNot is null, s => s.Other!);
+        (FromOthers, Unusable) = ([.. others[true]], [.. others[false]]);
         FindAnywhere();
         // The chosen one may be another program's, which is known only now. If that program has deleted it, the first of ours takes its place until it is back.
         FindChosen();

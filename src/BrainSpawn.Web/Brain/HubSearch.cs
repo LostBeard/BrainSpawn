@@ -157,8 +157,7 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
         string? why;
         try
         {
-            var support = await _hub.SupportAsync(model.Repo, model.File);
-            why = support.Runs ? null : $"BrainSpawn cannot run this model yet. What is in the way: {support.Missing[0]}.";
+            why = ModelKinds.InTheWay(await _hub.SupportAsync(model.Repo, model.File));
             if (why is not null && _refused.Add(model.Repo)) Changed?.Invoke();
         }
         catch (InvalidDataException) { why = "This file is damaged, or it is not a model."; }
