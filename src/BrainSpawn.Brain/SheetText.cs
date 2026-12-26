@@ -86,7 +86,7 @@ public sealed partial class SheetText
         /// <param name="column">From 0.</param>
         protected void Put(int column, string text)
         {
-            text = Blank().Replace(text, " ").Trim(); // a row stays one line
+            text = Blank().Replace(text, " ").Trim().Replace('|', '\u00A6'); // a row stays one line, and the sign between the cells stands nowhere else
             if (text.Length == 0) return;
             First = Math.Min(First, column);
             for (var skip = Math.Min(column - First - _row.Count, Gap); skip > 0; skip--) _row.Add("");
