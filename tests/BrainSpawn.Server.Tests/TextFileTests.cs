@@ -31,7 +31,7 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.Equal(Letters(pages), Letters(all.Select(p => p.Text)));
         Assert.DoesNotContain(all, p => char.IsLowSurrogate(p.Text[0]) || char.IsHighSurrogate(p.Text[^1]));
         var pauses = 0;
-        Assert.Equal(all, (await Passages.OfAsync(pages, () => Task.CompletedTask)).All);
+        Assert.Equal(all, (await Passages.OfAsync(pages, () => ValueTask.CompletedTask)).All);
         Assert.Equal(["The first page.\nIt has two lines."], all.Where(p => p.Page == 1).Select(p => p.Text));
         Assert.All(all.Where(p => p.Page == 4).Skip(3).SkipLast(1), p => Assert.EndsWith("is here.", p.Text)); // where a sentence ends
         Assert.All(new Passages(["No pages here."]).All, p => Assert.Equal(0, p.Page));

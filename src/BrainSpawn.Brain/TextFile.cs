@@ -50,17 +50,11 @@ public sealed partial class Passages
     }
 
     /// <summary>The same, with pauses: in a browser nothing else happens meanwhile, and a thousand pages take seconds.</summary>
-    /// <param name="pause">Called every now and then. The page can draw and listen in it.</param>
-    public static async Task<Passages> OfAsync(IReadOnlyList<string> pages, Func<Task> pause, bool tables = false)
+    /// <param name="pause">Called after every passage. It decides when the page may draw and listen.</param>
+    public static async Task<Passages> OfAsync(IReadOnlyList<string> pages, Func<ValueTask> pause, bool tables = false)
     {
-        const int Longest = 25; // ms: one picture of the page may be left out for it
-        var (made, since) = (new Passages(), Environment.TickCount64);
-        foreach (var _ in made.Take(pages, tables))
-        {
-            if (Environment.TickCount64 - since < Longest) continue;
-            await pause();
-            since = Environment.TickCount64;
-        }
+        var made = new Passages();
+        foreach (var _ in made.Take(pages, tables)) await pause();
         return made;
     }
 

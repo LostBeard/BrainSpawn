@@ -238,6 +238,30 @@ public class FilesTests(Site site) : IClassFixture<Site>
             ("xl/worksheets/sheet3.xml", $"<worksheet><sheetData>{rows}</sheetData></worksheet>"));
     }
 
+    [Fact]
+    public async Task The_page_goes_on_while_a_long_table_is_read()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        await ToyAsync(page);
+        await page.EvaluateAsync("() => { window.still = 0; let last = performance.now(); setInterval(() => { const now = performance.now(); window.still = Math.max(window.still, now - last); last = now; }, 5); }");
+        var rows = int.TryParse(Environment.GetEnvironmentVariable("BRAINSPAWN_ROWS"), out var many) ? many : 5_000; // 60,000 are the most that is kept
+        var file = Path.Combine(Path.GetTempPath(), $"brainspawn-{Guid.NewGuid():N}.xlsx"); // the way through the browser's own port is slow for large ones
+        await File.WriteAllBytesAsync(file, Workbook(rows));
+        try
+        {
+            await page.EvaluateAsync("() => { window.still = 0; }");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await page.Locator("#add-files").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#files .file:not(#reading-file) .note")).ToHaveTextAsync(rows < 60_000 ? "2 sheets" : "the first part", new() { Timeout = 90_000 });
+            var (took, still) = (watch.ElapsedMilliseconds, await page.EvaluateAsync<double>("() => window.still"));
+            Console.WriteLine($"{rows} rows: read in {took} ms, the page stood still for {still:0} ms at most");
+            Assert.True(still < took / 4.0, $"The page stood still for {still:0} of {took} ms.");
+        }
+        finally { File.Delete(file); }
+        app.AssertClean();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

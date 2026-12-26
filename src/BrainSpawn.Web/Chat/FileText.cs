@@ -26,7 +26,7 @@ public static class FileText
         try
         {
             var head = await BytesAsync(file, 0, Head);
-            if (head.AsSpan().StartsWith("PK\u0003\u0004"u8)) (pages, cut, sheets) = await OfficeAsync(file);
+            if (head.AsSpan().StartsWith("PK\u0003\u0004"u8)) (pages, cut, sheets) = await OfficeAsync(file, new(js));
             else (pages, cut) = head.AsSpan(0, Math.Min(head.Length, 1024)).IndexOf("%PDF-"u8) >= 0 ? await PdfAsync(js, file, progress)
                 : head.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? throw new IOException("It has a password, or an old office program made it. Save it as DOCX, XLSX or PDF without a password, and add that.")
                 : await PlainAsync(file, head);
@@ -65,21 +65,21 @@ public static class FileText
 
     // ------------------------------------------------------------------ office files
 
-    static async Task<(List<string> Pages, bool Cut, List<string>? Sheets)> OfficeAsync(File file)
+    static async Task<(List<string> Pages, bool Cut, List<string>? Sheets)> OfficeAsync(File file, Pauses pauses)
     {
         var entries = await EntriesAsync(file);
         var tables = new SheetText();
         if (SheetText.IsExcel(entries.Keys))
         {
-            foreach (var (part, into, most) in tables.Excel(entries.Keys)) await UnpackAsync(file, entries[part], into, most);
+            foreach (var (part, into, most) in tables.Excel(entries.Keys)) await UnpackAsync(file, entries[part], into, most, pauses);
             return (tables.Pages, tables.Cut, tables.Names);
         }
         if (entries.ContainsKey("xl/workbook.bin")) throw new IOException("BrainSpawn cannot read this kind of Excel file. Save it as XLSX, and add that.");
         var parts = OfficeText.PartsOf(entries.Keys);
         if (parts.Count == 0) throw new IOException("This is a ZIP file. Unpack it, and add the files that matter.");
-        if (parts is ["content.xml"] && await IsOpenTableAsync(file, entries))
+        if (parts is ["content.xml"] && await IsOpenTableAsync(file, entries, pauses))
         {
-            await UnpackAsync(file, entries["content.xml"], tables.OpenDocument(), TextFile.Longest);
+            await UnpackAsync(file, entries["content.xml"], tables.OpenDocument(), TextFile.Longest, pauses);
             tables.End();
             return (tables.Pages, tables.Cut, tables.Names);
         }
@@ -87,7 +87,7 @@ public static class FileText
         foreach (var name in parts)
         {
             var text = new OfficeText();
-            await UnpackAsync(file, entries[name], text, TextFile.Longest - letters);
+            await UnpackAsync(file, entries[name], text, TextFile.Longest - letters, pauses);
             if (name.StartsWith("word/", StringComparison.Ordinal) && pages.Count > 0) pages[^1] += "\n\n" + string.Join('\n', text.End()); // footnotes are no page of their own
             else pages.AddRange(text.End());
             if (text.Stopped) return (pages, true, null);
@@ -97,10 +97,10 @@ public static class FileText
     }
 
     /// <summary>An OpenDocument file says in the part "mimetype" what it is.</summary>
-    static async Task<bool> IsOpenTableAsync(File file, Dictionary<string, Entry> entries)
+    static async Task<bool> IsOpenTableAsync(File file, Dictionary<string, Entry> entries, Pauses pauses)
     {
         var kind = new KindXml();
-        await UnpackAsync(file, entries["mimetype"], kind, 200);
+        await UnpackAsync(file, entries["mimetype"], kind, 200, pauses);
         return kind.Said.Contains("opendocument.spreadsheet", StringComparison.Ordinal);
     }
 
@@ -140,7 +140,7 @@ public static class FileText
 
     /// <summary>Piece by piece: the XML is many times as large as the text in it.</summary>
     /// <param name="most">In characters. When there is more, it says so in <see cref="OfficeXml.Stopped"/>.</param>
-    static async Task UnpackAsync(File file, Entry entry, OfficeXml text, int most)
+    static async Task UnpackAsync(File file, Entry entry, OfficeXml text, int most, Pauses pauses)
     {
         var head = await BytesAsync(file, entry.At, entry.At + 30);
         if (head.Length < 30 || !head.AsSpan().StartsWith("PK\u0003\u0004"u8)) throw Damaged();
@@ -158,6 +158,7 @@ public static class FileText
             using var read = await reader.Read();
             if (read.Done) return;
             text.Add(read.JSRef!.Get<string?>("value") ?? "");
+            await pauses.TakeAsync(); // pieces that are there already come without one
             if (text.Length <= most) continue;
             await reader.Cancel();
             text.Stopped = true;

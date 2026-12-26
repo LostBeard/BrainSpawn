@@ -219,6 +219,8 @@ The user adds a file with the paper clip or drops it on the page, and asks about
   table does, with their currency or unit, and dates as 2026-12-25, which cannot be mistaken. Of a formula it takes what was worked out when the file was saved. Hidden sheets, remarks and charts are left out. Parts from the middle of a table
   come with the titles of its columns, of CSV files, too: "Miller | 43" says little alone. Checked with the 368 files of Apache POI's tests (2026-12-25): all 343 that a plain XML reader can open have every cell, and the others,
   damaged on purpose, do no harm. It does not add up columns of a long table: a model sees only parts of it. That needs a tool that works on the whole table (M6, with the sandbox).
+- **Long files do not stop the page** (`Pauses`): unpacking and indexing let it draw every 25 ms, and once a second while its tab is out of sight, where a browser makes each pause a second long. Measured on PIGEON on
+  2026-12-25 with an Excel file of 60,000 rows, about the most that is kept: read in 17 s, the page stood still for 0.24 s at most. Before, it was 14 s and 8.3 s.
 - **A short file is read as a whole**, once. Of a longer one each question gets the passages that share the most telling words with it (`Passages`, BM25 over passages of about 700 characters, with word
   beginnings, so that "invoice" finds "invoices"). No other model is needed for that, and it works in every language. The questions before help a little, for "And how much is that?". When nothing fits, as
   with "What is this about?", it gets the beginning and passages from everywhere.
