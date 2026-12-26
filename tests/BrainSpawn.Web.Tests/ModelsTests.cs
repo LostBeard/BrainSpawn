@@ -187,6 +187,25 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>The hub looks into one file of a repository, and that can be a small helper of a large model.</summary>
+    [Fact]
+    public async Task A_helper_file_does_not_make_a_large_model_small()
+    {
+        await using var app = await AppRig.OpenAsync(site, "models");
+        await app.Page.RouteAsync("https://huggingface.co/api/models?*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json", Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+            Body = """[{"id":"someone/Qwen3-32B-MTP-GGUF","downloads":9,"likes":1,"gated":false,"pipeline_tag":"text-generation","gguf":{"architecture":"qwen3","context_length":40960,"total":1860000000}},{"id":"someone/Qwen3-1.7B-GGUF","downloads":8,"likes":1,"gated":false,"pipeline_tag":"text-generation","gguf":{"architecture":"qwen3","context_length":40960,"total":1720000000}}]""",
+        }));
+        await app.Page.Locator("#browse").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-32B-MTP-GGUF']")).ToContainTextAsync("32 billion parameters");
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']")).ToContainTextAsync("1.7 billion parameters");
+        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Under 2 GB", Exact = true }).ClickAsync();
+        await Assertions.Expect(app.Page.Locator("[data-repo]")).ToHaveCountAsync(1);
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']")).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Searches_say_what_they_leave_out_and_what_needs_an_account()
     {

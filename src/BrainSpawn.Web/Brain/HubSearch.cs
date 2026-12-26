@@ -81,7 +81,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         {
             var lists = await Task.WhenAll([_hub.SearchAsync(words, most, stop), .. (more ?? []).Select(kind => _hub.SearchAsync(kind, 50, stop))]);
             var all = lists.Length == 1 ? lists[0] : [.. lists.SelectMany(l => l).DistinctBy(r => r.Id).OrderByDescending(r => r.Downloads)];
-            var chat = all.Where(Chats).ToList();
+            var chat = all.Where(Chats).Select(r => r with { Parameters = ModelKinds.SizeOf(r.Id, r.Parameters) }).ToList();
             if (!stop.IsCancellationRequested) (Found, LeftOut) = (chat, all.Count - chat.Count);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { if (!stop.IsCancellationRequested) Error = InWords(ex); }

@@ -109,7 +109,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      and the rest are not to be offered.
   Done on `more-models` (2026-12-25): 1 without "reads pictures" (chats have no pictures yet), 2 with our own list (`ModelKinds`), and 3 in the desktop app from size and header; in a browser each model says how much memory it needs.
      Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 1.5B 7 and Qwen2.5 Coder 1.5B 7 (both now recommended), SmolLM2 1.7B 7 (a chat takes seven times the memory
-     of Qwen2.5's), Qwen3 1.7B Q4_K_M 6 (17 + 25 = 32, where llama.cpp says 42 with the same file: Tuvok has it), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
+     of Qwen2.5's), SmolLM2 360M Q8_0 7, TinyLlama 1.1B 7 and DeepSeek R1 1.5B 5 (both in the wrong chat format, see 5), Qwen3 1.7B Q4_K_M 6 (17 + 25 = 32, where llama.cpp says 42 with the same file: Tuvok has it), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
      text), Qwen3.5 0.8B Q4_K_M 0 (parts in Q5_K; such files are left out). Llama 3.2 is to be recommended when it reads numbers right: ML 5.8.85 cuts them, and the indents of code, into other tokens than the models learned.
      ML's master does it exactly as the originals, except for several spaces in a row with Gemma 3 (Tuvok has it).
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
@@ -117,7 +117,10 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   4. With ML's next version: Qwen4 35B-A3B (UD-Q2_K_XL, 27.7 GB: answers right on an RTX 2060 with 12 GB, 35 to 46 ms a token on the desktop and 110 to 127 in Chrome; Apple M6 with 16 GB 68 to 71; not on phones), Gemma 4 E2B and
      E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI cannot open yet (branch `worf/split-models`). Cross-origin isolation of the page makes
      it faster (48 ms instead of 73 to 80 for the reads of a token) but is not needed; it takes a service worker on GitHub Pages and cuts the tie to pop-up windows, so it comes last, after a look at the sign-in to tool servers.
-  5. Models behind an account, and the Ollama registry.
+  5. **Chat formats** (gap in ILGPU.ML, Tuvok has it, 2026-12-25): the engine knows those of Qwen (ChatML), Llama 3 and Gemma, and gives every other model ChatML. Of 395 popular models of the kinds that work, about 126 want another
+     one: `<|user|>` 50, DeepSeek 43, `[INST]` 31. DeepSeek R1 1.5B got 5 of 7 right and writes `<|im_end|>` into its answers; in llama.cpp the same file answers normally with its own format, and not with ours. Until ML
+     knows them, such models are not to say *Works*: the search has to tell the format (SpawnDev.AI, with `worf/split-models`).
+  6. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
   Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.

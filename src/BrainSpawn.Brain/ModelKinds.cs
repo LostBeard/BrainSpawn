@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace BrainSpawn.Brain;
 
 /// <summary>Whether BrainSpawn's engine can run a model.</summary>
@@ -25,7 +28,7 @@ public enum Fitting
     No,
 }
 
-public static class ModelKinds
+public static partial class ModelKinds
 {
     /// <summary>
     /// By what the file says of itself. Which have been checked is from the makers of the engine (ILGPU.ML 5.8.85, asked on 2026-12-25) and from trials with BrainSpawn itself. When the library can say it,
@@ -55,6 +58,20 @@ public static class ModelKinds
     /// 2026-12-25), and the driver was reset. So the user is told that it is for short chats, until the engine reads in parts.
     /// </summary>
     public static bool ForShortChats(string? architecture) => architecture is not ("qwen2" or "qwen3" or "llama") && Of(architecture, 0) is not Works.No || architecture == "gemma4";
+
+    /// <summary>
+    /// How large a model of the hub is. The hub looks into one file of a repository, and that can be a small helper: it reported 1.9 billion for a Qwen3.8 27B (1 of 313, 2026-12-25), which then seemed to fit
+    /// everywhere. So the name counts when it says more. Not when one of its numbers fits what is reported: "8B-from-235B" has 8.
+    /// </summary>
+    public static long SizeOf(string name, long reported)
+    {
+        if (reported <= 0) return reported;
+        var said = Said().Matches(name[(name.LastIndexOf('/') + 1)..]).Select(m => double.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture) * (m.Groups[2].Value is "B" or "b" ? 1e9 : 1e6)).ToList();
+        return said.Count == 0 || said.Exists(s => s > reported * 0.6 && s < reported * 1.7) ? reported : Math.Max(reported, (long)said.Max());
+    }
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9.])(\d{1,4}(?:\.\d{1,3})?)([BbMm])(?![A-Za-z0-9])")]
+    private static partial Regex Said();
 
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
     public static Fitting In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);

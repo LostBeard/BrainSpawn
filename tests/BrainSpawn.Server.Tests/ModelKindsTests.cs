@@ -54,6 +54,19 @@ public sealed class ModelKindsTests
                 if (m.In(chip * 85 / 100) == Fitting.Well) Assert.True(m.ChatWithin(chip * 70 / 100, int.MaxValue) > ModelCatalogue.ShortestChat, $"{m.Title} with {chip >> 30} GB");
     }
 
+    /// <summary>The hub reports the size of one file, and that may be a small helper of the model.</summary>
+    [Theory]
+    [InlineData("HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF", 1_860_000_000, 27_000_000_000)]
+    [InlineData("a/Qwen4-35B-A3B-GGUF", 600_000_000, 35_000_000_000)]
+    [InlineData("unsloth/Llama-3.2-1B-Instruct-GGUF", 1_235_814_432, 1_235_814_432)]
+    [InlineData("bartowski/SmolLM2-135M-Instruct-GGUF", 134_515_008, 134_515_008)]
+    [InlineData("a/Qwen3-8B-distilled-from-235B-GGUF", 8_190_735_360, 8_190_735_360)]
+    [InlineData("a/Mixtral-8x7B-v0.1-GGUF", 46_700_000_000, 46_700_000_000)]
+    [InlineData("a/Small-3B-merged-GGUF", 27_000_000_000, 27_000_000_000)] // the file is there, so it is as large as that
+    [InlineData("70B-club/tiny-4bit-128K-GGUF", 500_000_000, 500_000_000)]
+    [InlineData("a/Qwen3-8B-GGUF", 0, 0)]
+    public void The_name_counts_when_the_hub_reports_a_smaller_file(string name, long reported, long size) => Assert.Equal(size, ModelKinds.SizeOf(name, reported));
+
     /// <summary>Before a repository is opened only the number of parameters is known. The guess must not be far from what its usual file needs: sizes and layers of real files.</summary>
     [Theory]
     [InlineData(751_632_384, 484_220_320, 114_688)]      // Qwen3 0.6B, Q4_K_M
