@@ -546,6 +546,8 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
   text for 21 s with 1% of the words wrong, at the pitch of the person (115 and 121 Hz; another voice has 197).
 - **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
   every update for every output. Tuvok has rewritten it, for the version after 5.8.85. **No release with own voices before that version is in, and own-voice-test is green on that chip.**
+  Measured on 12-25 with `MeasureLaunches()` of ILGPU 5.4.100-local.1 (Intel HD 620, OpenCL, 92 letters): `ScatterND` takes up to 863 ms in one launch and half of all chip time, every other kernel
+  at most 31 ms. With the new ML version: the same measurement on the Intel chip first, then once on the GeForce.
 - The same day showed why Kokoro lost the driver with long texts: too much work queued without a wait, not one long kernel. When ML waits in time, SpawnDev.AI's short parts for slow chips can go. They cut
   sentences: "and put the butter" was heard as "input the butter".
 - What a voice may be used for is not checked beyond the consent and the note in each file. Whoever records somebody else has to have them read the sentences.
