@@ -30,7 +30,8 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>"Fits" where the memory is known, and "Small" where it is not, as in a browser.</summary>
     public enum Wish { Works, Fits, Small, Thinks, Tools }
 
-    public const long Small = 2_000_000_000;
+    /// <summary>Under 2 GB as the page writes it: from here on it says "2.0 GB".</summary>
+    public const long Small = 1_950_000_000;
 
     /// <summary>What can be wished for on the device that is looked at.</summary>
     public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w != (brain.MemoryThere == 0 ? Wish.Fits : Wish.Small));
@@ -44,9 +45,9 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>Those of <see cref="Found"/> that are wanted.</summary>
     public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Possible.Where(Wishes.Contains).All(w => w switch
     {
-        Wish.Works => WorksHere(r) != Works.No,
+        Wish.Works => WorksHere(r) != Works.No && !IsTooMuch(r),
         Wish.Fits => FitOf(r) is Fitting.Well or Fitting.Tight,
-        Wish.Small => r.Parameters > 0 && ModelKinds.MemoryOf(r.Parameters) < Small,
+        Wish.Small => r.Parameters > 0 && ModelKinds.NeedsOf(r).Usual < Small,
         Wish.Thinks => r.Thinks,
         _ => r.Tools,
     }))];
@@ -57,7 +58,19 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
     public static bool HasReadable(HubRepo repo) => ModelKinds.HasReadable(repo.Quantizations, repo.Architecture);
 
     /// <summary>On the device that is looked at.</summary>
-    public Fitting FitOf(HubRepo repo) => brain.MostThere is > 0 and var most && ModelKinds.MemoryOf(repo.Parameters) > most ? Fitting.No : ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
+    public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo, brain.MemoryThere, brain.MostThere);
+
+    /// <summary>It could run, but not in a browser: that gives a model only so much memory, whatever the device has. Where the memory is known, "Fits" is a wish of its own.</summary>
+    public bool IsTooMuch(HubRepo repo) => brain.MostThere > 0 && WorksHere(repo) != Works.No && FitOf(repo) == Fitting.No;
+
+    /// <summary>"about 2 GB", or "at least 1.7 GB" where only a smaller file than the usual one fits.</summary>
+    public string? NeedsOf(HubRepo repo)
+    {
+        if (repo.Parameters <= 0 || WorksHere(repo) == Works.No) return null;
+        var (usual, least) = ModelKinds.NeedsOf(repo);
+        var room = brain.MemoryThere > 0 ? brain.MemoryThere : brain.MostThere;
+        return room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}";
+    }
 
     public Task SearchAsync()
     {

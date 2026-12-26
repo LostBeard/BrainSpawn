@@ -198,11 +198,15 @@ public class ModelsTests(Site site) : IClassFixture<Site>
             Body = """[{"id":"someone/Qwen3-32B-MTP-GGUF","downloads":9,"likes":1,"gated":false,"pipeline_tag":"text-generation","gguf":{"architecture":"qwen3","context_length":40960,"total":1860000000}},{"id":"someone/Qwen3-1.7B-GGUF","downloads":8,"likes":1,"gated":false,"pipeline_tag":"text-generation","gguf":{"architecture":"qwen3","context_length":40960,"total":1720000000}}]""",
         }));
         await app.Page.Locator("#browse").ClickAsync();
-        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-32B-MTP-GGUF']")).ToContainTextAsync("32 billion parameters");
-        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']")).ToContainTextAsync("1.7 billion parameters");
+        var (large, small) = (app.Page.Locator("[data-repo='someone/Qwen3-32B-MTP-GGUF']"), app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']"));
+        await Assertions.Expect(small).ToContainTextAsync("1.7 billion parameters");
+        await Assertions.Expect(large).ToHaveCountAsync(0); // too much for a browser
+        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Works here", Exact = true }).ClickAsync();
+        await Assertions.Expect(large).ToContainTextAsync("32 billion parameters");
+        await Assertions.Expect(large.Locator("[data-fit]")).ToHaveAttributeAsync("data-fit", "No");
         await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Under 2 GB", Exact = true }).ClickAsync();
         await Assertions.Expect(app.Page.Locator("[data-repo]")).ToHaveCountAsync(1);
-        await Assertions.Expect(app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']")).ToBeVisibleAsync();
+        await Assertions.Expect(small).ToBeVisibleAsync();
         app.AssertClean();
     }
 
@@ -225,18 +229,29 @@ public class ModelsTests(Site site) : IClassFixture<Site>
     [Fact]
     public async Task What_a_browser_has_no_memory_for_is_not_offered()
     {
-        const string Repo = "someone/big-8B-GGUF";
+        const string Repo = "someone/big-7B-GGUF";
         await using var app = await AppRig.OpenAsync(site, "models");
-        await ImitateAsync(app, Repo, 8_000_000_000, ("big-8B-Q4_K_M.gguf", 4_900_000_000), ("big-8B-IQ3_XXS.gguf", 3_300_000_000));
+        await ImitateAsync(app, Repo, 7_000_000_000, ("big-7B-Q4_K_M.gguf", 4_300_000_000), ("big-7B-IQ3_XS.gguf", 3_150_000_000));
         await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("not offered in a browser yet");
         var found = (await SearchAsync(app, "big")).Locator($"[data-repo='{Repo}']");
-        await Assertions.Expect(found.Locator("[data-fit]")).ToHaveAttributeAsync("data-fit", "No");
+        await Assertions.Expect(found).ToContainTextAsync("needs at least 3.9 GB of memory"); // with the smaller file
+        await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
-        var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XXS']"));
+        var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XS']"));
         await Assertions.Expect(large).ToContainTextAsync("Too large for a browser", new() { Timeout = 20_000 });
         await Assertions.Expect(large.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
         await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
         await app.ShotAsync("models-too-large");
+
+        // None of its files is small enough: it does not work here, and the page says why.
+        await ImitateAsync(app, "someone/huge-70B-GGUF", 70_000_000_000, ("huge-70B-Q4_K_M.gguf", 42_000_000_000));
+        await app.Page.Locator("#search").FillAsync("huge");
+        await app.Page.Locator("#search").PressAsync("Enter");
+        await Assertions.Expect(app.Page.Locator("#none-wanted")).ToContainTextAsync("The one model found is not like that.", new() { Timeout = 20_000 });
+        await Assertions.Expect(app.Page.Locator("#too-much")).ToHaveTextAsync("1 needs more memory than a browser gives a model. The desktop app can run it where the graphics chip has enough.");
+        await app.ShotAsync("models-too-much");
+        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Works here" }).ClickAsync();
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/huge-70B-GGUF'] [data-fit]")).ToHaveAttributeAsync("data-fit", "No");
     }
 
     /// <summary>Hugging Face with one repository. Its files are only names and sizes.</summary>

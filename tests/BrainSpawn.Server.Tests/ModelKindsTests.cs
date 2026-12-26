@@ -67,13 +67,14 @@ public sealed class ModelKindsTests
     public void The_guess_from_the_parameters_is_near_the_truth(long parameters, long bytes, int cache)
     {
         var needs = new ModelInfo("a", "A", "", bytes, "a/b", "c.gguf", cache).MemoryWith(ModelCatalogue.ShortestChat);
-        Assert.Equal(Fitting.No, ModelKinds.Guess(parameters, needs * 7 / 10));
-        Assert.NotEqual(Fitting.No, ModelKinds.Guess(parameters, needs * 13 / 10));
-        Assert.Equal(Fitting.Well, ModelKinds.Guess(parameters, needs * 23 / 10)); // rather too cautious: chats of the small Qwen2.5 models take a quarter of what those of Qwen3 take
-        Assert.Equal(Fitting.Unknown, ModelKinds.Guess(0, needs));
+        Fitting Guess(long parameters, long memory) => ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, parameters, false, null, null) { Quantizations = ["Q4_K_M", "Q8_0"] }, memory, 0);
+        Assert.Equal(Fitting.No, Guess(parameters, needs * 7 / 10));
+        Assert.NotEqual(Fitting.No, Guess(parameters, needs * 13 / 10));
+        Assert.Equal(Fitting.Well, Guess(parameters, needs * 23 / 10)); // rather too cautious: chats of the small Qwen2.5 models take a quarter of what those of Qwen3 take
+        Assert.Equal(Fitting.Unknown, Guess(0, needs));
         Assert.Equal(0, ModelKinds.MemoryOf(0));
         Assert.InRange(ModelKinds.MemoryOf(parameters), needs * 7 / 10, needs * 13 / 10);
-        Assert.Equal(Fitting.Unknown, ModelKinds.Guess(parameters, 0));
+        Assert.Equal(Fitting.Unknown, Guess(parameters, 0));
     }
 
     [Fact]

@@ -131,7 +131,13 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      yet. Models in several files work: Qwen3 1.7B in three files (fukayatti0) gives the same six answers as in one, on the same chip. In one repository of six several files share a quantization (549
      of 3,234), so each has a name of its own now. In a browser no chat model above 4 GiB is offered until Data has measured what it can have there; that keeps Qwen4 out of browsers for now, although
      ML ran it in Chrome. To try next, on a machine that is large enough: Qwen4 35B-A3B itself.
-  7. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
+  7. **Smaller files** (2026-12-26, from the headers of 31 files of 3 makers): `IQ3_XS` and `IQ3_M` have only parts that the engine reads, and take 0.44 to 0.49 bytes a number instead of 0.61 (0.48 to 0.53 in models of 1 to 2 billion), so they are offered
+     now. `IQ3_XXS` is not any more: all five looked at have parts in `IQ2_S`, two also in `IQ2_XS`, and one in `Q3_K`. Needed from ILGPU.ML for it: `IQ2_S`, `IQ2_XS`, `Q3_K`. A model counts as *Just fits* when only a smaller
+     file than the usual one has room, and in a browser *Works here* leaves out what needs more than 4 GiB.
+     **Open, and to be settled before a release:** a model with an output of its own has its word table in `IQ3_S` or `IQ4_XS` too, and ILGPU.ML 5.8.86-local.2 cannot look up a word there. Qwen3 1.7B in `IQ3_XS` and in
+     `IQ4_XS` fails at the first question, although the library's check says that it runs; Llama 3.2 1B in `IQ3_M` has its table in `Q6_K` and got 6 of 7. Tuvok has it. If 5.8.86 neither reads such tables nor refuses them,
+     `IQ3_*` and `IQ4_XS` are not offered. Also his: `Q4_0` and `IQ4_NL` write 1.6 and 1.3 tokens a second on the GeForce 940MX, `Q4_K_M` 9.8 (Qwen3 1.7B, same build).
+  8. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
   Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.

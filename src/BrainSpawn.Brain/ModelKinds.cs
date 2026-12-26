@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using SpawnDev.AI.Server;
@@ -87,13 +88,26 @@ public static partial class ModelKinds
     private static partial Regex Said();
 
     /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>
-    public static bool IsReadable(string quantization, string? architecture)
+    public static bool IsReadable(string quantization, string? architecture) => Readable.GetOrAdd((quantization, architecture == "qwen35"), static q => Reads(q.Quantization, q.InOnePiece));
+
+    static readonly ConcurrentDictionary<(string Quantization, bool InOnePiece), bool> Readable = new(); // hundreds of repositories, about 40 names, and a page asks at every change
+
+    static bool Reads(string quantization, bool inOnePiece)
     {
         if (quantization == "F32") return true; // the other engine's
         var name = Mix().Replace(quantization, "");
-        // Files of the K kind keep some of their parts in more bits: Q4_K_S has some in Q5_K, all of them their last one in Q6_K.
-        string[] parts = name is "Q4_K" ? quantization is "Q4_K" or "Q4_K_M" ? [name, "Q6_K"] : [name, "Q5_K", "Q6_K"] : name is "Q5_K" ? [name, "Q6_K"] : [name];
-        if (architecture == "qwen35" && name is "Q4_K") parts = [.. parts, "Q5_K"]; // its attention is in one piece, and llama.cpp keeps such pieces in more bits
+        // A file is called after most of its parts. Others are in more bits, and in IQ3_XXS some in fewer: from the headers of 31 files of 3 makers (2026-12-26) and of those that were tried.
+        string[] parts = name switch
+        {
+            "Q4_K" => quantization is "Q4_K" or "Q4_K_M" ? [name, "Q6_K"] : [name, "Q5_K", "Q6_K"],
+            "Q5_K" => [name, "Q6_K"],
+            "IQ4_XS" or "IQ4_NL" => [name, "Q5_K", "Q6_K"],
+            "IQ3_M" or "IQ3_S" => ["IQ3_S", "Q4_K", "Q6_K"],
+            "IQ3_XS" => ["IQ3_XXS", "IQ3_S", "Q4_K", "Q6_K"],
+            "IQ3_XXS" => [name, "IQ3_S", "IQ2_S", "Q4_K", "Q5_K"],
+            _ => [name],
+        };
+        if (inOnePiece && name is "Q4_K") parts = [.. parts, "Q5_K"]; // its attention is in one piece, and llama.cpp keeps such pieces in more bits
         return parts.All(p => Enum.TryParse<GGMLType>(p, out var type) && FusedDequantMatMul.Accepts(type));
     }
 
@@ -106,13 +120,53 @@ public static partial class ModelKinds
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
     public static Fitting In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);
 
-    /// <summary>Before its files are looked at: as it would be in the usual 4 bits.</summary>
-    public static Fitting Guess(long parameters, long memory) => parameters <= 0 ? Fitting.Unknown : Of(MemoryOf(parameters, 1), MemoryOf(parameters, 2), memory);
-
-    /// <summary>The memory it takes in the usual 4 bits, about, with room for so many times the shortest chat. 0: unknown.</summary>
-    public static long MemoryOf(long parameters, int chats = 1)
+    /// <summary>
+    /// Before its files are looked at, by their names: as it would be in the usual 4 bits. Where that does not fit, a smaller file can. It counts as tight.
+    /// </summary>
+    /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
+    /// <param name="most">What a model gets there at most when the memory is unknown. 0: no such limit.</param>
+    public static Fitting Guess(HubRepo repo, long memory, long most)
     {
-        var bytes = Math.Max(0, parameters) * 61 / 100;
+        if (repo.Parameters <= 0) return Fitting.Unknown;
+        var (usual, least) = FilesOf(repo);
+        var smallest = MemoryOf(repo.Parameters, 1, least);
+        if (memory <= 0) return most > 0 && smallest > most ? Fitting.No : Fitting.Unknown;
+        return Of(MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 2, usual), memory) is not Fitting.No and var fit ? fit : smallest <= memory ? Fitting.Tight : Fitting.No;
+    }
+
+    /// <summary>The memory its usual file needs, about, and what the smallest one needs that can be read here.</summary>
+    public static (long Usual, long Least) NeedsOf(HubRepo repo) => FilesOf(repo) is var (usual, least) ? (MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 1, least)) : default;
+
+    const int UsualBytes = 61;
+
+    /// <summary>What 100 numbers take in the file that is nearest to the usual 4 bits, and in the smallest one. Some models come in 8 or 16 bits only.</summary>
+    static (int Usual, int Least) FilesOf(HubRepo repo)
+    {
+        var (usual, least) = (0, int.MaxValue);
+        foreach (var quantization in repo.Quantizations)
+        {
+            if (!IsReadable(quantization, repo.Architecture)) continue;
+            var bytes = Bytes.GetOrAdd(quantization, BytesOf);
+            if (Math.Abs(bytes - UsualBytes) < Math.Abs(usual - UsualBytes)) usual = bytes;
+            least = Math.Min(least, bytes);
+        }
+        return least == int.MaxValue ? (UsualBytes, UsualBytes) : (usual == 0 ? least : usual, least);
+    }
+
+    static readonly ConcurrentDictionary<string, int> Bytes = new();
+
+    /// <summary>What 100 numbers take in a file, from the sizes of real ones (2026-12-26).</summary>
+    static int BytesOf(string quantization) => Mix().Replace(quantization, "") switch
+    {
+        "IQ3_XXS" => 42, "IQ3_XS" => 45, "IQ3_S" => 47, "IQ3_M" => 48, "IQ4_XS" => 57, "IQ4_NL" or "Q4_0" => 59, "Q4_1" => 64, "Q5_0" => 69, "Q5_K" => 71, "Q6_K" => 83, "Q8_0" => 107, "F16" or "BF16" => 200, "F32" => 400,
+        _ => UsualBytes,
+    };
+
+    /// <summary>The memory it takes, about, with room for so many times the shortest chat. 0: unknown.</summary>
+    /// <param name="bytes100">What 100 of its numbers take. The usual 4 bits, if nothing is said.</param>
+    public static long MemoryOf(long parameters, int chats = 1, int bytes100 = UsualBytes)
+    {
+        var bytes = Math.Max(0, parameters) * bytes100 / 100;
         return bytes + Math.Min(bytes, 110_000_000) + chats * Math.Min(bytes, 600_000_000); // a chat of 4,096 tokens takes 120 to 670 MB, with 0.6 to 8 billion parameters
     }
 
