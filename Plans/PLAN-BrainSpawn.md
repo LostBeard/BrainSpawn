@@ -120,6 +120,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   5. **Chat formats** (gap in ILGPU.ML, Tuvok has it, 2026-12-25): the engine knows those of Qwen (ChatML), Llama 3 and Gemma, and gives every other model ChatML. Of 395 popular models of the kinds that work, about 126 want another
      one: `<|user|>` 50, DeepSeek 43, `[INST]` 31. DeepSeek R1 1.5B got 5 of 7 right and writes `<|im_end|>` into its answers; in llama.cpp the same file answers normally with its own format, and not with ours. Until ML
      knows them, such models are not to say *Works*: the search has to tell the format (SpawnDev.AI, with `worf/split-models`).
+     Tuvok, the same evening: ML will run the template that each file carries (written, in tests, not in 5.8.86-local.1), and gets a call that judges a template without the file. 5.8.86 also brings 25 more kinds of
+     models, so `ModelKinds` is to be asked of the library then, and right randomness for LFM2: up to 5.8.85 its answers are as random as at 2.5 times the chosen temperature.
   6. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
