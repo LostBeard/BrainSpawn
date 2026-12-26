@@ -85,7 +85,7 @@ sealed class OtherModels
     {
         try
         {
-            using var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = file.OpenRead();
             var header = GGUFParser.ParseHeader(stream);
             // These turn text or pictures into numbers for a search. They have nothing to say.
             if (header.Architecture.Contains("bert", StringComparison.OrdinalIgnoreCase) || header.Architecture is "clip" or "t5encoder") return Left("This model turns text or pictures into numbers, for a search. It cannot chat.");
@@ -107,6 +107,6 @@ sealed class OtherModels
         Found? Left(string why) => file.Owner == Yours ? new(file, About(0, ModelCatalogue.ShortestChat, false), why) : null;
 
         ModelInfo About(int cache, int longest, bool runs = true) => new(file.Name, file.Name.StartsWith("hf.co/", StringComparison.OrdinalIgnoreCase) ? file.Name[6..] : file.Name,
-            $"{(file.Owner == Yours ? $"In {Path.GetDirectoryName(file.Path)}" : $"Downloaded by {file.Owner}")}.{(runs ? " BrainSpawn uses that file and leaves it as it is." : "")}", file.SizeBytes, "", "", cache, longest);
+            $"{(file.Owner == Yours ? $"In {Path.GetDirectoryName(file.Path)}" : $"Downloaded by {file.Owner}")}.{(runs ? $" BrainSpawn uses {(file.Parts.Count > 1 ? $"its {file.Parts.Count} files and leaves them as they are" : "that file and leaves it as it is")}." : "")}", file.SizeBytes, "", "", cache, longest);
     });
 }

@@ -63,7 +63,7 @@ in. With a key, a device can use your models, but not download or delete any. Th
 
 BrainSpawn runs models on the best chip it finds: an NVIDIA one through CUDA, another graphics chip through OpenCL, or else the processor. *Settings, Runs on* chooses another.
 
-Models are large. *Settings, Folder for models* keeps them on another drive, and moves the ones you have there.
+Models are large. *Settings, Folder for downloads* keeps them on another drive, and moves the ones you have there. *Your own model files* uses GGUF files you already have, from the folder they are in.
 
 Programs that search your texts by what they mean need a model for that. `ollama pull all-minilm` brings a small one (90 MB, English), and so does the *Models* page. It answers at
 `/api/embed`, `/api/embeddings` and `/v1/embeddings`, and cannot chat.

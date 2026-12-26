@@ -48,13 +48,13 @@
         }
         <div class="switch column" id="models-folder-row">
             <span>
-                <strong>Folder for models</strong>
+                <strong>Folder for downloads</strong>
                 @if (state.Models.Moving is { } percent) { <span class="note" role="status">Moving the models: @percent%. They can be used again when this is done.</span> }
                 else { <span class="note">@ModelInfo.InWords(state.Models.Bytes) of models, and @ModelInfo.InWords(state.Models.Free) free on this drive. In another folder, the ones you have are moved there.</span> }
                 @if (state.Models.Problem is { } trouble) { <span class="note" role="alert" id="models-problem">@trouble</span> }
             </span>
             <span class="field wide">
-                <input type="text" id="models-folder" aria-label="Folder for models" spellcheck="false" autocomplete="off" value="@state.Models.Folder" disabled="@(state.Models.Moving is not null)" @onchange="e => FolderAsync(e.Value?.ToString())" />
+                <input type="text" id="models-folder" aria-label="Folder for downloads" spellcheck="false" autocomplete="off" value="@state.Models.Folder" disabled="@(state.Models.Moving is not null)" @onchange="e => FolderAsync(e.Value?.ToString())" />
                 <button type="button" class="button" id="browse-models" disabled="@(state.Models.Moving is not null)" @onclick="() => TryAsync(Desktop.BrowseForModelsAsync)">Browse</button>
             </span>
         </div>

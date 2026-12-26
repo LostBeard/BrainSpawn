@@ -195,6 +195,61 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal(File.ReadAllBytes(_toy), File.ReadAllBytes(file));
     }
 
+    /// <summary>Large models come in several files, and people have them that way.</summary>
+    [Fact]
+    public async Task A_model_in_several_files_is_one_model_and_answers_like_the_whole()
+    {
+        Put("whole.gguf", "mine");
+        InTwo(Path.Combine(_place, "mine", "large"));
+        InTwo(Path.Combine(_place, "mine", "on its way"));
+        File.Delete(Path.Combine(_place, "mine", "on its way-00002-of-00002.gguf"));
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        rig.Models.UseFolder(Path.Combine(_place, "mine"));
+        var all = (await StatesAsync(window)).Where(s => s.Owner is not null).OrderBy(s => s.Name, StringComparer.Ordinal).ToList();
+        Assert.Equal([("large", true, null), ("whole", true, null)], all.Select(s => (s.Name, s.Complete, s.WhyNot)));
+        Assert.EndsWith("BrainSpawn uses its 2 files and leaves them as they are.", all[0].Other!.About);
+        Assert.InRange(all[0].Bytes - all[1].Bytes, 1, 1000); // both files together, with a second head
+        Assert.Equal((all[1].Other!.CachePerToken, all[1].Other!.LongestChat), (all[0].Other!.CachePerToken, all[0].Other!.LongestChat));
+        var answer = await AnswerAsync(window, "/brain/ai/api/chat", "whole");
+        Assert.True(answer.Length > 20, answer);
+        Assert.Equal(answer, await AnswerAsync(window, "/brain/ai/api/chat", "large"));
+    }
+
+    /// <summary>The toy as llama.cpp's gguf-split cuts it with "no tensor first": one file with what is said about the model, and one with its numbers.</summary>
+    void InTwo(string name)
+    {
+        var toy = File.ReadAllBytes(_toy);
+        using var read = new BinaryReader(new MemoryStream(toy));
+        void Skip(uint type)
+        {
+            if (type == 9) { var of = read.ReadUInt32(); for (var left = read.ReadUInt64(); left > 0; left--) Skip(of); }
+            else { var length = type switch { 8 => (long)read.ReadUInt64(), 0 or 1 or 7 => 1, 2 or 3 => 2, 10 or 11 or 12 => 8, _ => 4 }; read.BaseStream.Position += length; }
+        }
+        read.BaseStream.Position = 8;
+        var (tensors, entries) = (read.ReadUInt64(), read.ReadUInt64());
+        for (var i = 0ul; i < entries; i++) { Skip(8); Skip(read.ReadUInt32()); }
+        var said = (int)read.BaseStream.Position;
+        for (var i = 0ul; i < tensors; i++) { Skip(8); var sizes = read.ReadUInt32(); read.BaseStream.Position += 8 * sizes + 12; }
+        var listed = (int)read.BaseStream.Position;
+        Part(1, 0, entries, toy[24..said], [], []);
+        Part(2, tensors, 0, [], toy[said..listed], toy[((listed + 31) / 32 * 32)..]);
+
+        void Part(int no, ulong here, ulong more, byte[] about, byte[] list, byte[] numbers)
+        {
+            using var file = new BinaryWriter(File.Create($"{name}-{no:D5}-of-00002.gguf"));
+            void Say(string key, uint type) { file.Write((ulong)key.Length); file.Write(Encoding.ASCII.GetBytes(key)); file.Write(type); }
+            file.Write("GGUF"u8); file.Write(3u); file.Write(here); file.Write(more + 3); file.Write(about);
+            Say("split.no", 2); file.Write((ushort)(no - 1));
+            Say("split.count", 2); file.Write((ushort)2);
+            Say("split.tensors.count", 5); file.Write((int)tensors);
+            file.Write(list);
+            file.Flush();
+            while (file.BaseStream.Position % 32 != 0) file.Write((byte)0);
+            file.Write(numbers);
+        }
+    }
+
     /// <summary>What BrainSpawn has downloaded has names of its own already.</summary>
     [Fact]
     public async Task Our_own_downloads_are_not_listed_again_when_their_folder_is_in_the_users_own()

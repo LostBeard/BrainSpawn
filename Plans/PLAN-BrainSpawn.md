@@ -144,8 +144,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   compared by ILGPU.ML after each download on the desktop: a damaged file is removed, with the reason. In a browser it is not: `SubtleCrypto` wants the whole file in memory. A hash that goes on part by part is Tuvok's.
 - **Already on disk:** existing Ollama, Hugging Face and LM Studio folders are found and used in place, read-only. Deleting never touches a file BrainSpawn did not download.
   Done (`OtherModels`, on the library's `LocalModels`): the header of each file gives the length of its chats and what they cost in memory. Search models (BERT) are left out. A folder of the user's
-  own is searched the same way (2026-12-26, Settings). Each file is asked whether it runs (`GgufSupport`), and those that do not are listed with the reason and offered nowhere. Still open: models cut
-  into several files (`LocalModels` leaves them out, SpawnDev.AI), and models that read pictures.
+  own is searched the same way (2026-12-26, Settings). Each file is asked whether it runs (`GgufSupport`), and those that do not are listed with the reason and offered nowhere. Models cut into several
+  files count as one (SpawnDev.AI branch `worf/split-local`). Still open: models that read pictures.
 - **Browser:** OPFS, streamed to the GPU without entering the .NET heap. Chrome invents its quota number, so room is checked by reserving it and giving it back.
 - **Length of a chat:** its cache is allocated when the model loads, 41 to 147 KB per token for the models offered now. In the browser 4,096 tokens; on the desktop as much as fits into 70%
   of the chip's memory (up to 32,768), or what the user chose if that fits into 85%. Measured on a 2 GB card: 8,192 tokens fit with Qwen3 0.6B, 10,240 do not. Speed does not depend on it.
