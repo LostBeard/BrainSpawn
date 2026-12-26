@@ -116,7 +116,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
      header alone), which comes with ML's next version.
   4. With ML's next version: Qwen4 35B-A3B (UD-Q2_K_XL, 27.7 GB: answers right on an RTX 2060 with 12 GB, 35 to 46 ms a token on the desktop and 110 to 127 in Chrome; Apple M6 with 16 GB 68 to 71; not on phones), Gemma 4 E2B and
-     E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI cannot open yet (branch `worf/split-models`). Cross-origin isolation of the page makes
+     E4B, gpt-oss 20B (desktop). Qwen4 is cut into two files, which SpawnDev.AI opens from 1.6.0 on (branch `worf/split-models`, approved by Data on 12-25; merged when ILGPU.ML 5.8.86 is out). Cross-origin isolation of the page makes
      it faster (48 ms instead of 73 to 80 for the reads of a token) but is not needed; it takes a service worker on GitHub Pages and cuts the tie to pop-up windows, so it comes last, after a look at the sign-in to tool servers.
   5. **Chat formats** (gap in ILGPU.ML, Tuvok has it, 2026-12-25): the engine knows those of Qwen (ChatML), Llama 3 and Gemma, and gives every other model ChatML. Of 395 popular models of the kinds that work, about 126 want another
      one: `<|user|>` 50, DeepSeek 43, `[INST]` 31. DeepSeek R1 1.5B got 5 of 7 right and writes `<|im_end|>` into its answers; in llama.cpp the same file answers normally with its own format, and not with ours. Until ML
@@ -124,10 +124,14 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      Tuvok, the same evening: ML will run the template that each file carries (written, in tests, not in 5.8.86-local.1), and gets a call that judges a template without the file. 5.8.86 also brings 25 more kinds of
      models, so `ModelKinds` is to be asked of the library then, and right answers for LFM2: up to 5.8.85 the
      2,048 factors of its last norm are left out, so its most likely word is mostly right and not always, and a chosen temperature acts like 2.5 times as much.
-  6. **With 5.8.86-local.1** (branch `split-models`, 2026-12-25, GeForce 940MX, one run each): the six short questions and the one about 1,400 tokens of text again. LFM2 1.2B 7 of 7 (*Works* now), Llama 3.2 1B 7, Qwen3.5 0.8B
-     Q4_K_M 7 (its Q5_K parts are read now), Gemma 3 270M 6 (17 + 25). No driver reset, so "for short chats so far" is gone. Before a download starts, the header of the chosen file is read, and a model that the engine
-     cannot run is refused with the reason. Next: ask the library for each kind (`GgufSupport.OfKind`, on ML's master since b7a8b44a) instead of our own list, which brings 26 more kinds as *Should work*.
-  6. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
+  6. **With 5.8.86-local.1** (branch `split-models`, 2026-12-25, GeForce 940MX, one run each): the six short questions and the one about 1,400 tokens of text again. LFM2 1.2B 7 of 7 (*Works* now),
+     Llama 3.2 1B 7, Qwen3.5 0.8B Q4_K_M 7 (its Q5_K parts are read now), Gemma 3 270M 6 (17 + 25). No driver reset, so "for short chats so far" is gone. Before a download starts, the header of the
+     chosen file is read, and a model that the engine cannot run is refused with the reason. The library is asked for each kind (`GgufSupport.OfKind`): of the 100 most downloaded models it builds 73
+     (32 with 5.8.85), and *Popular models* has 559 to offer instead of 270, 306 of them for a device with 8 GB. Most of the new kinds say *Should work*: nobody has compared them with another engine
+     yet. Models in several files work: Qwen3 1.7B in three files (fukayatti0) gives the same six answers as in one, on the same chip. In one repository of six several files share a quantization (549
+     of 3,234), so each has a name of its own now. In a browser no chat model above 4 GiB is offered until Data has measured what it can have there; that keeps Qwen4 out of browsers for now, although
+     ML ran it in Chrome. To try next, on a machine that is large enough: Qwen4 35B-A3B itself.
+  7. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
   Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. Still open: comparing the hash that Hugging Face gives.
@@ -472,7 +476,7 @@ Found by reading the code at today's master. Each goes to the library's owner; B
 | Pictures and audio in a chat message | `AiChatMessage` is text only. ML's `Gemma4MultimodalPipeline` takes both. |
 | MCP client | Missing (server only) |
 | Image engine beyond SD-Turbo; a video engine | `AiImageEngine` is SD-Turbo only. ML has FLUX, SDXL, LTX-Video and Wan. |
-| Models in several files (Qwen4) | The provider opens one file, and a search leaves them out. I write it on a branch of `data/ai-next`, Data reviews it; it needs ML's next version. Also: no fixed budget of 4 GiB in a browser for mixtures of experts. |
+| Models in several files (Qwen4) | Done on `worf/split-models` (5010a50), approved by Data for 1.6.0; merged when ILGPU.ML 5.8.86 is out. Data tries one of full size, and measures the fixed budget of 4 GiB in browsers, which mixtures of experts do not need as a whole. Models in other programs' folders are still left out when they are in several files. |
 | `SpawnDev.AI.Hive` as a NuGet package | Agreed: comes with the next version, with the same number as SpawnDev.AI.Server |
 | Assistant and voice library types | In the demo project |
 | Training log and GPU lane | `TrainingLog` and `GpuLane` are in Vertex. Both apps need them, so the general part belongs here. |

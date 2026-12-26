@@ -20,7 +20,7 @@
         else
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
-            @if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? "this device")</span> }
+            @if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? (Brain.Memory == 0 ? "a browser" : "this device"))</span> }
             else if (_refused) { <span class="tag bad">Does not work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
@@ -51,7 +51,7 @@
     Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     JobState? Running => State?.Download is { Error: null } load ? load : null;
-    string Quantization => Model.Name[(Model.Name.LastIndexOf(':') + 1)..];
+    string Quantization => ModelInfo.VariantOf(Model.Name, Model.Parts.Count);
 
     string Facts
     {

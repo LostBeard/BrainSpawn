@@ -47,6 +47,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What a model may take, in bytes, or 0 when nobody knows.</summary>
     public long Memory { get; private set; }
 
+    long _most;
+
+    /// <summary>What a chat model gets at most on the device that is looked at, when nobody knows how much memory that has. 0: no such limit.</summary>
+    public long MostThere => Shown is { Offer: { } offer } ? offer.Memory == 0 ? ModelInfo.MostInBrowser : 0 : _most;
+
     /// <summary>Models on the other devices of the hive, also on those that are not connected just now.</summary>
     public IReadOnlyList<ModelInfo> OnOthers { get; private set; } = [];
 
@@ -88,9 +93,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>In tokens, what a model reads at once where it runs, its answer included.</summary>
     public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
 
-    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model)?.TooLarge ?? IsTooLarge(model, Memory));
+    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory, _most));
 
-    static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
+    static bool IsTooLarge(ModelInfo model, long memory, long most) => model.MemoryWith(ModelCatalogue.ShortestChat) is var needs && (memory > 0 ? needs > memory : most > 0 && needs > most && model.File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Where something can be made with this model now: on this device, and on those of the hive that are connected and do so for others.</summary>
     public IEnumerable<ModelInfo> Makers(ModelInfo model)
@@ -131,7 +136,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>How much memory models may take on the device that is looked at. 0: unknown, as in a browser.</summary>
     public long MemoryThere => Shown is { Offer: { } offer } ? offer.Memory : Memory;
 
-    public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory) : TooLarge(model);
+    public bool TooLargeThere(ModelInfo model) => Shown is { Offer: { } offer } ? IsTooLarge(model, offer.Memory, MostThere) : TooLarge(model);
 
     /// <summary>The model as it is used from here.</summary>
     public ModelInfo There(ModelInfo model) => Shown is { } device ? model.At(device.Id, device.Name) : model;
@@ -185,7 +190,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         try
         {
             var state = await engine.LookAsync();
-            (Missing, Device, Memory) = (state.Missing, state.Device, state.Memory);
+            (Missing, Device, Memory, _most) = (state.Missing, state.Device, state.Memory, state.Most);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile

@@ -206,6 +206,50 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>One repository, the same quantization in one piece and in two, and the same file name in two folders: as on Hugging Face (Qwen2.5-Coder 32B, Huihui-Qwen3.8 Flash).</summary>
+    [Fact]
+    public async Task Files_that_share_a_quantization_can_be_told_apart()
+    {
+        const string Repo = "someone/twice-GGUF";
+        await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Light, 390, 780, true);
+        await ImitateAsync(app, Repo, 800_000_000, ("twice-q8_0.gguf", 400_000_000), ("twice-q8_0-00001-of-00002.gguf", 210_000_000), ("twice-q8_0-00002-of-00002.gguf", 210_000_000), ("UD-Q4_K_M/twice-UD-Q4_K_M.gguf", 430_000_000), ("UD-Q4_K_M-V2/twice-UD-Q4_K_M.gguf", 440_000_000));
+        var found = (await SearchAsync(app, "twice")).Locator($"[data-repo='{Repo}']");
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        await Assertions.Expect(found.Locator("[data-model]")).ToHaveCountAsync(4, new() { Timeout = 20_000 });
+        foreach (var (name, told) in new[] { ("Q8_0", "Q8_0"), ("twice-q8_0-00001-of-00002", "twice-q8_0 in 2 files"), ("UD-Q4_K_M/twice-UD-Q4_K_M", "UD-Q4_K_M/twice-UD-Q4_K_M"), ("UD-Q4_K_M-V2/twice-UD-Q4_K_M", "UD-Q4_K_M-V2/twice-UD-Q4_K_M") })
+            await Assertions.Expect(found.Locator($"[data-model='hf.co/{Repo}:{name}'] strong")).ToContainTextAsync(told);
+        await app.ShotAsync("models-twice-phone");
+    }
+
+    /// <summary>The library gives a model 4 GiB in a browser. What needs more is told, and not downloaded in vain.</summary>
+    [Fact]
+    public async Task What_a_browser_has_no_memory_for_is_not_offered()
+    {
+        const string Repo = "someone/big-8B-GGUF";
+        await using var app = await AppRig.OpenAsync(site, "models");
+        await ImitateAsync(app, Repo, 8_000_000_000, ("big-8B-Q4_K_M.gguf", 4_900_000_000), ("big-8B-IQ3_XXS.gguf", 3_300_000_000));
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("not offered in a browser yet");
+        var found = (await SearchAsync(app, "big")).Locator($"[data-repo='{Repo}']");
+        await Assertions.Expect(found.Locator("[data-fit]")).ToHaveAttributeAsync("data-fit", "No");
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XXS']"));
+        await Assertions.Expect(large).ToContainTextAsync("Too large for a browser", new() { Timeout = 20_000 });
+        await Assertions.Expect(large.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
+        await app.ShotAsync("models-too-large");
+    }
+
+    /// <summary>Hugging Face with one repository. Its files are only names and sizes.</summary>
+    static async Task ImitateAsync(AppRig app, string repo, long parameters, params (string Name, long Size)[] files)
+    {
+        await app.GiveRoomAsync(20_000_000_000);
+        Task Answer(IRoute route, object body) => route.FulfillAsync(new() { ContentType = "application/json", Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" }, Body = System.Text.Json.JsonSerializer.Serialize(body) });
+        await app.Page.RouteAsync("https://huggingface.co/api/models?*", route => Answer(route, new[] { new { id = repo, downloads = 9, likes = 1, gated = false, pipeline_tag = "text-generation", siblings = files.Select(f => new { rfilename = f.Name }),
+            gguf = new { architecture = "llama", context_length = 2048, total = parameters, chat_template = "<|im_start|>" } } }));
+        await app.Page.RouteAsync($"https://huggingface.co/api/models/{repo}/tree/main*", route => Answer(route, files.Select(f => new { type = "file", path = f.Name, size = f.Size })));
+        await app.Context.RouteAsync(new Regex($"/{repo}/resolve/"), route => route.FulfillAsync(new() { Status = 404, Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" } }));
+    }
+
     /// <summary>Its kind is known, but its file asks for something that the engine does not do. Nothing but its start is read.</summary>
     [Fact]
     public async Task A_model_that_cannot_run_is_refused_before_its_download()

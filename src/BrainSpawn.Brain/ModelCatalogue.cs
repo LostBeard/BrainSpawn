@@ -61,6 +61,11 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>What the user has to know about its licence before it is downloaded. Null: nothing out of the ordinary.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public ModelTerms? Terms { get; init; }
 
+    /// <summary>
+    /// The library gives models this much of the graphics memory in a browser, which does not say how much there is. Whether a chat model can have more there has not been measured yet, so none is offered.
+    /// </summary>
+    public const long MostInBrowser = 4L << 30;
+
     /// <summary>What it takes in memory, when its size does not tell. 0: see <see cref="MemoryWith"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Needs { get; init; }
 
@@ -81,9 +86,17 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false, bool tools = false)
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
-        return new(file.Name, $"{Gguf().Replace(repo, "")} {file.Name[(file.Name.LastIndexOf(':') + 1)..]}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
+        return new(file.Name, $"{Gguf().Replace(repo, "")} {VariantOf(file.Name, file.Parts)}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
             start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
     }
+
+    /// <summary>What tells a file from the others of its repository, for people: "Q4_K_M", or its file's name or path where another file has that, too.</summary>
+    /// <param name="name">hf.co/owner/repo:Q4_K_M. Behind the first colon there can be another one.</param>
+    /// <param name="parts">How many files it is in.</param>
+    public static string VariantOf(string name, int parts) => PlaceAmongParts().Replace(name[(name.IndexOf(':') + 1)..], $" in {parts} files");
+
+    [GeneratedRegex("-[0-9]{5}-of-[0-9]{5}$")]
+    private static partial Regex PlaceAmongParts();
 
     [GeneratedRegex("[-_.]gguf$", RegexOptions.IgnoreCase)]
     private static partial Regex Gguf();

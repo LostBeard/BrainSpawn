@@ -57,7 +57,7 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
     public static bool HasReadable(HubRepo repo) => ModelKinds.HasReadable(repo.Quantizations, repo.Architecture);
 
     /// <summary>On the device that is looked at.</summary>
-    public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
+    public Fitting FitOf(HubRepo repo) => brain.MostThere is > 0 and var most && ModelKinds.MemoryOf(repo.Parameters) > most ? Fitting.No : ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
 
     public Task SearchAsync()
     {

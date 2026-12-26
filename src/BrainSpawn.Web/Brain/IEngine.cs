@@ -55,4 +55,5 @@ public enum Shortage { Disk, Memory }
 /// <param name="Device">The chip, by name, when it is known.</param>
 /// <param name="Large">It can take a model of about 2 GB.</param>
 /// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
-public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0);
+/// <param name="Most">What a chat model gets at most where nobody knows how much memory there is. 0: no such limit.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, long Most = 0);

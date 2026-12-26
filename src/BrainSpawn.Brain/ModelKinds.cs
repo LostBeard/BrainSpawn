@@ -37,20 +37,27 @@ public enum Fitting
 public static partial class ModelKinds
 {
     /// <summary>
-    /// By what the file says of itself. Which have been checked is from the makers of the engine (ILGPU.ML 5.8.85, asked on 2026-12-25) and from trials with BrainSpawn itself. When the library can say it,
-    /// it is to be asked instead: a list like this gets old.
+    /// By what the file says of itself. The library knows which kinds it builds, and which of them gave the same words as another engine. It says so for a kind and not for a size, so *Works* also needs a model of
+    /// about this size that gave right answers.
     /// </summary>
     /// <param name="architecture">"general.architecture" of the file.</param>
     /// <param name="parameters">How many numbers the model has. 0: unknown.</param>
-    public static Works Of(string? architecture, long parameters) => architecture switch
+    public static Works Of(string? architecture, long parameters) => GgufSupport.OfKind(architecture) switch
     {
-        "qwen2" or "qwen3" or "llama" => Works.Checked,
-        "qwen35" => parameters is > 0 and < 1_000_000_000 ? Works.Checked : Works.Untried,
-        "gemma3" => parameters is > 0 and < 500_000_000 ? Works.Checked : Works.Untried,
-        "lfm2" => parameters is > 1_000_000_000 and < 1_500_000_000 ? Works.Checked : Works.Untried, // the 1.2B: 7 of 7 with ILGPU.ML 5.8.86, a question about 1,400 tokens of text among them
-        "gemma4" => parameters is > 10_000_000_000 and < 14_000_000_000 ? Works.Checked : Works.No, // the 12B; the small ones need the next version of the engine, and the large ones are mixtures of experts
-        "mistral" or "mistral3" => Works.Untried,
-        _ => Works.No,
+        GgufStanding.NotSupported => Works.No,
+        GgufStanding.Checked when IsTried(architecture!, parameters) => Works.Checked,
+        _ => Works.Untried,
+    };
+
+    /// <summary>From trials with BrainSpawn itself and from the makers of the engine (2026-12-25).</summary>
+    static bool IsTried(string architecture, long parameters) => architecture switch
+    {
+        "qwen2" or "qwen3" or "llama" => true,
+        "qwen35" => parameters is > 0 and < 1_000_000_000,
+        "gemma3" => parameters is > 0 and < 500_000_000,
+        "gemma4" => parameters is > 0 and < 14_000_000_000, // E2B, E4B and the 12B; the larger ones are mixtures of experts
+        "lfm2" => parameters is > 1_000_000_000 and < 1_500_000_000, // 7 of 7 with ILGPU.ML 5.8.86, a question about 1,400 tokens of text among them
+        _ => false,
     };
 
     /// <summary>
@@ -60,10 +67,10 @@ public static partial class ModelKinds
     public static Works Of(HubRepo repo) => !HasReadable(repo.Quantizations, repo.Architecture) ? Works.No : Of(repo.Architecture, repo.Parameters) is not Works.No and var works ? repo.KnownFormat ? works : Works.Partly : Works.No;
 
     /// <summary>
-    /// What to search for to find the kinds that work. Among the 100 most downloaded of all only 32 do, and with 2 GB of graphics memory one of those has room; the most downloaded of each kind make it 279 and 85
-    /// (2026-12-25).
+    /// What to search for besides the most downloaded of all, to find the kinds that work. Of those 100 only 4 have room in 2 GB of graphics memory and 26 in 8 GB. With the most downloaded of each kind it is 94 and 306, of
+    /// 559 that the engine can build (2026-12-25, ILGPU.ML 5.8.86).
     /// </summary>
-    public static readonly IReadOnlyList<string> Popular = ["qwen3", "qwen2.5", "llama-3", "smollm", "gemma-3", "lfm2", "mistral", "qwen3.5"];
+    public static readonly IReadOnlyList<string> Popular = ["qwen3", "qwen2.5", "llama-3", "smollm", "gemma-3", "lfm2", "mistral", "qwen3.5", "gemma-4", "qwen4", "ministral", "granite", "phi"];
 
     /// <summary>
     /// How large a model of the hub is. The hub looks into one file of a repository, and that can be a small helper: it reported 1.9 billion for a Qwen3.8 27B (1 of 313, 2026-12-25), which then seemed to fit
@@ -76,7 +83,7 @@ public static partial class ModelKinds
         return said.Count == 0 || said.Exists(s => s > reported * 0.6 && s < reported * 1.7) ? reported : Math.Max(reported, (long)said.Max());
     }
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9.])(\d{1,4}(?:\.\d{1,3})?)([BbMm])(?![A-Za-z0-9])")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9.])([0-9]{1,4}(?:\.[0-9]{1,3})?)([BbMm])(?![A-Za-z0-9])")]
     private static partial Regex Said();
 
     /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>

@@ -18,11 +18,13 @@ public sealed class ModelKindsTests
     [InlineData("lfm2", 354_483_968, Works.Untried)]
     [InlineData("mistral3", 23_572_403_200, Works.Untried)]
     [InlineData("gemma4", 11_900_000_000, Works.Checked)]
-    [InlineData("gemma4", 4_500_000_000, Works.No)] // E2B and E4B: with the next version of the engine
-    [InlineData("gemma4", 25_200_000_000, Works.No)]
-    [InlineData("qwen35moe", 35_000_000_000, Works.No)]
-    [InlineData("qwen4exp", 35_000_000_000, Works.No)]
-    [InlineData("phi3", 3_800_000_000, Works.No)]
+    [InlineData("gemma4", 4_500_000_000, Works.Checked)] // E2B and E4B
+    [InlineData("gemma4", 25_200_000_000, Works.Untried)]
+    [InlineData("qwen35moe", 35_000_000_000, Works.Untried)]
+    [InlineData("qwen4exp", 35_000_000_000, Works.Untried)]
+    [InlineData("phi3", 3_800_000_000, Works.Untried)]
+    [InlineData("deepseek2", 16_000_000_000, Works.No)]
+    [InlineData("bert", 100_000_000, Works.No)]
     [InlineData(null, 1_000_000_000, Works.No)]
     public void Only_what_the_engine_knows_is_offered(string? kind, long parameters, Works works) => Assert.Equal(works, ModelKinds.Of(kind, parameters));
 
