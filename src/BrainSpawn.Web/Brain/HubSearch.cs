@@ -1,14 +1,12 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using BrainSpawn.Brain;
 using SpawnDev.AI.Server;
 using SpawnDev.ILGPU.ML.GGUF;
-using SpawnDev.ILGPU.ML.Kernels;
 
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>Searches Hugging Face when the user asks for it, and keeps what was found while they look at other pages.</summary>
-public sealed partial class HubSearch(HttpClient http, BrainClient brain)
+public sealed class HubSearch(HttpClient http, BrainClient brain)
 {
     readonly HuggingFaceModels _hub = new(http);
     CancellationTokenSource _stop = new();
