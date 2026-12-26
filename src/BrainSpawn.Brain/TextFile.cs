@@ -13,7 +13,9 @@ namespace BrainSpawn.Brain;
 public sealed record TextFile(string Id, string Name, List<string> Pages, bool Cut = false, List<string>? Sheets = null)
 {
     /// <summary>Its pages are tables, with the titles of the columns at the beginning.</summary>
-    [JsonIgnore] public bool HasTables => Sheets is not null || Path.GetExtension(Name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab";
+    [JsonIgnore] public bool HasTables => Sheets is not null || IsTable(Name);
+
+    public static bool IsTable(string name) => Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab";
 
     /// <summary>In characters: about a thousand pages.</summary>
     public const int Longest = 3_000_000;

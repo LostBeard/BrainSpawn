@@ -8,6 +8,7 @@ public sealed class FileShelf(SpawnJSRuntime js)
 {
     readonly JsonFolder<TextFile> _files = new("documents", ChatJson.Default.TextFile);
     readonly Dictionary<string, (TextFile File, Passages Text)> _open = []; // those of the open chat
+    readonly Dictionary<string, List<Table>> _tables = [];
     readonly HashSet<string> _unsaved = [];
 
     /// <summary>Takes it in without saving it: a chat that nothing is written in leaves nothing behind.</summary>
@@ -45,17 +46,34 @@ public sealed class FileShelf(SpawnJSRuntime js)
         return all;
     }
 
+    /// <summary>The tables in them, all rows. They are taken apart with the first question.</summary>
+    public async Task<List<Table>> TablesAsync(IEnumerable<AddedFile> files)
+    {
+        var all = new List<Table>();
+        foreach (var (file, _) in await OpenAsync(files.Where(f => f.Tables)))
+        {
+            if (!_tables.TryGetValue(file.Id, out var tables)) _tables[file.Id] = tables = await Table.OfAsync(file, Pause);
+            all.AddRange(tables);
+        }
+        return all;
+    }
+
+    /// <summary>Lets the page draw while something takes long.</summary>
+    public Func<ValueTask> Pause => new Pauses(js).TakeAsync;
+
     /// <summary>Another chat is open now: the others' files need no memory any more.</summary>
     public void Keep(IEnumerable<AddedFile> files)
     {
         var kept = files.Select(f => f.Id).ToHashSet();
         foreach (var id in _open.Keys.Where(id => !kept.Contains(id)).ToList()) _open.Remove(id);
+        foreach (var id in _tables.Keys.Where(id => !kept.Contains(id)).ToList()) _tables.Remove(id);
         _unsaved.IntersectWith(kept);
     }
 
     public async Task DeleteAsync(AddedFile file)
     {
         _open.Remove(file.Id);
+        _tables.Remove(file.Id);
         if (!_unsaved.Remove(file.Id)) await _files.DeleteAsync(file.Id);
     }
 }

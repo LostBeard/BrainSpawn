@@ -47,12 +47,14 @@ public class TableTests(ITestOutputHelper output)
         Assert.StartsWith("Average of Amount where Country = germany and Paid = yes: 750.25 € (from 2 rows)", await AskAsync(tables, new { operation = "average", column = "amount", where = "Country = germany and Paid = yes" }));
         Assert.StartsWith("5 rows", await AskAsync(tables, new { operation = "count" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Amount > 200" }));
+        Assert.StartsWith("5 rows. They have 4 different values in Customer.", await AskAsync(tables, new { operation = "count", column = "Customer" }));
+        Assert.StartsWith("2 rows where Date = January 2026. The sum of Amount in them is 1280.50 €.", await AskAsync(tables, new { operation = "count", column = "Amount", where = "Date = January 2026" }));
         Assert.StartsWith("3 rows", await AskAsync(tables, new { operation = "count", where = "Country = Italy or Country = France or Amount >= 1,200.50" }));
         Assert.StartsWith("1 row", await AskAsync(tables, new { operation = "count", where = "Customer = Smith and Sons and Paid = yes" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Amount between 80 and 100" }));
         Assert.StartsWith("2 rows", await AskAsync(tables, new { operation = "count", where = "Country in (Italy, 'France')" }));
         Assert.StartsWith("3 rows", await AskAsync(tables, new { operation = "count", where = "Country != 'Italy' and Amount < 1000" }));
-        Assert.StartsWith("The largest Amount is 1,200.50 €. Its row: Date: 2026-01-05 | Customer: Miller | Country: Germany | Amount: 1,200.50 € | Paid: yes\nAfter it: Date: 2026-02-02", await AskAsync(tables, new { operation = "largest", column = "Amount" }));
+        Assert.StartsWith("The largest single Amount is 1,200.50 €. Its row: Date: 2026-01-05 | Customer: Miller | Country: Germany | Amount: 1,200.50 € | Paid: yes\nThis is one row. To find out which Customer or Country has the most altogether, call this again with the operation sum and group_by.\nAfter it: Date: 2026-02-02", await AskAsync(tables, new { operation = "largest", column = "Amount" }));
         Assert.Contains("is 20.00 €", await AskAsync(tables, new { operation = "smallest" })); // there is only one column with numbers
         Assert.StartsWith("Sum of Amount for each Country, the largest first:\nGermany: 1520.50 €\nFrance: 99.50 €\nItaly: 80.00 €\n(", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "Country" }));
         Assert.StartsWith("Sum of Amount for each month of Date:\n2026-01: 1280.50 €\n2026-02: 399.50 €\n2026-03: 20.00 €", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "month of Date" }));
@@ -173,7 +175,7 @@ public class TableTests(ITestOutputHelper output)
     {
         var parts = await SheetsAsync(("Costs", "Item | Cost\nPaint | 10\nWood | 20\nSubtotal | 30\nLamp | 5\nCable | 7\nSubtotal | 12\nTotal | 42"));
         Assert.Equal("Sum of Cost: 42 (from 4 rows)\n(3 rows with totals were left out.)", await AskAsync(parts, new { operation = "sum" }));
-        Assert.StartsWith("The largest Cost is 20.", await AskAsync(parts, new { operation = "largest" }));
+        Assert.StartsWith("The largest single Cost is 20.", await AskAsync(parts, new { operation = "largest" }));
         Assert.Equal("Sum of Cost: 60.5 (from 3 rows)\n(A row with the total was left out.)", await AskAsync(await SheetsAsync(("Costs", "Item | Shop | Date | Cost\nA | x | 2026-01-01 | 10\nB | y | 2026-01-02 | 20.5\nC | x | 2026-01-03 | 30\n |  |  | 60.5")), new { operation = "sum" })); // without a word
         Assert.Equal("Sum of Cost: 60 (from 4 rows)", await AskAsync(await OfAsync("Item,Shop,Cost\nA,x,10\nB,y,10\nC,x,10\nD,z,30"), new { operation = "sum" })); // by chance: a full row
         Assert.StartsWith("Sum of Cost: 130 (from 4 rows)", await AskAsync(await OfAsync("Item,Cost\nA,10\nB,20\nC,30\nTotal,70"), new { operation = "sum" })); // says so, but it is wrong or something else

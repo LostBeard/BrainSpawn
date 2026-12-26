@@ -1,0 +1,126 @@
+using System.Globalization;
+using System.Text;
+using BrainSpawn.Brain;
+using BrainSpawn.Server;
+using Microsoft.Playwright;
+using Xunit.Abstractions;
+
+namespace BrainSpawn.Server.Tests;
+
+/// <summary>A small model answers what only somebody can who has worked with the whole table: 400 rows, of which it reads a few.</summary>
+public class TableModelTests(ITestOutputHelper output)
+{
+    static string Model => Environment.GetEnvironmentVariable("BRAINSPAWN_MODEL") is { Length: > 0 } name ? name : "qwen3:0.6b-q8_0";
+
+    [ModelsFact]
+    public async Task A_small_model_works_with_a_whole_table()
+    {
+        var random = new Random(25);
+        string Of(params string[] some) => some[random.Next(some.Length)];
+        var orders = Enumerable.Range(0, 400).Select(i => (Day: new DateOnly(2026, 1, 1).AddDays(random.Next(240)), Customer: Of("Miller", "Rossi", "Dupont", "Hansen", "Novak", "Costa", "Smith and Sons", "Weber"), City: Of("Rome", "Oslo", "Paris", "Berlin", "Rome"),
+            Product: Of("Chair", "Table", "Lamp", "Shelf"), Pieces: random.Next(1, 12), Cents: random.Next(500, 98_000))).OrderBy(o => o.Day).ToList();
+        orders[211] = orders[211] with { Cents = 123_450, Customer = "Novak" }; // the largest one
+        var text = new StringBuilder("Date,Customer,City,Product,Pieces,Amount\n");
+        foreach (var o in orders) text.Append(CultureInfo.InvariantCulture, $"{o.Day:yyyy-MM-dd},{o.Customer},{o.City},{o.Product},{o.Pieces},{o.Cents / 100m:0.00}\n");
+        string Money(IEnumerable<int> cents) => (cents.Sum() / 100m).ToString("0.##", CultureInfo.InvariantCulture);
+        string Best<T>(Func<(DateOnly Day, string Customer, string City, string Product, int Pieces, int Cents), T> by) where T : notnull => orders.GroupBy(by).MaxBy(g => g.Sum(o => o.Cents))!.Key.ToString()!;
+
+        (string Asked, string[] Right)[] questions =
+        [
+            ("What is the total of all amounts?", [Money(orders.Select(o => o.Cents))]),
+            ("How much money did we make in Rome?", [Money(orders.Where(o => o.City == "Rome").Select(o => o.Cents))]),
+            ("How many orders came from Oslo?", [$"{orders.Count(o => o.City == "Oslo")}"]),
+            ("What was the largest order, and who was the customer?", ["1234.5", "Novak"]),
+            ("Which city spent the most money?", [Best(o => o.City)]),
+            ("What was the average amount of an order?", [(orders.Sum(o => o.Cents) / 100m / orders.Count).ToString("0.0", CultureInfo.InvariantCulture)[..^2]]),
+            ("How many chairs were sold? One order can have several pieces.", [$"{orders.Where(o => o.Product == "Chair").Sum(o => o.Pieces)}"]),
+            ("How much was sold in March 2026?", [Money(orders.Where(o => o.Day.Month == 3).Select(o => o.Cents))]),
+            ("How many different customers are there?", ["8"]),
+            ("How many orders were above 900?", [$"{orders.Count(o => o.Cents > 90_000)}"]),
+            ("Which product brought in the least money?", [orders.GroupBy(o => o.Product).MinBy(g => g.Sum(o => o.Cents))!.Key]),
+            ("How much did Smith and Sons pay for lamps?", [Money(orders.Where(o => o is { Customer: "Smith and Sons", Product: "Lamp" }).Select(o => o.Cents))]),
+        ];
+
+        await AskAllAsync("orders", text.ToString(), questions);
+    }
+
+    /// <summary>The words of the tool were chosen with the questions above. These were written before that and never used for it, about a table that is written as in Germany.</summary>
+    [ModelsFact]
+    public async Task A_small_model_works_with_a_table_that_nothing_was_tuned_for()
+    {
+        var random = new Random(26);
+        string Of(params string[] some) => some[random.Next(some.Length)];
+        var german = CultureInfo.GetCultureInfo("de-DE");
+        var entries = Enumerable.Range(0, 350).Select(i => (Day: new DateOnly(2026, 2, 1).AddDays(random.Next(200)), Who: Of("Anna", "Bob", "Clara", "David", "Emma", "Anna"), Project: Of("Bridge", "Tunnel", "Station", "Bridge"), Kind: Of("Planning", "Building", "Travel"),
+            Quarters: random.Next(1, 36), Cents: random.Next(2_000, 250_000))).OrderBy(e => e.Day).ToList();
+        entries[97] = entries[97] with { Cents = 310_075, Who = "Clara" };
+        var text = new StringBuilder("Day;Employee;Project;Work;Hours;Cost\n");
+        foreach (var e in entries) text.Append($"{e.Day:dd.MM.yyyy};{e.Who};{e.Project};{e.Kind};{(e.Quarters / 4m).ToString("0.##", german)};{(e.Cents / 100m).ToString("#,##0.00", german)} €\n");
+        string Money(IEnumerable<int> cents) => (cents.Sum() / 100m).ToString("0.##", CultureInfo.InvariantCulture);
+        string Hours(IEnumerable<int> quarters) => (quarters.Sum() / 4m).ToString("0.##", CultureInfo.InvariantCulture);
+        await AskAllAsync("work", text.ToString(),
+        [
+            ("How much did everything cost together?", [Money(entries.Select(e => e.Cents))]),
+            ("How many hours did Anna work?", [Hours(entries.Where(e => e.Who == "Anna").Select(e => e.Quarters))]),
+            ("How much money went into the bridge?", [Money(entries.Where(e => e.Project == "Bridge").Select(e => e.Cents))]),
+            ("Who worked the most hours?", [entries.GroupBy(e => e.Who).MaxBy(g => g.Sum(e => e.Quarters))!.Key]),
+            ("Which project was the cheapest?", [entries.GroupBy(e => e.Project).MinBy(g => g.Sum(e => e.Cents))!.Key]),
+            ("What was the most expensive single entry, and whose was it?", ["3100.75", "Clara"]),
+            ("How many entries are there for the tunnel?", [$"{entries.Count(e => e.Project == "Tunnel")}"]),
+            ("How many people worked on this?", ["5"]),
+            ("How many hours were worked in May 2026?", [Hours(entries.Where(e => e.Day.Month == 5).Select(e => e.Quarters))]),
+            ("What does an entry cost on average?", [(entries.Sum(e => e.Cents) / 100m / entries.Count).ToString("0.0", CultureInfo.InvariantCulture)[..^2]]),
+            ("How many entries cost less than 100 €?", [$"{entries.Count(e => e.Cents < 10_000)}"]),
+            ("How many hours did Bob spend on planning?", [Hours(entries.Where(e => e is { Who: "Bob", Kind: "Planning" }).Select(e => e.Quarters))]),
+        ]);
+    }
+
+    async Task AskAllAsync(string name, string text, (string Asked, string[] Right)[] questions)
+    {
+        var folder = Directory.CreateTempSubdirectory("brainspawn-table-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, name + ".csv"), text);
+            File.WriteAllText(Path.Combine(folder, name + ".txt"), text); // the same without the tool
+            void Log(string line) { try { output.WriteLine(line); } catch (InvalidOperationException) { } } // the test is over
+            await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = 4096 };
+            await using var server = await AppServer.StartAsync(WindowFactAttribute.Web!, new DataFolder(Path.Combine(folder, "data")), new ServerRig.Desktop(), brain: brain);
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+            var page = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Light, ViewportSize = new() { Width = 1280, Height = 860 } })).NewPageAsync();
+            await page.GotoAsync(server.WindowAddress);
+            await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+            await page.Locator("#model").SelectOptionAsync(Model);
+
+            var (with, without) = (0, 0);
+            foreach (var (asked, right) in questions)
+            {
+                if (await AskAsync(asked, right, name + ".csv")) with++;
+                if (asked == questions[1].Asked && Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await page.ScreenshotAsync(new() { Path = Path.Combine(Directory.CreateDirectory(shots).FullName, $"table-{name}.png") });
+                if (Environment.GetEnvironmentVariable("BRAINSPAWN_COMPARE") is { Length: > 0 } && await AskAsync(asked, right, name + ".txt")) without++;
+            }
+            output.WriteLine($"RIGHT: {name}, {Model} {with} of {questions.Length} with the tool, {without} without it");
+            Assert.True(with >= 9, $"{with} of {questions.Length} right");
+
+            async Task<bool> AskAsync(string question, string[] right, string file)
+            {
+                await page.GetByRole(AriaRole.Link, new() { Name = "New chat" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "New chat" })).First.ClickAsync();
+                await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+                await page.Locator("#add-files").SetInputFilesAsync(Path.Combine(folder, file));
+                await Assertions.Expect(page.Locator("#files .file:not(#reading-file)")).ToHaveCountAsync(1);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await page.Locator("#composer").FillAsync(question);
+                await page.Keyboard.PressAsync("Enter");
+                await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(1, new() { Timeout = 300_000 });
+                await Assertions.Expect(page.Locator("#send")).ToHaveCountAsync(1, new() { Timeout = 300_000 });
+                var answer = (await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Trim();
+                var plain = answer.Replace(",", "").Replace(" ", "");
+                var good = right.All(r => plain.Contains(r.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+                output.WriteLine($"{(good ? "right" : "WRONG")} {file}, {clock.Elapsed.TotalSeconds:0} s: {question} => {answer.ReplaceLineEndings(" ")}   [{string.Join(", ", right)}]");
+                foreach (var step in await page.Locator(".message.assistant .step").AllTextContentsAsync()) output.WriteLine("      " + string.Join(' ', step.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+                return good;
+            }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+}

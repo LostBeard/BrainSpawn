@@ -14,7 +14,7 @@ public static partial class TableTool
     public const string Name = "query_table";
     const int MostGroups = 40, MostRows = 20, MostTables = 12, Letters = 1600;
 
-    const string Asks = """ "operation":{"type":"string","enum":["sum","average","largest","smallest","count","rows","different values"]},"column":{"type":"string","description":"The column with the numbers or values to work with"},"where":{"type":"string","description":"Only these rows, for example: City = Rome and Price > 100. Also !=, <, contains. Leave it out for all rows"},"group_by":{"type":"string","description":"A column: the answer for each of its values. With dates also: month of ..., year of ..."}},"required":["operation"]""";
+    const string Asks = """ "operation":{"type":"string","enum":["sum","average","largest","smallest","count","rows","different values"]},"column":{"type":"string","description":"The column with the numbers or values to work with"},"where":{"type":"string","description":"Only these rows, for example: City = Rome and Price > 100. Also !=, <, contains. Leave it out for all rows"},"group_by":{"type":"string","description":"A column: the answer for each of its values, to find out which one has the most or the least altogether. With dates also: month of ..., year of ..."}},"required":["operation"]""";
 
     /// <summary>The tool for these tables. What it says of itself names their columns: small models make some up otherwise. Null: there are no tables.</summary>
     public static ToolInfo? For(IReadOnlyList<Table> tables)
@@ -40,6 +40,16 @@ public static partial class TableTool
     }
 
     static int Totals(Table table) => Enumerable.Range(0, table.Count).Count(table.IsTotal);
+
+    /// <summary>What an assistant has, and this.</summary>
+    /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
+    public static IToolBox With(IToolBox others, IReadOnlyList<Table> tables, Func<ValueTask> pause) => new Box(others, tables, pause);
+
+    sealed class Box(IToolBox others, IReadOnlyList<Table> tables, Func<ValueTask> pause) : IToolBox
+    {
+        public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => others.ListAsync(only);
+        public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, arguments, pause, stop) : others.UseAsync(name, arguments, stop);
+    }
 
     /// <summary>Does what the model asks for. What is wrong with its question is in the result, with what it could ask instead.</summary>
     /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
@@ -182,7 +192,11 @@ public static partial class TableTool
         string Counted(int of, List<int> rows, string condition)
         {
             var filled = of < 0 ? rows.Count : rows.Count(r => table[r, of].Length > 0);
-            return $"{filled} {(filled == 1 ? "row" : "rows")}{condition}{(filled < rows.Count ? $" with something in {table.Columns[of].Title}, and {rows.Count - filled} without" : "")}";
+            var text = $"{filled} {(filled == 1 ? "row" : "rows")}{condition}{(filled < rows.Count ? $" with something in {table.Columns[of].Title}, and {rows.Count - filled} without" : "")}";
+            // Small models count when they want one of these
+            if (of >= 0 && filled > 1 && table.Columns[of].Kind == ColumnKind.Numbers) return $"{text}. The sum of {table.Columns[of].Title} in them is {Worked("sum", of, rows)}.";
+            if (of >= 0 && filled > 1 && rows.Select(r => table[r, of]).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count() is > 1 and var different) return $"{text}. They have {different} different values in {table.Columns[of].Title}.";
+            return text;
         }
 
         string Line(int row)
@@ -224,8 +238,10 @@ public static partial class TableTool
             if (found.Select(f => f.Unit).Where(u => u.Length > 0).Distinct().Count() > 1) _notes.Add("Not all are in the same unit, so they cannot really be compared.");
             var sorted = (what == "largest" ? found.OrderByDescending(f => f.Value) : found.OrderBy(f => f.Value)).ToList();
             var best = sorted.TakeWhile(f => f.Value == sorted[0].Value).ToList();
-            var text = new StringBuilder($"{(days ? what == "largest" ? "The latest" : "The earliest" : $"The {what}")} {table.Columns[of].Title}{condition} is {table[sorted[0].Row, of]}{(best.Count > 1 ? $", in {best.Count} rows" : "")}. {(best.Count > 1 ? "The first of them" : "Its row")}: {Line(sorted[0].Row)}");
+            var text = new StringBuilder($"{(days ? what == "largest" ? "The latest" : "The earliest" : $"The {what} single")} {table.Columns[of].Title}{condition} is {table[sorted[0].Row, of]}{(best.Count > 1 ? $", in {best.Count} rows" : "")}. {(best.Count > 1 ? "The first of them" : "Its row")}: {Line(sorted[0].Row)}");
             var next = sorted.Skip(best.Count > 1 ? 1 : best.Count).Take(4).ToList();
+            var parts = table.Columns.Where(c => c.Few is { Count: > 2 }).Select(c => c.Title).Take(4).ToList();
+            if (!days && parts.Count > 0) text.Append($"\nThis is one row. To find out which {string.Join(" or ", parts)} has the {(what == "largest" ? "most" : "least")} altogether, call this again with the operation sum and group_by.");
             if (next.Count > 0) text.Append("\nAfter it: ").AppendJoin("; ", next.Select(f => Line(f.Row)));
             return text.ToString();
         }

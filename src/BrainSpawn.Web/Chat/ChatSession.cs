@@ -403,6 +403,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 given = [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))]; // the first time, their servers are started or asked now
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             }
+            var tables = model.KnowsTools ? await shelf.TablesAsync(chat.Files) : [];
+            if (TableTool.For(tables) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
+            var box = TableTool.With(toolBox, tables, shelf.Pause);
             async Task<string> FirstAsync() => (who?.Told() ?? settings.Choices.Instructions) + (who is null ? "" : await RememberedAsync(who, chat)) + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
             var first = "";
             await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
@@ -419,7 +422,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                     (offered, onCall) => brain.AskAsync(model, messages, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }),
                     async call =>
                     {
-                        var step = await Turn.UseAsync(toolBox, who!, given, AgreedOf(chat, who!), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
+                        var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
                             tool => Show(() => Activity = (doing = $"Using {tool.FullTitle}", -1)), one.Token);
                         Took(step);
                         return step;
