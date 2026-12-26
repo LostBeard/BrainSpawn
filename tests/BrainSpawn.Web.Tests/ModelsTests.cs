@@ -206,6 +206,71 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>Its kind is known, but its file asks for something that the engine does not do. Nothing but its start is read.</summary>
+    [Fact]
+    public async Task A_model_that_cannot_run_is_refused_before_its_download()
+    {
+        const string Repo = "someone/clamped-GGUF", File = "clamped-Q8_0.gguf";
+        await using var app = await AppRig.OpenAsync(site, "models");
+        await app.GiveRoomAsync(5_000_000_000);
+        var file = Clamped();
+        var asked = new List<string>();
+        await app.Page.RouteAsync("https://huggingface.co/api/models?*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json", Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+            Body = $$$"""[{"id":"{{{Repo}}}","downloads":9,"likes":1,"gated":false,"pipeline_tag":"text-generation","siblings":[{"rfilename":"{{{File}}}"}],"gguf":{"architecture":"llama","context_length":2048,"total":800000000,"chat_template":"<|im_start|>"}}]""",
+        }));
+        await app.Page.RouteAsync($"https://huggingface.co/api/models/{Repo}/tree/main*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json", Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+            Body = $$"""[{"type":"file","path":"{{File}}","size":800000000}]""",
+        }));
+        await app.Context.RouteAsync(new Regex($"/{Repo}/resolve/"), route =>
+        {
+            lock (asked) asked.Add(route.Request.Headers.GetValueOrDefault("range") ?? route.Request.Method);
+            var range = Regex.Match(route.Request.Headers.GetValueOrDefault("range") ?? "", @"(\d+)-(\d+)");
+            var (from, to) = range.Success ? (int.Parse(range.Groups[1].Value), int.Parse(range.Groups[2].Value)) : (0, 1000);
+            var part = new byte[to - from + 1]; // behind the start there are zeros
+            if (from < file.Length) file.AsSpan(from, Math.Min(part.Length, file.Length - from)).CopyTo(part);
+            return route.FulfillAsync(new()
+            {
+                Status = 206, BodyBytes = part,
+                Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*", ["Access-Control-Expose-Headers"] = "*", ["Content-Range"] = $"bytes {from}-{to}/800000000", ["Content-Type"] = "application/octet-stream" },
+            });
+        });
+        var found = (await SearchAsync(app, "clamped")).Locator($"[data-repo='{Repo}']");
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        var row = found.Locator("[data-model]");
+        await Assertions.Expect(row).ToContainTextAsync("Good choice", new() { Timeout = 20_000 });
+        await Assertions.Expect(found.Locator("[data-works]")).ToHaveAttributeAsync("data-works", "Checked");
+        await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+        await Assertions.Expect(row.GetByRole(AriaRole.Alert)).ToContainTextAsync("BrainSpawn cannot run this model yet. What is in the way: the file sets llama.attention.clamp_kqv = 8", new() { Timeout = 20_000 });
+        await Assertions.Expect(row).ToContainTextAsync("Does not work yet");
+        await Assertions.Expect(row).Not.ToContainTextAsync("Good choice");
+        await Assertions.Expect(found.Locator("[data-works]")).ToHaveAttributeAsync("data-works", "No");
+        await Assertions.Expect(row.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no");
+        await app.ShotAsync("models-refused");
+        Assert.InRange(asked.Count, 1, 6);
+        app.AssertClean();
+
+        // The start of a small llama whose attention is cut off at 8, which no part of the engine does.
+        static byte[] Clamped()
+        {
+            var to = new MemoryStream();
+            var w = new BinaryWriter(to);
+            void Text(string s) { w.Write((ulong)s.Length); w.Write(System.Text.Encoding.UTF8.GetBytes(s)); }
+            void Number(string key, uint n) { Text(key); w.Write(4u); w.Write(n); }
+            void Real(string key, float n) { Text(key); w.Write(6u); w.Write(n); }
+            void Word(string key, string s) { Text(key); w.Write(8u); Text(s); }
+            w.Write("GGUF"u8); w.Write(3u); w.Write(1UL); w.Write(9UL);
+            Word("general.architecture", "llama"); Number("llama.block_count", 1); Number("llama.context_length", 2048); Number("llama.embedding_length", 64); Number("llama.feed_forward_length", 128);
+            Number("llama.attention.head_count", 4); Real("llama.attention.layer_norm_rms_epsilon", 1e-5f); Real("llama.attention.clamp_kqv", 8); Word("tokenizer.chat_template", "<|im_start|>");
+            Text("token_embd.weight"); w.Write(2u); w.Write(64UL); w.Write(32UL); w.Write(0u); w.Write(0UL);
+            return to.ToArray();
+        }
+    }
+
     [Fact]
     public async Task Searches_say_what_they_leave_out_and_what_needs_an_account()
     {

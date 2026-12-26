@@ -12,6 +12,7 @@
             @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
             <span class="note" role="status">@Progress(load)</span>
         }
+        @if (_checking) { <span class="note" role="status">Checking whether it runs here</span> }
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
     </span>
     <span class="actions">
@@ -20,7 +21,8 @@
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
             @if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? "this device")</span> }
-            else if (State is not { Complete: true }) { <button type="button" class="button" @onclick="() => DoAsync(() => Here ? Brain.DownloadAsync(Model) : Brain.DownloadThereAsync(Model))">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
+            else if (_refused) { <span class="tag bad">Does not work yet</span> }
+            else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
             else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">In use</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
@@ -30,12 +32,16 @@
 
 @code {
     string? _error;
+    bool _checking, _refused;
 
     [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
 
     /// <summary>One of several files of the same model: only what tells them apart is shown.</summary>
     [Parameter] public bool Short { get; set; }
     [Parameter] public string? Tip { get; set; }
+
+    /// <summary>Asked before a download begins: why it would be in vain, or null.</summary>
+    [Parameter] public Func<ModelInfo, Task<string?>>? Check { get; set; }
 
     /// <summary>It is about this device, whichever one is looked at on the Models page.</summary>
     [Parameter] public bool Here { get; set; }
@@ -73,6 +79,24 @@
         { Done: 0 } => "Starting",
         _ => $"{load.Done / 1e6:N0} of {load.Total / 1e6:N0} MB{BrainClient.Left(load.SecondsLeft)}",
     };
+
+    async Task DownloadAsync()
+    {
+        if (Check is not null && State is not { Bytes: > 0 })
+        {
+            _checking = true;
+            try
+            {
+                if (await Check(Model) is { } why)
+                {
+                    _refused = true;
+                    throw new NotSupportedException(why);
+                }
+            }
+            finally { _checking = false; }
+        }
+        await (Here ? Brain.DownloadAsync(Model) : Brain.DownloadThereAsync(Model));
+    }
 
     async Task DoAsync(Func<Task> work)
     {

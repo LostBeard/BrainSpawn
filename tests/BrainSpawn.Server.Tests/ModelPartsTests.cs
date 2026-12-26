@@ -27,8 +27,8 @@ public sealed class ModelPartsTests
         => Assert.Equal(works, ModelKinds.Of(new HubRepo("a/b", 1, 1, kind, 4096, 1_500_000_000, false, null, null) { Quantizations = [format], KnownFormat = chat }));
 
     [Theory]
-    [InlineData("qwen35", "IQ2_XXS IQ3_S", false)]
-    [InlineData("qwen35", "IQ2_XXS Q8_0", true)]
+    [InlineData("qwen35", "Q2_K Q3_K_M", false)]
+    [InlineData("qwen35", "Q2_K Q8_0", true)]
     [InlineData("qwen3", "Q4_K_M", true)]
     [InlineData("qwen3", "", true)] // the hub said nothing about its files
     [InlineData("qwen3", "Q2_K Q3_K_S", false)]

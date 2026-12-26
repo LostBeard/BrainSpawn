@@ -128,6 +128,35 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return null; } // then the cost of a chat stays unknown
     }
 
+    readonly Dictionary<string, string?> _whyNot = [];
+    readonly HashSet<string> _refused = [];
+
+    /// <summary>One of its files was looked into, and the engine cannot run it. The others hold the same model.</summary>
+    public bool IsRefused(HubRepo repo) => _refused.Contains(repo.Id);
+
+    /// <summary>
+    /// Why the engine cannot run a model after all, in words, or null. The list goes by the kind of a model; this reads the start of the file itself, a few megabytes, and is for the moment before gigabytes
+    /// are downloaded.
+    /// </summary>
+    public async Task<string?> WhyNotAsync(ModelInfo model)
+    {
+        if (_whyNot.TryGetValue(model.Name, out var known)) return known;
+        string? why;
+        try
+        {
+            var support = await _hub.SupportAsync(model.Repo, model.File);
+            why = support.Runs ? null : $"BrainSpawn cannot run this model yet. What is in the way: {support.Missing[0]}.";
+            if (why is not null && _refused.Add(model.Repo)) Changed?.Invoke();
+        }
+        catch (InvalidDataException) { why = "This file is damaged, or it is not a model."; }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            Console.WriteLine($"[models] {model.Name} could not be checked: {ex.Message} {ex.InnerException?.Message}");
+            return null; // the download will say itself what is wrong
+        }
+        return _whyNot[model.Name] = why;
+    }
+
     /// <summary>The one to take without thinking: of small models the one with 8 bits, which cost little there and answer better, otherwise the usual 4 bits.</summary>
     public ModelInfo? Best(IReadOnlyList<ModelInfo> files)
     {
