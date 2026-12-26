@@ -14,7 +14,7 @@ public sealed class ModelKindsTests
     [InlineData("qwen35", 0, Works.Untried)] // the hub does not say how large it is
     [InlineData("gemma3", 268_098_176, Works.Checked)]
     [InlineData("gemma3", 27_009_002_240, Works.Untried)]
-    [InlineData("lfm2", 1_170_340_608, Works.Checked)]
+    [InlineData("lfm2", 1_170_340_608, Works.Untried)]
     [InlineData("lfm2", 354_483_968, Works.Untried)]
     [InlineData("mistral3", 23_572_403_200, Works.Untried)]
     [InlineData("gemma4", 11_900_000_000, Works.Checked)]

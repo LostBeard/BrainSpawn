@@ -105,7 +105,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   a sign whether it works with our engine and how well it fits the device. To do, in this order:
   1. Models can be looked through without a word to search for: the checked ones by size, then the most downloaded on Hugging Face, with filters (works here, fits, thinks, uses tools, reads pictures).
   2. One sign for "works": *checked*, *should work, not tried*, *not supported*. Not supported kinds cannot be downloaded: the library builds something for a kind it does not know, and the answers can be nonsense. ML will say
-     it from the header alone (Tuvok); until then our own list: checked are qwen2, qwen3, llama, gemma3 (270M), qwen35 (0.8B), lfm2 (1.2B) and gemma4 12B (slow); mistral is not tried; phi, gemma2, granite, deepseek2, qwen3moe
+     it from the header alone (Tuvok); until then our own list: checked are qwen2, qwen3, llama, gemma3 (270M), qwen35 (0.8B) and gemma4 12B (slow); mistral is not tried, lfm2 is to be tried again; phi, gemma2, granite, deepseek2, qwen3moe
      and the rest are not to be offered.
   Done on `more-models` (2026-12-25): 1 without "reads pictures" (chats have no pictures yet), 2 with our own list (`ModelKinds`), and 3 in the desktop app from size and header; in a browser each model says how much memory it needs.
      Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 1.5B 7 and Qwen2.5 Coder 1.5B 7 (both now recommended), SmolLM2 1.7B 7 (a chat takes seven times the memory
@@ -121,7 +121,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      one: `<|user|>` 50, DeepSeek 43, `[INST]` 31. DeepSeek R1 1.5B got 5 of 7 right and writes `<|im_end|>` into its answers; in llama.cpp the same file answers normally with its own format, and not with ours. Until ML
      knows them, such models are not to say *Works*: the search has to tell the format (SpawnDev.AI, with `worf/split-models`).
      Tuvok, the same evening: ML will run the template that each file carries (written, in tests, not in 5.8.86-local.1), and gets a call that judges a template without the file. 5.8.86 also brings 25 more kinds of
-     models, so `ModelKinds` is to be asked of the library then, and right randomness for LFM2: up to 5.8.85 its answers are as random as at 2.5 times the chosen temperature.
+     models, so `ModelKinds` is to be asked of the library then, and right answers for LFM2: up to 5.8.85 the
+     2,048 factors of its last norm are left out, so its most likely word is mostly right and not always, and a chosen temperature acts like 2.5 times as much. It says *Should work* until it is tried again.
   6. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).

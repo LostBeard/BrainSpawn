@@ -25,7 +25,7 @@ else
                     <span>
                         <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]<span class="tag @(works == Works.Checked ? "good" : works == Works.No ? "bad" : "")" data-works="@works">@InWords(works)</span>@if (works != Works.No && fit != Fitting.Unknown) { <span class="tag @(fit == Fitting.Well ? "good" : fit == Fitting.No ? "bad" : "")" data-fit="@fit">@InWords(fit)</span> }</strong>
                         <span class="note">@Facts(repo)</span>
-                        @if (works == Works.Untried) { <span class="note">Nobody has tried one of this kind (@repo.Architecture) and size with BrainSpawn yet.</span> }
+                        @if (works == Works.Untried) { <span class="note">Nobody has confirmed right answers for this kind (@repo.Architecture) and size yet.</span> }
                         @if (works != Works.No && ModelKinds.ForShortChats(repo.Architecture)) { <span class="note">For short chats so far. A long one can be too much for a small graphics chip.</span> }
                         @if (works == Works.No) { <span class="note">BrainSpawn cannot run this kind (@repo.Architecture) yet.</span> }
                     </span>

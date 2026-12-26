@@ -9,7 +9,7 @@ public enum Works
     /// <summary>Models of this kind and size have given right answers.</summary>
     Checked,
 
-    /// <summary>The engine knows the kind, but nobody has tried one of this size.</summary>
+    /// <summary>The engine knows the kind, but nobody has confirmed right answers for this size.</summary>
     Untried,
 
     /// <summary>The engine does not know the kind. It would load it all the same, and the answers could be nonsense. So it is not offered.</summary>
@@ -41,7 +41,7 @@ public static partial class ModelKinds
         "qwen2" or "qwen3" or "llama" => Works.Checked,
         "qwen35" => parameters is > 0 and < 1_000_000_000 ? Works.Checked : Works.Untried,
         "gemma3" => parameters is > 0 and < 500_000_000 ? Works.Checked : Works.Untried,
-        "lfm2" => parameters is > 1_000_000_000 and < 1_500_000_000 ? Works.Checked : Works.Untried,
+        "lfm2" => Works.Untried, // up to ILGPU.ML 5.8.85 the factors of its last norm are left out, so its right answers in our trials prove nothing. To be tried again with 5.8.86
         "gemma4" => parameters is > 10_000_000_000 and < 14_000_000_000 ? Works.Checked : Works.No, // the 12B; the small ones need the next version of the engine, and the large ones are mixtures of experts
         "mistral" or "mistral3" => Works.Untried,
         _ => Works.No,
