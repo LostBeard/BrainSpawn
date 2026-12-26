@@ -90,7 +90,7 @@ else
     }
 
     static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Small => "Under 2 GB", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
-    static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Works partly", _ => "Does not work yet" };
+    internal static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Works partly", _ => "Does not work yet" };
     static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "Too large" };
 
     string Facts(HubRepo repo) => string.Join(" · ", new[]

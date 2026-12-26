@@ -413,6 +413,63 @@ public class DesktopTests
         Assert.Contains("\"otherModels\": false", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
     }
 
+    /// <summary>The real registry. Nothing is downloaded: the smallest chat model there has 90 MB, and the server tests download from a registry of their own.</summary>
+    [Fact]
+    public async Task A_model_can_be_looked_for_at_Ollama_by_its_name()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("#search")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        Assert.Equal(0, await page.Locator("#memory-unknown").CountAsync()); // this is no browser, also while the engine still starts
+        var (block, ask) = (page.Locator("#at-ollama"), page.Locator("#ask-ollama"));
+        async Task SearchAsync(string words)
+        {
+            await page.Locator("#search").FillAsync(words, new() { Timeout = 60_000 });
+            await page.Locator("#search").PressAsync("Enter");
+            await Assertions.Expect(ask).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        }
+
+        await SearchAsync("ollama run llama3.2:1b");
+        await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync(new() { Timeout = 30_000 }); // Hugging Face is searched for it too
+        await Assertions.Expect(block).ToContainTextAsync("This can be the name of a model at Ollama.");
+        await ShotAsync(page, "desktop-ollama-ask");
+        await ask.ClickAsync();
+        var row = block.Locator("[data-model='llama3.2:1b']");
+        await Assertions.Expect(row).ToContainTextAsync("From Ollama's library.", new() { Timeout = 30_000 });
+        await Assertions.Expect(row.Locator("[data-works=Checked].good")).ToHaveTextAsync("Works");
+        await Assertions.Expect(row).ToContainTextAsync("1.3 GB");
+        await Assertions.Expect(row.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Download"]);
+        await Assertions.Expect(page.Locator("#ollama-versions a")).ToHaveAttributeAsync("href", "https://ollama.com/library/llama3.2/tags");
+        await ShotAsync(page, "desktop-ollama-found");
+
+        await SearchAsync("tinyllama"); // could be anything, so it is only a line
+        await Assertions.Expect(block).ToContainTextAsync("can also be the name of a model at Ollama");
+        await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await ShotAsync(page, "desktop-ollama-perhaps");
+        await ask.ClickAsync();
+        await Assertions.Expect(block).ToContainTextAsync("does not know the format of its chats yet", new() { Timeout = 30_000 });
+        await ShotAsync(page, "desktop-ollama-partly");
+
+        await SearchAsync("qwen3:0.6b-q8_0"); // one of ours has this name
+        await ask.ClickAsync();
+        await Assertions.Expect(page.Locator("#ollama-ours")).ToBeVisibleAsync();
+        await Assertions.Expect(block).ToContainTextAsync("Qwen3 0.6B");
+        await Assertions.Expect(page.Locator("h2", new() { HasText = "On BrainSpawn's own list" })).ToBeVisibleAsync();
+        await ShotAsync(page, "desktop-ollama-ours");
+
+        await SearchAsync("ministral-3:3b");
+        await ask.ClickAsync();
+        await Assertions.Expect(block).ToContainTextAsync("What is in the way", new() { Timeout = 30_000 });
+        await Assertions.Expect(block.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await ShotAsync(page, "desktop-ollama-fails");
+
+        await SearchAsync("no-such-model-7f3a:1b");
+        await ask.ClickAsync();
+        await Assertions.Expect(block.GetByRole(AriaRole.Alert)).ToContainTextAsync("Ollama has no model called", new() { Timeout = 30_000 });
+    }
+
     [Fact]
     public async Task Model_files_in_a_folder_of_the_users_own_are_used_from_there()
     {

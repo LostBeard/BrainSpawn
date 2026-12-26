@@ -69,7 +69,8 @@ Programs that search your texts by what they mean need a model for that. `ollama
 `/api/embed`, `/api/embeddings` and `/v1/embeddings`, and cannot chat.
 
 *Models* searches Hugging Face for more. It offers the files that BrainSpawn can read and marks one of them as a good choice. Other programs can fetch them too, by the name that
-Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`. Models that need a Hugging Face account cannot be downloaded yet.
+Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`. The desktop app also finds the models of Ollama's own library by their names: type `llama3.2:1b` into the search, or use
+`ollama pull llama3.2:1b`. Ollama itself is not needed for that. What cannot run here is refused before the download, with the reason. Models that need a Hugging Face account cannot be downloaded yet.
 
 Models that Ollama, LM Studio or Hugging Face's tools have downloaded are on the *Models* page too, and other programs can ask for them under the name shown there (those of Hugging Face
 with `hf.co/` before it, as in Ollama). BrainSpawn only reads these files. Not every kind of model runs yet: Llama and Qwen (2, 2.5 and 3) run on the fast engine, others may be slow or fail with a

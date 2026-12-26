@@ -1,0 +1,55 @@
+@inject DesktopClient Desktop
+
+@* A model by its name at Ollama. That has no search, and the name goes there only when the user asks for it. *@
+@if (!Surely && _found is null)
+{
+    <p class="note" id="at-ollama">
+        "@Name" can also be the name of a model at Ollama. <button type="button" class="link" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look for it there</button>
+        @if (_busy) { <span role="status">Asking Ollama</span> }
+        @if (_error is not null) { <span role="alert">@_error</span> }
+    </p>
+}
+else
+{
+    <h2>@(_found is { Model.IsFromOllama: false } ? "On BrainSpawn's own list" : "From Ollama")</h2>
+    <div class="card list" id="at-ollama">
+        @if (_found is { } found) { <ModelRow Model="found.Model" WhyNot="@found.WhyNot" Works="@(found.WhyNot is null ? found.Works : null)" /> }
+        else
+        {
+            <div class="switch">
+                <span>
+                    <strong>@Name</strong>
+                    <span class="note">This can be the name of a model at Ollama.</span>
+                    @if (_busy) { <span class="note" role="status">Asking Ollama</span> }
+                    @if (_error is not null) { <span class="note" role="alert">@_error</span> }
+                </span>
+                <span class="actions"><button type="button" class="button" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look for it there</button></span>
+            </div>
+        }
+    </div>
+}
+@if (_found is { } its)
+{
+    @if (its is { Works: Works.Untried, WhyNot: null }) { <p class="note">Nobody has confirmed right answers for this kind and size yet.</p> }
+    @if (its.Model.IsFromOllama) { <p class="note" id="ollama-versions">Its other versions are on <a href="@($"https://{its.Model.Repo}/tags")" target="_blank" rel="noopener">its page at Ollama</a>. Search here for one by its full name.</p> }
+    else { <p class="note" id="ollama-ours">BrainSpawn has this model under the same name, so Ollama was not asked.</p> }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    /// <summary>The words can hardly mean anything else. Otherwise a line is enough: the user has searched Hugging Face.</summary>
+    [Parameter] public bool Surely { get; set; }
+
+    OllamaFind? _found;
+    bool _busy;
+    string? _error;
+
+    async Task AskAsync()
+    {
+        (_busy, _error) = (true, null);
+        try { _found = await Desktop.AtOllamaAsync(Name); }
+        catch (Exception ex) { _error = ex is HttpRequestException ? "The app does not answer." : ex.Message; }
+        finally { _busy = false; }
+    }
+}

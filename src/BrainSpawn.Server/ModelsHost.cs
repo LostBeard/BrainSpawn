@@ -29,11 +29,11 @@ public sealed class ModelsHost : IAsyncDisposable
     readonly Action<string> _log;
     string? _problem, _ownProblem;
 
-    /// <param name="device">See <see cref="NativeBrain"/>, also for <paramref name="others"/>.</param>
-    public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
+    /// <param name="device">See <see cref="NativeBrain"/>, also for <paramref name="others"/> and <paramref name="ollama"/>.</param>
+    public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, OllamaModelSource? ollama = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json")) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder };
+        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json"), ollama) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder };
     }
 
     public NativeBrain Brain { get; }

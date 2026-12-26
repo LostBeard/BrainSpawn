@@ -54,6 +54,18 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     [System.Text.Json.Serialization.JsonIgnore] public bool IsFromHub => Bytes > 0 && MoreFiles is null && File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
         && Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) && Plain(Repo) && Plain(File) && Repo.Split('/') is [{ Length: > 0 }, { Length: > 0 }];
 
+    /// <summary>It is one model of Ollama's registry, and its name says so: llama3.2:1b.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsFromOllama => Bytes > 0 && MoreFiles is null && Repo.StartsWith(AtOllama, StringComparison.Ordinal)
+        && OllamaRegistry.Split(Name) is (var model, var tag) && Name == $"{model}:{tag}" && Repo == PageOf(model) && File == tag;
+
+    /// <summary>What <see cref="Repo"/> begins with then. <see cref="File"/> is the tag.</summary>
+    const string AtOllama = "ollama.com/";
+
+    static string PageOf(string model) => AtOllama + (model.Contains('/') ? model : "library/" + model);
+
+    /// <summary>The engine does not know how a chat with it is written, or the file does not say it. It is asked in the most common way and answers worse than it could.</summary>
+    public bool OtherFormat { get; init; }
+
     static bool Plain(string path) => path.IndexOfAny(['\\', ':', '?', '#']) < 0 && path.Split('/').All(part => part is not ("" or "." or ".."));
 
     public string Size => InWords(Bytes);
@@ -89,6 +101,21 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
         return new(file.Name, $"{Gguf().Replace(repo, "")} {VariantOf(file.Name, file.Parts)}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
             start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
     }
+
+    /// <summary>A model of Ollama's registry.</summary>
+    /// <param name="header">All of what the file says about itself. Null: that is read when the file is here.</param>
+    public static ModelInfo FromOllama(OllamaFile file, GGUFModel? header)
+    {
+        var model = new ModelInfo(file.Name, file.Name, file.Model.IndexOf('/') is > 0 and var end ? $"By {file.Model[..end]}, from Ollama." : "From Ollama's library.", file.SizeBytes, PageOf(file.Model), file.Tag, 0, ModelCatalogue.ShortestChat);
+        return header is null ? model : model.With(header);
+    }
+
+    /// <summary>With what its file says.</summary>
+    public ModelInfo With(GGUFModel header) => this with
+    {
+        CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat,
+        Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header), OtherFormat = !ModelKinds.KnowsFormat(header),
+    };
 
     /// <summary>What tells a file from the others of its repository, for people: "Q4_K_M", or its file's name or path where another file has that, too.</summary>
     /// <param name="name">hf.co/owner/repo:Q4_K_M. Behind the first colon there can be another one.</param>

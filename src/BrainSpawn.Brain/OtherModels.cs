@@ -87,26 +87,24 @@ sealed class OtherModels
         {
             using var stream = file.OpenRead();
             var header = GGUFParser.ParseHeader(stream);
-            // These turn text or pictures into numbers for a search. They have nothing to say.
-            if (header.Architecture.Contains("bert", StringComparison.OrdinalIgnoreCase) || header.Architecture is "clip" or "t5encoder") return Left("This model turns text or pictures into numbers, for a search. It cannot chat.");
-            var longest = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat;
-            if (ModelKinds.InTheWay(GgufSupport.Of(header, file.SizeBytes)) is { } why)
+            if (ModelKinds.IsForSearch(header.Architecture)) return Left(ModelKinds.WhyNot(header, file.SizeBytes)!);
+            if (ModelKinds.WhyNot(header, file.SizeBytes) is { } why)
             {
                 _log($"{file.Path} ({file.Owner}) cannot be used: {why}");
-                return new(file, About(0, longest, false), why);
+                return new(file, About(false).With(header), why);
             }
-            return new(file, About((int)ModelRegistry.EstimateKvBytes(header, 1), longest) with { Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header) }, null);
+            return new(file, About().With(header), null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _log($"{file.Path} ({file.Owner}) cannot be used: {ex.Message}");
-            return Left("This file is damaged, or it is not a model.");
+            return Left(ModelKinds.Damaged);
         }
 
         // Of the user's own folder nothing is left out without a word: they know what is in it. What other programs keep is their business.
-        Found? Left(string why) => file.Owner == Yours ? new(file, About(0, ModelCatalogue.ShortestChat, false), why) : null;
+        Found? Left(string why) => file.Owner == Yours ? new(file, About(false), why) : null;
 
-        ModelInfo About(int cache, int longest, bool runs = true) => new(file.Name, file.Name.StartsWith("hf.co/", StringComparison.OrdinalIgnoreCase) ? file.Name[6..] : file.Name,
-            $"{(file.Owner == Yours ? $"In {Path.GetDirectoryName(file.Path)}" : $"Downloaded by {file.Owner}")}.{(runs ? $" BrainSpawn uses {(file.Parts.Count > 1 ? $"its {file.Parts.Count} files and leaves them as they are" : "that file and leaves it as it is")}." : "")}", file.SizeBytes, "", "", cache, longest);
+        ModelInfo About(bool runs = true) => new(file.Name, file.Name.StartsWith("hf.co/", StringComparison.OrdinalIgnoreCase) ? file.Name[6..] : file.Name,
+            $"{(file.Owner == Yours ? $"In {Path.GetDirectoryName(file.Path)}" : $"Downloaded by {file.Owner}")}.{(runs ? $" BrainSpawn uses {(file.Parts.Count > 1 ? $"its {file.Parts.Count} files and leaves them as they are" : "that file and leaves it as it is")}." : "")}", file.SizeBytes, "", "", 0, ModelCatalogue.ShortestChat);
     });
 }

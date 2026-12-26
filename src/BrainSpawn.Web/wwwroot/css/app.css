@@ -269,7 +269,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .tag.good { color: var(--good); border-color: currentColor; } .tag.bad { color: var(--bad); border-color: currentColor; }
 .result + .result { border-top: 1px solid var(--line); }
 #result-count { margin-bottom: 8px; }
-#results ~ .note, #own-files, #more-results { margin-top: 12px; }
+#results ~ .note, #at-ollama ~ .note, #own-files, #more-results { margin-top: 12px; }
 .files { margin: 0 0 14px 16px; padding-left: 16px; border-left: 2px solid var(--line); }
 .files > .note { padding: 8px 0; }
 

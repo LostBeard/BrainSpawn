@@ -185,6 +185,13 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
         return await response.Content.ReadFromJsonAsync(DesktopJson.Default.DesktopState);
     }
 
+    /// <summary>A model by its name in Ollama's registry, "llama3.2:1b". An <see cref="IOException"/> says why there is none.</summary>
+    public async Task<OllamaFind> AtOllamaAsync(string name)
+    {
+        using var response = await _http.GetAsync("brain/models/ollama?name=" + Uri.EscapeDataString(name));
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync(BrainJson.Default.OllamaFind))! : throw new IOException(await response.Content.ReadAsStringAsync());
+    }
+
     public Task BrowseForModelsAsync() => BrowseAsync("brain/desktop/models/browse");
     public Task BrowseForOwnAsync() => BrowseAsync("brain/desktop/models/browse-own");
 

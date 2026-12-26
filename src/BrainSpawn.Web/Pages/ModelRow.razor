@@ -3,11 +3,12 @@
 
 <div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0, WhyNot: null } ? "no" : State.Complete ? "yes" : "part")">
     <span>
-        <strong>@(Short ? Quantization : Model.Title)@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }</strong>
+        <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
         <span class="note">@Facts</span>
-        @if (State?.WhyNot is { } why) { <span class="note">@why</span> }
+        @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
+        else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
         @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Saves memory, but answers worse than the usual 4 bits, most of all in small models.</span> }
         @if (Running is { } load)
         {
@@ -22,7 +23,7 @@
         else
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
-            @if (State is { WhyNot: not null }) { <span class="tag bad">Does not work yet</span> }
+            @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Does not work yet</span> }
             else if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? (Brain.Memory == 0 ? "a browser" : "this device"))</span> }
             else if (_refused) { <span class="tag bad">Does not work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
@@ -43,8 +44,14 @@
     [Parameter] public bool Short { get; set; }
     [Parameter] public string? Tip { get; set; }
 
+    /// <summary>What is known about models of its kind and size. For a model that is looked at for the first time.</summary>
+    [Parameter] public Works? Works { get; set; }
+
     /// <summary>Asked before a download begins: why it would be in vain, or null.</summary>
     [Parameter] public Func<ModelInfo, Task<string?>>? Check { get; set; }
+
+    /// <summary>Why it does not run, when that is known before it is here.</summary>
+    [Parameter] public string? WhyNot { get; set; }
 
     /// <summary>It is about this device, whichever one is looked at on the Models page.</summary>
     [Parameter] public bool Here { get; set; }

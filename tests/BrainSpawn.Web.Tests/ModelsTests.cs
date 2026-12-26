@@ -340,8 +340,19 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(results.GetByRole(AriaRole.Link, new() { Name = "Needs an account" }).First).ToBeVisibleAsync();
         await Assertions.Expect(results).ToContainTextAsync("Nobody has confirmed right answers for this kind (gemma3) and size yet.");
         await app.ShotAsync("models-search-gated");
-        await SearchAsync(app, "qwen3 embedding gguf");
+        await SearchAsync(app, "ollama run llama3.2:1b"); // on Hugging Face these are two words
+        await Assertions.Expect(results.Locator("[data-repo*='lama-3.2-1B' i]").First).ToBeVisibleAsync();
+        await Assertions.Expect(app.Page.Locator("#at-ollama")).ToHaveCountAsync(0); // its registry does not answer web pages
+        await SearchAsync(app, "qwen3 0.6b gguf"); // chat models and those for searches have the same kind, and most makers of such files do not say what they are for
         await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("something else than chat");
+        await Assertions.Expect(results.Locator("[data-repo*='rerank' i], [data-repo*='embedding' i]")).ToHaveCountAsync(0);
+        foreach (var words in new[] { "qwen3 embedding gguf", "qwen3 reranker 0.6b gguf" })
+        {
+            await app.Page.Locator("#search").FillAsync(words);
+            await app.Page.Locator("#search-go").ClickAsync();
+            await Assertions.Expect(app.Page.Locator("#results-title")).ToContainTextAsync(words);
+            await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("Nothing was found that can chat.", new() { Timeout = 20_000 });
+        }
         await app.Page.Locator("#search").FillAsync("no-such-model-has-ever-been-called-this-7f3a");
         await app.Page.Locator("#search-go").ClickAsync();
         await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("Nothing was found.");

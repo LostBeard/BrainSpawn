@@ -20,9 +20,14 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Download">While it is being downloaded, and after that has failed.</param>
 public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, JobState? Download = null, string? WhyNot = null);
 
+/// <summary>What a name means in Ollama's registry.</summary>
+/// <param name="WhyNot">Why it does not run here. Null: it can be downloaded.</param>
+public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
 [JsonSerializable(typeof(List<ModelInfo>))]
+[JsonSerializable(typeof(OllamaFind))]
 [JsonSerializable(typeof(ActivityState))]
 [JsonSerializable(typeof(List<Assistant>))]
 [JsonSerializable(typeof(List<AiMemoryEntry>))]

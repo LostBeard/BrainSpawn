@@ -10,6 +10,7 @@ using SpawnDev.AI;
 using SpawnDev.AI.Server;
 using SpawnDev.ILGPU;
 using SpawnDev.ILGPU.ML;
+using SpawnDev.ILGPU.ML.GGUF;
 using SpawnDev.ILGPU.ML.Hub;
 
 namespace BrainSpawn.Brain;
@@ -32,6 +33,7 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Action<string> _log;
     readonly OtherModels _others;
     readonly AddedModels _added;
+    readonly OllamaRegistry _ollama;
     readonly JobQueue<ModelInfo> _downloads;
     HttpClientModelSource _source = null!;
     HubModelProvider _provider = null!;
@@ -107,8 +109,10 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
     /// <param name="others">Finds the models of other programs. Null looks where Ollama, LM Studio and Hugging Face's tools keep theirs.</param>
     /// <param name="added">The file that remembers which models the user has added. Null: they are forgotten at the end.</param>
-    public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null)
+    /// <param name="ollama">Where a model like "llama3.2:1b" comes from. Null: Ollama's registry.</param>
+    public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null, OllamaModelSource? ollama = null)
     {
+        _ollama = new(_http) { Source = ollama ?? OllamaModelSource.Registry };
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
         _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
@@ -123,7 +127,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? new(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? (m.IsFromOllama ? HubModelOption.FromOllama(m.Name, OllamaRegistry.Split(m.Name)!.Value.Model, m.File, m.Bytes, m.About) : new(m.Name, m.Repo, m.File, m.Bytes, m.About)) with { Thinks = m.Thinks };
 
     static HubModelOption Option((ModelInfo Model, string From, string Folder) learned) => Option(learned.Model) with { FilesOf = learned.From };
 
@@ -134,25 +138,62 @@ public sealed class NativeBrain : IAsyncDisposable
         _provider = new(_source, _http, [.. Offered.Concat(_added.All).Select(Option), .. _learned.Values.Select(Option)])
         {
             HuggingFace = new(_http),
-            OnFound = found => _added.Put(ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
+            Ollama = _ollama,
+            OnFound = found => _added.Put(found.IsOllama ? ModelInfo.FromOllama(new OllamaFile(found.Name, found.OllamaModel!, found.OllamaTag!, "", found.ApproxSizeBytes), null) : ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
             OnDeleted = name => // by another program: our own way is DeleteAsync
             {
                 if (_added.Find(name) is not null) { _added.Remove(name); _provider.Remove(name); }
                 if (_learned.ContainsKey(name)) _ = LearnedGone?.Invoke(name);
             },
-            RefusePull = (model, missing, _) => Task.FromResult(new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
+            RefusePull = async (model, missing, stop) => new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
                 ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
-                : null),
+                : ModelCatalogue.Known(model.Name) is null && missing >= model.ApproxSizeBytes ? await WhyNotAsync(model, stop) : null, // what is here in part was looked at before
         };
+    }
+
+    /// <summary>The page looks before it adds a model. Another program that pulls one does not, and would get gigabytes that do not run.</summary>
+    async Task<string?> WhyNotAsync(HubModelOption model, CancellationToken stop)
+    {
+        string? why;
+        try
+        {
+            why = !model.IsOllama ? ModelKinds.InTheWay(await _provider.HuggingFace!.SupportAsync(model.Repo, model.File, stop))
+                : await _ollama.FindAsync(model.Name, stop) is { } file ? ModelKinds.WhyNot(await _ollama.HeaderAsync(file, stop), file.SizeBytes) : null;
+        }
+        catch (InvalidDataException) { why = ModelKinds.Damaged; }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException) { return null; } // the download says itself what is wrong
+        if (why is null) return null;
+        _added.Remove(model.Name);
+        _provider.Remove(model.Name);
+        return why;
+    }
+
+    /// <summary>What a name means in Ollama's registry, and whether that runs here. Null: there is no such model. The name goes to registry.ollama.ai, so only when the user asks for it.</summary>
+    public async Task<OllamaFind?> AtOllamaAsync(string name, CancellationToken stop = default)
+    {
+        if (OllamaRegistry.Split(name) is (var its, var tag) && ModelCatalogue.All.Concat(ModelCatalogue.NotForChat).FirstOrDefault(m => IsSame(m.Name.Contains(':') ? m.Name : m.Name + ":latest", $"{its}:{tag}")) is { } ours) return new(ours, Works.Checked, null); // some of our list have the names they have there
+        try
+        {
+            if (await _ollama.FindAsync(name, stop) is not { } file) return null;
+            GGUFModel header;
+            try { header = await _ollama.HeaderAsync(file, stop); }
+            catch (InvalidDataException) { return new(ModelInfo.FromOllama(file, null), Works.No, ModelKinds.Damaged); }
+            var model = ModelInfo.FromOllama(file, header);
+            var works = ModelKinds.Of(header.Architecture, header.Tensors.Sum(t => t.Dimensions.Aggregate(1L, (all, d) => all * d)));
+            return new(model, works is not Works.No && model.OtherFormat ? Works.Partly : works, ModelKinds.WhyNot(header, file.SizeBytes));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException) { throw new IOException("Ollama cannot be reached. Is this device online?", ex); }
+        catch (InvalidDataException ex) { throw new IOException(ex.Message, ex); }
     }
 
     /// <summary>One of our downloads is complete, or a model was deleted. What other programs do is not seen here.</summary>
     public event Action? ModelsChanged;
 
-    /// <summary>Remembers a model from Hugging Face. It is not downloaded yet.</summary>
+    /// <summary>Remembers a model from Hugging Face or Ollama. It is not downloaded yet.</summary>
     public void Add(ModelInfo model)
     {
-        if (!model.IsFromHub) throw new ArgumentException("This is not a model of Hugging Face.");
+        if (!model.IsFromHub && !model.IsFromOllama) throw new ArgumentException("This is not a model of Hugging Face or Ollama.");
+        if (ModelCatalogue.Known(model.Name) is not null) throw new ArgumentException("This model is on the list already.");
         _added.Put(model);
         _provider.Add(Option(model));
     }
@@ -181,7 +222,7 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             using var file = new FileStream(Path.Combine(_folder, KeyOf(model)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var header = SpawnDev.ILGPU.ML.GGUF.GGUFParser.ParseHeader(file);
-            model = model with { CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = (int)Math.Clamp(header.ContextLength, 1, int.MaxValue), Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header) };
+            model = model.With(header);
             _added.Put(model);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { } // not all of its start is here yet
@@ -383,8 +424,8 @@ public sealed class NativeBrain : IAsyncDisposable
             : model.ChatWithin((long)(chip.MemorySize * 0.7), ModelCatalogue.ChatLengths[^1]);
     }
 
-    string KeyOf(ModelInfo model) => _source.CacheKey(model.Repo, model.File);
-    IEnumerable<string> KeysOf(ModelInfo model) => model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
+    string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
+    IEnumerable<string> KeysOf(ModelInfo model) => model.IsFromOllama ? [KeyOf(model)] : model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
 
     /// <summary>
     /// Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>. That has to be on the disk: only the user may start a download.

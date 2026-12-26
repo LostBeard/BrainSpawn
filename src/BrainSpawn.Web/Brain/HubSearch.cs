@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using BrainSpawn.Brain;
 using SpawnDev.AI.Server;
 using SpawnDev.ILGPU.ML.GGUF;
@@ -6,7 +7,7 @@ using SpawnDev.ILGPU.ML.GGUF;
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>Searches Hugging Face when the user asks for it, and keeps what was found while they look at other pages.</summary>
-public sealed class HubSearch(HttpClient http, BrainClient brain)
+public sealed partial class HubSearch(HttpClient http, BrainClient brain)
 {
     readonly HuggingFaceModels _hub = new(http);
     CancellationTokenSource _stop = new();
@@ -34,7 +35,7 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
     public const long Small = 1_950_000_000;
 
     /// <summary>What can be wished for on the device that is looked at.</summary>
-    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w != (brain.MemoryThere == 0 ? Wish.Fits : Wish.Small));
+    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w switch { Wish.Fits => brain.MemoryThere > 0, Wish.Small => brain.MostThere > 0, _ => true });
 
     public void Toggle(Wish wish)
     {
@@ -72,6 +73,22 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
         return room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}";
     }
 
+    /// <summary>The searched words when they can be a model's name at Ollama, and whether they can hardly be anything else: "llama3.2:1b", "ollama run llama3.2", or the address of its page. Null: they cannot.</summary>
+    public (string Name, bool Surely)? AtOllama
+    {
+        get
+        {
+            var words = OllamaCommand().Replace(Searched ?? "", "");
+            return OllamaRegistry.Split(words) is not (var model, var tag) ? null : (words.Contains(':') || tag != "latest" ? $"{model}:{tag}" : model, words.Contains(':') || words.Contains("ollama.com/") || words != Searched);
+        }
+    }
+
+    [GeneratedRegex(@"rerank|embedding|(^|[-_.])embed([-_.]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ForSearches();
+
+    [GeneratedRegex(@"^\s*ollama\s+(run|pull|show)\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex OllamaCommand();
+
     public Task SearchAsync()
     {
         if (!string.IsNullOrWhiteSpace(Words)) return FindAsync(Words.Trim(), 60);
@@ -93,7 +110,8 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
         Changed?.Invoke();
         try
         {
-            var lists = await Task.WhenAll([_hub.SearchAsync(words, most, stop), .. (more ?? []).Select(kind => _hub.SearchAsync(kind, 50, stop))]);
+            var lists = await Task.WhenAll([_hub.SearchAsync(AtOllama is { Surely: true } its ? its.Name.Replace(':', ' ').Replace('/', ' ') : words, most, stop), // "llama3.2:1b" is nowhere on Hugging Face, and "llama3.2 1b" is
+                .. (more ?? []).Select(kind => _hub.SearchAsync(kind, 50, stop))]);
             var all = lists.Length == 1 ? lists[0] : [.. lists.SelectMany(l => l).DistinctBy(r => r.Id).OrderByDescending(r => r.Downloads)];
             var chat = all.Where(Chats).Select(r => r with { Parameters = ModelKinds.SizeOf(r.Id, r.Parameters) }).ToList();
             if (!stop.IsCancellationRequested) (Found, LeftOut) = (chat, all.Count - chat.Count);
@@ -118,8 +136,8 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
 
     static string InWords(Exception ex) => ex is HttpRequestException { StatusCode: null } ? "Hugging Face cannot be reached. Is this device online?" : ex.Message;
 
-    /// <summary>Models that turn text into numbers for a search, or paint, are GGUF files too.</summary>
-    static bool Chats(HubRepo repo) => repo.Architecture is { } kind && !kind.Contains("bert", StringComparison.OrdinalIgnoreCase)
+    /// <summary>Models that turn text into numbers for a search, or paint, are GGUF files too. Who makes a file smaller often leaves out what it is for, and some of them have the kind of a chat model: then only the name says it.</summary>
+    static bool Chats(HubRepo repo) => repo.Architecture is { } kind && !kind.Contains("bert", StringComparison.OrdinalIgnoreCase) && !ForSearches().IsMatch(repo.Id[(repo.Id.IndexOf('/') + 1)..])
         && repo.Task is null or "text-generation" or "image-text-to-text" or "any-to-any" or "audio-text-to-text" or "text2text-generation" or "question-answering" or "translation" or "summarization";
 
     /// <summary>The files of a repository that can be read here, the smallest first, and how many cannot.</summary>
@@ -130,7 +148,7 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
             var files = await _hub.FilesAsync(repo.Id);
             var readable = files.Where(f => ModelKinds.IsReadable(f.Quantization, repo.Architecture)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
-            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools))], files.Count - readable.Count);
+            return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools) with { OtherFormat = !repo.KnownFormat })], files.Count - readable.Count);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { throw new IOException(InWords(ex), ex); }
     }
@@ -160,7 +178,7 @@ public sealed class HubSearch(HttpClient http, BrainClient brain)
             why = ModelKinds.InTheWay(await _hub.SupportAsync(model.Repo, model.File));
             if (why is not null && _refused.Add(model.Repo)) Changed?.Invoke();
         }
-        catch (InvalidDataException) { why = "This file is damaged, or it is not a model."; }
+        catch (InvalidDataException) { why = ModelKinds.Damaged; }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
         {
             Console.WriteLine($"[models] {model.Name} could not be checked: {ex.Message} {ex.InnerException?.Message}");

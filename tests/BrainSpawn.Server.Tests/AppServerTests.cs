@@ -32,10 +32,10 @@ public sealed class ServerRig : IAsyncDisposable
     }
 
     /// <param name="others">The models other programs have. By default none, whatever the computer that runs the tests has.</param>
-    public static async Task<ServerRig> StartAsync(string? device = null, Func<IReadOnlyList<LocalModel>>? others = null)
+    public static async Task<ServerRig> StartAsync(string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, OllamaModelSource? ollama = null)
     {
         var rig = new ServerRig();
-        rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device, others ?? (() => []));
+        rig.Models = new ModelsHost(rig.Data, line => { lock (rig.Log) rig.Log.Add(line); }, device, others ?? (() => []), ollama);
         rig.Workshop = new(rig.Brain, Path.Combine(rig.DataPath, "library"), line => { lock (rig.Log) rig.Log.Add(line); });
         rig.Server = await AppServer.StartAsync(rig.Web, rig.Data, rig.Host, brain: rig.Brain, workshop: rig.Workshop, school: rig.School = rig.OpenSchool());
         await rig.School.OpenAsync();

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using SpawnDev.AI.Server;
 using SpawnDev.ILGPU.ML.GGUF;
 using SpawnDev.ILGPU.ML.Kernels;
+using SpawnDev.ILGPU.ML.Preprocessing;
 
 namespace BrainSpawn.Brain;
 
@@ -116,6 +117,18 @@ public static partial class ModelKinds
 
     /// <summary>What keeps the engine from running a model, for the user. Null: nothing does.</summary>
     public static string? InTheWay(GgufSupport support) => support.Runs ? null : $"BrainSpawn cannot run this model yet. What is in the way: {support.Missing[0]}.";
+
+    /// <summary>What the complete header of a file says against a chat with it here, in a sentence for the user. Null: nothing.</summary>
+    public static string? WhyNot(GGUFModel header, long bytes) => IsForSearch(header.Architecture) ? "This model turns text or pictures into numbers, for a search. It cannot chat." : InTheWay(GgufSupport.Of(header, bytes));
+
+    /// <summary>For the user, when the header cannot be read at all.</summary>
+    public const string Damaged = "This file is damaged, or it is not a model.";
+
+    /// <summary>These have nothing to say.</summary>
+    public static bool IsForSearch(string architecture) => architecture.Contains("bert", StringComparison.OrdinalIgnoreCase) || architecture is "clip" or "t5encoder";
+
+    /// <summary>Whether the engine writes a chat as this model has learned it.</summary>
+    public static bool KnowsFormat(GGUFModel header) => ChatTemplates.DetectChatFormat(header) != ChatTemplates.ChatFormat.Unknown;
 
     /// <summary>
     /// Three bits and fewer. The engine calculates such a file as llama.cpp does (96 of 96 words the same), and it still answers worse: Qwen3 1.7B in IQ3_XS called Venus the red planet and gave a week 4 days (2026-12-26).

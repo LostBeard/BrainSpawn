@@ -31,6 +31,7 @@ SpawnGen on 2026-12-23.
 |---|---|---|
 | Hub search, quantization picker, download | yes: Hugging Face (after 0.2.1), also without a search word, with filters and a sign for what works; models behind an account and models in several files no | M1 |
 | Fit estimate before loading | yes, in the desktop app and for the devices of the hive: fits, just fits, too large, before the download; in a browser the memory a model needs | M1 |
+| Models by their Ollama names | yes, desktop: `llama3.2:1b` on the Models page and with `ollama pull` | M6 |
 | Finds models already downloaded by other apps | yes: Ollama, LM Studio, Hugging Face's cache (0.2.0, desktop) | M1 |
 | Delete models, manage cache | part | M1 |
 

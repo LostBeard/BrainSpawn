@@ -100,7 +100,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
 - **Find:** Hugging Face search, the Ollama registry and models.spawndev.com, with a curated front page of models *we have verified*. Unverified architectures are marked,
   not hidden.
   Done for Hugging Face (`HubSearch`, on the library's `HuggingFaceModels`): results that do not chat and files in formats the engine cannot read are left out and counted. The library is asked which
-  formats those are (`FusedDequantMatMul.Accepts`), because each version reads more: 5.8.62 refuses Q5_K, and with it Q4_K_S. Still open: models behind an account, the Ollama registry.
+  formats those are (`FusedDequantMatMul.Accepts`), because each version reads more: 5.8.62 refuses Q5_K, and with it Q4_K_S. The Ollama registry: item 8 below. Still open: models behind an account.
 - **More models, and easier to install (TJ, 2026-12-25):** version 0.2.1 has five fixed models and no search. Wanted: a longer list of checked ones, a search with the versions (quantizations) of each model, and for each
   a sign whether it works with our engine and how well it fits the device. To do, in this order:
   1. Models can be looked through without a word to search for: the checked ones by size, then the most downloaded on Hugging Face, with filters (works here, fits, thinks, uses tools, reads pictures).
@@ -137,7 +137,14 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      Real files showed a fault: a model with an output of its own has its word table in `IQ3_S` or `IQ4_XS` too, and Qwen3 1.7B failed at the first question. Fixed in 5.8.86-local.4: `IQ4_XS` gets 5 of 6, like `Q4_K_M`, and
      `IQ3_XS` 4 of 6. That is the coarse file and not the engine (Tuvok: the same words as llama.cpp in 96 of 96 places), so the page says that such files answer worse. Open, and Tuvok's: `Q4_0` and `IQ4_NL` write 1.6
      and 1.3 tokens a second on the GeForce 940MX, `Q4_K_M` 9.8 (Qwen3 1.7B, same build).
-  8. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon), and the Ollama registry.
+  8. **Models by their names at Ollama** (2026-12-26, desktop app only): `llama3.2:1b`, `ollama run llama3.2:1b` or the address of a page there. The registry has no search and no list of a model's versions, and
+     does not answer web pages, so it is asked for one name at a time, and only when the user presses the button for it. The header says before the download what the model is and whether it runs. `ollama pull` against
+     BrainSpawn does the same, and what cannot run is refused before the download, also with `hf.co/` names. Of 40 popular names the engine builds 38; not `ministral-3:3b` (`mistral3.rope.scaling.beta_fast`) and
+     `nomic-embed-text`. The chat formats of deepseek-r1, mistral, phi3 and phi4-mini,
+     granite, tinyllama, llama2, falcon3, olmo2 and llava are not known, so those say *Works partly*, also when the file is on this computer already. The ILGPU.ML after 5.8.86 runs the template in the file
+     itself (built, Tuvok 2026-12-26), and then they count as known here without a change; it also runs `nomic-bert` for searches. On Tuvok's plan: `ministral-3`, and files without a template inside
+     (`gpt-oss`, `codellama`, `lfm2.5`; Ollama keeps it beside the file).
+  9. Models behind an account (2 of 460 listed ones, 2026-12-25, so not soon).
 - **Fit before download:** size, memory needed and "runs well / tight / too large" for this device and for the hive, before a byte is fetched.
 - **Download:** resumable, hashed, several at once, with consent remembered per model (the demo's `ModelConsent` rule).
   Done (`Downloads`): one at a time, the others wait, because several at once only share the same line. The click on Download is the consent. The hash that Hugging Face gives is

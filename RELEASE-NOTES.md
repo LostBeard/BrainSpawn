@@ -6,7 +6,8 @@ More models, on more devices.
 - **Model files you already have**: choose their folder in the settings, and BrainSpawn uses them from where they are, without a copy. Models in several files count as one. The Models page says of each one that does not run why, also of those that other programs have downloaded.
 - **New on the recommended list**: Qwen2.5 1.5B, which gives good answers with 2 GB of graphics memory, and Qwen2.5 Coder 1.5B, made for programming.
 - **Downloads in the background**, one after the other, with progress. Stop one and it continues later where it was. In the desktop app they go on while you do something else.
-- **Other programs can fetch such models too**, by the name Ollama uses: `ollama pull hf.co/owner/repository:Q4_K_M`.
+- **Models by their Ollama names**, in the desktop app: type `llama3.2:1b` into the search, or paste `ollama run llama3.2:1b`, and BrainSpawn looks for it in Ollama's library when you press the button. You do not need Ollama for that.
+- **Other programs can fetch such models too**: `ollama pull llama3.2:1b`, or `ollama pull hf.co/owner/repository:Q4_K_M` for those of Hugging Face. What cannot run is refused before the download, with the reason.
 - **OpenAI's Responses API** for other programs, beside the older chat completions, with tools. BrainSpawn keeps no conversations: a program sends the whole one each time.
 - **Assistants**: someone for each task, with a name, instructions and a model of its own. Begin with one of five ideas, or make your own. In the desktop app each is a file in the data folder.
 - **Memory**: an assistant notes what you say about yourself and knows it in later chats, also after a restart. You see each note as it is taken and can take it back; a page shows all of them, where each comes from, and lets you change, pin and forget them. It never leaves the device, and each assistant has its own. Let assistants share their notes, and what you tell one the others know too.

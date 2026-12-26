@@ -52,7 +52,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     long _most;
 
-    /// <summary>What a chat model gets at most on the device that is looked at, when nobody knows how much memory that has. 0: no such limit.</summary>
+    /// <summary>What a chat model gets at most on the device that is looked at, when nobody knows how much memory that has. 0: no such limit, or the app has not answered yet and nothing is known.</summary>
     public long MostThere => Shown is { Offer: { } offer } ? offer.Memory == 0 ? ModelInfo.MostInBrowser : 0 : _most;
 
     /// <summary>Models on the other devices of the hive, also on those that are not connected just now.</summary>
