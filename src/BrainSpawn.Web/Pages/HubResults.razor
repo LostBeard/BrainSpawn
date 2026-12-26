@@ -27,7 +27,7 @@ else
                         <span class="note">@Facts(repo)</span>
                         @if (works == Works.Untried) { <span class="note">Nobody has confirmed right answers for this kind (@repo.Architecture) and size yet.</span> }
                         @if (works != Works.No && ModelKinds.ForShortChats(repo.Architecture)) { <span class="note">For short chats so far. A long one can be too much for a small graphics chip.</span> }
-                        @if (works == Works.No) { <span class="note">BrainSpawn cannot run this kind (@repo.Architecture) yet.</span> }
+                        @if (works == Works.No) { <span class="note">@(HubSearch.HasReadable(repo) ? $"BrainSpawn cannot run this kind ({repo.Architecture}) yet." : "Its files have formats that BrainSpawn cannot read yet.")</span> }
                     </span>
                     <span class="actions">
                         @if (works == Works.No) { }
@@ -53,7 +53,7 @@ else
         }
     </div>
     @if (wanted.Count > _most) { <button type="button" class="button" id="more-results" @onclick="() => _most += AtOnce">Show more</button> }
-    @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not more @(not == 1 ? "is of a kind" : "are of kinds") that BrainSpawn cannot run yet.</p> }
+    @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not more cannot be run by BrainSpawn yet.</p> }
     @if (Search.LeftOut > 0) { <p class="note">@Search.LeftOut more @(Search.LeftOut == 1 ? "does" : "do") something else than chat.</p> }
 }
 

@@ -14,7 +14,10 @@ namespace BrainSpawn.Brain;
 /// <param name="KnowsTools">It was trained to call tools. Others only imitate the look of a call.</param>
 public sealed partial record ModelInfo(string Name, string Title, string About, long Bytes, string Repo, string File, int CachePerToken, int LongestChat = 40960, int LongestAnswer = 2048, bool Thinks = false, bool KnowsTools = false, IReadOnlyList<string>? MoreFiles = null)
 {
-    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<(string Repo, string File)> Files => [(Repo, File), .. (MoreFiles ?? []).Select(file => (Repo, file)), .. FilesElsewhere];
+    [System.Text.Json.Serialization.JsonIgnore] public IEnumerable<(string Repo, string File)> Files => [.. Parts.Select(file => (Repo, file)), .. (MoreFiles ?? []).Select(file => (Repo, file)), .. FilesElsewhere];
+
+    /// <summary>The files that the model itself is in, <see cref="File"/> first. Large ones are cut into several (name-00001-of-00003.gguf), and the engine reads them as one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<string> Parts => GGUFSplitStream.PartNames(File);
 
     /// <summary>Files of other repositories that belong to it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(string Repo, string File)> FilesElsewhere { get; init; } = [];
@@ -47,7 +50,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>The name of the model itself, when this is the name of one that may be anywhere. Otherwise null.</summary>
     public static string? AnywhereName(string? name) => name?.EndsWith("@" + AnyDevice, StringComparison.Ordinal) == true ? name[..^2] : null;
 
-    /// <summary>It is one file of Hugging Face, and its name says so. What another program or device wants to have added is not always one.</summary>
+    /// <summary>It is one model of Hugging Face, and its name says so. What another program or device wants to have added is not always one.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsFromHub => Bytes > 0 && MoreFiles is null && File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
         && Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) && Plain(Repo) && Plain(File) && Repo.Split('/') is [{ Length: > 0 }, { Length: > 0 }];
 

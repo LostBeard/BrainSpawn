@@ -301,7 +301,7 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         var files = (await _store.ListAsync()).Where(f => f.Complete).ToDictionary(f => f.Key);
         var most = Chip.AcceleratorType == AcceleratorType.Velocity ? 10_000_000 : long.MaxValue; // the processor takes days for a model that is of any use
-        return await Task.Run(() => ModelCatalogue.All.Concat(_added.All).Where(m => files.ContainsKey(KeyOf(m)) && m.Bytes <= most && _learners.GetOrAdd(KeyOf(m), key =>
+        return await Task.Run(() => ModelCatalogue.All.Concat(_added.All).Where(m => m.Parts.Count == 1 && files.ContainsKey(KeyOf(m)) && m.Bytes <= most && _learners.GetOrAdd(KeyOf(m), key =>
         {
             try
             {

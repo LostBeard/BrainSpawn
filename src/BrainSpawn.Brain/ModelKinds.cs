@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using SpawnDev.AI.Server;
+using SpawnDev.ILGPU.ML.GGUF;
+using SpawnDev.ILGPU.ML.Kernels;
 
 namespace BrainSpawn.Brain;
 
@@ -72,6 +75,23 @@ public static partial class ModelKinds
 
     [GeneratedRegex(@"(?<![A-Za-z0-9.])(\d{1,4}(?:\.\d{1,3})?)([BbMm])(?![A-Za-z0-9])")]
     private static partial Regex Said();
+
+    /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>
+    public static bool IsReadable(string quantization, string? architecture)
+    {
+        if (quantization == "F32") return true; // the other engine's
+        var name = Mix().Replace(quantization, "");
+        // Files of the K kind keep some of their parts in more bits: Q4_K_S has some in Q5_K, all of them their last one in Q6_K.
+        string[] parts = name is "Q4_K" ? quantization is "Q4_K" or "Q4_K_M" ? [name, "Q6_K"] : [name, "Q5_K", "Q6_K"] : name is "Q5_K" ? [name, "Q6_K"] : [name];
+        if (architecture == "qwen35" && name is "Q4_K") parts = [.. parts, "Q5_K"]; // its attention is in one piece, and llama.cpp keeps such pieces in more bits
+        return parts.All(p => Enum.TryParse<GGMLType>(p, out var type) && FusedDequantMatMul.Accepts(type));
+    }
+
+    [GeneratedRegex("(?<=_K)_(XS|S|M|L|XL)$")]
+    private static partial Regex Mix();
+
+    /// <param name="quantizations">Of all files of a repository. None: nobody knows.</param>
+    public static bool HasReadable(IReadOnlyList<string> quantizations, string? architecture) => quantizations.Count == 0 || quantizations.Any(q => IsReadable(q, architecture));
 
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
     public static Fitting In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);

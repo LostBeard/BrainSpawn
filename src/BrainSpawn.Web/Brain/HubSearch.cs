@@ -53,7 +53,10 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         _ => r.Tools,
     }))];
 
-    public static Works WorksHere(HubRepo repo) => ModelKinds.Of(repo.Architecture, repo.Parameters);
+    public static Works WorksHere(HubRepo repo) => HasReadable(repo) ? ModelKinds.Of(repo.Architecture, repo.Parameters) : Works.No;
+
+    /// <summary>One in twelve of the popular ones comes only in formats that the engine does not read (22 of 279, 2026-12-25). The names of the files tell it, before anyone opens the list of them.</summary>
+    public static bool HasReadable(HubRepo repo) => ModelKinds.HasReadable(repo.Quantizations, repo.Architecture);
 
     /// <summary>On the device that is looked at.</summary>
     public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo.Parameters, brain.MemoryThere);
@@ -114,7 +117,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         try
         {
             var files = await _hub.FilesAsync(repo.Id);
-            var readable = files.Where(f => IsReadable(f.Quantization, repo.Architecture)).ToList();
+            var readable = files.Where(f => ModelKinds.IsReadable(f.Quantization, repo.Architecture)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
             return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools))], files.Count - readable.Count);
         }
@@ -126,20 +129,6 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         try { return await _hub.StartOfAsync(file.Repo, file.File); }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return null; } // then the cost of a chat stays unknown
     }
-
-    /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>
-    static bool IsReadable(string quantization, string? architecture)
-    {
-        if (quantization == "F32") return true; // the other engine's
-        var name = Mix().Replace(quantization, "");
-        // Files of the K kind keep some of their parts in more bits: Q4_K_S has some in Q5_K, all of them their last one in Q6_K.
-        string[] parts = name is "Q4_K" ? quantization is "Q4_K" or "Q4_K_M" ? [name, "Q6_K"] : [name, "Q5_K", "Q6_K"] : name is "Q5_K" ? [name, "Q6_K"] : [name];
-        if (architecture == "qwen35" && name is "Q4_K") parts = [.. parts, "Q5_K"]; // its attention is in one piece, and llama.cpp keeps such pieces in more bits
-        return parts.All(p => Enum.TryParse<GGMLType>(p, out var type) && FusedDequantMatMul.Accepts(type));
-    }
-
-    [GeneratedRegex("(?<=_K)_(XS|S|M|L|XL)$")]
-    private static partial Regex Mix();
 
     /// <summary>The one to take without thinking: of small models the one with 8 bits, which cost little there and answer better, otherwise the usual 4 bits.</summary>
     public ModelInfo? Best(IReadOnlyList<ModelInfo> files)

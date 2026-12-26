@@ -155,7 +155,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(Wish("Works here")).ToHaveAttributeAsync("aria-pressed", "true");
         await Assertions.Expect(Wish("Fits")).ToHaveCountAsync(0); // nobody knows
         await Assertions.Expect(not).ToHaveCountAsync(0);
-        await Assertions.Expect(app.Page.Locator("#not-yet")).ToContainTextAsync("that BrainSpawn cannot run yet");
+        await Assertions.Expect(app.Page.Locator("#not-yet")).ToContainTextAsync("cannot be run by BrainSpawn yet");
         await app.ShotAsync($"models-browse-{kind}");
         async Task<int> CountAsync() => int.Parse((await app.Page.Locator("#result-count").InnerTextAsync()).Split(' ')[0]);
         var here = await CountAsync();
