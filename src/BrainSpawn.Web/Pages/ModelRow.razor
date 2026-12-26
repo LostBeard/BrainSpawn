@@ -7,6 +7,7 @@
         @if (!Short) { <span class="note">@Model.About</span> }
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
         <span class="note">@Facts</span>
+        @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Saves memory, but answers worse than the usual 4 bits, most of all in small models.</span> }
         @if (Running is { } load)
         {
             @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }

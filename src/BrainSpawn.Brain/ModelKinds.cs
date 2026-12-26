@@ -114,6 +114,14 @@ public static partial class ModelKinds
     [GeneratedRegex("(?<=_K)_(XS|S|M|L|XL)$")]
     private static partial Regex Mix();
 
+    /// <summary>
+    /// Three bits and fewer. The engine calculates such a file as llama.cpp does (96 of 96 words the same), and it still answers worse: Qwen3 1.7B in IQ3_XS called Venus the red planet and gave a week 4 days (2026-12-26).
+    /// </summary>
+    public static bool IsCoarse(string file) => Coarse().IsMatch(file);
+
+    [GeneratedRegex("(?<![A-Za-z0-9])I?Q[1-3]_", RegexOptions.IgnoreCase)]
+    private static partial Regex Coarse();
+
     /// <param name="quantizations">Of all files of a repository. None: nobody knows.</param>
     public static bool HasReadable(IReadOnlyList<string> quantizations, string? architecture) => quantizations.Count == 0 || quantizations.Any(q => IsReadable(q, architecture));
 

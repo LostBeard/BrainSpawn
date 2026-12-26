@@ -241,6 +241,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(large).ToContainTextAsync("Too large for a browser", new() { Timeout = 20_000 });
         await Assertions.Expect(large.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
         await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
+        await Assertions.Expect(small).ToContainTextAsync("answers worse than the usual 4 bits");
+        await Assertions.Expect(large).Not.ToContainTextAsync("answers worse");
         await app.ShotAsync("models-too-large");
 
         // None of its files is small enough: it does not work here, and the page says why.

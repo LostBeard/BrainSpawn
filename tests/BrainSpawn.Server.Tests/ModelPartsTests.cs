@@ -56,6 +56,15 @@ public sealed class ModelPartsTests
         => Assert.Equal(fit, ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, 8_000_000_000, false, null, null) { Quantizations = formats.Split(' ', StringSplitOptions.RemoveEmptyEntries) }, memory, most));
 
     [Theory]
+    [InlineData("Qwen3-1.7B.i1-IQ3_XS.gguf", true)]
+    [InlineData("Q2_K/big-Q2_K-00001-of-00002.gguf", true)]
+    [InlineData("a-UD-IQ1_S.gguf", true)]
+    [InlineData("a-IQ4_XS.gguf", false)]
+    [InlineData("a-Q4_K_M.gguf", false)]
+    [InlineData("FAQ3_bot-Q8_0.gguf", false)]
+    public void Files_with_three_bits_and_fewer_answer_worse(string file, bool coarse) => Assert.Equal(coarse, ModelKinds.IsCoarse(file));
+
+    [Theory]
     [InlineData("hf.co/a/b:Q4_K_M", 1, "Q4_K_M")]
     [InlineData("hf.co/a/b:Q4_K_M", 3, "Q4_K_M")]
     [InlineData("hf.co/a/b:coder-q2_k-00001-of-00002", 2, "coder-q2_k in 2 files")]
