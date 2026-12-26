@@ -83,6 +83,11 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The one that is used, or will be from the next request on.</summary>
     public string ChipInUse => Describe(Chip);
 
+    /// <summary>Its driver was reset. It answers again after the program was started again; until then another chip can be chosen.</summary>
+    public bool IsChipLost => _watch.IsLost(ChipInUse);
+
+    readonly ChipWatch _watch = new();
+
     /// <summary>Whether models that other programs have downloaded are used too, from where they are. Counts at once.</summary>
     public bool UseOthers { get => _others.Wanted; set => _others.Wanted = value; }
 
@@ -678,6 +683,11 @@ public sealed class NativeBrain : IAsyncDisposable
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body, ModelInfo? known = null)
     {
         try { return await answering; }
+        catch (Exception ex) when (ex is not (OperationCanceledException or ArgumentException) && _accelerator is { AcceleratorType: not AcceleratorType.Velocity } chip && _watch.HasLost(Describe(chip.Device), chip.Synchronize))
+        {
+            _log($"the driver of {Describe(chip.Device)} was reset: {ex.Message}"); // before the memory: a lost chip has no room for anything either
+            throw new ChipLostException(Describe(chip.Device), ex);
+        }
         catch (Exception ex) when (IsOutOfMemory(ex))
         {
             _log($"out of memory: {ex.Message}");
@@ -691,7 +701,7 @@ public sealed class NativeBrain : IAsyncDisposable
     async Task<bool> UseAsync(Func<Engine, Task<bool>> use, bool chip = false)
     {
         Engine engine;
-        if (chip) MakeSureItIsFree();
+        if (chip) { MakeSureItIsFree(); _watch.Check(ChipInUse); }
         await _starting.WaitAsync();
         try
         {
@@ -700,7 +710,8 @@ public sealed class NativeBrain : IAsyncDisposable
             if (_engine is { } old && Volatile.Read(ref _answering) == 0 && (old.LongestChat != LongestChat || old.Chip != Chip))
             {
                 _engine = null;
-                await old.DisposeAsync();
+                try { await old.DisposeAsync(); }
+                catch (Exception ex) when (_watch.IsLost(Describe(old.Chip))) { _log($"what was on the lost chip could not be tidied up: {ex.Message}"); }
             }
             engine = _engine ??= await Task.Run(StartAsync);
             Interlocked.Increment(ref _answering);
@@ -714,7 +725,12 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         var clock = Stopwatch.StartNew();
         var (chip, longest) = (Chip, LongestChat);
-        if (_accelerator is { } other && other.Device != chip) { _accelerator = null; other.Dispose(); } // no engine uses it now
+        if (_accelerator is { } other && other.Device != chip) // no engine uses it now
+        {
+            _accelerator = null;
+            try { other.Dispose(); }
+            catch (Exception ex) when (_watch.IsLost(Describe(other.Device))) { _log($"the lost chip could not be given back: {ex.Message}"); }
+        }
         var accelerator = _accelerator ??= chip.CreateAccelerator(Devices.Value);
         var provider = _provider;
         var progress = new AiProgressTracker(_source);
@@ -805,6 +821,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // The chip's memory must not go while something works with it. A sentence that is being said takes a while on a slow chip; after that nobody waits, and the end of the program takes it all.
         for (var clock = Stopwatch.StartNew(); Volatile.Read(ref _answering) > 0; await Task.Delay(20))
             if (clock.Elapsed.TotalSeconds > 30) { _log("closed while a model was still at work"); return; }
+        if (_accelerator is { } chip && _watch.IsLost(Describe(chip.Device))) return; // the end of the program takes it, and a lost chip refuses this too
         if (running is not null) await running.DisposeAsync();
         _accelerator?.Dispose();
     }

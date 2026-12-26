@@ -80,7 +80,7 @@ public sealed class ServerRig : IAsyncDisposable
         public bool RemoveKey(string start) => start == "bs-known";
         public void CheckForUpdates() { }
         public void BrowseForModels() { }
-        public bool RestartToUpdate() => false;
+        public bool Restart() => false;
         public List<Uri> Opened { get; } = [];
         public void OpenLink(Uri address) => Opened.Add(address);
         public void ShowLibrary() { }

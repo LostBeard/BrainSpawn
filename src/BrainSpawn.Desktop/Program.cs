@@ -12,6 +12,7 @@ static class Program
         if (OperatingSystem.IsWindows()) velopack.OnBeforeUninstallFastCallback(_ => Autostart.Enabled = false);
         velopack.Run();
 
+        if (args.FirstOrDefault(a => a.StartsWith("--after=", StringComparison.Ordinal)) is { } after && int.TryParse(after[8..], out var before)) WaitFor(before);
         var data = new DataFolder();
         DesktopLog.Open(data.Path);
         try
@@ -27,5 +28,16 @@ static class Program
             DesktopLog.Write("fatal: " + ex);
             return 1;
         }
+    }
+
+    /// <summary>The BrainSpawn that has started this one ends first: two of them do not get along.</summary>
+    static void WaitFor(int process)
+    {
+        try
+        {
+            using var other = System.Diagnostics.Process.GetProcessById(process);
+            other.WaitForExit(30_000);
+        }
+        catch (ArgumentException) { } // it has ended already
     }
 }

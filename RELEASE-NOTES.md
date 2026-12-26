@@ -32,6 +32,7 @@ More models, on more devices.
 - **Long chats**: a model reads only so much at once, and small devices the least. When a chat gets longer, the model gets the sentences that say most from its beginning, and the rest word for word, so it still knows your name and what you were at. The chat keeps every message, and a line in it shows from where on the model reads, and those sentences.
 - **Presets**: keep chat settings under a name and choose them again with one click.
 - **The first answer after a start comes sooner** on NVIDIA graphics cards.
+- **When Windows resets the graphics driver**, the desktop app says so and starts again with one click. Your question is kept. Before, every question failed until you restarted it yourself.
 - **Activity** in the desktop app: which program asked which model, how fast it was, and which models are in memory. *Free* takes them out, for a game for example.
 - **Embeddings** for programs that search your texts by what they mean: `ollama pull all-minilm`, then `/api/embed` or OpenAI's `/v1/embeddings`.
 - **Your other devices** can use the models of the desktop app: turn it on in *Settings, Other programs*, and make a key for each device. It is off until you do. The traffic is not encrypted, so use it only in a network you trust.

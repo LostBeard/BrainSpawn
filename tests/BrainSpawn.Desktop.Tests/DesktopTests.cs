@@ -414,6 +414,45 @@ public class DesktopTests
     }
 
     /// <summary>The desktop app knows how much memory there is, so each model says whether it has room, before it is downloaded.</summary>
+    /// <summary>Only the answers of the engine are made up here: a driver is not to be reset for a test. The window, the button and the new start are real.</summary>
+    [Fact]
+    public async Task After_a_reset_of_the_driver_the_app_starts_again_with_one_click()
+    {
+        const string Why = "The driver of the graphics chip Test was reset, and BrainSpawn cannot use the chip any more. Restart BrainSpawn, and ask again.";
+        await using var rig = new DesktopRig();
+        var first = rig.Start();
+        var page = await rig.WindowAsync();
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await page.RouteAsync("**/brain/ai/api/chat", route => route.FulfillAsync(new() { Status = 500, ContentType = "application/json", Body = System.Text.Json.JsonSerializer.Serialize(new { error = Why }) }));
+        await page.Locator("#composer").FillAsync("Once upon a time");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#chat-error")).ToContainTextAsync(Why, new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#chat-error button")).ToHaveTextAsync("Try again"); // the chip is there
+        await page.RouteAsync("**/brain/desktop", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var state = System.Text.Json.Nodes.JsonNode.Parse(await answer.TextAsync())!;
+            state["chip"]!["lost"] = true;
+            await route.FulfillAsync(new() { Response = answer, Body = state.ToJsonString() });
+        });
+        await page.Locator("#chat-error button").ClickAsync();
+        await Assertions.Expect(page.Locator("#restart-app")).ToHaveTextAsync("Restart BrainSpawn", new() { Timeout = 30_000 });
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "desktop-chip-lost.png") });
+        try
+        {
+            await page.Locator("#restart-app").ClickAsync();
+            Assert.True(first.WaitForExit(40_000), "The first one did not end: " + rig.Log);
+            page = await rig.WindowAsync();
+            Assert.Equal(2, rig.Log.Split("window: True").Length - 1);
+            await page.Locator(".chats a").First.ClickAsync(); // the question was not lost
+            await page.Locator("#unanswered button").ClickAsync();
+            await Assertions.Expect(page.Locator(".message.assistant .prose")).ToContainTextAsync("a", new() { Timeout = 60_000 });
+        }
+        finally { rig.Start("--quit").WaitForExit(10_000); } // nobody else knows the second one
+        await rig.WindowGoneAsync();
+    }
+
     [Fact]
     public async Task Models_say_whether_they_fit_into_the_memory_of_this_device()
     {

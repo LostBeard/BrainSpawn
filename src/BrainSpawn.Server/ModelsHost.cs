@@ -12,7 +12,8 @@ public sealed record ModelsState(string Folder, long Bytes, long Free, int? Movi
 /// <summary>What the models run on.</summary>
 /// <param name="Chosen">By the user. Null: the best there is.</param>
 /// <param name="Now">The one that is used: another than the chosen one when that is not there.</param>
-public sealed record ChipState(string? Chosen, string Now, IReadOnlyList<string> All);
+/// <param name="Lost">Its driver was reset: nothing runs on it until BrainSpawn is started again.</param>
+public sealed record ChipState(string? Chosen, string Now, IReadOnlyList<string> All, bool Lost = false);
 
 /// <summary>Keeps the models where the user wants them, and owns the engine that runs them.</summary>
 public sealed class ModelsHost : IAsyncDisposable
@@ -43,7 +44,7 @@ public sealed class ModelsHost : IAsyncDisposable
         return standard;
     }
 
-    public ChipState Chip => new(Brain.ChosenChip, Brain.ChipInUse, Brain.Chips);
+    public ChipState Chip => new(Brain.ChosenChip, Brain.ChipInUse, Brain.Chips, Brain.IsChipLost);
 
     public ModelsState State
     {

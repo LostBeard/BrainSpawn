@@ -142,7 +142,7 @@
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div><button type="button" class="button" @onclick="RetryAsync">Try again</button></div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div>@if (_lost) { <button type="button" class="button primary" id="restart-app" disabled="@_restarting" @onclick="RestartAsync">@(_restarting ? "Restarting" : "Restart BrainSpawn")</button> } else { <button type="button" class="button" @onclick="RetryAsync">Try again</button> }</div>
         }
         else if (Chat.Unanswered is { } reason)
         {
@@ -292,6 +292,27 @@
 
     Task AgainAsync() => WhenAgreedAsync(Chat.AgainAsync);
     Task RetryAsync() => WhenAgreedAsync(Chat.RetryAsync);
+
+    string? _looked; // the error after which the desktop app was asked for its chip
+    bool _lost, _restarting;
+
+    /// <summary>When the driver of the graphics chip was reset, trying again is no use: the desktop app has to start again.</summary>
+    async Task LookAtChipAsync()
+    {
+        if (Chat.Error == _looked) return;
+        (_looked, _lost) = (Chat.Error, false);
+        if (_looked is null || !Desktop.Available) return;
+        try { _lost = (await Desktop.GetAsync())?.Chip.Lost == true; }
+        catch (HttpRequestException) { return; } // then the error alone has to do
+        if (_lost) StateHasChanged();
+    }
+
+    async Task RestartAsync()
+    {
+        _restarting = true;
+        try { await Desktop.RestartAsync(); }
+        catch (HttpRequestException) { (_restarting, _lost) = (false, false); } // the text says what to do
+    }
     Task TalkOnAsync() => WhenAgreedAsync(Chat.TalkOnAsync);
 
     /// <summary>Names one of them in the message. Then only that one answers.</summary>
@@ -435,6 +456,7 @@
         _busy = Chat.Busy;
         if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _unmarked, _settings) = (Chat.Id, null, null, null, null, _settings && Chat.Members.Count == 0); // another chat
         LookForMarks();
+        _ = LookAtChipAsync();
         if (_drawing) return;
         _drawing = true;
         await Task.Delay(65);

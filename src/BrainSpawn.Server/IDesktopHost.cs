@@ -28,8 +28,8 @@ public interface IDesktopHost
     void CheckForUpdates();
     /// <summary>Shows the system's window for choosing a folder, and moves the models to the chosen one.</summary>
     void BrowseForModels();
-    /// <summary>Installs the downloaded update and starts again. False when there is none.</summary>
-    bool RestartToUpdate();
+    /// <summary>Ends BrainSpawn and starts it again, with the downloaded update when there is one. False when that cannot be done.</summary>
+    bool Restart();
     /// <summary>Opens a website in the user's own browser. The server only passes on http and https addresses.</summary>
     void OpenLink(Uri address);
     /// <summary>Shows the folder with what was made, in the system's own window for folders.</summary>

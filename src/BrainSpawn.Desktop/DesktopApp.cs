@@ -71,7 +71,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             }
             else MessageLoop.RunUntil(() => _wanted || _quit);
         }
-        DesktopLog.Write("ended" + (_restart ? " to install an update" : ""));
+        DesktopLog.Write("ended" + (_restart ? " to start again" : ""));
     }
 
     static string IconFile => Path.Combine(AppContext.BaseDirectory, "app.ico");
@@ -112,7 +112,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     [
         new("Open BrainSpawn", Open),
         new(""),
-        _updater.State.Status == "ready" ? new($"Restart to update to {_updater.State.Version}", () => RestartToUpdate()) : new("Check for updates", _updater.Installed ? CheckForUpdates : null),
+        _updater.State.Status == "ready" ? new($"Restart to update to {_updater.State.Version}", () => Restart()) : new("Check for updates", _updater.Installed ? CheckForUpdates : null),
         new(""),
         new("Quit", Quit),
     ];
@@ -158,9 +158,16 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public void CheckForUpdates() => _ = Task.Run(_updater.CheckAsync);
 
-    public bool RestartToUpdate()
+    public bool Restart()
     {
-        if (_updater.State.Status != "ready" || !_updater.InstallAfterExit([])) return false;
+        if (_restart) return true;
+        if (!(_updater.State.Status == "ready" && _updater.InstallAfterExit([])))
+        {
+            var next = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = OperatingSystem.IsWindows() }; // so that it inherits nothing that this one has open
+            next.ArgumentList.Add($"--after={Environment.ProcessId}");
+            if (_window is null) next.ArgumentList.Add("--tray");
+            Process.Start(next)?.Dispose();
+        }
         _restart = true;
         if (_tray is { } tray) tray.Post(Quit); else _window?.Invoke(Quit);
         return true;

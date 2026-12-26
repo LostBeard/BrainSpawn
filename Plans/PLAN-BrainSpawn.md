@@ -109,7 +109,8 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      and the rest are not to be offered.
   Done on `more-models` (2026-12-25): 1 without "reads pictures" (chats have no pictures yet), 2 with our own list (`ModelKinds`), and 3 in the desktop app from size and header; in a browser each model says how much memory it needs.
      Tried in the desktop app on the GeForce 940MX, seven questions each: Qwen2.5 0.5B 7, Qwen2.5 1.5B 7 and Qwen2.5 Coder 1.5B 7 (both now recommended), SmolLM2 1.7B 7 (a chat takes seven times the memory
-     of Qwen2.5's), SmolLM2 360M Q8_0 7, TinyLlama 1.1B 7 and DeepSeek R1 1.5B 5 (both in the wrong chat format, see 5), Qwen3 1.7B Q4_K_M 6 (17 + 25 = 32, where llama.cpp says 42 with the same file: Tuvok has it), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
+     of Qwen2.5's), SmolLM2 360M Q8_0 7, TinyLlama 1.1B 7 and DeepSeek R1 1.5B 5 (both in the wrong chat format, see 5), Qwen3 1.7B Q4_K_M 6 (17 + 25 = 32: the file itself says so when it is computed exactly, as
+     Tuvok did, and llama.cpp gets 42 only by its rounding. The engine is right; the recommended file of this model stays the one in 8 bits), Llama 3.2 1B 6 (it read "7315" as "73"), LFM2 1.2B 5 and Gemma 3 270M 4 (both failed with the long
      text), Qwen3.5 0.8B Q4_K_M 0 (parts in Q5_K; such files are left out). Llama 3.2 is to be recommended when it reads numbers right: ML 5.8.85 cuts them, and the indents of code, into other tokens than the models learned.
      ML's master does it exactly as the originals, except for several spaces in a row with Gemma 3 (Tuvok has it).
   3. One sign for "fits": *runs well*, *tight*, *too large*, on the model and on each version, for this device and for the one of the hive that is looked at. In a browser from the library's `GetFitAsync` (memory and storage, from the
@@ -139,7 +140,10 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
   Claude Code gives up a silent stream after 5 minutes and asks again, and with `ping` events, which the library sends from 1.5.6 on, after 10. So a chip has to read its prompt in less than that:
   about 20 tokens a second at the very least. To be measured again with 1.5.6, which brings a newer ILGPU.
 - **One ILGPU context per process.** On PIGEON (Intel driver 31.0.101.2145, NVIDIA 430.63) CUDA stops working after a few OpenCL starts on the Intel chip. Changing the device there will need a restart.
-- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the engine's accelerator is dead, and every question fails until BrainSpawn is started again (seen on 2026-12-25: the next model failed at once, too). To do: notice it, open the device anew and load the model again, and say so in the chat only if the answer was lost.
+- **A graphics driver can be reset** (Windows does it when one kernel runs longer than 2 s, a game or a driver update can cause it too). After that the chip refuses all work of the process: every question failed until BrainSpawn was
+  started again (2026-12-25). NVIDIA says the same of CUDA, so opening the device anew is no way out. `ChipWatch` notices it: when an answer fails, the chip is asked for the smallest piece of work, and if that fails too, it is lost.
+  Each further question then says at once what happened, and the desktop app offers *Restart BrainSpawn* in the chat. The question is kept. Another chip can be chosen in the settings meanwhile. Not tried with a real reset, because
+  one of those has crashed the test computer: the next one that happens by itself has to be looked at in `desktop.log` ("was reset").
 
 ## Assistants
 

@@ -200,7 +200,7 @@
     }
 
     Task CheckAsync() => TryAsync(async () => _state = await Desktop.CheckForUpdatesAsync());
-    Task RestartAsync() => TryAsync(Desktop.RestartToUpdateAsync);
+    Task RestartAsync() => TryAsync(Desktop.RestartAsync);
 
     async Task TryAsync(Func<Task> work)
     {
