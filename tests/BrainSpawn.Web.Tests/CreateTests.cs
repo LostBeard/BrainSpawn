@@ -196,6 +196,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(cards.Last.GetByLabel("Use the words again")).ToHaveCountAsync(0);
         await page.WaitForFunctionAsync("[...document.querySelectorAll('.made img')].filter(i => i.naturalWidth === 1182).length === 2");
         await app.ShotAsync($"library-yours{(phone ? "-phone" : "")}");
+        Assert.True(await page.EvaluateAsync<bool>("[...document.querySelectorAll('.made-foot .note')].every(n => n.getBoundingClientRect().width >= 170)"), "What is said about a picture is squeezed beside its buttons.");
         await cards.Last.GetByLabel("Change this picture").ClickAsync();
         await Assertions.Expect(sources).ToHaveCountAsync(2);
 
