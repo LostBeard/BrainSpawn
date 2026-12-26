@@ -317,12 +317,14 @@ public class ChatTests(Site site) : IClassFixture<Site>
             """);
         // Only from its first words on: the start itself takes all that a small computer has.
         app.Page.Console += (_, said) => { if (said.Text.StartsWith("[brainspawn]")) _ = other.EvaluateAsync("write(true)"); };
-        for (var i = 0; i < 4; i++)
+        var together = 0; // the rounds in which the other tab wrote while this one read: now and then the list is complete before it has begun
+        for (var round = 0; together < 4; round++)
         {
+            Assert.True(round < 16, $"The other tab wrote in {together} of {round} rounds only.");
             var before = await other.EvaluateAsync<int>("window.writes");
             await app.ReloadAsync();
             await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(20);
-            Assert.True(await other.EvaluateAsync<int>("() => { write(false); return window.writes; }") > before + 20);
+            if (await other.EvaluateAsync<int>("() => { write(false); return window.writes; }") > before + 20) together++; // 20 may still be from the round before
         }
         app.AssertClean();
     }
