@@ -329,6 +329,43 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Fact]
+    public async Task The_sidebar_marks_the_open_chat_and_nothing_else()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                for (const title of ['Bread', 'Butter']) {
+                    const file = await (await folder.getFileHandle(title + '.json', { create: true })).createWritable();
+                    await file.write(JSON.stringify({ id: title, title, updated: '2026-12-20T10:00:00Z', messages: [{ role: 'user', text: title }, { role: 'assistant', text: 'Yes.' }] }));
+                    await file.close();
+                }
+            }
+            """);
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator(".chats a")).ToHaveCountAsync(2);
+        await MarkedAsync("New chat");
+        await page.Locator(".chats a", new() { HasText = "Bread" }).ClickAsync();
+        await MarkedAsync("Bread");
+        await page.Locator(".sidebar .item[href='#/models']").ClickAsync();
+        await MarkedAsync("Models");
+        await page.Locator(".sidebar .item[href='#/']").ClickAsync(); // from another page it leads back to the open chat
+        await MarkedAsync("Bread");
+        await page.Locator(".chats a", new() { HasText = "Butter" }).ClickAsync();
+        await MarkedAsync("Butter");
+        await page.Locator(".sidebar .item[href='#/']").ClickAsync();
+        await MarkedAsync("New chat");
+        app.AssertClean();
+
+        async Task MarkedAsync(string name)
+        {
+            await Assertions.Expect(page.Locator(".sidebar .item.active")).ToHaveTextAsync([name]); // for the eyes
+            await Assertions.Expect(page.Locator(".sidebar [aria-current]")).ToHaveTextAsync([name]); // for a screen reader
+        }
+    }
+
     /// <summary>As version 0.2.0 saves them, without versions. One of them says something impossible about its place.</summary>
     [Fact]
     public async Task A_chat_from_before_opens_and_is_saved_as_a_file()
