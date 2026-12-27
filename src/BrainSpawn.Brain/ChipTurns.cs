@@ -18,7 +18,8 @@ public sealed class ChipTurns
     public int Alone { get { lock (_lock) return (_alone ? 1 : 0) + _waiting.Count(w => w.Alone); } }
 
     /// <summary>Waits for a turn. It is over when the result is disposed of.</summary>
-    public async Task<IDisposable> EnterAsync(bool alone, CancellationToken stop)
+    /// <param name="waits">Told true when it has to wait, and false when that is over.</param>
+    public async Task<IDisposable> EnterAsync(bool alone, CancellationToken stop, Action<bool>? waits = null)
     {
         LinkedListNode<Waiting> mine;
         lock (_lock)
@@ -36,7 +37,11 @@ public sealed class ChipTurns
             }
             mine.Value.Turn.TrySetCanceled(stop);
         });
-        return await mine.Value.Turn.Task;
+        if (mine.Value.Turn.Task.IsCompleted) return await mine.Value.Turn.Task;
+        waits?.Invoke(true);
+        var turn = await mine.Value.Turn.Task;
+        waits?.Invoke(false);
+        return turn;
     }
 
     void Next()

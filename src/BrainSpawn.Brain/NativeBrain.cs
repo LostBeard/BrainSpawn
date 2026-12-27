@@ -546,7 +546,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>
     /// <exception cref="FileNotFoundException">There is no such model.</exception>
     /// <exception cref="ArgumentException">The model cannot draw this. The message says why.</exception>
-    public async Task<AiGeneratedImage> DrawAsync(AiImageRequest request, CancellationToken stop = default)
+    public async Task<AiGeneratedImage> DrawAsync(AiImageRequest request, CancellationToken stop = default, Action<bool>? waits = null)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
@@ -554,7 +554,7 @@ public sealed class NativeBrain : IAsyncDisposable
             : await PainterAsync(request.References.Count, stop) ?? throw new IOException(request.References.Count > 0 ? "No model that changes pictures is on this device yet." : "No model that draws is on this device yet.");
         await NeedAsync(model, stop);
         AiGeneratedImage? made = null;
-        await UseAsync(engine => InWordsAsync(InTurnAsync(true, stop, () => DrawAsync(engine)), null, model), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, stop, () => DrawAsync(engine), waits), null, model), chip: true);
         return made!;
 
         async Task<bool> DrawAsync(Engine engine)
@@ -566,12 +566,12 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Makes a video with <see cref="ModelCatalogue.ForVideo"/>, which has to be on the disk.</summary>
     /// <exception cref="ArgumentException">The model cannot make this. The message says why.</exception>
-    public async Task<AiGeneratedVideo> FilmAsync(AiVideoRequest request, CancellationToken stop = default)
+    public async Task<AiGeneratedVideo> FilmAsync(AiVideoRequest request, CancellationToken stop = default, Action<bool>? waits = null)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         await NeedAsync(ModelCatalogue.ForVideo, both.Token);
         AiGeneratedVideo? made = null;
-        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => FilmAsync(engine)), null, ModelCatalogue.ForVideo), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => FilmAsync(engine), waits), null, ModelCatalogue.ForVideo), chip: true);
         return made!;
 
         async Task<bool> FilmAsync(Engine engine)
@@ -583,12 +583,12 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Makes a 3D object with <see cref="ModelCatalogue.ForObjects"/>, which has to be on the disk.</summary>
     /// <exception cref="ArgumentException">Nothing can be made of this picture. The message says why.</exception>
-    public async Task<AiGeneratedMesh> ShapeAsync(AiMeshRequest request, CancellationToken stop = default)
+    public async Task<AiGeneratedMesh> ShapeAsync(AiMeshRequest request, CancellationToken stop = default, Action<bool>? waits = null)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         await NeedAsync(ModelCatalogue.ForObjects, both.Token);
         AiGeneratedMesh? made = null;
-        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => ShapeAsync(engine)), null, ModelCatalogue.ForObjects), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => ShapeAsync(engine), waits), null, ModelCatalogue.ForObjects), chip: true);
         return made!;
 
         async Task<bool> ShapeAsync(Engine engine)
@@ -671,9 +671,9 @@ public sealed class NativeBrain : IAsyncDisposable
 
     readonly ChipTurns _turns = new();
 
-    async Task<bool> InTurnAsync(bool alone, CancellationToken stop, Func<Task<bool>> work)
+    async Task<bool> InTurnAsync(bool alone, CancellationToken stop, Func<Task<bool>> work, Action<bool>? waits = null)
     {
-        using (await _turns.EnterAsync(alone, stop)) return await work();
+        using (await _turns.EnterAsync(alone, stop, waits)) return await work();
     }
 
     /// <summary>A chat waits until a drawing is done. What finds passages is small and quick, and need not.</summary>

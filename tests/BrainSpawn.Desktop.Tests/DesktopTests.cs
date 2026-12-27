@@ -578,6 +578,27 @@ public class DesktopTests
         await rig.WindowGoneAsync();
     }
 
+    /// <summary>A small update is put together without a number for a while, and "0%" looked as if nothing happened.</summary>
+    [Fact]
+    public async Task An_update_says_what_it_does_also_without_a_number()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        var percent = 0;
+        await page.RouteAsync("**/brain/desktop", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var state = System.Text.Json.Nodes.JsonNode.Parse(await answer.TextAsync())!;
+            (state["installed"], state["update"]) = (true, new System.Text.Json.Nodes.JsonObject { ["status"] = "downloading", ["version"] = "9.9.9", ["percent"] = percent });
+            await route.FulfillAsync(new() { Response = answer, Body = state.ToJsonString() });
+        });
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await Assertions.Expect(page.Locator("#update-status")).ToHaveTextAsync("Getting version 9.9.9. This can take a few minutes");
+        percent = 40;
+        await Assertions.Expect(page.Locator("#update-status")).ToHaveTextAsync("Downloading version 9.9.9: 40%");
+    }
+
     /// <summary>A drawing that was stopped still has the chip until its step is over. Only the engine and what it draws are made up here.</summary>
     [Fact]
     public async Task A_question_says_that_it_waits_for_a_drawing_to_stop()

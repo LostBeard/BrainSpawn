@@ -31,6 +31,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         public string? Assistant { get; } = saved?.Assistant ?? assistant;
         public ChatGroup? Group { get; set; } = saved?.Group ?? group;
         public List<string> Turns { get; } = []; // in a group: the ids of those who are still to speak
+        public HashSet<string> Away { get; } = []; // and of those the others went on without, while their device is away
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
         public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
@@ -265,8 +266,16 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     void Plan(IEnumerable<Assistant> speakers)
     {
         _chat.Turns.Clear();
-        if (Group is not null) _chat.Turns.AddRange(speakers.Select(s => s.Id));
+        if (Group is null) return;
+        var (all, away) = (speakers.Select(s => s.Id).ToList(), LeftOut.Select(m => m.Id).ToHashSet());
+        _chat.Away.IntersectWith(away); // whoever is back is one of them again
+        _chat.Turns.AddRange(all.All(away.Contains) ? all : all.Where(id => !away.Contains(id))); // asked alone, it is asked all the same
     }
+
+    /// <summary>In a group: those the others have gone on without, until their device is back.</summary>
+    public IReadOnlyList<Assistant> LeftOut => Group is null || _chat.Away.Count == 0 ? [] : [.. Members.Where(m => _chat.Away.Contains(m.Id) && IsGone(m))];
+
+    bool IsGone(Assistant who) => ModelOf(who) is { On: not null } model && !brain.IsHere(model);
 
     /// <summary>In a group: they talk on without the user, each of them once. Those who were stopped come first.</summary>
     public Task TalkOnAsync()
@@ -282,7 +291,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>In a group: the one whose answer has just failed is left out this time, and those after it get their turn. Its device may be gone for good.</summary>
     public Task GoOnAsync()
     {
-        if (Busy || Speaker is null) return Task.CompletedTask;
+        if (Busy || Speaker is not { } missing) return Task.CompletedTask;
+        if (IsGone(missing)) _chat.Away.Add(missing.Id);
         _chat.Turns.RemoveAt(0);
         (Error, _noAnswer) = (null, null);
         if (Speaker is not null) return AnswerAsync();

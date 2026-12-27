@@ -155,6 +155,7 @@
         _ when !state.Installed => "This copy was not installed, so it cannot update itself",
         "checking" => "Looking for a new version",
         "current" => $"Version {state.Version} is the newest",
+        "downloading" when state.Update.Percent == 0 => $"Getting version {state.Update.Version}. This can take a few minutes", // no number comes while a small update is put together
         "downloading" => $"Downloading version {state.Update.Version}: {state.Update.Percent}%",
         "ready" => $"Version {state.Update.Version} is ready to install",
         "failed" => "Could not look for updates",

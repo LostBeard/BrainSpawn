@@ -629,6 +629,15 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo", "Ben", "Cleo"], new() { Timeout = 30_000 });
         await Assertions.Expect(error).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them talk on");
+
+        // It stays away: nobody has to say that again in each round. Asked by name it is asked all the same.
+        await Assertions.Expect(page.Locator("#left-out")).ToHaveTextAsync("Ann is left out until The PC is back.");
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "group-left-out.png") });
+        await AskAsync("One more word.");
+        await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo", "Ben", "Cleo", "Ben", "Cleo"], new() { Timeout = 30_000 });
+        await Assertions.Expect(error).ToHaveCountAsync(0);
+        await AskAsync("Ann, are you there?");
+        await Assertions.Expect(error).ToContainTextAsync("The PC is not connected", new() { Timeout = 30_000 });
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>

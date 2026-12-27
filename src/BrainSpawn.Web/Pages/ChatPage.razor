@@ -206,6 +206,7 @@
         @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): not here just now.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
+            @if (Chat.LeftOut is { Count: > 0 } gone) { <p class="note" id="left-out">@string.Join(" ", gone.Select(one => $"{one.Name} is left out until {Brain.Place(Chat.ModelOf(one))?.Name ?? "the other device"} is back."))</p> }
             <div class="ask-one" id="ask-one"><span class="note">Ask only</span>
                 @foreach (var one in Chat.Members) { <button type="button" class="chip" @key="one.Id" aria-label="@($"Ask only {one.Name}")" @onclick="() => AskOnly(one)"><Avatar Of="one" />@one.Name</button> }
             </div>

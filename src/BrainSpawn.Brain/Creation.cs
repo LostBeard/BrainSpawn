@@ -147,6 +147,9 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
 
     const int FilmSteps = 7, ShapeSteps = 6;
 
+    /// <summary>Says that a chat has the chip, and when that is over.</summary>
+    public Action<bool> Waits(JobReport report) => waits => report(0, Work, waits ? "Waiting for an answer in a chat" : null);
+
     /// <summary>The picture as the engine wants to be asked for it.</summary>
     /// <param name="sources">Those of <see cref="Sources"/>.</param>
     public AiImageRequest ToDraw(JobReport report, IReadOnlyList<AiImageInput> sources) => new(Prompt)

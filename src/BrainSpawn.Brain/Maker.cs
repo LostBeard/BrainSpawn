@@ -47,21 +47,21 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
 
     async Task<Made> DrawAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
-        var made = await brain.DrawAsync(wish.ToDraw(report, Pictures(sources)), stop);
+        var made = await brain.DrawAsync(wish.ToDraw(report, Pictures(sources)), stop, wish.Waits(report));
         await write(new Bytes(await Task.Run(() => PngEncoder.EncodeRgba(made.Rgba, made.Width, made.Height), stop)));
         return new(wish with { Seed = made.Seed });
     }
 
     async Task<Made> FilmAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
-        var made = await brain.FilmAsync(wish.ToFilm(report, Pictures(sources)), stop);
+        var made = await brain.FilmAsync(wish.ToFilm(report, Pictures(sources)), stop, wish.Waits(report));
         await write(new Bytes(made.File.Bytes));
         return new(wish with { Seed = made.Seed });
     }
 
     async Task<Made> ShapeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
-        var made = await brain.ShapeAsync(wish.ToShape(report, Pictures(sources)[0]), stop);
+        var made = await brain.ShapeAsync(wish.ToShape(report, Pictures(sources)[0]), stop, wish.Waits(report));
         await write(new Bytes(made.Glb));
         return new(wish with { Seed = made.Seed });
     }

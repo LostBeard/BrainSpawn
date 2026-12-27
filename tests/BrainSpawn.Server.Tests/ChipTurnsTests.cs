@@ -11,7 +11,9 @@ public sealed class ChipTurnsTests
     {
         var turns = new ChipTurns();
         var (one, two) = (await turns.EnterAsync(false, default).WaitAsync(Soon), await turns.EnterAsync(false, default).WaitAsync(Soon));
-        var drawing = turns.EnterAsync(true, default);
+        var said = new List<bool>();
+        var drawing = turns.EnterAsync(true, default, said.Add);
+        Assert.Equal([true], said);
         var later = turns.EnterAsync(false, default); // it came after the drawing, so it does not go before it
         Assert.Equal(1, turns.Alone);
         one.Dispose();
@@ -20,13 +22,15 @@ public sealed class ChipTurnsTests
         Assert.False(drawing.IsCompleted || later.IsCompleted);
         two.Dispose();
         var draws = await drawing.WaitAsync(Soon);
+        Assert.Equal([true, false], said);
         await Task.Delay(50);
         Assert.False(later.IsCompleted);
         Assert.Equal(1, turns.Alone);
         draws.Dispose();
         (await later.WaitAsync(Soon)).Dispose();
         Assert.Equal(0, turns.Alone);
-        (await turns.EnterAsync(true, default).WaitAsync(Soon)).Dispose();
+        (await turns.EnterAsync(true, default, said.Add).WaitAsync(Soon)).Dispose(); // nobody is before it
+        Assert.Equal(2, said.Count);
     }
 
     [Fact]
