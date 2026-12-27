@@ -1,7 +1,8 @@
 namespace BrainSpawn.Server;
 
 /// <summary>What the settings page shows and changes about the desktop app.</summary>
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip);
+/// <param name="Data">The folder with everything of the user's. It stays when the app is uninstalled.</param>
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip, string? Data = null);
 
 /// <param name="Status">One of: idle, checking, current, downloading, ready, failed.</param>
 /// <param name="Version">The newer version, when there is one.</param>

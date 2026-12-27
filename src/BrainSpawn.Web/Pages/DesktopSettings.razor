@@ -122,7 +122,7 @@
         }
     </div>
 
-    <h2>Updates</h2>
+    <h2>Updates and uninstalling</h2>
     <div class="card list">
         <label class="switch"><span><strong>Update automatically</strong><span class="note">Looks for a new version twice a day and downloads it. It is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
         <div class="switch">
@@ -130,6 +130,10 @@
             @if (state.Update.Status == "ready") { <button type="button" class="button primary" id="restart" @onclick="RestartAsync">Restart now</button> }
             else if (state.Installed) { <button type="button" class="button" id="check" disabled="@Busy(state)" @onclick="CheckAsync">Check now</button> }
         </div>
+        @if (state.Data is { } data && state.Models.Folder.StartsWith(data.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase) is var inside)
+        {
+            <div class="switch"><span id="data-folder"><strong>Uninstalling</strong><span class="note">Windows removes BrainSpawn like any other app. Your chats@(inside ? ", models" : null) and everything you made stay in <code>@data</code>@if (!inside) { <text>, and the downloaded models in <code>@state.Models.Folder</code></text> }. Delete them yourself if you want them gone, too.</span></span></div>
+        }
     </div>
 }
 @if (_error is not null) { <p class="note" role="alert">@_error</p> }

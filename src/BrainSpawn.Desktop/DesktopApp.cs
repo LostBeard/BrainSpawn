@@ -36,7 +36,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     /// <summary>The first time this starts the graphics drivers, to name the chips. So it is only for the settings page.</summary>
     public DesktopState State => new(
         Version,
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip, _data.Path);
 
     public void Run(bool openWindow)
     {

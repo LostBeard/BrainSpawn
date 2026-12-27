@@ -767,11 +767,14 @@ public class ChatTests(Site site) : IClassFixture<Site>
             Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 ({{system}})' });
             Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => {{memory}} });
             Object.defineProperty(GPUSupportedLimits.prototype, 'maxBufferSize', { get: () => {{buffer:0}} });
+            window.named = [];
+            new MutationObserver(() => { const now = document.querySelector('#model')?.value; if (now !== undefined && now !== window.named.at(-1)) window.named.push(now); }).observe(document, { subtree: true, childList: true, attributes: true });
             """);
         await app.ReloadAsync();
         var model = app.Page.Locator("#model");
         await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });
         await Assertions.Expect(model).ToHaveValueAsync(expected);
+        Assert.Equal([expected], (await app.Page.EvaluateAsync<string[]>("window.named")).Where(name => name.Length > 0)); // no other one before the device was known
         await model.SelectOptionAsync(Toy);
         await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator(".chat")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 20_000 });

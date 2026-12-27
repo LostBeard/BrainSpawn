@@ -11,7 +11,7 @@ using SpawnDev.SpawnJS.JSObjects;
 namespace BrainSpawn.Web.Services;
 
 // The same shapes as BrainSpawn.Server's IDesktopHost.cs.
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip);
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip, string? Data = null);
 public sealed record ChipState(string? Chosen, string Now, List<string> All, bool Lost = false);
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, List<string> Addresses, List<ApiKeyState> Keys, bool Hive = false);
 public sealed record ApiKeyState(string Start, string Name, DateTime Added);

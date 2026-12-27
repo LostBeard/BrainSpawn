@@ -1267,6 +1267,9 @@ public class DesktopTests
         var (folder, row) = (page.Locator("#models-folder"), page.Locator("#models-folder-row"));
         await Assertions.Expect(folder).ToHaveValueAsync(Path.GetDirectoryName(old)!);
         await Assertions.Expect(row).ToContainTextAsync("30 MB of models");
+        var stays = page.Locator("#data-folder");
+        await Assertions.Expect(stays.Locator("code")).ToHaveTextAsync(rig.Data);
+        await Assertions.Expect(stays).Not.ToContainTextAsync("downloaded models in");
 
         await folder.FillAsync("models");
         await folder.PressAsync("Tab");
@@ -1274,7 +1277,7 @@ public class DesktopTests
         await row.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-models-folder-problem");
 
-        var chosen = Path.Combine(rig.Data, "elsewhere");
+        var chosen = rig.Data + "-elsewhere"; // beside it, with a name that begins the same
         await folder.FillAsync(chosen);
         await folder.PressAsync("Tab");
         await Assertions.Expect(page.Locator("#models-problem")).ToHaveCountAsync(0);
@@ -1283,6 +1286,9 @@ public class DesktopTests
         Assert.Equal(30_000_000, new FileInfo(Path.Combine(chosen, "a-model")).Length);
         Assert.False(File.Exists(old));
         await ShotAsync(page, "desktop-models-folder");
+        await Assertions.Expect(stays).ToContainTextAsync($"and the downloaded models in {chosen}");
+        await stays.ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-uninstalling");
 
         await page.Locator("#browse-models").ClickAsync();
         nint dialog = 0;
