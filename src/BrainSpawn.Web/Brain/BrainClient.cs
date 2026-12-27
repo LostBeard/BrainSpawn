@@ -179,6 +179,12 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>Why the chosen model cannot answer, or null. One on another device needs nothing of this one.</summary>
     public string? Blocked => Model.On is null ? Missing : null;
 
+    /// <summary>There is no graphics chip for the models of this device, or the user wants the processor.</summary>
+    public bool OnProcessor => Missing is null && Device == BrainState.Processor;
+
+    /// <summary>The model that answers now takes minutes for that. The toy is quick everywhere.</summary>
+    public bool Slow => OnProcessor && Model is { On: null, Bytes: > 10_000_000 };
+
     /// <summary>The chip that runs the models, when its name is known.</summary>
     public string? Device { get; private set; }
 
@@ -200,6 +206,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         }
         catch (Exception ex) { Missing = "The device could not be examined: " + ex.Message; }
         Looked = true;
+        Changed?.Invoke();
+    }
+
+    /// <summary>The user has chosen another chip. What fits and how fast it is may be different now.</summary>
+    public async Task LookAgainAsync()
+    {
+        await LookAsync();
+        var state = await engine.LookAsync();
+        (Missing, Device, Memory, _most) = (state.Missing, state.Device, state.Memory, state.Most);
+        await OnDeviceAsync();
         Changed?.Invoke();
     }
 

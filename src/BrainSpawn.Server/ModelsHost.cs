@@ -59,7 +59,7 @@ public sealed class ModelsHost : IAsyncDisposable
             var (bytes, free) = (0L, 0L);
             try { (bytes, free) = (folder.EnumerateFiles().Sum(f => f.Length), new DriveInfo(folder.FullName).AvailableFreeSpace); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem ??= ex.Message; } // the drive was taken out while we run
-            return new(folder.FullName, bytes, free, Brain.Moving is { } share ? (int)(share * 100) : null, _problem,
+            return new(folder.FullName, bytes, free, _move.IsCompleted ? null : (int)((Brain.Moving ?? 0) * 100), _problem,
                 new(Brain.OwnFolder, Brain.InOwnFolder, _ownProblem ?? (Brain.OwnFolder is { } own && !Directory.Exists(own) ? $"{own} is not there now. Its models can be used again as soon as it is." : null)));
         }
     }
@@ -79,7 +79,7 @@ public sealed class ModelsHost : IAsyncDisposable
     /// <summary>Starts moving the models to another folder. Comes back at once when it takes long; <see cref="State"/> says how far it is and what went wrong.</summary>
     public Task MoveAsync(string folder)
     {
-        if (Brain.Moving is not null) return Task.CompletedTask;
+        if (!_move.IsCompleted) return Task.CompletedTask; // not Brain.Moving: that is null until the engine has let go of the files, which can take seconds
         _problem = null;
         _move = Task.Run(async () =>
         {

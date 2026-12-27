@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject DesktopClient Desktop
 @inject IHive Hive
+@inject BrainClient Brain
 
 @if (_state is { } state)
 {
@@ -181,6 +182,7 @@
         _changes++;
         _state = await Desktop.ChangeAsync(change);
         _changes++;
+        if (change.Chip is not null) await Brain.LookAgainAsync();
     });
 
     async Task PortAsync(string? text)
@@ -190,7 +192,7 @@
         if (port != 0) await ChangeAsync(new(ApiPort: port));
     }
 
-    static string Named(string chip) => chip == "the processor" ? "the processor (slow)" : chip;
+    static string Named(string chip) => chip == BrainState.Processor ? "the processor (slow)" : chip;
 
     Task AddKeyAsync() => TryAsync(async () =>
     {

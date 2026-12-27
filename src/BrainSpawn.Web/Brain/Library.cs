@@ -4,7 +4,8 @@ using SpawnDev.SpawnJS.JSObjects;
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>What the user has made and is making, for all pages that show it.</summary>
-public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
+/// <param name="brain">Asked for only when it is needed: it needs the hive, whose assistants use tools, and one of those draws with this.</param>
+public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient> brain) : IPictures
 {
     bool _following;
 
@@ -175,10 +176,11 @@ public sealed class Library(IWorkshop workshop, IEngine engine) : IPictures
         await LookAsync();
     }
 
-    async Task<string?> IPictures.PainterAsync()
+    async Task<ModelInfo?> IPictures.PainterAsync()
     {
         var here = await engine.OnDeviceAsync();
-        return ModelCatalogue.Painters.FirstOrDefault(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false })?.Name;
+        return ModelCatalogue.Painters.FirstOrDefault(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false })
+            ?? ModelCatalogue.Painters.SelectMany(brain().Makers).FirstOrDefault(m => m.On is not null);
     }
 
     async Task<Creation> IPictures.DrawAsync(Creation wish, CancellationToken stop)

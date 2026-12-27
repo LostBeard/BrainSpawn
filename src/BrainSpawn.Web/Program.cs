@@ -43,7 +43,7 @@ builder.Services.AddSingleton<IEngine>(services => services.GetRequiredService<D
 builder.Services.AddSingleton<IHive>(services => services.GetRequiredService<DesktopClient>().Available ? ActivatorUtilities.CreateInstance<DesktopHive>(services) : ActivatorUtilities.CreateInstance<PageHive>(services));
 builder.Services.AddSingleton<BrainClient>();
 builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserWorkshop(services.GetRequiredService<WorkerEngine>()) { Elsewhere = device => ((PageHive)services.GetRequiredService<IHive>()).MakerOn(device) });
-builder.Services.AddSingleton<Library>();
+builder.Services.AddSingleton(services => new Library(services.GetRequiredService<IWorkshop>(), services.GetRequiredService<IEngine>(), services.GetRequiredService<BrainClient>));
 builder.Services.AddSingleton<Classroom>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<ChatStore>();

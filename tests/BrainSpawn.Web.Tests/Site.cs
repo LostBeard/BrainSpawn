@@ -156,7 +156,7 @@ public sealed class AppRig : IAsyncDisposable
     public async Task OpenPageAsync(string route = "")
     {
         Page = await Context.NewPageAsync();
-        Page.Console += (_, m) => { if (m.Type is "error" or "warning") _problems.Add($"{m.Type}: {m.Text}"); Tell($"{m.Type}: {m.Text}"); };
+        Page.Console += (_, m) => { if (m.Type is "error" or "warning" && !m.Text.Contains("GL Driver Message (OpenGL, Performance")) _problems.Add($"{m.Type}: {m.Text}"); Tell($"{m.Type}: {m.Text}"); };
         Page.Request += (_, r) => { lock (_story) _open[r] = _clock.Elapsed.TotalSeconds; };
         Page.RequestFinished += (_, r) => { lock (_story) _open.Remove(r); };
         Page.RequestFailed += (_, r) => { lock (_story) _open.Remove(r); Tell($"failed: {r.Url} {r.Failure}"); };

@@ -17,10 +17,19 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     /// <summary>A device whose models make what a test wants. Everything between the two devices is real.</summary>
     sealed class TestLender(Func<Creation, IReadOnlyList<IPiece>, Func<IPiece, Task>, JobReport, CancellationToken, Task<Made>> make) : ILender, IMaker
     {
+        public List<string>? Makes = ["flux2-klein", "ltx-video", "trellis2", "kokoro-82m", "zipvoice-distill"];
         /// <summary>Why it cannot say what it offers.</summary>
         public string? Broken;
-        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, [], Makes: ["flux2-klein", "ltx-video", "trellis2", "kokoro-82m", "zipvoice-distill"]));
-        public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop) => throw new NotSupportedException();
+        /// <summary>A model for chats, and what it says when it is asked something: a line in Ollama's words.</summary>
+        public (ModelInfo Model, Func<string, string> Says)? Chats;
+        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, Chats is { } chats ? [chats.Model] : [], Makes: Makes));
+        public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
+        {
+            if (body is null) { onFrame(new() { T = "json", Status = 200, Data = """{"models":[]}""" }); return Task.CompletedTask; } // what is loaded
+            onFrame(new() { T = "event", Data = Chats!.Value.Says(body) });
+            onFrame(new() { T = "event", Data = """{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}""" });
+            return Task.CompletedTask;
+        }
         public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
         public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
         public Task StopTakingAsync(ModelInfo model) => throw new NotSupportedException();
@@ -493,6 +502,63 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         {
             if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
         }
+    }
+
+    /// <summary>One chat over three devices: the assistant is on the laptop, its model on one PC, and what it wants drawn is drawn by another one.</summary>
+    [WindowFact]
+    public async Task What_an_assistant_wants_drawn_is_drawn_by_another_device()
+    {
+        var wished = new List<Creation>();
+        var painter = new TestLender(async (wish, _, write, _, _) =>
+        {
+            lock (wished) wished.Add(wish);
+            var pixels = new byte[4 * wish.Width * wish.Height];
+            for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (220, (byte)(i / 4 / wish.Width / 3), 60, 255);
+            await write(new Bytes(PngEncoder.EncodeRgba(pixels, wish.Width, wish.Height)));
+            return new(wish with { Seed = 7 });
+        });
+        var asked = new List<string>();
+        var talker = new TestLender((_, _, _, _, _) => throw new NotSupportedException()) { Makes = null, Chats = (ModelCatalogue.Find("qwen3:0.6b-q8_0")!, body =>
+        {
+            lock (asked) asked.Add(body);
+            return body.LastIndexOf("tool_response", StringComparison.Ordinal) > body.LastIndexOf("please.", StringComparison.Ordinal) ? """{"message":{"role":"assistant","content":"There it is, your fox."},"done":false}"""
+                : """{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"draw_picture","arguments":{"description":"A red fox in the snow","shape":"wide"}}}]},"done":false}""";
+        }) };
+        await using var hub = await LocalHub.StartAsync();
+        await using var studio = new Device("The studio", hub, lender: painter);
+        await using var pc = new Device("The PC", hub, lender: talker);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(studio, laptop);
+        await LetInAsync(studio, pc);
+        await laptop.UntilAsync(_ => laptop.Sees(studio)?.Offer?.Makes is not null && laptop.Sees(pc) is { Here: true, Offer.Models.Count: 1 }, "what the two others have");
+        await laptop.People.Assistants.SaveAsync(new Assistant(new string('a', 32), "Ann", "", new(), ModelInfo.NameAt("qwen3:0.6b-q8_0", laptop.Sees(pc)!.Id), Tools: ["draw_picture"]));
+        await using var workshop = WorkshopOf(laptop);
+        await using var server = await AppServer.StartAsync(WindowFactAttribute.Web, laptop.Data, new ServerRig.Desktop(), brain: laptop.Models.Brain, hive: laptop.Hive, assistants: laptop.People, workshop: workshop);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        var page = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = 1280, Height = 860 } })).NewPageAsync();
+        await page.GotoAsync(server.WindowAddress);
+        await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Ann" }).ClickAsync();
+        await page.Locator("#composer").FillAsync("Draw a red fox in the snow, please.");
+        await page.Locator("#composer").PressAsync("Enter");
+
+        await Assertions.Expect(page.Locator(".message.assistant .prose").Last).ToHaveTextAsync("There it is, your fox.", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync("Drew a picture: A red fox in the snow");
+        await Assertions.Expect(page.Locator(".drawn img")).ToHaveJSPropertyAsync("naturalWidth", 768, new() { Timeout = 20_000 });
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "chat-draws-elsewhere-window.png") });
+        lock (wished) Assert.Equal(("A red fox in the snow", "flux2-klein", 768, 512), (Assert.Single(wished).Prompt, wished[0].Model, wished[0].Width, wished[0].Height));
+        lock (asked) Assert.Equal(2, asked.Count(body => body.Contains("red fox in the snow, please")));
+        var made = Assert.Single((await workshop.LookAsync()).Made); // kept where the chat is
+        Assert.Equal((laptop.Sees(studio)!.Id, 7), (made.On, made.Seed));
+
+        await studio.Hive.StopAsync();
+        await laptop.UntilAsync(_ => laptop.Sees(studio) is { Here: false }, "that the studio is away");
+        await page.Locator("#composer").FillAsync("Draw another red fox in the snow, please.");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".step").Last).ToContainTextAsync("There is no model that draws, neither here nor on a connected device.", new() { Timeout = 30_000 });
+        Assert.Single((await workshop.LookAsync()).Made);
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>

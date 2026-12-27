@@ -108,7 +108,8 @@ public sealed class BrainTests(ITestOutputHelper output)
         output.WriteLine(string.Join(", ", chips));
         Assert.Equal(chips.Distinct(), chips);
         Assert.Equal((chips[0], "the processor"), (rig.Brain.ChipInUse, chips[^1]));
-        foreach (var chip in chips.Concat(chips.Take(1)))
+        // Back to the first one at the end. With one chip there is nothing to change to, so the engine does not start again (GitHub's machines have the processor only).
+        foreach (var chip in chips.Count > 1 ? chips.Concat(chips.Take(1)) : chips)
         {
             rig.Brain.ChosenChip = chip;
             lock (rig.Log) rig.Log.Clear();

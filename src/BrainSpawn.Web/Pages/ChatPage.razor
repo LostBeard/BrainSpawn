@@ -10,6 +10,7 @@
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
         @if (Brain.Blocked is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p><p class="note">With <a href="#/hive">the hive</a> this device can use the models of your PC.</p></div> }
+        @if (Brain.Slow && Chat.Messages.Count == 0) { <div class="card" id="slow-here" role="status"><strong>This is too slow for a real chat</strong><p class="note">The model runs on the processor, not on a graphics chip. Even the first word of an answer can take several minutes. With <a href="#/hive">the hive</a>, a device of yours that has a graphics chip can answer instead.</p></div> }
         @if (Chat.Messages.Count == 0 && Chat.Group is { } fresh)
         {
             <div class="welcome" id="group-welcome">

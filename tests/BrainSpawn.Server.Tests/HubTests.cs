@@ -27,8 +27,8 @@ public sealed class HubTests(ITestOutputHelper output)
 
     async Task<string> AnswerAsync(HttpClient client, string path, string model)
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = Json(new { model, stream = false, messages = new[] { new { role = "user", content = "Once upon a time" } } }) };
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = Json(new { model, stream = false, messages = new[] { new { role = "user", content = "Once upon a time" } }, options = new { num_predict = 40 } }) };
         request.Headers.Add("Origin", client.BaseAddress!.GetLeftPart(UriPartial.Authority));
         using var response = await client.SendAsync(request, stop.Token);
         var said = await response.Content.ReadAsStringAsync();

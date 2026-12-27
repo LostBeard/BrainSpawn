@@ -3,7 +3,8 @@
 Run, serve, train and share AI models on your own devices. A desktop app and a web app with one UI, on SpawnDev.ILGPU.ML and SpawnDev.AI:
 no Python, no llama.cpp, no native inference binaries.
 
-Status: PLAN, 2026-12-23 (Worf). No code yet. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
+Status, 2026-12-27: the features of M0 to M5 and some of M6 are in `master`, together for the first time; not every "done when" below has been checked since. All work goes there as soon as it is finished, and from there to brain.spawndev.com and the installer: no feature waits on a branch
+of its own. Libraries that are not on nuget.org yet lie in `nuget-local/`. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
 
 ## What makes it different
 
@@ -124,7 +125,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      Tuvok, the same evening: ML will run the template that each file carries (written, in tests, not in 5.8.86-local.1), and gets a call that judges a template without the file. 5.8.86 also brings 25 more kinds of
      models, so `ModelKinds` is to be asked of the library then, and right answers for LFM2: up to 5.8.85 the
      2,048 factors of its last norm are left out, so its most likely word is mostly right and not always, and a chosen temperature acts like 2.5 times as much.
-  6. **With 5.8.86-local.1** (branch `split-models`, 2026-12-25, GeForce 940MX, one run each): the six short questions and the one about 1,400 tokens of text again. LFM2 1.2B 7 of 7 (*Works* now),
+  6. **With 5.8.86-local.1** (2026-12-25, GeForce 940MX, one run each): the six short questions and the one about 1,400 tokens of text again. LFM2 1.2B 7 of 7 (*Works* now),
      Llama 3.2 1B 7, Qwen3.5 0.8B Q4_K_M 7 (its Q5_K parts are read now), Gemma 3 270M 6 (17 + 25). No driver reset, so "for short chats so far" is gone. Before a download starts, the header of the
      chosen file is read, and a model that the engine cannot run is refused with the reason. The library is asked for each kind (`GgufSupport.OfKind`): of the 100 most downloaded models it builds 73
      (32 with 5.8.85), and *Popular models* has 559 to offer instead of 270, 306 of them for a device with 8 GB. Most of the new kinds say *Should work*: nobody has compared them with another engine
@@ -443,6 +444,11 @@ Steps, each with tests over real connections:
    the other one, so nobody who was removed comes back. Whoever has the first place always signs the list that counts: a new device can check only what comes from there. When two owners have both taken the first place, no rule can tell the thief from the user: each device asks, and shows letters to compare. Needs
    SpawnDev.Swarm 0.3.19 and SpawnDev.Hive 0.3.11 or later.
 
+7. **One chat over many devices.** An assistant may have its model on another device, a group chat uses the model of each, and since 0.3.0 what an assistant wants drawn is drawn by another device when this one
+   has no model for it. To be shown with real computers: at least four, two of them here and two elsewhere (BrowserStack), models on most of them, several assistants and a picture in one chat. To look at: does every device
+   see every other one and its models, which one does "Fastest device" take when several ask at once, what happens when one goes away during an answer, how long until a new device sees all
+   offers, and which connections are direct. Pictures and recordings of it are kept for the README and the website.
+
 **Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
 run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
 
@@ -553,7 +559,7 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
 
 ### Where step 8 (3D objects) stands, 2026-12-24
 
-- **It works in the app**, branch `objects`, with SpawnDev.AI `worf/3d` (packages `1.5.6-local.worf31`). In Chrome on a Mac with 16 GB (WebGPU, BrowserStack) an object takes 12 to 13 minutes: rough
+- **It works in the app**, with SpawnDev.AI `worf/3d` (packages `1.5.6-local.worf31`). In Chrome on a Mac with 16 GB (WebGPU, BrowserStack) an object takes 12 to 13 minutes: rough
   shape 288 s, surface 270 to 290 s, colouring 160 to 173 s, the rest a few seconds. It has 149,250 triangles and 7 MB. The 11 GB are there after 2 to 16 minutes.
 - **The same seed gives nearly the same object, not the same file** (6,591,640 and 6,584,448 bytes on that Mac). The page says so.
 - What the cut-out leaves of a shadow becomes a plate under the object. SpawnDev.AI clears what is fainter than 26 of 255: the mushroom of the second run stands free.
@@ -563,7 +569,7 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
 
 ### Where step 7 (own voices) stands, 2026-12-24
 
-- **It works in the app**, branch `own-voices`, with SpawnDev.AI `worf/own-voice` and `worf/video` together (packages `1.5.6-local.worf29`). In Chrome on a Mac with 16 GB (BrowserStack, one of
+- **It works in the app**, with SpawnDev.AI `worf/own-voice` and `worf/video` together (packages `1.5.6-local.worf29`). In Chrome on a Mac with 16 GB (BrowserStack, one of
   Kokoro's voices played into its microphone): 7 s of speech were ready after 13 s with loading, all words right. Intel HD 620, OpenCL: 5.6 s of work for each second of sound, and
   text for 21 s with 1% of the words wrong, at the pitch of the person (115 and 121 Hz; another voice has 197).
 - **Not on a slow NVIDIA chip yet.** On the GeForce 940MX, Windows resets the driver as soon as recording and new sound have more than about 1000 frames (10.7 s): `ScatterND` of ILGPU.ML 5.8.84 compares
@@ -579,7 +585,7 @@ and a STUN server does not change that over IPv4 (ours and Google's alike), so h
 
 ### Where step 6 (video) stands, 2026-12-24
 
-- **It works in the app**, branch `video`, with SpawnDev.AI `worf/video` (packages `1.5.6-local.worf28`, with `data/ai-next` merged in). Made in Chrome on a Mac with 16 GB (WebGPU, BrowserStack), 704x480:
+- **It works in the app**, with SpawnDev.AI `worf/video` (packages `1.5.6-local.worf28`, with `data/ai-next` merged in). Made in Chrome on a Mac with 16 GB (WebGPU, BrowserStack), 704x480:
   49 frames in 90 s with loading and 68 s the second time, byte for byte the same file; 25 frames from a picture in 42 to 46 s. The whole model is there after about 100 s.
 - **A flat drawing stands still.** The same drawing as a JPEG file of low quality moves, and so does the clean one when three sentences describe the movement. LTX-Video has learned from frames of
   compressed videos. Tuvok builds that step into `LtxPipeline` (a number on `LtxCondition`, done on the chip); the app takes it over with that version and does nothing of its own until then.

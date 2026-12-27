@@ -273,7 +273,7 @@ public sealed class NativeBrain : IAsyncDisposable
     {
         AcceleratorType.Cuda => $"{d.Name} (CUDA)",
         AcceleratorType.OpenCL => $"{d.Name} (OpenCL)",
-        _ => "the processor",
+        _ => BrainState.Processor,
     };
 
     /// <summary>The chip, and what is on the disk. Does not start the engine.</summary>

@@ -157,17 +157,17 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null) : I
 
     async Task<ToolResult> DrawAsync(string arguments, CancellationToken stop)
     {
-        if (pictures is null || await pictures.PainterAsync() is not { } painter) return new("No model that draws is on this device. The user can download one on the page Create.", Failed: true);
+        if (pictures is null || await pictures.PainterAsync() is not { } painter) return new("There is no model that draws, neither here nor on a connected device. The user can download one on the page Create.", Failed: true);
         using var json = JsonDocument.Parse(arguments);
         string Text(string name) => json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var given) ? given.ToString().Trim() : "";
         var words = Text("description");
         if (words.Length == 0) return new("'description' is missing: what the picture should show.", Failed: true);
         if (words.Length > Creation.LongestDescription) words = words[..Creation.LongestDescription];
         var (width, height) = Text("shape") switch { "wide" => (768, 512), "tall" => (512, 768), _ => (512, 512) };
-        if (ModelCatalogue.Painting(painter)!.WrongSize(width, height) is not null) (width, height) = (512, 512);
+        if (ModelCatalogue.Painting(painter.NameThere)!.WrongSize(width, height) is not null) (width, height) = (512, 512);
         try
         {
-            var made = await pictures.DrawAsync(Creation.Draw(words, painter, width, height), stop);
+            var made = await pictures.DrawAsync(Creation.Draw(words, painter.NameThere, width, height) with { On = painter.On }, stop);
             return new($"Here is the picture: {words}", Made: made.Id); // small models repeat this as their answer
         }
         catch (Exception ex) when (!stop.IsCancellationRequested) { return new("It was not drawn. " + ex.Message, Failed: true); }

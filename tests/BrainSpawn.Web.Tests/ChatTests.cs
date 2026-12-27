@@ -177,6 +177,13 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
         await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(dog);
         await Assertions.Expect(answer.Locator(".versions")).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats');
+                for await (const file of folder.values()) try { return JSON.parse(await (await file.getFile()).text()).last === 1; } catch { }
+                return false;
+            }
+            """); // it is shown before it is written
 
         await app.ReloadAsync();
         await page.Locator(".chats a").ClickAsync();

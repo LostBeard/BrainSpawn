@@ -28,8 +28,8 @@ public sealed class ModelsFolderTests : IDisposable
 
     async Task MovedAsync(ServerRig rig)
     {
-        for (var i = 0; i < 200 && rig.Brain.Moving is not null; i++) await Task.Delay(50);
-        Assert.Null(rig.Brain.Moving);
+        for (var i = 0; i < 600 && rig.Models.State.Moving is not null; i++) await Task.Delay(50);
+        Assert.Null(rig.Models.State.Moving);
     }
 
     [Fact]

@@ -625,8 +625,14 @@ public class DesktopTests
         await chip.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-chip");
         await page.RunAndWaitForResponseAsync(() => chip.SelectOptionAsync("the processor"), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("#slow-here")).ToContainTextAsync("too slow for a real chat");
         await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await Assertions.Expect(page.Locator("#slow-here")).ToContainTextAsync("too slow for a real chat");
+        await ShotAsync(page, "desktop-slow-here");
         await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        await Assertions.Expect(page.Locator("#slow-here")).ToHaveCountAsync(0); // this one is quick everywhere
         await page.Locator("#composer").FillAsync("Tell me about a dog");
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").ClickAsync();

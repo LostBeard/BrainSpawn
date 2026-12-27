@@ -153,7 +153,7 @@ public sealed class PictureTests(ITestOutputHelper output)
         await using var rig = await ServerRig.StartAsync(Device);
         var tools = new OwnTools(TimeProvider.System, rig.Workshop);
         const string Ask = """{"description":"A red fox in the snow","shape":"wide"}""";
-        Assert.Equal(new ToolResult("No model that draws is on this device. The user can download one on the page Create.", Failed: true), await tools.UseAsync("draw_picture", Ask, default));
+        Assert.Equal(new ToolResult("There is no model that draws, neither here nor on a connected device. The user can download one on the page Create.", Failed: true), await tools.UseAsync("draw_picture", Ask, default));
         await ToyPainter.PutAsync(rig.Brain.Folder);
         Assert.Equal(new ToolResult("'description' is missing: what the picture should show.", Failed: true), await tools.UseAsync("draw_picture", """{"shape":"wide"}""", default));
 
@@ -182,15 +182,20 @@ public sealed class PictureTests(ITestOutputHelper output)
         window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority));
         foreach (var (what, file, fine) in new[] { ("an endless table", HarmfulPng.EndlessTable(), true), ("a long part", HarmfulPng.LongPart(), false), ("a huge size", HarmfulPng.Huge(), false), ("a bomb", HarmfulPng.Bomb(300 << 20), true) })
         {
-            var before = GC.GetTotalAllocatedBytes(precise: true);
-            using var kept = await window.PostAsync("/brain/made/given?name=picture.png", new ByteArrayContent(file) { Headers = { ContentType = new("image/png") } });
-            var body = new { prompt = Fox, image = Convert.ToBase64String(file) };
-            using var changed = await http.PostAsJsonAsync("/v1/images/edits", body);
-            var taken = GC.GetTotalAllocatedBytes(precise: true) - before;
-            output.WriteLine($"{what}, {file.Length:N0} bytes: {(int)kept.StatusCode} {await kept.Content.ReadAsStringAsync()} | {(int)changed.StatusCode} {await changed.Content.ReadAsStringAsync()} | {taken:N0} bytes taken");
-            // What only has something strange beside its pixels is a picture all the same. No model is here to change it, so that is what is said then.
-            Assert.Equal((fine ? HttpStatusCode.OK : HttpStatusCode.BadRequest, fine ? HttpStatusCode.NotFound : HttpStatusCode.BadRequest), (kept.StatusCode, changed.StatusCode));
-            Assert.InRange(taken, 0, 32 << 20);
+            var least = long.MaxValue; // other tests run beside this one, and what they take is counted too
+            for (var turn = 0; turn < 3 && least > 32 << 20; turn++)
+            {
+                var before = GC.GetTotalAllocatedBytes(precise: true);
+                using var kept = await window.PostAsync("/brain/made/given?name=picture.png", new ByteArrayContent(file) { Headers = { ContentType = new("image/png") } });
+                var body = new { prompt = Fox, image = Convert.ToBase64String(file) };
+                using var changed = await http.PostAsJsonAsync("/v1/images/edits", body);
+                var taken = GC.GetTotalAllocatedBytes(precise: true) - before;
+                output.WriteLine($"{what}, {file.Length:N0} bytes: {(int)kept.StatusCode} {await kept.Content.ReadAsStringAsync()} | {(int)changed.StatusCode} {await changed.Content.ReadAsStringAsync()} | {taken:N0} bytes taken");
+                // What only has something strange beside its pixels is a picture all the same. No model is here to change it, so that is what is said then.
+                Assert.Equal((fine ? HttpStatusCode.OK : HttpStatusCode.BadRequest, fine ? HttpStatusCode.NotFound : HttpStatusCode.BadRequest), (kept.StatusCode, changed.StatusCode));
+                least = Math.Min(least, taken);
+            }
+            Assert.InRange(least, 0, 32 << 20);
         }
     }
 

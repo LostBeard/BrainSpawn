@@ -39,7 +39,9 @@ jobs:
       - name: Build this version
         run: tools/build-desktop.sh "$VERSION"
       - name: Test the server
-        run: dotnet test tests/BrainSpawn.Server.Tests -c Release --nologo
+        run: dotnet test tests/BrainSpawn.Server.Tests -c Release --nologo --filter "FullyQualifiedName!~HubTests&FullyQualifiedName!~OllamaNamesTests"
+      - name: Test the models that others ask for, alone, because here they run on the processor
+        run: dotnet test tests/BrainSpawn.Server.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~HubTests|FullyQualifiedName~OllamaNamesTests" -- xUnit.ParallelizeTestCollections=false
       - name: Test the desktop app
         run: |
           mkdir -p shots

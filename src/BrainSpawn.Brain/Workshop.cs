@@ -37,7 +37,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
     /// <summary>Starts it, or puts it behind the others. Throws an <see cref="ArgumentException"/> when that is nothing it can make.</summary>
     public void Start(Creation wish) => _queue.Start(Creation.Wish(wish));
 
-    public async Task<string?> PainterAsync() => (await _brain.PainterAsync())?.Name;
+    public Task<ModelInfo?> PainterAsync() => _brain.PainterAsync();
 
     Task<Creation> IPictures.DrawAsync(Creation wish, CancellationToken stop)
     {
