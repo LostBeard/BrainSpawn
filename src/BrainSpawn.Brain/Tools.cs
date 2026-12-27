@@ -55,6 +55,25 @@ public static class Tools
     /// </summary>
     public const string Rule = "When a tool can help with what the user asks, call it first, every time, also when you have called it before. Never answer from memory what a tool can tell you. Otherwise answer yourself.";
 
+    /// <summary>What a model reads that wants to make the same thing once more in one answer.</summary>
+    public const string MadeAlready = "This is made already, and the user sees it. Do not make it again. Say one short sentence about it.";
+
+    /// <summary>Whether a model asks once more for what was just made. Asked for one picture, Qwen3 1.7B goes on and draws it in every other shape, with the same words. So only the words count.</summary>
+    public static bool IsAgain(AiToolCall call, ToolStep made)
+    {
+        return made.Made is not null && made.Tool == call.Name && string.Equals(WordsOf(call.ArgumentsJson), WordsOf(made.Arguments), StringComparison.OrdinalIgnoreCase);
+
+        static string WordsOf(string arguments)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(arguments);
+                return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("description", out var words) ? words.ToString().Trim() : arguments;
+            }
+            catch (JsonException) { return arguments; }
+        }
+    }
+
     /// <summary>Of a result, in characters. More would push the chat itself out of a small model's sight.</summary>
     public const int LongestResult = 6000;
 

@@ -46,7 +46,7 @@ a { color: var(--link); }
 .sidebar { width: 256px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 14px 10px; background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px; color: var(--fg); text-decoration: none; font-size: 18px; font-weight: 650; }
 .tag { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--fg-2); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
-.sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+.sidebar nav { flex: none; display: flex; flex-direction: column; gap: 2px; }
 .sidebar .bottom { margin-top: auto; }
 .item { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 10px; color: var(--fg); text-decoration: none; }
 .item:hover { background: var(--hover); }
@@ -143,7 +143,8 @@ label.switch { cursor: pointer; }
 .field input { width: 96px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.chats { min-height: 0; }
+.sidebar .chats { flex: 0 1 auto; min-height: 118px; overflow-y: auto; } /* in a low window they roll by themselves, and what is below stays in sight */
+.chats > * { flex: none; }
 .chats h2 { margin: 6px 10px 4px; color: var(--fg-2); font-size: 13px; font-weight: 550; }
 .chats .item { min-height: 36px; padding-right: 0; }
 .chats .item a { flex: 1; min-width: 0; padding: 8px 0; overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }

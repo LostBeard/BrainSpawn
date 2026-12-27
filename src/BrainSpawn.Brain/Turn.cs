@@ -12,13 +12,29 @@ public static class Turn
     /// <param name="use">Does what it asks for.</param>
     public static async Task<string> RunAsync(List<AiChatMessage> messages, IReadOnlyList<ToolInfo> given, Func<IReadOnlyList<string>?, Action<AiToolCall>, Task<string>> ask, Func<AiToolCall, Task<ToolStep>> use)
     {
+        var made = new List<ToolStep>();
+        var reminded = false;
         for (var round = 0; ; round++)
         {
             var calls = new List<AiToolCall>();
             var offered = round < Tools.MostRounds && given.Count > 0 ? given.Select(Tools.Definition).ToList() : null; // at last it has to answer
             var end = await ask(offered, calls.Add);
             if (calls.Count == 0 || offered is null) return end;
-            foreach (var call in calls) messages.AddRange(Tools.Told(await use(call)));
+            if (reminded && calls.TrueForAll(IsAgain)) return "stop"; // it does not come to an end by itself
+            foreach (var call in calls)
+            {
+                if (IsAgain(call))
+                {
+                    reminded = true;
+                    messages.AddRange(Tools.Told(new(call.Name, call.Name, call.ArgumentsJson, Tools.MadeAlready)));
+                    continue;
+                }
+                var step = await use(call);
+                if (step.Made is not null) made.Add(step);
+                messages.AddRange(Tools.Told(step));
+            }
+
+            bool IsAgain(AiToolCall call) => made.Exists(step => Tools.IsAgain(call, step));
         }
     }
 

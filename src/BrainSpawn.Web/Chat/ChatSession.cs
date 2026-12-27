@@ -488,6 +488,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         await watching;
         var mine = _chat == chat; // the user may have opened another chat meanwhile
         var (answer, title) = (Own(), group is null ? at.Title : $"{who!.Name} ({at.Title})");
+        if (answer.Length == 0 && end == "stop" && !failed && steps.Exists(s => s.Made is not null)) answer = "Here is the picture."; // it has drawn and says nothing: the picture is the answer
         if (answer.Length > 0) chat.Tree.Add(new("assistant", answer, Note(at, speed, end), thought.Length > 0 ? thought.ToString() : null, seconds, Steps: steps.Count > 0 ? steps : null,
             By: group is null ? null : who!.Id, Name: group is null ? null : who!.Name, Told: told is null ? null : told with { Cut = failed || end is "stopped" or "length" }), question);
         else if (instead is { } before) chat.Tree.EndAt(before);

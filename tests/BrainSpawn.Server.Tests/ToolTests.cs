@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BrainSpawn.Brain;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Server.Tests;
 
@@ -87,6 +88,29 @@ public sealed class ToolTests
         Assert.Equal((ToolDecision.Use, ToolDecision.Ask), (Tools.Decide("clock", [safe, risky], ToolPermission.AskWhenRisky, none), Tools.Decide("write_file", [safe, risky], ToolPermission.AskWhenRisky, none)));
         Assert.Equal((ToolDecision.Ask, ToolDecision.Ask), (Tools.Decide("clock", [safe, risky], ToolPermission.AlwaysAsk, none), Tools.Decide("write_file", [safe, risky], ToolPermission.AlwaysAsk, none)));
         Assert.Equal((ToolDecision.Use, ToolDecision.Use), (Tools.Decide("clock", [safe, risky], ToolPermission.NeverAsk, none), Tools.Decide("write_file", [safe, risky], ToolPermission.NeverAsk, none)));
+    }
+
+    /// <summary>Qwen3 1.7B, asked for one picture, drew the same words in every shape, one after the other.</summary>
+    [Fact]
+    public async Task What_was_made_is_not_made_again_in_the_same_answer()
+    {
+        static AiToolCall Draw(string words, string shape) => new("draw_picture", $$"""{"description":"{{words}}","shape":"{{shape}}"}""");
+        async Task<(string End, List<string> Used, List<AiChatMessage> Told, int Asked)> RunAsync(params AiToolCall?[] script) // null: it answers
+        {
+            var (used, told, asked) = (new List<string>(), new List<AiChatMessage>(), 0);
+            var end = await Turn.RunAsync(told, OwnTools.All, (_, call) => { if (script[Math.Min(asked++, script.Length - 1)] is { } next) call(next); return Task.FromResult("stop"); },
+                call => { used.Add(call.ArgumentsJson); return Task.FromResult(new ToolStep(call.Name, "", call.ArgumentsJson, "Done", Made: call.Name == "draw_picture" ? "1" : null)); });
+            return (end, used, told, asked);
+        }
+        var stubborn = await RunAsync(Draw("A boat", "square"), Draw("A boat", "wide"), Draw("a boat ", "tall"), Draw("A boat", "square"));
+        Assert.Equal(("stop", 1, 3), (stubborn.End, stubborn.Used.Count, stubborn.Asked));
+        Assert.Single(stubborn.Told, m => m.Content.Contains(Tools.MadeAlready));
+        var listens = await RunAsync(Draw("A boat", "square"), Draw("A boat", "wide"), null);
+        Assert.Equal((1, 3), (listens.Used.Count, listens.Asked));
+        var several = await RunAsync(Draw("A boat", "square"), Draw("A house", "square"), Draw("A boat", "square"), Draw("A tree", "square"), null);
+        Assert.Equal((3, 5), (several.Used.Count, several.Asked));
+        var clock = await RunAsync(new("current_time", "{}"), new("current_time", "{}"), null); // it makes nothing, and may be asked again
+        Assert.Equal((2, 3), (clock.Used.Count, clock.Asked));
     }
 
     [Fact]

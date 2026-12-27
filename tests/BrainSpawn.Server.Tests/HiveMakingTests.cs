@@ -521,6 +521,8 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         var talker = new TestLender((_, _, _, _, _) => throw new NotSupportedException()) { Makes = null, Chats = (ModelCatalogue.Find("qwen3:0.6b-q8_0")!, body =>
         {
             lock (asked) asked.Add(body);
+            if (body.LastIndexOf("over and over", StringComparison.Ordinal) > body.LastIndexOf("please.", StringComparison.Ordinal))
+                return """{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"draw_picture","arguments":{"description":"A blue fox"}}}]},"done":false}""";
             return body.LastIndexOf("tool_response", StringComparison.Ordinal) > body.LastIndexOf("please.", StringComparison.Ordinal) ? """{"message":{"role":"assistant","content":"There it is, your fox."},"done":false}"""
                 : """{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"draw_picture","arguments":{"description":"A red fox in the snow","shape":"wide"}}}]},"done":false}""";
         }) };
@@ -553,12 +555,18 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         var made = Assert.Single((await workshop.LookAsync()).Made); // kept where the chat is
         Assert.Equal((laptop.Sees(studio)!.Id, 7), (made.On, made.Seed));
 
+        await page.Locator("#composer").FillAsync("Draw a blue fox, over and over"); // a model that does not come to an end
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".message.assistant .prose").Last).ToHaveTextAsync("Here is the picture.", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator(".drawn img")).ToHaveCountAsync(2);
+        lock (wished) Assert.Equal(["A red fox in the snow", "A blue fox"], wished.Select(w => w.Prompt));
+
         await studio.Hive.StopAsync();
         await laptop.UntilAsync(_ => laptop.Sees(studio) is { Here: false }, "that the studio is away");
         await page.Locator("#composer").FillAsync("Draw another red fox in the snow, please.");
         await page.Locator("#composer").PressAsync("Enter");
         await Assertions.Expect(page.Locator(".step").Last).ToContainTextAsync("There is no model that draws, neither here nor on a connected device.", new() { Timeout = 30_000 });
-        Assert.Single((await workshop.LookAsync()).Made);
+        Assert.Equal(2, (await workshop.LookAsync()).Made.Count);
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>

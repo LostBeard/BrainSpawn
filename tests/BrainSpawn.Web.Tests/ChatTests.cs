@@ -299,6 +299,33 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>In a window as low as the app's own on a small screen, the chats ran into what stands below them.</summary>
+    [Fact]
+    public async Task Many_chats_leave_the_rest_of_the_sidebar_alone()
+    {
+        await using var app = await AppRig.OpenAsync(site, height: 660);
+        var page = app.Page;
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                for (let i = 0; i < 12; i++) {
+                    const file = await (await folder.getFileHandle(`c${i}.json`, { create: true })).createWritable();
+                    await file.write(JSON.stringify({ id: `c${i}`, title: `Chat ${i}`, updated: '2026-12-20T10:00:00Z', messages: [{ role: 'user', text: 'Hello' }] }));
+                    await file.close();
+                }
+            }
+            """);
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator(".chats .item")).ToHaveCountAsync(12);
+        await app.ShotAsync("sidebar-many-chats");
+        var (chats, below) = (await page.Locator(".chats").BoundingBoxAsync(), await page.Locator(".sidebar .bottom").BoundingBoxAsync());
+        Assert.True(chats!.Y + chats.Height <= below!.Y, $"The chats end at {chats.Y + chats.Height}, and what is below begins at {below.Y}.");
+        Assert.True(await page.Locator(".chats").EvaluateAsync<bool>("e => getComputedStyle(e).overflowY === 'auto' && e.clientHeight >= 100 && e.scrollHeight > e.clientHeight")); // they are not drawn beyond it
+        await page.Locator(".chats .item").Last.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(page.Locator(".chats .item").Last).ToBeInViewportAsync();
+        app.AssertClean();
+    }
+
     /// <summary>For a moment a browser refuses to read a file that is being written.</summary>
     [Fact]
     public async Task Chats_are_all_there_while_another_tab_writes_them()

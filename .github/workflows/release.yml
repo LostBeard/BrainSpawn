@@ -45,7 +45,9 @@ jobs:
       - name: Test the desktop app
         run: |
           mkdir -p shots
-          dotnet test tests/BrainSpawn.Desktop.Tests -c Release --nologo --filter "FullyQualifiedName~DesktopTests" --logger "console;verbosity=normal"
+          dotnet build tests/BrainSpawn.Desktop.Tests -c Release --nologo
+          pwsh "$(find tests/BrainSpawn.Desktop.Tests/bin/Release -name playwright.ps1 | head -1)" install chromium # one test signs in to a server in a browser of its own
+          dotnet test tests/BrainSpawn.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~DesktopTests" --logger "console;verbosity=normal"
         env:
           BRAINSPAWN_SHOTS: ${{ github.workspace }}/shots
       - name: Get the last release, for a small update package
