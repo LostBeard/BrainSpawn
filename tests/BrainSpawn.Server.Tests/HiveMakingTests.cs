@@ -24,7 +24,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         public (ModelInfo Model, Func<string, string> Says)? Chats;
         /// <summary>An answer breaks off after its first words.</summary>
         public volatile bool BreaksOff;
-        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, Chats is { } chats ? [chats.Model] : [], Makes: Makes));
+        public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, Chats is { } chats ? [chats.Model] : [], Makes: Makes, Doubtful: Doubtful));
         public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
         {
             if (body is null) { onFrame(new() { T = "json", Status = 200, Data = """{"models":[]}""" }); return Task.CompletedTask; } // what is loaded
@@ -33,7 +33,9 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             onFrame(new() { T = "event", Data = """{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}""" });
             return Task.CompletedTask;
         }
-        public Task<DeviceWork> WorkAsync() => throw new NotSupportedException();
+        public List<string>? Doubtful;
+        public DeviceWork? Work;
+        public Task<DeviceWork> WorkAsync() => Work is { } work ? Task.FromResult(work) : throw new NotSupportedException();
         public Task TakeAsync(ModelInfo model) => throw new NotSupportedException();
         public Task StopTakingAsync(ModelInfo model) => throw new NotSupportedException();
         public IMaker? Maker => this;
@@ -565,7 +567,8 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         lock (wished) Assert.Equal(["A red fox in the snow", "A blue fox"], wished.Select(w => w.Prompt));
         // Each came in one piece, and the chat has followed. It stays where a reader has scrolled to.
         const string Below = "(e => e.scrollHeight - e.scrollTop - e.clientHeight)(document.getElementById('transcript'))";
-        await page.WaitForFunctionAsync(Below + " < 3 && document.getElementById('transcript').scrollTop > 300", null, new() { Timeout = 10_000 });
+        try { await page.WaitForFunctionAsync(Below + " < 3 && document.getElementById('transcript').scrollTop > 300", null, new() { Timeout = 10_000 }); }
+        catch (TimeoutException) { Assert.Fail("the chat has not followed: " + await page.EvaluateAsync<string>("(e => `at ${e.scrollTop}, ${e.scrollHeight} high, ${e.clientHeight} of it seen`)(document.getElementById('transcript'))")); }
         await page.EvaluateAsync("document.getElementById('transcript').scrollTop = 40");
 
         await studio.Hive.StopAsync();
@@ -575,6 +578,23 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator(".step").Last).ToContainTextAsync("There is no model that draws, neither here nor on a connected device.", new() { Timeout = 30_000 });
         Assert.Equal(2, (await workshop.LookAsync()).Made.Count);
         Assert.Equal(40, await page.EvaluateAsync<double>("document.getElementById('transcript').scrollTop"), 1.0);
+    }
+
+    /// <summary>A model that may not fit is lent all the same. The hive takes that device only when no other one surely has room, however quick it says it is.</summary>
+    [Fact]
+    public async Task A_device_with_room_is_asked_before_one_where_the_model_may_not_fit()
+    {
+        const string Model = "qwen3:0.6b-q8_0";
+        static TestLender Has(bool room, double speed) => new((_, _, _, _, _) => throw new NotSupportedException()) { Makes = null, Doubtful = room ? null : [Model], Work = new(1, 0, [], new() { [Model] = speed }), Chats = (ModelCatalogue.Find(Model)!, _ => "") };
+        await using var hub = await LocalHub.StartAsync();
+        await using var small = new Device("The small one", hub, lender: Has(false, 300));
+        await using var large = new Device("The large one", hub, lender: Has(true, 20));
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(large, laptop);
+        await LetInAsync(large, small);
+        await laptop.UntilAsync(_ => laptop.Sees(large) is { Here: true, Offer.Models.Count: 1 } && laptop.Sees(small) is { Here: true, Offer.Models.Count: 1 }, "what the two others have");
+        Assert.Equal(laptop.Sees(large)!.Id, await laptop.Hive.ChooseAsync(Model, [], default));
+        Assert.Equal(laptop.Sees(small)!.Id, await laptop.Hive.ChooseAsync(Model, [laptop.Sees(large)!.Id], default)); // nothing is forbidden
     }
 
     /// <summary>In a group each has its model on another device. When one of them goes, those after it get their turn all the same.</summary>

@@ -200,8 +200,6 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#browse").ClickAsync();
         var (large, small) = (app.Page.Locator("[data-repo='someone/Qwen3-32B-MTP-GGUF']"), app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']"));
         await Assertions.Expect(small).ToContainTextAsync("1.7 billion parameters");
-        await Assertions.Expect(large).ToHaveCountAsync(0); // too much for a browser
-        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Works here", Exact = true }).ClickAsync();
         await Assertions.Expect(large).ToContainTextAsync("32 billion parameters");
         await Assertions.Expect(large.Locator("[data-fit]")).ToHaveAttributeAsync("data-fit", "No");
         await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Under 2 GB", Exact = true }).ClickAsync();
@@ -225,35 +223,34 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("models-twice-phone");
     }
 
-    /// <summary>The library gives a model 4 GiB in a browser. What needs more is told, and not downloaded in vain.</summary>
+    /// <summary>No chat model of more than 4 GiB has been tried in a browser yet. That is told, and whoever wants to can try.</summary>
     [Fact]
-    public async Task What_a_browser_has_no_memory_for_is_not_offered()
+    public async Task What_may_not_fit_into_a_browser_is_told_and_can_be_tried()
     {
         const string Repo = "someone/big-7B-GGUF";
         await using var app = await AppRig.OpenAsync(site, "models");
         await ImitateAsync(app, Repo, 7_000_000_000, ("big-7B-Q4_K_M.gguf", 4_300_000_000), ("big-7B-IQ3_XS.gguf", 3_150_000_000));
-        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("not offered in a browser yet");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("not been tried in a browser yet");
         var found = (await SearchAsync(app, "big")).Locator($"[data-repo='{Repo}']");
         await Assertions.Expect(found).ToContainTextAsync("needs at least 3.9 GB of memory"); // with the smaller file
         await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
         var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XS']"));
-        await Assertions.Expect(large).ToContainTextAsync("Too large for a browser", new() { Timeout = 20_000 });
-        await Assertions.Expect(large.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await Assertions.Expect(large).ToContainTextAsync("May not fit", new() { Timeout = 20_000 });
+        await Assertions.Expect(large).ToContainTextAsync("You can try it");
+        await Assertions.Expect(small).Not.ToContainTextAsync("You can try it");
+        await Assertions.Expect(large.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeEnabledAsync();
         await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
         await Assertions.Expect(small).ToContainTextAsync("answers worse than the usual 4 bits");
         await Assertions.Expect(large).Not.ToContainTextAsync("answers worse");
         await app.ShotAsync("models-too-large");
 
-        // None of its files is small enough: it does not work here, and the page says why.
+        // None of its files is small enough: it is found all the same.
         await ImitateAsync(app, "someone/huge-70B-GGUF", 70_000_000_000, ("huge-70B-Q4_K_M.gguf", 42_000_000_000));
         await app.Page.Locator("#search").FillAsync("huge");
         await app.Page.Locator("#search").PressAsync("Enter");
-        await Assertions.Expect(app.Page.Locator("#none-wanted")).ToContainTextAsync("The one model found is not like that.", new() { Timeout = 20_000 });
-        await Assertions.Expect(app.Page.Locator("#too-much")).ToHaveTextAsync("1 needs more memory than a browser gives a model. The desktop app can run it where the graphics chip has enough.");
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/huge-70B-GGUF'] [data-fit=No]")).ToHaveTextAsync("May not fit", new() { Timeout = 20_000 });
         await app.ShotAsync("models-too-much");
-        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Works here" }).ClickAsync();
-        await Assertions.Expect(app.Page.Locator("[data-repo='someone/huge-70B-GGUF'] [data-fit]")).ToHaveAttributeAsync("data-fit", "No");
     }
 
     /// <summary>Hugging Face with one repository. Its files are only names and sizes.</summary>

@@ -59,7 +59,7 @@ else if (Brain.Looked && Speaker is null)
     ModelInfo Needed => Person is null ? ModelCatalogue.ForSpeaking : ModelCatalogue.ForOwnVoices;
 
     /// <summary>A voice can be recorded here, and there is something that can speak with it.</summary>
-    bool CanAdd => Brain.StateOf(ModelCatalogue.ForListening) is { TooLarge: false } && (Brain.StateOf(ModelCatalogue.ForOwnVoices) is { TooLarge: false } || Brain.Makers(ModelCatalogue.ForOwnVoices).Any()) && Microphone.Exists(JS);
+    bool CanAdd => Brain.StateOf(ModelCatalogue.ForListening) is not null && (Brain.StateOf(ModelCatalogue.ForOwnVoices) is not null || Brain.Makers(ModelCatalogue.ForOwnVoices).Any()) && Microphone.Exists(JS);
 
     NaturalVoice Voice => NaturalVoice.Find(Library.Voice) ?? NaturalVoice.Find(Reader.Voice) ?? NaturalVoice.Default;
     bool Ready => Brain.StateOf(ModelCatalogue.ForSpeaking) is { Complete: true };

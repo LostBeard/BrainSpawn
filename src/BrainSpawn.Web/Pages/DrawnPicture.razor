@@ -1,13 +1,14 @@
 @implements IDisposable
 @inject Library Library
 
-@if (_picture is { } picture && _address is not null) { <a class="drawn" href="#/library" title="Show the library"><img src="@_address" alt="@picture.Prompt" width="@picture.Width" height="@picture.Height" /></a> }
+@if (_picture is { } picture && _address is not null) { <a class="drawn" href="#/library" title="Show the library"><img src="@_address" alt="@picture.Prompt" width="@picture.Width" height="@picture.Height" @onload="() => Shown.InvokeAsync()" /></a> }
 else if (Library.Made is not null && _picture is null) { <p class="note drawn-elsewhere">The picture is not in the library of this device.</p> }
 
 @code {
     /// <summary>A picture that a tool has drawn, where the answer is read.</summary>
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
+    /// <summary>It has loaded. Before that it has no height, and a chat cannot follow to its end.</summary>
     [Parameter] public EventCallback Shown { get; set; }
 
     Creation? _picture;
@@ -27,7 +28,6 @@ else if (Library.Made is not null && _picture is null) { <p class="note drawn-el
         try { _address = picture is null ? null : await Library.AddressAsync(picture); }
         catch (Exception) { (_picture, _address) = (null, null); } // deleted meanwhile
         StateHasChanged();
-        if (_address is not null) await Shown.InvokeAsync();
     });
 
     bool _asked;

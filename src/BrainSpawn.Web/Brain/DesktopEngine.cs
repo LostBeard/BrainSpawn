@@ -25,7 +25,6 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
 
     public async Task<Shortage?> ShortageAsync(ModelInfo model) => (await StateAsync()).Models.FirstOrDefault(m => m.Name == model.Name) switch
     {
-        { TooLarge: true } => Shortage.Memory,
         { Fits: false } => Shortage.Disk,
         _ => null,
     };

@@ -3,10 +3,11 @@
 
 <div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0, WhyNot: null } ? "no" : State.Complete ? "yes" : "part")">
     <span>
-        <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }</strong>
+        <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }@if (MayNotFit) { <span class="tag bad" data-fit="No">May not fit</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
         <span class="note">@Facts</span>
+        @if (MayNotFit) { <span class="note">@Doubt</span> }
         @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
         else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
         @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Saves memory, but answers worse than the usual 4 bits, most of all in small models.</span> }
@@ -24,7 +25,6 @@
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
             @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Does not work yet</span> }
-            else if (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model)) { <span class="tag">Too large for @(There?.Name ?? (Brain.Memory == 0 ? "a browser" : "this device"))</span> }
             else if (_refused) { <span class="tag bad">Does not work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
@@ -59,6 +59,8 @@
     /// <summary>The other device that is looked at. Null: this one.</summary>
     HiveDevice? There => Here ? null : Brain.Shown;
     Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
+    bool MayNotFit => (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
+    internal const string Doubt = "It probably needs more memory than there is for models. You can try it: it may be very slow, stop with an error, or freeze the screen for a while.";
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     JobState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => ModelInfo.VariantOf(Model.Name, Model.Parts.Count);

@@ -46,7 +46,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>Those of <see cref="Found"/> that are wanted.</summary>
     public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Possible.Where(Wishes.Contains).All(w => w switch
     {
-        Wish.Works => WorksHere(r) != Works.No && !IsTooMuch(r),
+        Wish.Works => WorksHere(r) != Works.No,
         Wish.Fits => FitOf(r) is Fitting.Well or Fitting.Tight,
         Wish.Small => r.Parameters > 0 && ModelKinds.NeedsOf(r).Usual < Small,
         Wish.Thinks => r.Thinks,
@@ -60,9 +60,6 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
 
     /// <summary>On the device that is looked at.</summary>
     public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo, brain.MemoryThere, brain.MostThere);
-
-    /// <summary>It could run, but not in a browser: that gives a model only so much memory, whatever the device has. Where the memory is known, "Fits" is a wish of its own.</summary>
-    public bool IsTooMuch(HubRepo repo) => brain.MostThere > 0 && WorksHere(repo) != Works.No && FitOf(repo) == Fitting.No;
 
     /// <summary>"about 2 GB", or "at least 1.7 GB" where only a smaller file than the usual one fits.</summary>
     public string? NeedsOf(HubRepo repo)

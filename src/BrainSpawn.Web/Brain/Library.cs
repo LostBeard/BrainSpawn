@@ -190,7 +190,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
     async Task<ModelInfo?> IPictures.PainterAsync()
     {
         var here = await engine.OnDeviceAsync();
-        return ModelCatalogue.Painters.FirstOrDefault(m => here.GetValueOrDefault(m.Name) is { Complete: true, TooLarge: false })
+        return ModelCatalogue.Painters.Where(m => here.GetValueOrDefault(m.Name) is { Complete: true }).OrderBy(m => here[m.Name].TooLarge).FirstOrDefault()
             ?? ModelCatalogue.Painters.SelectMany(brain().Makers).FirstOrDefault(m => m.On is not null);
     }
 

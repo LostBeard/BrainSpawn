@@ -5,11 +5,11 @@
 @if (Brain.Looked && Ready.Count == 0 && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
 else if (Brain.Looked && Fitting.Count == 0)
 {
-    <p>@(Library.From.Count > 0 ? ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }) ? "First, the model that changes pictures has to be on this device:" : "This device is too small for the model that changes pictures:" : "First, a model that draws has to be on this device. One is enough:")</p>
+    <p>@(Library.From.Count > 0 ? "First, the model that changes pictures has to be on this device:" : "First, a model that draws has to be on this device. One is enough:")</p>
     <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters.Where(m => Library.From.Count == 0 || Changes(m)).ToList()) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-    @if (Library.From.Count > 0 || Ready.Exists(Changes) || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is { TooLarge: false }))
+    @if (Library.From.Count > 0 || Ready.Exists(Changes) || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is not null))
     {
         <SourcePicker Label="Make it from your pictures (optional)" Most="Creation.MostSources" OnChange="() => Library.Size = null" />
     }

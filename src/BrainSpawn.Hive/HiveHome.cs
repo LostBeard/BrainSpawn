@@ -628,6 +628,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         if (!state.Lends) return new(all.Chip, false, []);
         if (!state.LendsAssistants) all = all with { Assistants = null };
         all = all with { Models = [.. all.Models.Where(m => !m.Private || all.Assistants?.Exists(a => a.Model == m.Name) == true)] }; // what an assistant has learned is lent with that assistant only
+        all = all with { Doubtful = all.Doubtful?.FindAll(name => all.Models.Exists(m => m.Name == name)) }; // and named nowhere else
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
     }
 
@@ -669,6 +670,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         one.Files = wire is null ? null : new(session, wire);
         var binding = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, one.Files, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log));
         binding.Host!.Allows = Counter.Knows;
+        binding.Host.Served += served => { if (served.Refused) log($"hive: {name} asked for {served.Method} {served.Path}, which is not for other devices"); };
         one.Client = binding.Client!;
         Quietly(() => _near[one.Id] = one);
         log($"hive: {name} is here");
@@ -708,7 +710,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     public async Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop)
     {
-        var mine = without.Contains("") ? null : (await AllAsync()).Models.Find(m => m.Name == model);
+        var ours = await AllAsync();
+        var mine = without.Contains("") ? null : ours.Models.Find(m => m.Name == model);
         List<(string Id, ModelInfo Model)> there;
         while (true)
         {
@@ -721,6 +724,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             stop.ThrowIfCancellationRequested();
         }
         if (mine is not null) there.Insert(0, ("", mine));
+        // An estimate forbids nothing, but as long as another device surely has room, that one is asked.
+        if (there.FindAll(d => (d.Id.Length == 0 ? ours : State.Devices.Find(o => o.Id == d.Id)?.Offer)?.Doubtful?.Contains(model) != true) is { Count: > 0 } roomy) there = roomy;
         if (there.Count < 2) return there.Count == 0 ? null : there[0].Id;
         var work = await Task.WhenAll(there.Select(async d => (d.Id, Work: await WorkOfAsync(d.Id, stop))));
         var known = work.Where(d => d.Work is not null).Select(d => (d.Id, d.Work!)).ToList();

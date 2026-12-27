@@ -65,7 +65,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public IReadOnlyList<ModelInfo> Anywhere { get; private set; } = [];
 
     /// <summary>Whether it is on this device, and could answer.</summary>
-    bool IsOurs(string name) => Missing is null && StateOf(name) is { Complete: true, TooLarge: false };
+    bool IsOurs(string name) => Missing is null && StateOf(name) is { Complete: true };
 
     /// <summary>The other devices that have it.</summary>
     public IEnumerable<HiveDevice> With(ModelInfo model) => hive.State.Devices.Where(d => !d.Me && d.Offer?.Models.Exists(m => m.Name == model.NameThere) == true);
@@ -99,6 +99,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>In tokens, what a model reads at once where it runs, its answer included.</summary>
     public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
 
+    /// <summary>It is estimated to need more memory than there is for models. That is a warning and forbids nothing: the estimate can be wrong, and some drivers help out with ordinary memory.</summary>
     public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory, _most));
 
     static bool IsTooLarge(ModelInfo model, long memory, long most) => model.MemoryWith(ModelCatalogue.ShortestChat) is var needs && (memory > 0 ? needs > memory : most > 0 && needs > most && model.File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase));
@@ -253,7 +254,6 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             var shortage = await engine.ShortageAsync(model);
             if (shortage is null) return null;
-            if (shortage is Shortage.Memory) return $"{model.Title} is too large for the memory of {Device ?? "this device"}. Choose a smaller model.";
             return $"{model.Title} needs {model.Size}, and there is not that much left for BrainSpawn. A private window gets little room. Otherwise free some space on the disk, or choose a smaller model.";
         }
         catch (Chat.NoFilesException ex) { return ex.Message; }

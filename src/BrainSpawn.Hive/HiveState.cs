@@ -35,13 +35,14 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 /// <summary>What a device says of itself to the others.</summary>
 /// <param name="Chip">What its models run on.</param>
 /// <param name="Lends">The others may use its models. If not, it names none.</param>
-/// <param name="Models">Those for chats that are complete on it and that it can run.</param>
+/// <param name="Models">Those for chats that are complete on it.</param>
 /// <param name="Assistants">Those the others may talk with. Null: none.</param>
 /// <param name="Takes">The others may have it download models.</param>
 /// <param name="Memory">What a model may take there, in bytes. 0 when nobody knows.</param>
 /// <param name="Coming">The models it is downloading now, while the others may see to that. Null: none.</param>
 /// <param name="Makes">Its models that make pictures and sound, by name. Null: it makes nothing for others.</param>
-public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null);
+/// <param name="Doubtful">Those of <paramref name="Models"/>, by name, that may need more memory than it has. Null: none, or it does not know.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null, List<string>? Doubtful = null);
 
 /// <summary>Something that another device is to make.</summary>
 /// <param name="Job">Names the files that belong to this: number 0 is what is made, and the pictures or the recording it is made from count from 1.</param>

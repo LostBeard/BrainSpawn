@@ -598,11 +598,11 @@ public sealed class NativeBrain : IAsyncDisposable
         }
     }
 
-    /// <summary>The best of <see cref="ModelCatalogue.Painters"/> that are on the disk and fit the chip. Null: there is none.</summary>
+    /// <summary>The best of <see cref="ModelCatalogue.Painters"/> that are on the disk, those that surely fit the chip first. Null: there is none.</summary>
     /// <param name="sources">How many pictures it has to make one from.</param>
     public async Task<ModelInfo?> PainterAsync(int sources = 0, CancellationToken stop = default)
     {
-        foreach (var one in ModelCatalogue.Painters.Where(m => m.Needs <= MemoryFor(Chip) && ModelCatalogue.Painting(m.Name)!.MaxReferences >= sources))
+        foreach (var one in ModelCatalogue.Painters.Where(m => ModelCatalogue.Painting(m.Name)!.MaxReferences >= sources).OrderBy(m => m.Needs > MemoryFor(Chip)))
             if ((await Task.WhenAll(KeysOf(one).Select(key => _store.ExistsAsync(key, stop)))).All(there => there)) return one;
         return null;
     }
@@ -812,7 +812,7 @@ public sealed class NativeBrain : IAsyncDisposable
         mouth.MakeRoomForRecorded = () => residency.EnsureRoomForAsync("own voice");
         var hand = new AiImageEngine(_source, _http, accelerator);
         residency.Register("picture", () => hand.IsLoaded, () => hand.NeededBytes, async () => { await hand.EvictAsync(); return !hand.IsLoaded; });
-        hand.EvictOtherKind = () => residency.EnsureRoomForAsync("picture");
+        hand.EvictOtherKind = () => residency.EnsureRoomForAsync("picture", hand.MoreBytes); // a loaded one needs more for a larger picture
         var camera = new AiVideoEngine(_source, accelerator, new VideoFile());
         residency.Register("video", () => camera.IsLoaded, () => camera.NeededBytes, async () => { await camera.EvictAsync(); return true; });
         camera.EvictOtherKind = () => residency.EnsureRoomForAsync("video");

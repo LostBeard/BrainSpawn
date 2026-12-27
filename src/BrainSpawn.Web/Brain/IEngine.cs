@@ -50,7 +50,7 @@ public interface IEngine
     Task DeleteAsync(ModelInfo model);
 }
 
-public enum Shortage { Disk, Memory }
+public enum Shortage { Disk }
 
 /// <param name="Device">The chip, by name, when it is known.</param>
 /// <param name="Large">It can take a model of about 2 GB.</param>

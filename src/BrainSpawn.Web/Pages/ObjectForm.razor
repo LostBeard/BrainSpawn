@@ -5,7 +5,7 @@
 @if (Brain.Looked && Sculptor is null && Brain.StateOf(ModelCatalogue.ForObjects) is null) { <p class="note" id="create-not-here">3D objects need a graphics chip that can compute, and this device has none.</p> }
 else if (Brain.Looked && Sculptor is null)
 {
-    <p>@(Brain.StateOf(ModelCatalogue.ForObjects) is { TooLarge: true } ? "This device is too small for the model that makes 3D objects:" : "First, the model that makes 3D objects has to be on this device:")</p>
+    <p>First, the model that makes 3D objects has to be on this device:</p>
     <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForObjects" Here /></div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>

@@ -578,6 +578,33 @@ public class DesktopTests
         await rig.WindowGoneAsync();
     }
 
+    /// <summary>How much memory a model needs is an estimate. It warns, and whoever wants to can try the model.</summary>
+    [Fact]
+    public async Task A_model_that_may_not_fit_can_be_tried()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.RouteAsync("**/brain/models", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var state = System.Text.Json.Nodes.JsonNode.Parse(await answer.TextAsync())!;
+            state["memory"] = 1_000;
+            foreach (var model in state["models"]!.AsArray()) model!["tooLarge"] = true;
+            await route.FulfillAsync(new() { Response = answer, Body = state.ToJsonString() });
+        });
+        var asked = new TaskCompletionSource<string>();
+        await page.RouteAsync("**/brain/models/download?*", async route => { asked.TrySetResult(route.Request.Method + " " + route.Request.Url); await route.FulfillAsync(new() { Status = 200 }); });
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.ReloadAsync(); // it has asked already
+        var row = page.Locator("#models [data-model='tinystories:260k']");
+        await Assertions.Expect(row.Locator("[data-fit]")).ToHaveTextAsync("May not fit", new() { Timeout = 60_000 });
+        await Assertions.Expect(row).ToContainTextAsync("You can try it");
+        await ShotAsync(page, "desktop-models-may-not-fit");
+        await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+        Assert.Matches("^POST .*tinystories", await asked.Task.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
     /// <summary>A small update is put together without a number for a while, and "0%" looked as if nothing happened.</summary>
     [Fact]
     public async Task An_update_says_what_it_does_also_without_a_number()
@@ -636,7 +663,7 @@ public class DesktopTests
         var rows = page.Locator("#models [data-model]");
         await Assertions.Expect(rows.Locator("[data-fit]").First).ToBeVisibleAsync(new() { Timeout = 60_000 });
         await Assertions.Expect(page.Locator("#memory-unknown")).ToHaveCountAsync(0);
-        await Assertions.Expect(page.Locator("#models [data-model]:not(:has([data-fit])):not(:has-text('Too large for this device'))")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#models [data-model]:not(:has([data-fit]))")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#models [data-model='tinystories:260k'] [data-fit]")).ToHaveTextAsync("Fits");
         await ShotAsync(page, "desktop-models-fit");
 
@@ -658,7 +685,7 @@ public class DesktopTests
         await page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Fits", Exact = true }).ClickAsync();
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(found.Locator("[data-model]").First).ToBeVisibleAsync(new() { Timeout = 30_000 });
-        await Assertions.Expect(found.Locator("[data-model]:not(:has([data-fit])):not(:has-text('Too large for this device'))")).ToHaveCountAsync(0);
+        await Assertions.Expect(found.Locator("[data-model]:not(:has([data-fit]))")).ToHaveCountAsync(0);
         await found.EvaluateAsync("e => e.scrollIntoView()");
         await ShotAsync(page, "desktop-models-files-fit");
     }

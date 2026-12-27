@@ -47,7 +47,7 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
     public int Level => _microphone?.Level ?? 0;
 
     /// <summary>Whether this device can do it at all.</summary>
-    public bool Possible => brain.StateOf(Model) is { TooLarge: false } && brain.Missing is null && (_canRecord ??= Microphone.Exists(js));
+    public bool Possible => brain.StateOf(Model) is not null && brain.Missing is null && (_canRecord ??= Microphone.Exists(js));
 
     /// <summary>What the user speaks, as Whisper's short code. Unless it was chosen, the language of the browser.</summary>
     public string Language => Chosen ?? (Languages.Of(js.Get<string?>("navigator.language")) ?? "en");

@@ -287,7 +287,7 @@ public sealed partial class HiveTests
 
         await pc.Hive.TakeModelsAsync(true);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Takes: true, Memory: > 100_000_000 }, "the PC's readiness");
-        Assert.Contains("too large for the memory", await TellAsync(HivePaths.Take, Foreign(bytes: 900_000_000_000)));
+        Assert.Contains("not enough room on the disk", await TellAsync(HivePaths.Take, Foreign(bytes: 900_000_000_000)));
         foreach (var file in new[] { "../../elsewhere.gguf", "/elsewhere.gguf", "..\\elsewhere.gguf", "a.exe", "https://example.com/a.gguf" }) Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign(file)));
         Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign() with { Repo = "../x" }));
         Assert.Contains("not a model of Hugging Face", await TellAsync(HivePaths.Take, Foreign() with { Name = "small" }));

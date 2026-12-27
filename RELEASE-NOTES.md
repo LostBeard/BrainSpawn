@@ -1,13 +1,12 @@
-Better manners in groups, in the hive and on the graphics card.
+You decide which models to try, and groups are less work.
 
-- **Chats and drawings take turns** on the graphics card. Side by side they were slower than one after the other, and on a card of 12 GB a question beside a large picture got no word for more than a minute. A question that waits says for what.
-- **Groups go on** when one device is gone: *Go on without ...* lets the others answer. *Try again* no longer costs anyone their turn.
-- **"Fastest device" finds the fast one**: a PC with a large graphics card is asked before a small laptop, also when it has not answered yet, and one slow answer no longer rules a device out.
-- **Small models use their tools** more reliably: some calls came out as raw text before.
-- **Uninstalling leaves your chats and models.** The settings say in which folder, so that you can delete it.
-- **The first start** no longer names a smaller model for a moment than the one that suits your PC.
-- **Other programs** no longer see the models for videos and 3D objects as models for chats.
-- **Damaged model files** are refused with a reason.
+- **No model is forbidden any more.** How much memory a model needs is an estimate, and it took the buttons away from models that might have run. Now it says *May not fit* and what to expect, and you can download and use the model all the same: for chats, pictures, videos and 3D objects, here and on your other devices.
+- **"Fastest device"** asks a device with enough memory first.
+- **Go on without ...** has to be said once: whoever is missing is left out of a group until the device is back. Asked by name, that one is asked all the same.
+- **A picture in a chat is seen whole**: the chat stopped at its top when the picture took a moment to load.
+- **Larger pictures** no longer take more of the graphics card than they should while a chat model is loaded, and SD-Turbo is counted with what it really takes.
+- **Connections between devices** no longer break under load.
+- **Waiting says for what**: a picture for the answer in a chat, and an update for its download.
 
 What came with the versions before is on the [page of all releases](https://github.com/LostBeard/BrainSpawn/releases).
 
