@@ -36,7 +36,8 @@ public static class OllamaWords
             json.WriteNumber("num_predict", options.MaxOutputTokens);
             json.WriteNumber("temperature", options.Temperature);
             json.WriteNumber("top_p", options.TopP);
-            json.WriteNumber("repeat_penalty", options.RepetitionPenalty);
+            // A tool call ends with braces that it has already used. Made less likely, the last one was left out, and the call was shown as text (Qwen3 0.6B, 2 of 6 calls). What the user has chosen stays.
+            json.WriteNumber("repeat_penalty", tools is { Count: > 0 } && options.RepetitionPenalty == Usual ? 1 : options.RepetitionPenalty);
             if (options.Stops is { Length: > 0 } stops)
             {
                 json.WriteStartArray("stop");
@@ -48,6 +49,8 @@ public static class OllamaWords
         }
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
+
+    static readonly float Usual = (float)new ChatChoices().Repetition;
 
     /// <summary>Takes an answer apart, line by line.</summary>
     public sealed class Answer(Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall)

@@ -141,4 +141,17 @@ public sealed class ToolTests
         Assert.Equal(wish.Id, await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         ends.SetException(new IOException("The page is closed."));
     }
+
+    /// <summary>With it, a small model leaves out the last brace of a call.</summary>
+    [Theory]
+    [InlineData(null, true, 1)]
+    [InlineData(null, false, 1.05)]
+    [InlineData(1.2, true, 1.2)]
+    public void Repeating_is_only_avoided_where_no_tool_can_be_called(double? chosen, bool tools, double expected)
+    {
+        var choices = chosen is { } value ? new ChatChoices(Repetition: value) : new ChatChoices();
+        var asked = OllamaWords.Question("m", [new("user", "What is 2 + 2?")], choices.For(ModelCatalogue.Find("qwen3:0.6b-q8_0")!), false, tools ? ["{}"] : null);
+        using var read = System.Text.Json.JsonDocument.Parse(asked);
+        Assert.Equal(expected, read.RootElement.GetProperty("options").GetProperty("repeat_penalty").GetDouble(), 3);
+    }
 }
