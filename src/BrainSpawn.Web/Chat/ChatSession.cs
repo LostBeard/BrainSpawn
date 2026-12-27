@@ -279,6 +279,17 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>Tries again what has just failed. In a group that may be someone else's turn than the last answer's.</summary>
     public Task RetryAsync() => Speaker is { } next && next.Id != Messages[^1].Message.By ? Busy ? Task.CompletedTask : AnswerAsync() : AgainAsync();
 
+    /// <summary>In a group: the one whose answer has just failed is left out this time, and those after it get their turn. Its device may be gone for good.</summary>
+    public Task GoOnAsync()
+    {
+        if (Busy || Speaker is null) return Task.CompletedTask;
+        _chat.Turns.RemoveAt(0);
+        (Error, _noAnswer) = (null, null);
+        if (Speaker is not null) return AnswerAsync();
+        Changed?.Invoke();
+        return SaveAsync(_chat, false);
+    }
+
     /// <summary>Asks again for the last answer, or for the one that failed. The first answer stays beside the new one.</summary>
     public Task AgainAsync()
     {
@@ -288,7 +299,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (Speaker is null) Plan(GroupTalk.Asked(Messages[^1].Message.Text, Members));
             return AnswerAsync();
         }
+        var waiting = Speaker?.Id == answer.Message.By ? _chat.Turns.Skip(1).ToList() : []; // it broke off, and the others have not had their turn yet
         Plan(Members.Where(m => m.Id == answer.Message.By) is var same && same.Any() ? same : GroupTalk.Round(Members, answer.Message.By).Take(1));
+        _chat.Turns.AddRange(waiting);
         _chat.Tree.EndAt(_chat.Tree.Before(answer.Index));
         return AnswerAsync(answer.Index);
     }

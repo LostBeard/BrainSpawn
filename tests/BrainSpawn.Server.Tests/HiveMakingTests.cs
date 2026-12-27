@@ -22,11 +22,14 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         public string? Broken;
         /// <summary>A model for chats, and what it says when it is asked something: a line in Ollama's words.</summary>
         public (ModelInfo Model, Func<string, string> Says)? Chats;
+        /// <summary>An answer breaks off after its first words.</summary>
+        public volatile bool BreaksOff;
         public Task<DeviceOffer> OfferAsync() => Broken is { } why ? throw new IOException(why) : Task.FromResult(new DeviceOffer("A test", true, Chats is { } chats ? [chats.Model] : [], Makes: Makes));
         public Task ServeAsync(string from, string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop)
         {
             if (body is null) { onFrame(new() { T = "json", Status = 200, Data = """{"models":[]}""" }); return Task.CompletedTask; } // what is loaded
             onFrame(new() { T = "event", Data = Chats!.Value.Says(body) });
+            if (BreaksOff) throw new IOException("The chip is gone.");
             onFrame(new() { T = "event", Data = """{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}""" });
             return Task.CompletedTask;
         }
@@ -572,6 +575,60 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator(".step").Last).ToContainTextAsync("There is no model that draws, neither here nor on a connected device.", new() { Timeout = 30_000 });
         Assert.Equal(2, (await workshop.LookAsync()).Made.Count);
         Assert.Equal(40, await page.EvaluateAsync<double>("document.getElementById('transcript').scrollTop"), 1.0);
+    }
+
+    /// <summary>In a group each has its model on another device. When one of them goes, those after it get their turn all the same.</summary>
+    [WindowFact]
+    public async Task The_others_of_a_group_go_on_when_a_device_goes()
+    {
+        static TestLender Talks(string words) => new((_, _, _, _, _) => throw new NotSupportedException()) { Makes = null, Chats = (ModelCatalogue.Find("qwen3:0.6b-q8_0")!, _ => $$"""{"message":{"role":"assistant","content":"{{words}}"},"done":false}""") };
+        var (first, second) = (Talks("The PC says hello."), Talks("The studio says hello."));
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = new Device("The PC", hub, lender: first);
+        await using var studio = new Device("The studio", hub, lender: second);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(studio, laptop);
+        await LetInAsync(studio, pc);
+        await laptop.UntilAsync(_ => laptop.Sees(studio)?.Offer?.Models.Count == 1 && laptop.Sees(pc) is { Here: true, Offer.Models.Count: 1 }, "what the two others have");
+        foreach (var (name, on) in new[] { ("Ann", pc), ("Ben", studio), ("Cleo", studio) })
+            await laptop.People.Assistants.SaveAsync(new Assistant(new string(char.ToLowerInvariant(name[0]), 32), name, "", new(), ModelInfo.NameAt("qwen3:0.6b-q8_0", laptop.Sees(on)!.Id)));
+        await using var workshop = WorkshopOf(laptop);
+        await using var server = await AppServer.StartAsync(WindowFactAttribute.Web, laptop.Data, new ServerRig.Desktop(), brain: laptop.Models.Brain, hive: laptop.Hive, assistants: laptop.People, workshop: workshop);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        var page = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = 1280, Height = 860 } })).NewPageAsync();
+        await page.GotoAsync(server.WindowAddress);
+        await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/assistants'");
+        await page.Locator("#group-chat").ClickAsync();
+        foreach (var name in new[] { "Ann", "Ben", "Cleo" }) await page.Locator("#group-members .tick", new() { HasText = name }).Locator("input").CheckAsync();
+        await page.Locator("#group-done").ClickAsync();
+        var (names, error) = (page.Locator(".message.assistant .speaker"), page.Locator("#chat-error"));
+        async Task AskAsync(string words)
+        {
+            await page.Locator("#composer").FillAsync(words);
+            await page.Locator("#composer").PressAsync("Enter");
+        }
+
+        // It breaks off in the middle. Tried again, it answers, and nobody has lost their turn by that.
+        first.BreaksOff = true;
+        await AskAsync("Say hello, all of you.");
+        await Assertions.Expect(error).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        first.BreaksOff = false;
+        await error.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
+        await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo"], new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("#talk-on")).ToBeVisibleAsync();
+
+        // It is gone for good: the others go on without it.
+        await pc.StopAsync();
+        await laptop.UntilAsync(_ => laptop.Sees(pc) is { Here: false }, "that the PC is away");
+        await AskAsync("And now say goodbye.");
+        await Assertions.Expect(page.Locator("#go-on")).ToHaveTextAsync("Go on without Ann", new() { Timeout = 30_000 });
+        if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "group-goes-on-without.png") });
+        await page.Locator("#go-on").ClickAsync();
+        await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo", "Ben", "Cleo"], new() { Timeout = 30_000 });
+        await Assertions.Expect(error).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them talk on");
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>

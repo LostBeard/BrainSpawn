@@ -143,11 +143,11 @@
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div>@if (_lost) { <button type="button" class="button primary" id="restart-app" disabled="@_restarting" @onclick="RestartAsync">@(_restarting ? "Restarting" : "Restart BrainSpawn")</button> } else { <button type="button" class="button" @onclick="RetryAsync">Try again</button> }</div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div>@if (_lost) { <button type="button" class="button primary" id="restart-app" disabled="@_restarting" @onclick="RestartAsync">@(_restarting ? "Restarting" : "Restart BrainSpawn")</button> } else { @GoOn <button type="button" class="button" @onclick="RetryAsync">Try again</button> }</div>
         }
         else if (Chat.Unanswered is { } reason)
         {
-            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div><button type="button" class="button" @onclick="RetryAsync">Try again</button></div>
+            <div class="card row" id="unanswered"><div><strong>No answer</strong><p class="note">@reason</p></div>@GoOn<button type="button" class="button" @onclick="RetryAsync">Try again</button></div>
         }
         else if (!Chat.Busy && Chat.Group is not null && Chat.Messages.Count > 0)
         {
@@ -293,6 +293,9 @@
 
     Task AgainAsync() => WhenAgreedAsync(Chat.AgainAsync);
     Task RetryAsync() => WhenAgreedAsync(Chat.RetryAsync);
+
+    /// <summary>In a group the others need not wait for a device that is gone.</summary>
+    RenderFragment? GoOn => Chat.Group is null || Chat.Speaker is not { } missing ? null : @<button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.GoOnAsync)">Go on without @missing.Name</button>;
 
     string? _looked; // the error after which the desktop app was asked for its chip
     bool _lost, _restarting;
