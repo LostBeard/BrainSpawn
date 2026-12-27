@@ -76,7 +76,7 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
     {
         _playwright ??= await Playwright.CreateAsync();
         if (_browser is not null) await _browser.DisposeAsync();
-        _browser = await RetryAsync(() => _playwright.Chromium.ConnectOverCDPAsync($"http://127.0.0.1:{_debugPort}"), "WebView2 did not open: " + Log);
+        _browser = await RetryAsync(() => _playwright.Chromium.ConnectOverCDPAsync($"http://127.0.0.1:{_debugPort}"), () => $"WebView2 did not open. The app {(_started.Exists(p => !p.HasExited) ? "runs" : "has ended")}, its log: {Log}");
         var page = await RetryAsync(() => Task.FromResult(_browser.Contexts.SelectMany(c => c.Pages).First(p => p.Url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal))), "The window shows no page: " + Log);
         await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
         return page;
@@ -90,14 +90,17 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         throw new InvalidOperationException("WebView2 still answers.");
     }, "The window did not close.");
 
-    public static async Task<T> RetryAsync<T>(Func<Task<T>> work, string otherwise, int seconds = 30)
+    public static Task<T> RetryAsync<T>(Func<Task<T>> work, string otherwise, int seconds = 30) => RetryAsync(work, () => otherwise, seconds);
+
+    /// <param name="otherwise">Asked for only at the end, so that it can tell what the app has written by then.</param>
+    public static async Task<T> RetryAsync<T>(Func<Task<T>> work, Func<string> otherwise, int seconds = 30)
     {
         var watch = Stopwatch.StartNew();
         while (true)
         {
             try { return await work(); }
             catch (Exception ex) when (watch.Elapsed.TotalSeconds < seconds && ex is not OutOfMemoryException) { await Task.Delay(250); }
-            catch (Exception ex) { throw new InvalidOperationException(otherwise, ex); }
+            catch (Exception ex) { throw new InvalidOperationException(otherwise(), ex); }
         }
     }
 
