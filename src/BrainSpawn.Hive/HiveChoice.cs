@@ -20,6 +20,9 @@ public static class HiveChoice
         var peers = devices.Select(d => new HivePeerState(d.Id, "", long.MaxValue / 2, d.Work.Loaded.Contains(model) ? [new(model, bytes)] : [], [model], d.Work.Waiting,
             d.Work.Speeds.TryGetValue(model, out var speed) && speed > 0 ? new Dictionary<string, double> { [model] = Answer / speed } : null, d.Work.Power));
         var plan = HivePlanner.Plan(new([.. peers], [new(skill, 0.001, Answer * bytes / BytesPerSecond)]), new() { MaxReplicas = 1 });
-        return plan.Placement[model][0];
+        var chosen = plan.Placement[model][0];
+        // The guess for a computer that has not answered with this model yet is that of a small one. While others are measured and quick, a large one would never get a question, and so never be measured.
+        return devices.First(d => d.Id == chosen).Work.Waiting == 0 ? chosen
+            : devices.Where(d => d.Work is { Waiting: 0, Power: >= 1 } && !d.Work.Speeds.ContainsKey(model)).Select(d => d.Id).Min(StringComparer.Ordinal) ?? chosen;
     }
 }

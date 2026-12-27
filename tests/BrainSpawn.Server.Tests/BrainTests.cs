@@ -114,7 +114,7 @@ public sealed class BrainTests(ITestOutputHelper output)
             rig.Brain.ChosenChip = chip;
             lock (rig.Log) rig.Log.Clear();
             using (var response = await window.SendAsync(Ask(window, Toy, tokens: 20))) Assert.Contains("\"eval_count\":20", await response.Content.ReadAsStringAsync());
-            lock (rig.Log) Assert.Contains(rig.Log, line => line.StartsWith($"the engine runs on {chip}, ", StringComparison.Ordinal));
+            lock (rig.Log) Assert.Contains(rig.Log, line => line.StartsWith($"the engine runs on {chip}, ", StringComparison.Ordinal) && !line.Contains("with 0.0 GB")); // and none may be filled to the brim
             Assert.Equal(chip, (await window.GetFromJsonAsync("/brain/models", BrainJson.Default.BrainState))!.Device);
         }
 

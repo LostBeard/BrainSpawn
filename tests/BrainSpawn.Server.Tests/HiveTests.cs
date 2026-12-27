@@ -327,6 +327,12 @@ public sealed partial class HiveTests
         Assert.Equal("a", Choose(Work(speed: 100), Work(speed: 5, loaded: true))); // loading it is worth it
         Assert.Equal("b", Choose(Work(speed: 20, waiting: 2), Work(speed: 10)));
         Assert.Equal("a", Choose(Work(speed: 50, waiting: 2), Work(speed: 10)));
+        // A computer whose speed nobody knows yet: it gets a question as soon as the quick one is busy, and from then on it is known.
+        Assert.Equal("a", Choose(Work(speed: 150), Work()));
+        Assert.Equal("b", Choose(Work(speed: 150, waiting: 1), Work()));
+        Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(power: 0.2))); // not a phone
+        Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(waiting: 1)));
+        Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(speed: 15)));
     }
 
     [Fact]
