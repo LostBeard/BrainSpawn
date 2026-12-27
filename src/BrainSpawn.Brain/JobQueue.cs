@@ -6,7 +6,8 @@ namespace BrainSpawn.Brain;
 /// <param name="Waiting">Another one comes first.</param>
 /// <param name="Error">Why it has ended.</param>
 /// <param name="Doing">What it does now, for work of several kinds.</param>
-public sealed record JobState(long Done, long Total, double? SecondsLeft = null, bool Waiting = false, string? Error = null, string? Doing = null);
+/// <param name="Ending">It was stopped, and ends once the step it is at is over.</param>
+public sealed record JobState(long Done, long Total, double? SecondsLeft = null, bool Waiting = false, string? Error = null, string? Doing = null, bool Ending = false);
 
 /// <summary>Says how much is done, and of how much.</summary>
 public delegate void JobReport(long done, long total, string? doing = null);
@@ -85,7 +86,7 @@ public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Fu
         job.Speed.Enqueue((now, done));
         while (job.Speed.Count > 2 && now - job.Speed.Peek().At > patience * 1000) job.Speed.Dequeue();
         var (then, before) = job.Speed.Peek();
-        job.State = job.State with { Doing = doing, Done = done, Total = total, SecondsLeft = now - then > 2000 && done > before ? (total - done) * (now - then) / 1000.0 / (done - before) : null };
+        job.State = job.State with { Ending = job.Stop.IsCancellationRequested, Doing = doing, Done = done, Total = total, SecondsLeft = now - then > 2000 && done > before ? (total - done) * (now - then) / 1000.0 / (done - before) : null };
     }
 
     void Forget(Job job) { lock (_lock) _jobs.Remove(job); }
@@ -96,6 +97,7 @@ public sealed class JobQueue<T>(Func<T, string> nameOf, Func<T, long> sizeOf, Fu
         Job? job;
         lock (_lock) job = Find(name);
         if (job is null) return;
+        job.State = job.State with { Ending = true };
         job.Stop.Cancel();
         await job.Work;
         Forget(job);

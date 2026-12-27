@@ -142,6 +142,17 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
         if (Busy) _ = FollowAsync();
     }
 
+    /// <summary>What the chip of this device is busy with, so that a question has to wait, in words. Null: nothing that is known here. <see cref="LookAsync"/> finds out, and it is kept up to date from then on.</summary>
+    public string? InTheWay
+    {
+        get
+        {
+            if (Making.Find(m => m is { What.On: null, State: { Waiting: false, Error: null } }) is not { } now) return null;
+            var what = now.What.Kind switch { Creation.Picture => "picture", Creation.Video => "video", Creation.Object => "3D object", _ => "recording" };
+            return now.State.Ending ? $"Waiting for the {what} to stop" : $"Waiting for the {what} that is being made";
+        }
+    }
+
     bool Busy => Making.Exists(m => m.State.Error is null);
 
     /// <summary>It is made without this page's doing, so it asks until everything is done.</summary>

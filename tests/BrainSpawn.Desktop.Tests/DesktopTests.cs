@@ -578,6 +578,33 @@ public class DesktopTests
         await rig.WindowGoneAsync();
     }
 
+    /// <summary>A drawing that was stopped still has the chip until its step is over. Only the engine and what it draws are made up here.</summary>
+    [Fact]
+    public async Task A_question_says_that_it_waits_for_a_drawing_to_stop()
+    {
+        await using var rig = new DesktopRig();
+        rig.Start();
+        var page = await rig.WindowAsync();
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k");
+        var (free, state) = (new TaskCompletionSource(), """{"done":1,"total":4,"ending":true}""");
+        await page.RouteAsync("**/brain/ai/api/chat", async route =>
+        {
+            await free.Task;
+            await route.FulfillAsync(new() { ContentType = "application/x-ndjson", Body = """{"message":{"role":"assistant","content":"There was a fox."},"done":false}""" + "\n" + """{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}""" + "\n" });
+        });
+        await page.RouteAsync("**/brain/made", route => route.FulfillAsync(new() { ContentType = "application/json", Body = free.Task.IsCompleted ? """{"making":[],"made":[]}"""
+            : $$"""{"making":[{"what":{"id":"0123456789abcdef0123456789abcdef","kind":"picture","prompt":"A fox","model":"flux2-klein","at":"2026-12-27T12:00:00Z"},"state":{{state}}}],"made":[]}""" }));
+        await page.Locator("#composer").FillAsync("Once upon a time");
+        await page.Locator("#composer").PressAsync("Enter");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Waiting for the picture to stop", new() { Timeout = 20_000 });
+        await ShotAsync(page, "desktop-waits-for-drawing");
+        state = """{"done":1,"total":4}""";
+        await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Waiting for the picture that is being made", new() { Timeout = 10_000 });
+        free.SetResult();
+        await Assertions.Expect(page.Locator(".message.assistant .prose")).ToContainTextAsync("There was a fox.", new() { Timeout = 20_000 });
+    }
+
     [Fact]
     public async Task Models_say_whether_they_fit_into_the_memory_of_this_device()
     {

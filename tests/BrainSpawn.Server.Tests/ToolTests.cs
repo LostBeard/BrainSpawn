@@ -142,6 +142,30 @@ public sealed class ToolTests
         ends.SetException(new IOException("The page is closed."));
     }
 
+    /// <summary>Until then the chip is busy, and whoever waits for it can be told why.</summary>
+    [Fact]
+    public async Task What_was_stopped_is_known_until_it_has_ended()
+    {
+        var (began, step) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var queue = new JobQueue<string>(w => w, _ => 4, async (_, report, stop) =>
+        {
+            report(1, 4);
+            began.SetResult();
+            await step.Task; // it does not look before that
+            report(2, 4);
+            stop.ThrowIfCancellationRequested();
+        }, _ => { });
+        queue.Start("a fox");
+        await began.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(queue.Of("a fox")!.Ending);
+        var ends = queue.StopAsync("a fox");
+        Assert.True(queue.Of("a fox") is { Ending: true, Waiting: false, Error: null });
+        Assert.False(ends.IsCompleted);
+        step.SetResult();
+        await ends.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Null(queue.Of("a fox"));
+    }
+
     /// <summary>With it, a small model leaves out the last brace of a call.</summary>
     [Theory]
     [InlineData(null, true, 1)]

@@ -23,7 +23,7 @@ public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching, Library library)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -643,9 +643,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>Until the first text arrives, says what the engine is busy with: the first question to a model downloads and loads it.</summary>
     async Task WatchAsync(ModelInfo model, CancellationTokenSource stop, Func<bool> started, Func<string> doing, CancellationToken over)
     {
+        var here = model.On is null && !model.IsAnywhere;
+        if (here) _ = library.LookAsync();
         while (!over.IsCancellationRequested && !started())
         {
             var progress = await brain.ProgressAsync(model);
+            if (progress is null && here && doing() == "Reading" && library.InTheWay is { } other) progress = (other, -1); // a drawing that was stopped ends only after its step
+
             if (over.IsCancellationRequested || _stop != stop || started()) return;
             Activity = progress ?? (doing(), -1);
             Changed?.Invoke();
