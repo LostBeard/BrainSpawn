@@ -30,6 +30,7 @@ public class LookTests(Site site) : IClassFixture<Site>
             if (phone) await Assertions.Expect(app.Page.Locator(".sidebar")).ToBeHiddenAsync();
             var overflow = await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))");
             if (overflow > 0) wrong.Add($"{route}: {overflow}px too wide");
+            wrong.AddRange((await app.Page.EvaluateAsync<string[]>("[...document.querySelectorAll('.card > .note + .actions')].filter(a => a.getBoundingClientRect().top - a.previousElementSibling.getBoundingClientRect().bottom < 8).map(a => a.innerText.trim())")).Select(b => $"{route}: the button '{b}' touches the text above it"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Contrast.Script)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
             await app.ShotAsync($"{label}-{(route == "" ? "home" : route)}");
         }
