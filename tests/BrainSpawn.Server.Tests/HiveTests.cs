@@ -333,6 +333,10 @@ public sealed partial class HiveTests
         Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(power: 0.2))); // not a phone
         Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(waiting: 1)));
         Assert.Equal("a", Choose(Work(speed: 150, waiting: 1), Work(speed: 15)));
+        static string Of(params DeviceWork[] all) => HiveChoice.Of("m", 1_800_000_000, [.. all.Select((w, i) => ($"{i}", w))]);
+        Assert.Equal("1", Of(Work(speed: 213, waiting: 1), Work(speed: 140), Work())); // the second one is nearly as quick and free: no reason to try the third
+        Assert.Equal("2", Of(Work(speed: 213, waiting: 1), Work(speed: 15), Work())); // but a slow one does not keep it from being tried
+        Assert.Equal("2", Of(Work(speed: 213, waiting: 1), Work(speed: 140, waiting: 1), Work()));
     }
 
     [Fact]
@@ -674,6 +678,9 @@ public sealed partial class HiveTests
 
         var chosen = claims.Single(c => c.Me).Id;
         await laptop.Hive.SettleAsync(chosen);
+        // It is saved by now: whoever closes the app right after it is not asked again.
+        var saved = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(laptop.Data.Path, "hive.json")), HiveJson.Default.HiveRecord)!;
+        Assert.False((await SpawnDev.Swarm.Registry.RegistryVerifier.RestoreAsync(new DotNetCrypto(), saved.HiveId, saved.Trust!)).IsConflicted, "The choice is not saved.");
         Assert.Equal("This device has the first place in the hive now.", laptop.Hive.State.Said);
         if (away) await laptop.StopAsync();
         await mini.Hive.SettleAsync(chosen);

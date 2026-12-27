@@ -783,8 +783,9 @@ public sealed class NativeBrain : IAsyncDisposable
         var progress = new AiProgressTracker(_source);
         provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
         // Only CUDA says how much is free, and in Windows that is not enough: with a chat model and one that draws on a card of 12 GB, beside a browser, Windows moved memory out of the card. A step of a drawing
-        // took minutes then, and nothing could be stopped. With both, the smaller one counts.
-        var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = MemoryFor(chip) };
+        // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
+        // is loaded only if a tenth of the card stays free beside it. A model that is alone may have that, too.
+        var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = MemoryFor(chip), ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 10 };
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
@@ -813,7 +814,7 @@ public sealed class NativeBrain : IAsyncDisposable
         foreach (var (model, _, folder) in _learned.Values)
             try { await registry.SetAdapterAsync(model.Name, folder); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { _log($"what {model.Title} has learned could not be read: {ex.Message}"); }
-        _log($"the engine runs on {Describe(chip)}, with {Gigabytes(residency.BudgetBytes ?? 0)} for models, started in {clock.ElapsedMilliseconds} ms");
+        _log($"the engine runs on {Describe(chip)}, with {Gigabytes(residency.BudgetBytes ?? 0)} for models and {Gigabytes(residency.ReserveBytes)} of it free beside a second one, started in {clock.ElapsedMilliseconds} ms");
         return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher,
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },

@@ -125,4 +125,20 @@ public sealed class ToolTests
         Assert.Equal(("assistant", "Let me see.\n<tool_call>\n{\"name\": \"calculate\", \"arguments\": {\"expression\": \"1+1\"}}\n</tool_call>"), (told[0].Role, told[0].Content));
         Assert.Equal(("user", "<tool_response>\n2\n</tool_response>"), (told[1].Role, told[1].Content));
     }
+
+    /// <summary>A step of a large drawing takes long, and only after it the drawing looks whether it was stopped.</summary>
+    [Fact]
+    public async Task Whoever_stops_an_answer_does_not_wait_for_the_drawing()
+    {
+        var (stopped, ends) = (new TaskCompletionSource<string>(), new TaskCompletionSource());
+        var wish = Creation.Draw("A red fox", "flux2-klein", 512, 512);
+        using var stop = new CancellationTokenSource();
+        var waits = IPictures.WaitAsync(wish.Id, () => Task.FromResult(new WorkshopState([new(wish, new JobState(1, 4))], [])), id => { stopped.TrySetResult(id); return ends.Task; }, stop.Token);
+        await Task.Delay(400);
+        Assert.False(waits.IsCompleted || stopped.Task.IsCompleted);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waits.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(wish.Id, await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        ends.SetException(new IOException("The page is closed."));
+    }
 }

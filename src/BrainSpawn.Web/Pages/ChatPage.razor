@@ -455,7 +455,6 @@
     {
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
         _busy = Chat.Busy;
-        if (_chat != Chat.Id) _rolled = 0;
         if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _unmarked, _settings) = (Chat.Id, null, null, null, null, _settings && Chat.Members.Count == 0); // another chat
         LookForMarks();
         _ = LookAtChipAsync();
@@ -463,17 +462,25 @@
         _drawing = true;
         await Task.Delay(65);
         _drawing = false;
-        if (_document is null) return;
-        using var box = _document.GetElementById("transcript");
-        // A reader who has scrolled up is not pulled back down. How much is below says nothing about that: a picture or the next one's answer comes in one piece.
-        var follow = box is null || box.ScrollTop > _rolled - 8 || box.ScrollHeight - box.ScrollTop - box.ClientHeight < 80;
-        StateHasChanged();
-        if (!follow || box is null) return;
+        if (_document is not null) StateHasChanged();
+    }
+
+    string? _rolledIn;
+    double _rolled; // how far down the page itself has scrolled
+
+    /// <summary>
+    /// The chat follows what is written. A reader who has scrolled up is not pulled back down. How much is below says nothing about that: a picture or the next one's answer comes in one piece. This is looked at
+    /// each time something was drawn, as the page can get shorter, too, for example while a finished answer takes the place of the running one.
+    /// </summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        using var box = _document?.GetElementById("transcript");
+        if (box is null) return;
+        if (_rolledIn != Chat.Id) (_rolledIn, _rolled) = (Chat.Id, 0);
+        if (box.ScrollTop <= _rolled - 8 && box.ScrollHeight - box.ScrollTop - box.ClientHeight >= 80) return;
         box.ScrollTop = box.ScrollHeight;
         _rolled = box.ScrollTop;
     }
-
-    double _rolled; // how far down the page itself has scrolled
 
     public void Dispose()
     {

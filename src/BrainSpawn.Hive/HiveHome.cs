@@ -462,6 +462,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             var name = Claims(member.Registry)!.Find(c => c.Id == id)!.Name ?? "The other device";
             try { await member.ResolveConflictAsync(chosen); }
             catch (InvalidOperationException ex) { throw new IOException($"This cannot be settled here. Leave the hive with this device, and invite it again. ({ex.Message})", ex); }
+            await KeepAsync(r => r with { Trust = member.ExportTrustState() }); // the library saves it a moment later, and not at all if the app is closed before: the user would be asked again
             // The list falls back to the one before the two parted when it is the other one that counts. What was changed here since then is made again on top of that one's.
             if (member.Registry?.Seq is { } common) await KeepAsync(r => (r.Changes ?? []).Exists(c => c.List > common) ? r with { Lost = [.. r.Lost ?? [], .. r.Changes!.Where(c => c.List > common)], Changes = r.Changes!.Where(c => c.List <= common).ToList() } : r);
             log($"hive: the user has chosen {name} for the first place");

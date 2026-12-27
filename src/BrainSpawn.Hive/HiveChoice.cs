@@ -22,7 +22,9 @@ public static class HiveChoice
         var plan = HivePlanner.Plan(new([.. peers], [new(skill, 0.001, Answer * bytes / BytesPerSecond)]), new() { MaxReplicas = 1 });
         var chosen = plan.Placement[model][0];
         // The guess for a computer that has not answered with this model yet is that of a small one. While others are measured and quick, a large one would never get a question, and so never be measured.
-        return devices.First(d => d.Id == chosen).Work.Waiting == 0 ? chosen
+        // It is a try, and may take long: not while another one that is known to be about as quick has nothing to do.
+        var (first, known) = (devices.First(d => d.Id == chosen).Work, devices.Where(d => d.Work.Waiting == 0).Select(d => d.Work.Speeds.GetValueOrDefault(model)).DefaultIfEmpty().Max());
+        return first.Waiting == 0 || known > 0 && known >= first.Speeds.GetValueOrDefault(model) / 2 ? chosen
             : devices.Where(d => d.Work is { Waiting: 0, Power: >= 1 } && !d.Work.Speeds.ContainsKey(model)).Select(d => d.Id).Min(StringComparer.Ordinal) ?? chosen;
     }
 }
