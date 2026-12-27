@@ -722,7 +722,11 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         if (there.Count < 2) return there.Count == 0 ? null : there[0].Id;
         var work = await Task.WhenAll(there.Select(async d => (d.Id, Work: await WorkOfAsync(d.Id, stop))));
         var known = work.Where(d => d.Work is not null).Select(d => (d.Id, d.Work!)).ToList();
-        return known.Count == 0 ? there[0].Id : HiveChoice.Of(model, there[0].Model.Bytes, known);
+        var chosen = known.Count == 0 ? there[0].Id : HiveChoice.Of(model, there[0].Model.Bytes, known);
+        log($"hive: {model} is answered by {Named(chosen)}: {string.Join(", ", work.Select(d => $"{Named(d.Id)} {(d.Work is not { } now ? "did not say in time how busy it is" : $"{(now.Speeds.TryGetValue(model, out var speed) ? $"{speed:0} tokens/s" : "not measured")}, {now.Waiting} waiting")}"))}");
+        return chosen;
+
+        string Named(string id) => id.Length == 0 ? "this device" : State.Devices.Find(d => d.Id == id)?.Name ?? "one that is gone";
     }
 
     async Task<DeviceWork?> WorkOfAsync(string device, CancellationToken stop)

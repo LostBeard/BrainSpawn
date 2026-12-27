@@ -6,18 +6,23 @@ namespace BrainSpawn.Brain;
 /// <param name="Power">A rough guess, beside a computer with a graphics card (1). It counts for a model until one of its answers was measured.</param>
 /// <param name="Waiting">Questions that are being answered, or wait for that.</param>
 /// <param name="Loaded">The models in memory.</param>
-/// <param name="Speeds">Of the last answer with each model, in tokens per second.</param>
+/// <param name="Speeds">Of the quickest of the last answers with each model, in tokens per second (<see cref="Recent"/>).</param>
 public sealed record DeviceWork(double Power, int Waiting, List<string> Loaded, Dictionary<string, double> Speeds)
 {
     /// <summary>In tokens. A shorter answer says little about the speed.</summary>
     public const int Enough = 8;
+
+    /// <summary>
+    /// How many of the last answers count. A device that did something else beside one of them was slow for that one only: with nothing but the last answer it stayed slow, as nobody asked it any more.
+    /// </summary>
+    public const int Recent = 5;
 }
 
 /// <summary>Counts what an engine does that does not count by itself: the one of a page.</summary>
 public sealed class WorkLog
 {
     readonly Lock _lock = new();
-    readonly Dictionary<string, double> _speeds = [];
+    readonly Dictionary<string, List<double>> _speeds = []; // the newest last
     int _waiting;
     string? _last;
 
@@ -36,13 +41,14 @@ public sealed class WorkLog
 
     public void Measured(string model, AiChatUsage usage)
     {
-        if (usage is { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed }) lock (_lock) _speeds[model] = speed;
+        if (usage is not { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed }) return;
+        lock (_lock) _speeds[model] = [.. (_speeds.GetValueOrDefault(model) ?? []).TakeLast(DeviceWork.Recent - 1), speed];
     }
 
     /// <summary>The model that was used last is the one that is still in memory.</summary>
     public DeviceWork Now(double power)
     {
-        lock (_lock) return new(power, _waiting, _last is null ? [] : [_last], new(_speeds));
+        lock (_lock) return new(power, _waiting, _last is null ? [] : [_last], _speeds.ToDictionary(s => s.Key, s => s.Value.Max()));
     }
 }
 

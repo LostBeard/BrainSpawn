@@ -312,6 +312,22 @@ public sealed partial class HiveTests
     static DeviceWork Work(double power = 1, int waiting = 0, bool loaded = false, double? speed = null) => new(power, waiting, loaded ? ["m"] : [], speed is { } s ? new() { ["m"] = s } : []);
 
     [Fact]
+    public void One_slow_answer_does_not_make_a_device_slow()
+    {
+        var log = new WorkLog();
+        double? Speed() => log.Now(1).Speeds.TryGetValue("m", out var speed) ? speed : null;
+        void Answer(double speed, int tokens = 100) => log.Measured("m", new AiChatUsage(10, tokens, new AiChatTimings(0, 100, (tokens - 1) * 1000 / speed, 100 + (tokens - 1) * 1000 / speed)));
+        Assert.Null(Speed());
+        Answer(200);
+        Answer(50); // it was busy with something else
+        Assert.Equal(200, Speed()!.Value, 1);
+        Answer(900, tokens: 3); // too short to say anything
+        Assert.Equal(200, Speed()!.Value, 1);
+        for (var i = 0; i < DeviceWork.Recent; i++) Answer(50); // by now it is slow
+        Assert.Equal(50, Speed()!.Value, 1);
+    }
+
+    [Fact]
     public void The_device_with_the_soonest_answer_is_chosen()
     {
         static string Choose(DeviceWork a, DeviceWork b, long bytes = 1_800_000_000)

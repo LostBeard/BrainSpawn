@@ -703,7 +703,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var now = await ActivityAsync();
         var power = Chip.AcceleratorType == AcceleratorType.Velocity ? 0.1 : Chip.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? 0.4 : 1;
         return new(power, now.Requests.Count(r => r.State == "running") + (_learning is null ? 0 : 1000), [.. now.Loaded.Select(m => m.Name)],
-            now.Requests.Where(r => r is { Model: not null, WriteSpeed: > 0, Written: >= DeviceWork.Enough }).GroupBy(r => r.Model!).ToDictionary(g => g.Key, g => g.First().WriteSpeed!.Value)); // the newest come first
+            now.Requests.Where(r => r is { Model: not null, WriteSpeed: > 0, Written: >= DeviceWork.Enough }).GroupBy(r => r.Model!).ToDictionary(g => g.Key, g => g.Take(DeviceWork.Recent).Max(r => r.WriteSpeed!.Value))); // the newest come first
     }
 
     /// <summary>Takes the models out of memory, for a game for example. False while one of them is answering.</summary>
