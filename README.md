@@ -5,6 +5,11 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 > **Status: early preview.** Chats, assistants, the hive of your own devices, pictures, short videos, 3D objects and speech work, in the browser and on the Windows desktop, with small and middle-sized models.
 > Models can learn in the desktop app. The plan is in [Plans/PLAN-BrainSpawn.md](Plans/PLAN-BrainSpawn.md).
 
+![A chat of five assistants, with a picture of a fox before a lighthouse at sunset](docs/media/hive-five-computers-picture.jpg)
+
+*Five computers in one chat: two Windows PCs and three Macs. Each of the five assistants has its model on another one of them. The picture was drawn on the PC with the largest graphics card
+(GeForce RTX 2060), 23 seconds after it was asked for.*
+
 ## Get it
 
 - **In a browser:** [brain.spawndev.com](https://brain.spawndev.com). Nothing to install.
@@ -35,6 +40,16 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
 - A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
+
+| ![A bookshop in a rainy street](docs/media/made-bookshop.jpg) | ![A green ceramic dragon](docs/media/made-dragon.jpg) | ![A lighthouse in a storm](docs/media/made-lighthouse.jpg) |
+|---|---|---|
+| FLUX.2 klein, 1024 x 1024, 59 seconds | FLUX.2 klein; TRELLIS.2 made a 3D object of it in under 3 minutes | SD-Turbo, one of four in 6 seconds |
+
+*Made with BrainSpawn on a GeForce RTX 2060 with 12 GB.*
+
+![The five assistants talk, each on its own computer](docs/media/hive-five-computers.png)
+
+*Below each answer stands which model gave it, on which device, and how fast.*
 
 Small models make things up. Check what matters.
 
