@@ -42,6 +42,11 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
 {
     static readonly TimeSpan Look = TimeSpan.FromSeconds(30), LookAtDownload = TimeSpan.FromSeconds(1.5); // a model may have come or gone without a word
     static bool IsOpen(string method, string path) => method == "POST" ? HivePaths.Chats.Contains(path) : (method, path) is ("GET", "/ai/progress" or HivePaths.Work);
+
+    /// <summary>All that can be asked here. SpawnDev.AI lets nothing else through to it, and by itself only chats and what belongs to them.</summary>
+    public static bool Knows(string method, string path) =>
+        IsOpen(method, path) || (method, path) is ("GET", HivePaths.Offer) or ("POST", AssistantDesk.Ask or AssistantDesk.Allow or HivePaths.Take or HivePaths.StopTaking or HivePaths.Make);
+
     readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _wishes = []; // tools that wait for the user over there
 
     public async Task SendAsync(string method, string path, string? bodyJson, Action<AiWireFrame> onFrame, CancellationToken ct = default)

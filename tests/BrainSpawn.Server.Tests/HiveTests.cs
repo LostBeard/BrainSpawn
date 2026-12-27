@@ -247,7 +247,7 @@ public sealed partial class HiveTests
             return Assert.Single(lines);
         }
         foreach (var (method, path) in new[] { ("GET", "/api/tags"), ("POST", "/api/pull"), ("DELETE", "/api/delete"), ("GET", "/hive/other"), ("POST", HivePaths.Work), ("GET", HivePaths.Take), ("POST", "/api/embed"), ("POST", "/v1/embeddings"), ("POST", "/api/transcribe"), ("GET", "/api/chat"), ("GET", "/api/ps"), ("POST", "/ai/hive/directive"), ("GET", "/ai/progress?x=1"), ("POST", "/ai/hive/load") })
-            Assert.Equal("{\"error\":\"This is not for other devices.\"}", await TryAsync(method, path, method == "GET" ? null : $$"""{"model":"{{Toy}}"}"""));
+            Assert.Equal($"{{\"error\":\"unknown route {method} {path}\"}}", await TryAsync(method, path, method == "GET" ? null : $$"""{"model":"{{Toy}}"}"""));
         Assert.StartsWith("ERROR That model is no longer on the other device", await laptop.AskAsync(pc, model: "qwen3:0.6b-q8_0")); // and it is not fetched
         Assert.Single((await pc.Models.Brain.StateAsync()).Models, m => m.Bytes > 0 || m.Download is not null);
         // An adapter can be a folder. The engine does not open one because a question names it, and that has to stay so.

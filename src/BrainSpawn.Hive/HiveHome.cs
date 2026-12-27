@@ -667,7 +667,9 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         var one = new Neighbour(Id(session.PeerDevicePublicKey), session);
         var name = NameOf(one.Id);
         one.Files = wire is null ? null : new(session, wire);
-        one.Client = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, one.Files, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log)).Client!;
+        var binding = HiveSwarmBinding.ServeAndConnect(session, new Counter(name, lender, desk, one.Files, OfferAsync, () => Volatile.Read(ref _offerChanged).Task, log));
+        binding.Host!.Allows = Counter.Knows;
+        one.Client = binding.Client!;
         Quietly(() => _near[one.Id] = one);
         log($"hive: {name} is here");
         _ = session.Closed.ContinueWith(reason =>
@@ -723,7 +725,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         var work = await Task.WhenAll(there.Select(async d => (d.Id, Work: await WorkOfAsync(d.Id, stop))));
         var known = work.Where(d => d.Work is not null).Select(d => (d.Id, d.Work!)).ToList();
         var chosen = known.Count == 0 ? there[0].Id : HiveChoice.Of(model, there[0].Model.Bytes, known);
-        log($"hive: {model} is answered by {Named(chosen)}: {string.Join(", ", work.Select(d => $"{Named(d.Id)} {(d.Work is not { } now ? "did not say in time how busy it is" : $"{(now.Speeds.TryGetValue(model, out var speed) ? $"{speed:0} tokens/s" : "not measured")}, {now.Waiting} waiting")}"))}");
+        log($"hive: {model} is answered by {Named(chosen)}: {string.Join(", ", work.Select(d => $"{Named(d.Id)} {(d.Work is not { } now ? "did not say how busy it is" : $"{(now.Speeds.TryGetValue(model, out var speed) ? $"{speed:0} tokens/s" : "not measured")}, {now.Waiting} waiting")}"))}");
         return chosen;
 
         string Named(string id) => id.Length == 0 ? "this device" : State.Devices.Find(d => d.Id == id)?.Name ?? "one that is gone";
