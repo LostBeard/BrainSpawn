@@ -85,11 +85,15 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     /// <summary>What this page and the other devices of the hive have asked.</summary>
     public WorkLog Work { get; } = new();
 
+    /// <summary>Chats and drawings, one after the other.</summary>
+    public ChipTurns Turns { get; } = new();
+
     /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
     public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
         await IntroduceAsync(model);
         using var question = Work.Begin(model.Name);
+        using var turn = await Turns.EnterAsync(false, stop);
         var measured = new OllamaWords.Answer(null, _ => { }, usage => Work.Measured(model.Name, usage), null);
         await worker.SendAsync("POST", path, body, frame =>
         {

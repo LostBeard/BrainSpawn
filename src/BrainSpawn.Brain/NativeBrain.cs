@@ -554,7 +554,7 @@ public sealed class NativeBrain : IAsyncDisposable
             : await PainterAsync(request.References.Count, stop) ?? throw new IOException(request.References.Count > 0 ? "No model that changes pictures is on this device yet." : "No model that draws is on this device yet.");
         await NeedAsync(model, stop);
         AiGeneratedImage? made = null;
-        await UseAsync(engine => InWordsAsync(DrawAsync(engine), null, model), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, stop, () => DrawAsync(engine)), null, model), chip: true);
         return made!;
 
         async Task<bool> DrawAsync(Engine engine)
@@ -571,7 +571,7 @@ public sealed class NativeBrain : IAsyncDisposable
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         await NeedAsync(ModelCatalogue.ForVideo, both.Token);
         AiGeneratedVideo? made = null;
-        await UseAsync(engine => InWordsAsync(FilmAsync(engine), null, ModelCatalogue.ForVideo), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => FilmAsync(engine)), null, ModelCatalogue.ForVideo), chip: true);
         return made!;
 
         async Task<bool> FilmAsync(Engine engine)
@@ -588,7 +588,7 @@ public sealed class NativeBrain : IAsyncDisposable
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         await NeedAsync(ModelCatalogue.ForObjects, both.Token);
         AiGeneratedMesh? made = null;
-        await UseAsync(engine => InWordsAsync(ShapeAsync(engine), null, ModelCatalogue.ForObjects), chip: true);
+        await UseAsync(engine => InWordsAsync(InTurnAsync(true, both.Token, () => ShapeAsync(engine)), null, ModelCatalogue.ForObjects), chip: true);
         return made!;
 
         async Task<bool> ShapeAsync(Engine engine)
@@ -646,11 +646,11 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Window.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
+        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Window.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
 
     /// <summary>The same for another device of the hive. It uses only what is on the disk. A lent assistant answers with what it has learned, too: the hive's counter sees to it that nobody else does.</summary>
     public Task<bool> HandleDeviceAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Devices.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
+        WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Devices.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
 
     /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull"). What assistants have learned is not for them.</summary>
     public async Task<bool> HandleProgramAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer)
@@ -658,7 +658,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
         if (method == "GET" && path == "/api/version") { await answer.WriteJsonAsync(200, new { version = OllamaVersion }); return true; }
         if (method is "GET" or "HEAD" && path == "/") { await answer.WriteTextAsync(200, method == "GET" ? "Ollama is running (BrainSpawn)" : ""); return true; } // Ollama's own words, which some look for
-        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(engine.Programs.TryHandleAsync(method, path, body, a), body), NeedsChip(method, path)));
+        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Programs.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
     }
 
     /// <summary>What is asked of the models. Programs also ask for lists, some of them every few seconds, and nobody wants to read about that.</summary>
@@ -668,6 +668,17 @@ public sealed class NativeBrain : IAsyncDisposable
     static bool NeedsChip(string method, string path) => method == "POST" && path.Split('?')[0] is var route && route != "/api/pull" && Worth.Contains(route);
 
     public Activity Activity { get; } = new();
+
+    readonly ChipTurns _turns = new();
+
+    async Task<bool> InTurnAsync(bool alone, CancellationToken stop, Func<Task<bool>> work)
+    {
+        using (await _turns.EnterAsync(alone, stop)) return await work();
+    }
+
+    /// <summary>A chat waits until a drawing is done. What finds passages is small and quick, and need not.</summary>
+    Task<bool> ChatAsync(string method, string path, IAiServerTransport answer, Func<Task<bool>> work) =>
+        NeedsChip(method, path) && !path.Contains("/embed", StringComparison.Ordinal) ? InTurnAsync(false, answer.Aborted, work) : work();
 
     Task<bool> WatchAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer, Func<IAiServerTransport, Task<bool>> work)
     {
@@ -701,8 +712,8 @@ public sealed class NativeBrain : IAsyncDisposable
     public async Task<DeviceWork> WorkAsync()
     {
         var now = await ActivityAsync();
-        var power = Chip.AcceleratorType == AcceleratorType.Velocity ? 0.1 : Chip.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? 0.4 : 1;
-        return new(power, now.Requests.Count(r => r.State == "running") + (_learning is null ? 0 : 1000), [.. now.Loaded.Select(m => m.Name)],
+        var power = DeviceWork.PowerOf(Chip.AcceleratorType == AcceleratorType.Velocity, Chip.Name, Chip.MemorySize);
+        return new(power, now.Requests.Count(r => r.State == "running") + _turns.Alone * DeviceWork.Drawing + (_learning is null ? 0 : 1000), [.. now.Loaded.Select(m => m.Name)],
             now.Requests.Where(r => r is { Model: not null, WriteSpeed: > 0, Written: >= DeviceWork.Enough }).GroupBy(r => r.Model!).ToDictionary(g => g.Key, g => g.Take(DeviceWork.Recent).Max(r => r.WriteSpeed!.Value))); // the newest come first
     }
 

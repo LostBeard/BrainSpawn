@@ -25,6 +25,6 @@ public static class HiveChoice
         // It is a try, and may take long: not while another one that is known to be about as quick has nothing to do.
         var (first, known) = (devices.First(d => d.Id == chosen).Work, devices.Where(d => d.Work.Waiting == 0).Select(d => d.Work.Speeds.GetValueOrDefault(model)).DefaultIfEmpty().Max());
         return first.Waiting == 0 || known > 0 && known >= first.Speeds.GetValueOrDefault(model) / 2 ? chosen
-            : devices.Where(d => d.Work is { Waiting: 0, Power: >= 1 } && !d.Work.Speeds.ContainsKey(model)).Select(d => d.Id).Min(StringComparer.Ordinal) ?? chosen;
+            : devices.Where(d => d.Work is { Waiting: 0, Power: >= 0.5 } && !d.Work.Speeds.ContainsKey(model)).Select(d => d.Id).Min(StringComparer.Ordinal) ?? chosen;
     }
 }

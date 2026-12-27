@@ -4,7 +4,7 @@ Run, serve, train and share AI models on your own devices. A desktop app and a w
 no Python, no llama.cpp, no native inference binaries.
 
 Status, 2026-12-27: the features of M0 to M5 and some of M6 are in `master`, together for the first time; not every "done when" below has been checked since. All work goes there as soon as it is finished, and from there to brain.spawndev.com and the installer: no feature waits on a branch
-of its own. Libraries that are not on nuget.org yet lie in `nuget-local/`. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
+of its own. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
 
 ## What makes it different
 

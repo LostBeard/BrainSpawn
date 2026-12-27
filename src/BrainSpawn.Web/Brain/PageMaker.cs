@@ -27,7 +27,8 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
     {
         var here = await engine.OnDeviceAsync();
         if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
-        if (wish.Kind != Creation.Speech) return await ShowAsync(wish, sources, write, report, stop);
+        if (wish.Kind != Creation.Speech)
+            using (await engine.Turns.EnterAsync(true, stop)) return await ShowAsync(wish, sources, write, report, stop);
         if (!wish.IsInOwnVoice) return await SayAsync(wish, part => engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!), write, report, stop);
         var (voice, listens) = ("own:" + Guid.NewGuid().ToString("N"), here.GetValueOrDefault(ModelCatalogue.ForListening.Name) is { Complete: true });
         try

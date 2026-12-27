@@ -343,6 +343,11 @@ public sealed partial class HiveTests
         Assert.Equal("a", Choose(Work(speed: 100), Work(speed: 5, loaded: true))); // loading it is worth it
         Assert.Equal("b", Choose(Work(speed: 20, waiting: 2), Work(speed: 10)));
         Assert.Equal("a", Choose(Work(speed: 50, waiting: 2), Work(speed: 10)));
+        // A large card that has not answered yet, before a small one that has: the laptop and the PC of 2026-12-27.
+        var (laptop, pc) = (DeviceWork.PowerOf(false, "GeForce 940MX", 2_147_483_648), DeviceWork.PowerOf(false, "GeForce GTX 1080 Ti", 12_884_901_888));
+        Assert.Equal("b", Choose(Work(laptop, speed: 18), Work(pc), bytes: 640_000_000));
+        Assert.Equal("a", Choose(Work(pc, speed: 100), Work(laptop), bytes: 640_000_000));
+        Assert.Equal("a", Choose(Work(laptop, speed: 18), Work(pc, waiting: DeviceWork.Drawing), bytes: 640_000_000)); // it is drawing
         // A computer whose speed nobody knows yet: it gets a question as soon as the quick one is busy, and from then on it is known.
         Assert.Equal("a", Choose(Work(speed: 150), Work()));
         Assert.Equal("b", Choose(Work(speed: 150, waiting: 1), Work()));

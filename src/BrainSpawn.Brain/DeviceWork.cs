@@ -12,6 +12,16 @@ public sealed record DeviceWork(double Power, int Waiting, List<string> Loaded, 
     /// <summary>In tokens. A shorter answer says little about the speed.</summary>
     public const int Enough = 8;
 
+    /// <summary>For how many questions something counts that is being drawn: they wait until it is done.</summary>
+    public const int Drawing = 5;
+
+    /// <summary>
+    /// See <see cref="Power"/>. Large cards are fast ones, about: with the same guess for all of them, a laptop with 2 GB that was measured at 18 tokens/s was asked again and again, and a PC with 12 GB
+    /// beside it, about six times as fast, never.
+    /// </summary>
+    public static double PowerOf(bool processor, string chip, long memory) =>
+        processor ? 0.1 : chip.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? 0.4 : Math.Clamp(memory / 4e9, 0.5, 3);
+
     /// <summary>
     /// How many of the last answers count. A device that did something else beside one of them was slow for that one only: with nothing but the last answer it stayed slow, as nobody asked it any more.
     /// </summary>
