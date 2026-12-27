@@ -3,11 +3,14 @@
     <pre>@Readable(Of.Arguments)</pre>
     <pre>@Of.Result</pre>
 </details>
-@if (Of.Made is { } made) { <DrawnPicture Id="@made" /> }
+@if (Of.Made is { } made) { <DrawnPicture Id="@made" Shown="Shown" /> }
 
 @code {
     /// <summary>A tool that was used, and what came of it.</summary>
     [Parameter, EditorRequired] public ToolStep Of { get; set; } = null!;
+
+    /// <summary>Its picture is there, and takes its place on the page.</summary>
+    [Parameter] public EventCallback Shown { get; set; }
 
     string Short => ((Of.Made is not null ? Drawn : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
 

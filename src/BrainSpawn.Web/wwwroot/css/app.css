@@ -146,11 +146,26 @@ label.switch { cursor: pointer; }
 .sidebar .chats { flex: 0 1 auto; min-height: 118px; overflow-y: auto; } /* in a low window they roll by themselves, and what is below stays in sight */
 .chats > * { flex: none; }
 .chats h2 { margin: 6px 10px 4px; color: var(--fg-2); font-size: 13px; font-weight: 550; }
-.chats .item { min-height: 36px; padding-right: 0; }
+.chats .item { position: relative; min-height: 36px; padding-right: 0; }
 .chats .item a { flex: 1; min-width: 0; padding: 8px 0; overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-.chats .icon-button { width: 36px; height: 36px; color: var(--fg-2); opacity: 0; }
-.chats .item:hover .icon-button, .chats .icon-button:focus-visible { opacity: 1; }
-@media (hover: none) { .chats .icon-button { opacity: 1; } }
+/* The buttons take room from the name only while they are shown. */
+.chats .icon-button { position: absolute; top: calc(50% - 18px); right: 0; width: 36px; height: 36px; color: var(--fg-2); opacity: 0; }
+.chats .icon-button:first-of-type { right: 36px; }
+.chats .item:hover .icon-button, .chats .item:focus-within .icon-button { opacity: 1; }
+.chats .item:hover a, .chats .item:focus-within a { margin-right: 72px; }
+@media (hover: none) { /* those of the open chat, and the others cannot be hit by accident */
+    .chats .item:not(.active) .icon-button { opacity: 0; pointer-events: none; }
+    .chats .item:not(.active) a { margin-right: 0; }
+    .chats .item.active .icon-button { opacity: 1; }
+    .chats .item.active a { margin-right: 72px; }
+}
+@media (max-height: 740px) and (hover: hover) { /* a small screen, or a large scale: all of it stays in sight */
+    .sidebar { gap: 6px; padding-block: 8px; }
+    .sidebar .item { min-height: 32px; }
+    .chats .icon-button { top: calc(50% - 16px); height: 32px; }
+    .chats .item a { padding-block: 5px; }
+}
+@media (max-height: 560px) { .sidebar .chats { flex: none; overflow: visible; } } /* too low for two that roll */
 
 .chat { height: 100%; display: flex; flex-direction: column; }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px 24px; }

@@ -85,9 +85,10 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             .SetNotificationsEnabled(false) // Photino would add a Start menu shortcut of its own for them
             .SetTemporaryFilesPath(Path.Combine(_data.Path, "webview"))
             .SetUseOsDefaultSize(false)
-            .SetSize(1280, 860)
+            .SetSize(WindowSize.Width, WindowSize.Height)
             .SetMinSize(380, 480)
             .Center();
+        if (OperatingSystem.IsWindows()) _window.RegisterWindowCreatedHandler((_, _) => FitToScreen());
         if (OperatingSystem.IsWindows()) _window.SetIconFile(IconFile);
         // For the tests, which look into the window. WebView2 has a variable of its own for this, but it had no effect on GitHub's Windows machines.
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_BROWSER_ARGUMENTS") is { Length: > 0 } browser) _window.SetBrowserControlInitParameters(browser);
@@ -99,6 +100,21 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             MessageLoop.RunUntil(() => !MessageLoop.Exists(handle));
         }
         _window = null;
+    }
+
+    /// <summary>Windows counts in the points of the screen. With a scale of 125 % the page would get a fifth less than it is made for. How large the scale is can be asked once the window is there.</summary>
+    void FitToScreen()
+    {
+        if (_window is not { } window) return;
+        try
+        {
+            var middle = new System.Drawing.Point(window.Left + window.Width / 2, window.Top + window.Height / 2);
+            var free = (window.Monitors.Where(m => m.MonitorArea.Contains(middle)).Select(m => (System.Drawing.Rectangle?)m.WorkArea).FirstOrDefault() ?? window.MainMonitor.WorkArea);
+            var place = WindowSize.On(free, window.ScreenDpi);
+            window.SetSize(place.Width, place.Height).SetLeft(place.Left).SetTop(place.Top);
+            DesktopLog.Write($"the window is {place.Width} x {place.Height}, the screen has {free.Width} x {free.Height} free at {window.ScreenDpi / 96.0:P0}");
+        }
+        catch (Exception ex) { DesktopLog.Write("the window keeps its size: " + ex.Message); }
     }
 
     void Open()

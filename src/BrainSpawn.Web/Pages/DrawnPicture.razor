@@ -8,6 +8,8 @@ else if (Library.Made is not null && _picture is null) { <p class="note drawn-el
     /// <summary>A picture that a tool has drawn, where the answer is read.</summary>
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
+    [Parameter] public EventCallback Shown { get; set; }
+
     Creation? _picture;
     string? _address;
 
@@ -25,6 +27,7 @@ else if (Library.Made is not null && _picture is null) { <p class="note drawn-el
         try { _address = picture is null ? null : await Library.AddressAsync(picture); }
         catch (Exception) { (_picture, _address) = (null, null); } // deleted meanwhile
         StateHasChanged();
+        if (_address is not null) await Shown.InvokeAsync();
     });
 
     bool _asked;

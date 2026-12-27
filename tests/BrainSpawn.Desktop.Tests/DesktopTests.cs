@@ -141,6 +141,8 @@ public class DesktopTests
             await page.WaitForFunctionAsync("!speechSynthesis.speaking");
         }
         Assert.Contains("the engine runs on ", rig.Log); // and not in a worker of the page
+        Assert.Contains("the window is ", rig.Log);
+        Assert.True(await page.EvaluateAsync<bool>("innerWidth >= Math.min(1280, screen.availWidth) - 24 && innerHeight >= Math.min(860, screen.availHeight) - 60"), "The page has less room than it is made for: " + rig.Log); // whatever the scale of the display
         if (rig.Log.Contains("(CUDA)")) Assert.NotEmpty(Directory.GetFiles(Path.Combine(rig.Data, "compiled"), "*", SearchOption.AllDirectories)); // the next start need not compile it again
         await page.EvaluateAsync("location.hash = '#/models'");
         var toy = page.Locator("[data-model='tinystories:260k']");

@@ -82,7 +82,7 @@
                 else
                 {
                     @if (message.By is not null) { <Speaker Id="@message.By" Name="@message.Name" /> }
-                    @foreach (var step in message.Steps ?? []) { <Step Of="step" /> }
+                    @foreach (var step in message.Steps ?? []) { <Step Of="step" Shown="OnChanged" /> }
                     @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
                     <div class="prose">@Markdown.Render(message.Text)</div>
                     <div class="under">
@@ -127,7 +127,7 @@
         {
             <article class="message assistant writing">
                 @if (Chat.Speaker is { } speaking) { <Speaker Id="@speaking.Id" Name="@speaking.Name" /> }
-                @foreach (var step in Chat.Steps) { <Step Of="step" /> }
+                @foreach (var step in Chat.Steps) { <Step Of="step" Shown="OnChanged" /> }
                 @if (Chat.Thinking is { } thinking) { <Thought Text="@thinking" Seconds="@Chat.ThoughtFor" /> }
                 @if (Chat.Writing is { Length: > 0 } writing) { <div class="prose">@Markdown.Render(writing)</div> }
                 @if (Chat.Writer is { } writer) { <p class="note" id="writer">@writer</p> }
@@ -455,6 +455,7 @@
     {
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
         _busy = Chat.Busy;
+        if (_chat != Chat.Id) _rolled = 0;
         if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _unmarked, _settings) = (Chat.Id, null, null, null, null, _settings && Chat.Members.Count == 0); // another chat
         LookForMarks();
         _ = LookAtChipAsync();
@@ -464,10 +465,15 @@
         _drawing = false;
         if (_document is null) return;
         using var box = _document.GetElementById("transcript");
-        var follow = box is null || box.ScrollHeight - box.ScrollTop - box.ClientHeight < 80; // do not pull a reader back down
+        // A reader who has scrolled up is not pulled back down. How much is below says nothing about that: a picture or the next one's answer comes in one piece.
+        var follow = box is null || box.ScrollTop > _rolled - 8 || box.ScrollHeight - box.ScrollTop - box.ClientHeight < 80;
         StateHasChanged();
-        if (follow && box is not null) box.ScrollTop = box.ScrollHeight;
+        if (!follow || box is null) return;
+        box.ScrollTop = box.ScrollHeight;
+        _rolled = box.ScrollTop;
     }
+
+    double _rolled; // how far down the page itself has scrolled
 
     public void Dispose()
     {

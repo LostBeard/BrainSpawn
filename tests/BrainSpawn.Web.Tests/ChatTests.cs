@@ -303,7 +303,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
     [Fact]
     public async Task Many_chats_leave_the_rest_of_the_sidebar_alone()
     {
-        await using var app = await AppRig.OpenAsync(site, height: 660);
+        await using var app = await AppRig.OpenAsync(site, height: 651);
         var page = app.Page;
         await page.EvaluateAsync("""
             async () => {
@@ -321,8 +321,16 @@ public class ChatTests(Site site) : IClassFixture<Site>
         var (chats, below) = (await page.Locator(".chats").BoundingBoxAsync(), await page.Locator(".sidebar .bottom").BoundingBoxAsync());
         Assert.True(chats!.Y + chats.Height <= below!.Y, $"The chats end at {chats.Y + chats.Height}, and what is below begins at {below.Y}.");
         Assert.True(await page.Locator(".chats").EvaluateAsync<bool>("e => getComputedStyle(e).overflowY === 'auto' && e.clientHeight >= 100 && e.scrollHeight > e.clientHeight")); // they are not drawn beyond it
+        // All of the rest is in sight, with one thing that rolls and not two, and a name has the room that the hidden buttons do not need.
+        Assert.Equal(0, await page.Locator(".sidebar").EvaluateAsync<int>("e => e.scrollHeight - e.clientHeight"));
+        await Assertions.Expect(page.Locator(".sidebar .bottom a").Last).ToBeInViewportAsync(new() { Ratio = 1 });
+        Assert.InRange((await page.Locator(".chats .item a").Nth(5).BoundingBoxAsync())!.Width, 180, 236);
         await page.Locator(".chats .item").Last.ScrollIntoViewIfNeededAsync();
         await Assertions.Expect(page.Locator(".chats .item").Last).ToBeInViewportAsync();
+        await page.Locator(".chats .item").Last.HoverAsync();
+        await app.ShotAsync("sidebar-many-chats-hover");
+        await page.Locator(".chats .item").Last.GetByTitle("Delete").ClickAsync();
+        await Assertions.Expect(page.Locator(".chats .item")).ToHaveCountAsync(11);
         app.AssertClean();
     }
 

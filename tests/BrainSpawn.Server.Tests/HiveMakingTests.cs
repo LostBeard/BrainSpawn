@@ -560,6 +560,10 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator(".message.assistant .prose").Last).ToHaveTextAsync("Here is the picture.", new() { Timeout = 30_000 });
         await Assertions.Expect(page.Locator(".drawn img")).ToHaveCountAsync(2);
         lock (wished) Assert.Equal(["A red fox in the snow", "A blue fox"], wished.Select(w => w.Prompt));
+        // Each came in one piece, and the chat has followed. It stays where a reader has scrolled to.
+        const string Below = "(e => e.scrollHeight - e.scrollTop - e.clientHeight)(document.getElementById('transcript'))";
+        await page.WaitForFunctionAsync(Below + " < 3 && document.getElementById('transcript').scrollTop > 300", null, new() { Timeout = 10_000 });
+        await page.EvaluateAsync("document.getElementById('transcript').scrollTop = 40");
 
         await studio.Hive.StopAsync();
         await laptop.UntilAsync(_ => laptop.Sees(studio) is { Here: false }, "that the studio is away");
@@ -567,6 +571,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await page.Locator("#composer").PressAsync("Enter");
         await Assertions.Expect(page.Locator(".step").Last).ToContainTextAsync("There is no model that draws, neither here nor on a connected device.", new() { Timeout = 30_000 });
         Assert.Equal(2, (await workshop.LookAsync()).Made.Count);
+        Assert.Equal(40, await page.EvaluateAsync<double>("document.getElementById('transcript').scrollTop"), 1.0);
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>
