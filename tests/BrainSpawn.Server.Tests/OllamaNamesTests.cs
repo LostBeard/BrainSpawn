@@ -163,7 +163,7 @@ public sealed class OllamaNamesTests(ITestOutputHelper output)
         Assert.Equal(await AnswerAsync(client, "/api/chat", "stories"), await AnswerAsync(client, "/api/chat", "stories:latest"));
         Assert.True((await rig.Brain.StateAsync()).Models.Single(m => m.Name == "stories:latest") is { Complete: true, Chat: 512, Other: { CachePerToken: 512, OtherFormat: true } }); // from its file
 
-        foreach (var (name, why) in new[] { ("novel", "cannot run this model yet"), ("search", "It cannot chat"), ("broken", "damaged"), ("nothing", "Ollama has no model"), ("hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_0", "cannot run this model yet") })
+        foreach (var (name, why) in new[] { ("novel", "cannot run this model yet"), ("search", "It cannot chat"), ("broken", "damaged"), ("nothing", "nothing\\u0027 not found"), ("hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_0", "cannot run this model yet") })
         {
             var said = await PullAsync(name);
             output.WriteLine($"{name}: {said}");
