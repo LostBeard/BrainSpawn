@@ -31,6 +31,9 @@ working in the released app, not when the code is written. A limit that is set "
 | 12-23 | Assistants with a name, a persona, a history and a memory of their own | Released with 0.3.0 |
 | 12-23 | Starts with Windows, has a tray icon; find, download, load, manage and delete models | Done |
 | 12-28 | Compare with Unsloth Desktop itself on NV1080: same model, same settings, side by side | Speed of Qwen 4 is measured against TJ's session there. **OPEN**: a comparison of the answers and of other models |
+| by 12-28 | (told to Lore) The page: things overlap, things do not fit, and the chat does not scroll along by itself | **OPEN**: go through every page and the chat for it, and write down what was found. When and in which version TJ saw it is not known |
+| by 12-28 | (told to Lore) Test the hive with several PCs here and two or more of BrowserStack. "Not a rush" | Done 12-27: NV1080, PIGEON and three Macs of BrowserStack in one chat |
+| 12-28 | (seen in Lore's test) Qwen 4 takes about 2 minutes to its first word after each load, on NV1080 | **OPEN**: compare with Unsloth Desktop, then ask Tuvok what takes the time |
 | 12-27 | Finished work goes to master, the website and an installer the same day | Rule |
 | 12-27 | The best screenshots and recordings in the README, on the website and in posts | README has pictures; website: the video of five computers; posts OPEN |
 | 12-28 | Plain, natural English everywhere | Rule |
