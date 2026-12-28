@@ -7,17 +7,25 @@ public sealed class PaceTests
 {
     static Measured Known(long bytes, params double[] last) => new("chip", "known", bytes, [.. last]);
 
-    /// <summary>All measured on a GeForce 940MX. A third off is good enough for "about".</summary>
+    /// <summary>All measured, from Qwen3 0.6B: on a GeForce 940MX with 2 GB, and on an RTX 2060 with 12 GB. A fifth off is good enough for "about".</summary>
     [Theory]
-    [InlineData(386_404_992, 22.5)]   // SmolLM2 360M
-    [InlineData(1_107_000_000, 9.8)]  // Qwen3 1.7B in 4 bits
-    public void The_speed_of_one_model_tells_that_of_another(long bytes, double measured) =>
-        Assert.InRange(Pace.Of(bytes, [Known(639_446_688, 18.3)])!.Value, measured * 0.67, measured * 1.33);
+    [InlineData(18.3, 386_404_992, 22.5)]     // SmolLM2 360M
+    [InlineData(18.3, 1_107_000_000, 9.8)]    // Qwen3 1.7B in 4 bits
+    [InlineData(217.1, 386_404_992, 263.6)]
+    [InlineData(217.1, 2_220_088_992, 112.5)] // Qwen3 1.7B in 8 bits
+    public void The_speed_of_one_model_tells_that_of_another(double known, long bytes, double measured) =>
+        Assert.InRange(Pace.Of(bytes, [Known(639_446_688, known)])!.Value, measured * 0.8, measured * 1.2);
+
+    [Theory]
+    [InlineData(2_000_000_000, false)]
+    [InlineData(8_000_000_000, true)]
+    [InlineData(150_000_000, true)]
+    public void Far_from_what_was_measured_no_number_is_said(long bytes, bool far) => Assert.Equal(far, Pace.IsFar(bytes, [Known(639_446_688, 18), Known(1_185_376, 180)]));
 
     [Fact]
     public void The_nearest_size_counts_and_a_toy_does_not()
     {
-        Assert.Equal(5, Pace.Of(2_000_000_000, [Known(400_000_000, 100), Known(1_000_000_000, 10, 4)])!.Value, 0.01); // and its best answer
+        Assert.Equal(5, Pace.Of(2_000_000_000, [Known(400_000_000, 100), Known(1_000_000_000, 10, 4)])!.Value, 0.1); // and its best answer
         Assert.Null(Pace.Of(2_000_000_000, [Known(1_185_376, 180)]));
         Assert.Null(Pace.Of(2_000_000_000, []));
         Assert.Null(Pace.Of(0, [Known(400_000_000, 100)]));

@@ -11,8 +11,9 @@ public sealed record Measured(string Chip, string Model, long Bytes, List<double
 }
 
 /// <summary>
-/// How fast a model will write, before it is downloaded. For each token a chip reads all of a model, so the time goes by the size of its file, beside a part that is the same for all. Measured on a
-/// GeForce 940MX (2026-12-28): 22 tokens/s with 386 MB, 18 with 639 MB, 10 with 1.1 GB. It is about right for a model that fits. One that does not fit is slower by far, and then nothing is said.
+/// How fast a model will write, before it is downloaded. For each token a chip reads all of a model, so the time goes by the size of its file, beside a part that is the same for all. Measured on
+/// 2026-12-28, in tokens per second: a GeForce 940MX 22 with 386 MB, 18 with 639 MB and 10 with 1.1 GB; an RTX 2060 264 with 386 MB, 217 with 639 MB and 112 with 2.2 GB. It is about right for a
+/// model that fits. One that does not fit is slower by far, and then nothing is said.
 /// </summary>
 public static partial class Pace
 {
@@ -29,11 +30,18 @@ public static partial class Pace
     /// <summary>Before anything was measured, by the kind of chip (<see cref="DeviceWork.PowerOf"/>). Good for "fast" or "slow", and not for a number.</summary>
     public static double Guess(long bytes, double power) => From(GuessedBytes, 18 * Math.Pow(power / 0.5, 1.4), Math.Max(1, bytes)); // 18 tokens/s with 2 GB of memory, 213 with 12 GB
 
+    const double Fixed = 0.0028; // seconds for each token, whatever the model: what is left on the RTX 2060 when the size is taken out. On a slow chip it does not show
+
     static double From(long knownBytes, double knownSpeed, long bytes)
     {
-        var part = (double)bytes / knownBytes;
-        return knownSpeed / (part >= 1 ? part : 0.5 + part / 2);
+        var (part, time) = ((double)bytes / knownBytes, 1 / knownSpeed);
+        var same = Math.Min(Fixed, time * 0.6);
+        var other = same + (time - same) * part;
+        return 1 / (part >= 1 ? other : Math.Max(other, time * (0.5 + part / 2))); // small models have about as many layers as larger ones, and gain less than their size says
     }
+
+    /// <summary>So far from what was measured, the size is good for "fast" or "slow" only.</summary>
+    public static bool IsFar(long bytes, IEnumerable<Measured> measured) => !measured.Any(m => m.Bytes >= Toy && m.Speed > 0 && bytes <= m.Bytes * 4 && m.Bytes <= bytes * 4);
 
     /// <summary>A mixture of experts reads only a part of itself for each token, and the size of the file does not say how much.</summary>
     public static bool ReadsAll(string name) => !Mixture().IsMatch(name);

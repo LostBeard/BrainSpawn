@@ -290,7 +290,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         var (all, chip) = (_speeds ??= ReadSpeeds(), Device ?? "");
         var before = all.Find(m => m.Chip == chip && m.Model == model.Name);
         if (before is not null) all.Remove(before);
-        all.Add(new(chip, model.Name, model.Bytes, [.. (before?.Last ?? []).TakeLast(DeviceWork.Recent - 1), Math.Round(speed, 1)]));
+        var bytes = StateOf(model) is { Complete: true, Bytes: > 0 } here ? here.Bytes : model.Bytes; // the file of another program can be a larger one
+        all.Add(new(chip, model.Name, bytes, [.. (before?.Last ?? []).TakeLast(DeviceWork.Recent - 1), Math.Round(speed, 1)]));
         if (all.Count > 50) all.RemoveAt(0); // the one that was not used for longest
         store.Set(SpeedsKey, JsonSerializer.Serialize(all, BrainJson.Default.ListMeasured));
     }
@@ -305,7 +306,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     /// <summary>The same for a model of which only the size is known.</summary>
     public string? PaceOf(long bytes) => bytes <= 0 || OnProcessor ? null
-        : Pace.Of(bytes, Speeds.Where(m => Memory == 0 || m.Bytes < Memory * 0.8)) is { } speed ? $"should write {Pace.InWords(speed)}, {Pace.BesideReading(speed)}"
+        : Speeds.Where(m => Memory == 0 || m.Bytes < Memory * 0.8).ToList() is var known && Pace.Of(bytes, known) is { } speed ? $"should write {(Pace.IsFar(bytes, known) ? "" : Pace.InWords(speed) + ", ")}{Pace.BesideReading(speed)}"
         : Memory > 0 ? $"probably writes {Pace.BesideReading(Pace.Guess(bytes, DeviceWork.PowerOf(false, Device ?? "", (long)(Memory / 0.85))))}" : null;
 
     /// <summary>A browser does not say what chip it has, so before the first answer nothing is known.</summary>
