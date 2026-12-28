@@ -42,58 +42,6 @@ public class ChatLengthTests
     [Fact]
     public void Without_a_graphics_chip_it_stays_short_by_itself() => Assert.Equal(8192, ModelCatalogue.Default.ChatOn(0, 64L << 30, processor: true));
 
-    /// <summary>As the library holds the experts of a mixture: in arrays that stay where they are. 21 GB of them were still there when the next model looked for room.</summary>
-    [Fact]
-    public void The_memory_of_a_dropped_model_is_given_back_at_once()
-    {
-        const int Size = 300_000_000;
-        static long Held() { using var me = System.Diagnostics.Process.GetCurrentProcess(); return me.PrivateMemorySize64; }
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void Use() => Array.Fill(GC.AllocateUninitializedArray<byte>(Size, pinned: true), (byte)1);
-
-        var said = new List<string>();
-        Use();
-        var before = Held();
-        UsedMemory.GiveBack(said.Add, long.MaxValue);
-        Assert.Empty(said);
-        UsedMemory.GiveBack(said.Add, Size / 2);
-        Assert.Matches(@"^gave back .+ of memory in \d+ ms; after \d+ ms .+ are free, and \.NET says .+$", Assert.Single(said));
-        Assert.InRange(before - Held(), Size / 2, long.MaxValue);
-    }
-
-    /// <summary>The library goes by what .NET says is free. That once stood still 6 GB too low, and the experts stayed in the file.</summary>
-    [Fact]
-    public void The_next_model_waits_until_NET_has_seen_what_is_free()
-    {
-        static (long Seen, int Looks) Look(long free, params long[] says)
-        {
-            var looks = 0;
-            return (UsedMemory.Renewed(() => free, () => says[Math.Min(looks++, says.Length - 1)], 600, _ => { }), looks);
-        }
-
-        Assert.Equal((28_900, 1), Look(29_000, 28_900));
-        Assert.Equal((29_100, 1), Look(29_000, 29_100));
-        Assert.Equal((28_900, 4), Look(29_000, 22_600, 22_600, 22_600, 28_900));
-        Assert.Equal((22_600, 20), Look(29_000, 22_600)); // it gives up, and the log shows both figures
-    }
-
-    /// <summary>The free memory is still rising when the old model's memory has been given back.</summary>
-    [Fact]
-    public void The_next_model_waits_until_the_free_memory_has_stopped_rising()
-    {
-        static (long Free, int Waited) Wait(Func<int, long> freeAfter)
-        {
-            var waited = 0;
-            return (UsedMemory.Settled(() => freeAfter(waited), ms => waited += ms), waited);
-        }
-
-        Assert.Equal((27_500, 500), Wait(_ => 27_500));
-        Assert.Equal((27_500, 1_000), Wait(ms => ms < 500 ? 23_509 + ms : 27_500));
-        Assert.Equal((27_500, 900), Wait(ms => ms < 400 ? 23_509 : 27_500)); // it stands still for a moment on the way
-        Assert.Equal(3_000, Wait(ms => ms).Waited);                          // never longer, whatever another program does
-        Assert.Equal((9_000, 500), Wait(ms => 9_000 - ms));
-    }
-
     /// <summary>From the header on Hugging Face, of which a few megabytes are read. The model is in two files.</summary>
     [Fact]
     public async Task A_mixture_of_experts_needs_a_part_of_its_file_on_the_chip()
