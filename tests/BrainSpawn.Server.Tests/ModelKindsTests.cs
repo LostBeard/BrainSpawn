@@ -23,8 +23,12 @@ public sealed class ModelKindsTests
     [InlineData("qwen35moe", 35_000_000_000, Works.Untried)]
     [InlineData("qwen4exp", 35_000_000_000, Works.Untried)]
     [InlineData("phi3", 3_800_000_000, Works.Untried)]
-    [InlineData("deepseek2", 16_000_000_000, Works.No)]
-    [InlineData("bert", 100_000_000, Works.No)]
+    [InlineData("deepseek2", 16_000_000_000, Works.Untried)]
+    [InlineData("dory2", 3_970_000_000, Works.Untried)]
+    [InlineData("rwkv7", 3_000_000_000, Works.No)]
+    [InlineData("bert", 100_000_000, Works.No)] // the engine runs these three, but they cannot chat
+    [InlineData("nomic-bert", 137_000_000, Works.No)]
+    [InlineData("gemma-embedding", 303_000_000, Works.No)]
     [InlineData(null, 1_000_000_000, Works.No)]
     public void Only_what_the_engine_knows_is_offered(string? kind, long parameters, Works works) => Assert.Equal(works, ModelKinds.Of(kind, parameters));
 
@@ -87,6 +91,18 @@ public sealed class ModelKindsTests
     }
 
     /// <summary>On the real Hugging Face: the sizes written down here are those of the files, and the memory of a chat is what the header says.</summary>
+    /// <summary>From the real headers. The first is of a kind that chats, and only its header says that it makes vectors.</summary>
+    [Theory]
+    [InlineData("Qwen/Qwen3-Embedding-0.6B-GGUF", "Qwen3-Embedding-0.6B-Q8_0.gguf", ModelKinds.NotForChat)]
+    [InlineData("nomic-ai/nomic-embed-text-v1.5-GGUF", "nomic-embed-text-v1.5.Q8_0.gguf", ModelKinds.NotForChat)]
+    [InlineData("niruai/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF", "Dory2.0-4B-Q4_K_M.gguf", null)]
+    [InlineData("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", null)]
+    public async Task What_cannot_chat_is_refused_before_its_download(string repo, string file, string? why)
+    {
+        using var web = new HttpClient();
+        Assert.Equal(why, ModelKinds.InTheWay(await new HuggingFaceModels(web).SupportAsync(repo, file)));
+    }
+
     [Fact]
     public async Task The_recommended_models_are_as_they_are_written_down()
     {

@@ -47,6 +47,7 @@ public static partial class ModelKinds
     public static Works Of(string? architecture, long parameters) => GgufSupport.OfKind(architecture) switch
     {
         GgufStanding.NotSupported => Works.No,
+        _ when GgufSupport.TaskOfKind(architecture!) != GgufTask.Text => Works.No, // it runs, but it has nothing to say
         GgufStanding.Checked when IsTried(architecture!, parameters) => Works.Checked,
         _ => Works.Untried,
     };
@@ -116,10 +117,13 @@ public static partial class ModelKinds
     private static partial Regex Mix();
 
     /// <summary>What keeps the engine from running a model, for the user. Null: nothing does.</summary>
-    public static string? InTheWay(GgufSupport support) => support.Runs ? null : $"BrainSpawn can't run this model yet. Reason: {support.Missing[0]}.";
+    public static string? InTheWay(GgufSupport support) => support.Task != GgufTask.Text ? NotForChat : support.Runs ? null : $"BrainSpawn can't run this model yet. Reason: {support.Missing[0]}.";
 
     /// <summary>What the complete header of a file says against a chat with it here, in a sentence for the user. Null: nothing.</summary>
-    public static string? WhyNot(GGUFModel header, long bytes) => IsForSearch(header.Architecture) ? "This model is for searching text or pictures. It can't chat." : InTheWay(GgufSupport.Of(header, bytes));
+    public static string? WhyNot(GGUFModel header, long bytes) => IsForSearch(header.Architecture) ? NotForChat : InTheWay(GgufSupport.Of(header, bytes));
+
+    /// <summary>For the user, of a model that makes vectors or puts search results in order. Some are of a kind that chats otherwise (Qwen3 Embedding), and only the header of the file tells.</summary>
+    public const string NotForChat = "This model is for searching text or pictures. It can't chat.";
 
     /// <summary>For the user, when the header cannot be read at all.</summary>
     public const string Damaged = "This file is damaged or isn't a model.";
