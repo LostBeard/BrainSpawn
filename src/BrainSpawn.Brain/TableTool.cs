@@ -385,7 +385,8 @@ public static partial class TableTool
         readonly List<int> _asked = [], _days = [];
 
         /// <summary>Conditions with "and" and "or". "And" binds more.</summary>
-        Predicate<int> Condition(string text)
+        /// <returns>Null: nothing of it is left, so all rows are meant.</returns>
+        Predicate<int>? Condition(string text)
         {
             text = text.Trim();
             if (text.StartsWith("where ", StringComparison.OrdinalIgnoreCase)) text = text[6..];
@@ -398,13 +399,40 @@ public static partial class TableTool
                 if (all.Count > 0 && !Sign().IsMatch(part.Text)) all[^1] = ($"{all[^1].Text} {(or ? "or" : "and")} {part.Text}", all[^1].Or);
                 else all.Add((part.Text, or));
             }
+            all = all.ConvertAll(a => (a.Text.Trim().Trim('(', ')').Trim(), a.Or));
+            if (all.Exists(a => IsInvented(a.Text)))
+            {
+                var kept = all.FindAll(a => !IsInvented(a.Text) && !IsUnsaid(a.Text)); // what stands beside an invented one is no better, unless the user has said it
+                _notes.Add($"Left out, because the user did not ask for it: {string.Join(", ", all.Except(kept).Select(a => a.Text))}.");
+                all = kept;
+                where = string.Join(" ", all.Select((a, i) => i == 0 ? a.Text : $"{(a.Or ? "or" : "and")} {a.Text}"));
+                if (all.Count == 0) return null;
+            }
             foreach (var (one, isOr) in all)
             {
                 if (isOr && any[^1].Count > 0) any.Add([]);
-                any[^1].Add(One(one.Trim().Trim('(', ')').Trim()));
+                any[^1].Add(One(one));
             }
             return row => any.Exists(every => every.TrueForAll(test => test(row)));
         }
+
+        /// <summary>
+        /// Small models fill in a condition because there is a place for one (Qwen3 0.6B, 2026-12-28): with a column that this table does not have, with one city when the question is which city, or with shelves when it is
+        /// about chairs. Only what cannot be meant counts here. "Gender = F" for a question about women is no word of the user either, and right.
+        /// </summary>
+        bool IsInvented(string condition)
+        {
+            if (!meant.IsKnown || Sides(condition) is not var (name, equal, value)) return false;
+            if (Find(table, name) is not (>= 0 and var c)) return !meant.Says(name) && !meant.Says(value);
+            return equal && table.Columns[c].Kind == ColumnKind.Words && !meant.Says(value) && (meant.Which.Contains(c) || meant.Values.TryGetValue(c, out var named) && !named.Exists(n => n.Fits(value) || n.Text.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>A condition with words that are not in the question.</summary>
+        bool IsUnsaid(string condition) => Sides(condition) is var (name, equal, value) && (Find(table, name) is not (>= 0 and var c) || equal && table.Columns[c].Kind == ColumnKind.Words) && !meant.Says(value);
+
+        /// <summary>Of "City = Rome" the two sides. Null: it has no value.</summary>
+        static (string Name, bool Equal, string Value)? Sides(string condition) => Sign().Match(condition) is { Success: true } sign && condition[(sign.Index + sign.Length)..].Trim(' ', '"', '\'') is { Length: > 0 } value
+            ? (condition[..sign.Index], sign.Value is "=" or "==", value) : null;
 
         /// <summary>The conditions and what stands between them. Between quotation marks there is only text.</summary>
         static IEnumerable<(string Text, bool? Sign)> Joined(string text)

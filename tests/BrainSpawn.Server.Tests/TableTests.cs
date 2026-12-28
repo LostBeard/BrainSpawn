@@ -91,6 +91,28 @@ public class TableTests(ITestOutputHelper output)
         foreach (var broken in new[] { "", "[]", "{", "3", "{\"operation\":5}" }) await AskAsync(tables, broken, fails: true);
     }
 
+    /// <summary>Conditions that Qwen3 0.6B made up on 2026-12-28, and some that look like it and are right.</summary>
+    [Fact]
+    public async Task A_condition_that_cannot_be_meant_is_left_out()
+    {
+        var orders = await OfAsync("City,Product,Pieces,Amount\nRome,Chair,2,100\nRome,Shelf,3,300\nParis,Chair,4,150\nParis,Table,1,20\nOslo,Lamp,5,60");
+        const string Note = "Left out, because the user did not ask for it: ";
+        var most = await AskAsync(orders, new { operation = "sum", column = "Amount", where = "City = Paris" }, said: "Which city spent the most money?");
+        Assert.StartsWith("Sum of Amount for each City, the largest first: Rome 400, Paris 170, Oslo 60", most);
+        Assert.EndsWith($"({Note}City = Paris.)", most);
+        var chairs = await AskAsync(orders, new { operation = "count", column = "Product", where = "City = Rome or Product = Shelf" }, said: "How many chairs were sold? One order can have several pieces.");
+        Assert.StartsWith("2 rows where Product = Chair. Sum of Pieces: 6", chairs);
+        Assert.Contains($"{Note}City = Rome, Product = Shelf.", chairs);
+        Assert.StartsWith("The largest single Amount is 300.", await AskAsync(orders, new { operation = "largest", column = "Amount", where = "Country = Spain and Price > 100" }, said: "What was the largest order?"));
+        Assert.Contains("There is no column \"Price", await AskAsync(orders, new { operation = "count", where = "Price > 100" }, fails: true, said: "How many orders were above 100?")); // meant: the model has to say with what
+
+        // What the user has said stays, and so does what could be another word for it
+        Assert.StartsWith("Sum of Amount where City = Rome and Product = Chair: 100", await AskAsync(orders, new { operation = "sum", column = "Amount", where = "City = Rome and Product = Shelf" }, said: "What did Rome pay for chairs?"));
+        foreach (var said in new[] { "And how much was that in the capital of Italy?", null }) Assert.StartsWith("Sum of Amount where City = Rome: 400", await AskAsync(orders, new { operation = "sum", column = "Amount", where = "City = Rome" }, said: said));
+        Assert.Contains("There is no column \"Country", await AskAsync(orders, new { operation = "count", where = "Country = Italy" }, fails: true, said: "How many orders came from Italy?"));
+        Assert.StartsWith("Sum of Amount where City != Rome: 230", await AskAsync(orders, new { operation = "sum", column = "Amount", where = "City != Rome" }, said: "Which city comes after Rome?"));
+    }
+
     /// <summary>What a question names and the model leaves out.</summary>
     [Fact]
     public async Task What_the_question_names_is_worked_out_too()

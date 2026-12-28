@@ -21,6 +21,13 @@ sealed partial record Meant(IReadOnlyDictionary<int, List<Meant.Value>> Values, 
     }
 
     const int LongestQuestion = 2000, MostValues = 6;
+    IReadOnlyList<string> _asked = [];
+
+    /// <summary>Whether the question is known at all.</summary>
+    public bool IsKnown => _asked.Count > 0;
+
+    /// <summary>Whether the question has all these words, or other forms of them.</summary>
+    public bool Says(string text) => Words(text) is { Count: > 0 } words && words.TrueForAll(w => _asked.Any(a => Alike(a, w) > 0));
 
     /// <summary>Words that stand in many questions and say nothing about which rows are meant. In other languages such a word can bring a line too much, which says what it is about.</summary>
     static readonly HashSet<string> Common = new(StringComparer.OrdinalIgnoreCase)
@@ -93,7 +100,7 @@ sealed partial record Meant(IReadOnlyDictionary<int, List<Meant.Value>> Values, 
                 }
                 if (fitting.Count > 0 && fitting.Count * 2 <= all.Count && length <= all.Count * 5L) values[c] = [new(word, fitting)]; // names, and no sentences
             }
-        return new(values, columns, which);
+        return new(values, columns, which) { _asked = asked };
 
         static bool Cleared(HashSet<string> set) { set.Clear(); return true; }
     }

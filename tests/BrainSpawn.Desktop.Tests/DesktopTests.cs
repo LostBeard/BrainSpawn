@@ -480,8 +480,10 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await ShotAsync(page, "desktop-ollama-perhaps");
         await ask.ClickAsync();
-        await Assertions.Expect(block).ToContainTextAsync("doesn't fully support this model's chat format yet", new() { Timeout = 30_000 });
-        await ShotAsync(page, "desktop-ollama-partly");
+        var tiny = block.Locator("[data-model='tinyllama:latest']"); // its chat format is not one of the well-known ones: the template in its file is used
+        await Assertions.Expect(tiny.Locator("[data-works].good").First).ToHaveTextAsync("Works", new() { Timeout = 30_000 });
+        await Assertions.Expect(tiny).Not.ToContainTextAsync("chat format");
+        await ShotAsync(page, "desktop-ollama-other-format");
 
         await SearchAsync("qwen3:0.6b-q8_0"); // one of ours has this name
         await ask.ClickAsync();
