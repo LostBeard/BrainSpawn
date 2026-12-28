@@ -228,10 +228,10 @@ public class DesktopTests
         await ShotAsync(page, "desktop-activity");
         // They tell how fast the model is, too: whoever only uses other programs would never see it otherwise.
         await page.EvaluateAsync("location.hash = '#/models'");
-        var pace = page.Locator("[data-model='tinystories:260k'] [data-pace]");
-        await Assertions.Expect(pace).ToContainTextAsync("Probably writes");
+        var (row, pace) = (page.Locator("[data-model='tinystories:260k']"), page.Locator("[data-model='tinystories:260k'] [data-pace]"));
+        await Assertions.Expect(row).ToBeVisibleAsync();
         await Task.Delay(6000); // it has looked again by then
-        await Assertions.Expect(pace).ToContainTextAsync("Probably writes"); // answers of 40 tokens are too short to tell
+        await Assertions.Expect(row).Not.ToContainTextAsync("Wrote about"); // answers of 40 tokens are too short to tell. What it says instead depends on the chip: on a processor nothing
         // One whole answer that is long enough counts, while the page stays open.
         (await program.PostAsync("/api/chat", Body("""{"model":"tinystories:260k","stream":false,"messages":[{"role":"user","content":"Tell me about a cat"}],"options":{"num_predict":60}}"""))).EnsureSuccessStatusCode();
         await Assertions.Expect(pace).ToHaveTextAsync(new Regex("^Wrote about \\d+ words a second on this device$"), new() { Timeout = 30_000 });
