@@ -218,6 +218,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         {
             asked = wish;
             report(1, 5, "Looking at your picture");
+            await Task.Delay(300, stop); // so that there is a time to be measured
             await write(new Bytes(new byte[8]));
             foreach (Bytes source in sources) foreach (var piece in source.Data.Chunk(100_000)) await write(new Bytes(piece));
             report(4, 5, "Finishing");
@@ -253,7 +254,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             Assert.Null(error);
             byte[] all = [.. "BEGINNER"u8, .. files[0], .. files[1]];
             Assert.Equal((all.Length, 42, wish.On), (made!.Bytes, made.Seed, made.On));
-            Assert.InRange(made.Took, 0.1, 60);
+            Assert.InRange(made.Took, 0.2, 60);
             Assert.Equal(SHA256.HashData(all), SHA256.HashData(await File.ReadAllBytesAsync((await workshop.FileOfAsync(made.Id))!.Value.Path)));
             Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
         }
