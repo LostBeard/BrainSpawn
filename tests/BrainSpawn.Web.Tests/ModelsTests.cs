@@ -145,7 +145,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site, "models", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
         await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToBeVisibleAsync(); // a browser does not tell
         await Assertions.Expect(app.Page.Locator("#models [data-fit]")).ToHaveCountAsync(0);
-        await Assertions.Expect(app.Page.Locator("#models .switch", new() { HasText = "Qwen2.5 Coder 1.5B" })).ToContainTextAsync("1.1 GB, needs 1.3 GB of memory");
+        await Assertions.Expect(app.Page.Locator("#models .switch", new() { HasText = "Qwen2.5 Coder 1.5B" })).ToContainTextAsync("1.1 GB, needs at least 1.3 GB of memory");
         await app.Page.Locator("#browse").ClickAsync();
         var results = app.Page.Locator("#results");
         await Assertions.Expect(results).ToBeVisibleAsync(new() { Timeout = 20_000 });
@@ -280,8 +280,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         var found = (await SearchAsync(app, Repo)).Locator($"[data-repo='{Repo}']");
         await Assertions.Expect(found).ToContainTextAsync("needs at least 4.4 GB of memory", new() { Timeout = 20_000 });
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
-        await Assertions.Expect(found.Locator("[data-model*='UD-Q4_K_XL']")).ToContainTextAsync(new Regex(@"needs at least 4\.\d GB of graphics memory plus \d\d\.\d GB of regular memory"), new() { Timeout = 60_000 });
-        await found.Locator("[data-model*='UD-Q4_K_XL']").ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(found.Locator("[data-model]", new() { HasText = "Q4_K_XL" })).ToContainTextAsync(new Regex(@"needs at least 4\.\d GB of graphics memory plus \d\d\.\d GB of regular memory"), new() { Timeout = 60_000 });
+        await found.Locator("[data-model]", new() { HasText = "Q4_K_XL" }).ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("models-mixture");
     }
 
