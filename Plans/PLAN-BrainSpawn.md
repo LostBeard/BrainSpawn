@@ -6,6 +6,33 @@ no Python, no llama.cpp, no native inference binaries.
 Status, 2026-12-27: the features of M0 to M5 and some of M6 are in `master`, together for the first time; not every "done when" below has been checked since. All work goes there as soon as it is finished, and from there to brain.spawndev.com and the installer: no feature waits on a branch
 of its own. Feature-by-feature comparison with Unsloth Desktop: [PARITY.md](PARITY.md).
 
+## What TJ asked for
+
+This comes before the rest of the plan: when they differ, this counts. **Read it at the start of every session, and go through it before every release.** A new wish is added the same day, with its date. A point is done when it was seen
+working in the released app, not when the code is written. A limit that is set "for now" is an open point, too.
+
+| Since | What | State, 2026-12-28 |
+|---|---|---|
+| 12-23 | **Qwen 4 is the flagship.** It belongs on public pages: in BrainSpawn on the desktop AND in the browser. Say clearly what it needs, make it easy to use and easy to remove | On the recommended list from 0.3.8 on. Desktop: runs. **Browser: OPEN.** Runs in Chrome with the library's own page (UD-Q2_K_XL, RTX 2060 12 GB); Lore tries it in BrainSpawn's. SpawnDev.AI's worker gives it 6.3 GB at most, which Data changes in 1.8.0 |
+| 12-23, 12-28 | **Near parity with Unsloth Desktop, in features and in speed** | Features: PARITY.md, to be gone through again. Speed: measured for Qwen 4 only |
+| 12-28 | Qwen 4 as good as in Unsloth Desktop on the same PC: 256k context, about 23 tokens/s | OPEN: 256k works at about 9 tokens/s, 32k at 23. Needs the K/V store that grows (Tuvok) |
+| 12-25 | A longer list of recommended models, among them Qwen 4 and Gemma 4 | Both are on it from 0.3.8 on (Gemma 4 E4B, Qwen 4 35B in two versions) |
+| 12-28 | The popular models that Tuvok added support for are on the recommended list, too, for example Inkling 2 Mini | **OPEN**: Inkling 2 Mini gives llama.cpp's words since 12-28 (Tuvok, real file, about 10 tokens/s), its trial in BrainSpawn is to come (Lore). To try after it: Qwen3.5 0.8B, LFM2.5 1.2B, Gemma 4 E2B and 12B, Ministral 3 3B, Phi-4-mini, SmolLM3 3B, LFM2 8B-A1B, gpt-oss 20B |
+| 12-25 | Search for models, choose the version (quantization), see if it works and fits | Done. TJ did not find the button for the versions (12-28), so it is called "Choose a version" from 0.3.8 on |
+| 12-24, 12-28 | An estimate never blocks or limits anything. It may only warn. Only a real failure or a fact stops something, and then the app says exactly why | Desktop: done in 0.3.7. Browser: the assumed 4 GB are gone in 0.3.8. **OPEN** there: every chat has 4,096 tokens, and SpawnDev.AI's 6.3 GB (Data, 1.8.0) |
+| 12-28 | Adaptive: use much memory when there is much, do the best with little | Partly: Automatic follows the memory, steps down after a failure. Chat memory is still reserved in one piece |
+| 12-28 | Show what our ML stack can do, and push it as far as it goes. A limit that the libraries don't have is a fault | Go through it for each new library version |
+| 12-23 | Pictures in a chat, as in Unsloth Desktop (part of the parity) | **OPEN**: BrainSpawn's chats are text only. The library reads pictures for Qwen 4, Qwen3.5, Gemma 4 and Inkling 2 |
+| 12-28 | Settings for each model as in Unsloth: context, K/V type, memory for experts, MTP | In progress for 0.3.8 |
+| 12-28 | Dory 2.0, Qwen 4 and Gemma 4 named in the README | Done |
+| 12-23 | Easy to install, updates itself, light and dark follow the system, layout much like Unsloth Desktop | Done |
+| 12-23 | Chat, server for Ollama's, OpenAI's and Anthropic's programs, training, pictures, video, sound, tools (MCP), assistants with memory, hive of several devices | Released with 0.3.0; compare PARITY.md |
+| 12-27 | Finished work goes to master, the website and an installer the same day | Rule |
+| 12-27 | The best screenshots and recordings in the README, on the website and in posts | README has pictures; website: the video of five computers; posts OPEN |
+| 12-28 | Plain, natural English everywhere | Rule |
+| 12-24 | Models with non-commercial licenses may be offered, with their terms shown before the download | Done |
+| 12-28 | Code that SpawnDev.AI's other users need belongs in SpawnDev.AI | Rule; FarHeader is to be replaced by the library's functions |
+
 ## What makes it different
 
 Unsloth Desktop, LM Studio, Jan and Ollama all wrap native engines, so they stop at the machine they are installed on. Ours is C# down to the
@@ -130,7 +157,7 @@ Two listeners, so that nothing meant for the UI is ever reachable from outside:
      chosen file is read, and a model that the engine cannot run is refused with the reason. The library is asked for each kind (`GgufSupport.OfKind`): of the 100 most downloaded models it builds 73
      (32 with 5.8.85), and *Popular models* has 559 to offer instead of 270, 306 of them for a device with 8 GB. Most of the new kinds say *Should work*: nobody has compared them with another engine
      yet. Models in several files work: Qwen3 1.7B in three files (fukayatti0) gives the same six answers as in one, on the same chip. In one repository of six several files share a quantization (549
-     of 3,234), so each has a name of its own now. In a browser no chat model above 4 GiB is offered until Data has measured what it can have there; that keeps Qwen4 out of browsers for now, although
+     of 3,234), so each has a name of its own now. In a browser no chat model above 4 GiB is offered until Data has measured what it can have there; that kept Qwen4 out of browsers until 0.3.8 (see "What TJ asked for"), although
      ML ran it in Chrome. To try next, on a machine that is large enough: Qwen4 35B-A3B itself.
   7. **Smaller files** (2026-12-26, from the headers of 31 files of 3 makers): `IQ3_XS` and `IQ3_M` have only parts that the engine reads, and take 0.44 to 0.49 bytes a number instead of 0.61 (0.48 to 0.53 in models of 1 to 2 billion), so they are offered
      now. `IQ3_XXS` is not any more: all five looked at have parts in `IQ2_S`, two also in `IQ2_XS`, and one in `Q3_K`. Needed from ILGPU.ML for it: `IQ2_S`, `IQ2_XS`, `Q3_K`. A model counts as *Just fits* when only a smaller
