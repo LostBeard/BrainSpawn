@@ -135,8 +135,11 @@ public sealed class Reader : IDisposable
             }
             else foreach (var part in parts) // one after the other: browsers stop in the middle of a long text
             {
-                await SayAsync(part, chosen);
+                var why = await SayAsync(part, chosen);
                 if (run != _run) return;
+                if (why is null) continue;
+                Failed = (now.Of, why);
+                break; // the rest would fail as well
             }
         } while (_next.TryDequeue(out now));
         Reading = null;
@@ -208,25 +211,38 @@ public sealed class Reader : IDisposable
         }
     }
 
-    async Task SayAsync(string text, DeviceVoice with)
+    /// <returns>Why it could not be said, or null.</returns>
+    async Task<string?> SayAsync(string text, DeviceVoice with)
     {
+        string? error = null;
         var said = _said = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var utterance = new SpeechSynthesisUtterance(text) { Lang = with.Language };
         foreach (var voice in _speech!.GetVoices())
             using (voice)
                 if (voice.VoiceURI == with.Id) utterance.Voice = voice;
         void Done(SpeechSynthesisEvent _) => said.TrySetResult();
+        void Wrong(SpeechSynthesisEvent e)
+        {
+            error = e.JSRef!.Get<string?>("error") ?? "unknown";
+            said.TrySetResult();
+        }
         utterance.OnEnd += Done;
-        utterance.OnError += Done;
+        utterance.OnError += Wrong;
         try
         {
             _speech.Speak(utterance);
             await said.Task;
+            return error switch
+            {
+                null or "canceled" or "interrupted" => null, // it was stopped
+                "not-allowed" => "Your browser hasn't allowed sound on this page yet. Click the button to try again.",
+                _ => $"The voice {with.Name} didn't work. Check your sound device, or choose another voice in Settings.",
+            };
         }
         finally
         {
             utterance.OnEnd -= Done;
-            utterance.OnError -= Done;
+            utterance.OnError -= Wrong;
         }
     }
 

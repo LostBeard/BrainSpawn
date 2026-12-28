@@ -134,11 +134,28 @@ public class DesktopTests
         await ShotAsync(page, "desktop-chat");
         if (await page.EvaluateAsync<int>("speechSynthesis.getVoices().filter(v => v.localService).length") > 0) // some editions of Windows have none
         {
-            await page.EvaluateAsync("const speak = speechSynthesis.speak; speechSynthesis.speak = function (words) { words.volume = 0; return speak.call(this, words); }; 0"); // Playwright would call a function that is the last value
+            // What the voice tells is written down: without a sound device it can be over before anybody has looked whether it speaks.
+            await page.EvaluateAsync("""
+                window.heard = [];
+                const speak = speechSynthesis.speak;
+                speechSynthesis.speak = function (words) {
+                    words.volume = 0;
+                    const since = performance.now();
+                    for (const kind of ['start', 'end', 'error']) words.addEventListener(kind, e => heard.push(kind + (e.error ? ' ' + e.error : '') + ' after ' + Math.round(performance.now() - since) + ' ms'));
+                    return speak.call(this, words);
+                };
+                0
+                """); // Playwright would call a function that is the last value
             await page.Locator(".read-button").ClickAsync();
-            await page.WaitForFunctionAsync("speechSynthesis.speaking");
-            await page.Locator(".read-button").ClickAsync();
-            await page.WaitForFunctionAsync("!speechSynthesis.speaking");
+            await page.WaitForFunctionAsync("heard.length > 0");
+            if (await page.EvaluateAsync<bool>("heard.some(h => h.startsWith('error'))"))
+                await Assertions.Expect(page.Locator(".message.assistant [role=alert]")).ToContainTextAsync("Couldn't read the answer aloud. The voice ");
+            else
+            {
+                await page.Locator(".read-button").ClickAsync();
+                await page.WaitForFunctionAsync("!speechSynthesis.speaking");
+            }
+            Console.WriteLine("The voice of Windows: " + await page.EvaluateAsync<string>("heard.join(', ')"));
         }
         Assert.Contains("the engine runs on ", rig.Log); // and not in a worker of the page
         Assert.Contains("the window is ", rig.Log);

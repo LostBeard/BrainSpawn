@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
 
@@ -68,6 +69,26 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
 
     sealed record Said(string Text, string? Voice);
     static async Task<Said[]> SpokenAsync(IPage page) => JsonSerializer.Deserialize<Said[]>(await page.EvaluateAsync<string>("JSON.stringify(spoken)"), JsonSerializerOptions.Web)!;
+
+    /// <summary>Without a sound device, for example. Nothing happened then, and nobody was told.</summary>
+    [VoiceFact]
+    public async Task A_voice_of_the_device_that_does_not_work_is_said_to_the_user()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        await page.Locator(".chats a").ClickAsync();
+        await page.EvaluateAsync("""
+            window.tried = 0;
+            speechSynthesis.speak = words => { tried++; setTimeout(() => words.dispatchEvent(new SpeechSynthesisErrorEvent('error', { utterance: words, error: 'synthesis-failed' })), 5); };
+            0
+            """);
+        await page.Locator(".read-button").ClickAsync();
+        await Assertions.Expect(page.Locator(".message.assistant [role=alert]")).ToHaveTextAsync(new Regex("^Couldn't read the answer aloud\\. The voice .+ didn't work\\. Check your sound device, or choose another voice in Settings\\.$"));
+        await Assertions.Expect(page.Locator(".read-button")).ToHaveAttributeAsync("aria-label", "Read the answer aloud");
+        Assert.Equal(1, await page.EvaluateAsync<int>("tried")); // and not once for each part
+        await app.ShotAsync("read-aloud-failed");
+        app.AssertClean();
+    }
 
     [VoiceFact]
     public async Task An_answer_is_read_aloud_without_its_code_and_stops_when_asked()
