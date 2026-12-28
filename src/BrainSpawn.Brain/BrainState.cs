@@ -22,7 +22,11 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Other">All about it when it is not one of <see cref="ModelCatalogue.All"/>.</param>
 /// <param name="WhyNot">Why this file, which somebody else has put here, does not run. Then it is not <paramref name="Complete"/> either: nothing may offer it.</param>
 /// <param name="Download">While it is being downloaded, and after that has failed.</param>
-public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, JobState? Download = null, string? WhyNot = null);
+public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fits, bool TooLarge = false, int Chat = 0, string? Owner = null, ModelInfo? Other = null, JobState? Download = null, string? WhyNot = null)
+{
+    /// <summary>The length of chat it should have, when there was no room for that and <see cref="Chat"/> is shorter. 0: it has what it should.</summary>
+    public int NoRoomFor { get; init; }
+}
 
 /// <summary>What a name means in Ollama's registry.</summary>
 /// <param name="WhyNot">Why it does not run here. Null: it can be downloaded.</param>

@@ -95,6 +95,33 @@ public sealed class BrainTests(ITestOutputHelper output)
         Assert.Equal((2048, 2048), (await LengthAsync(), await SaidAsync()));
     }
 
+    [Fact]
+    public async Task A_model_without_room_for_its_chat_answers_with_a_shorter_one_and_says_so()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        async Task<ModelState> StateAsync() => (await window.GetFromJsonAsync("/brain/models", BrainJson.Default.BrainState))!.Models.Single(m => m.Name == Toy);
+        async Task<string> AnswerAsync() { using var answer = await window.SendAsync(Ask(window, Toy, tokens: 5)); return $"{(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}"; }
+
+        rig.Brain.HasRoom = chat => chat <= 1024;
+        var said = await AnswerAsync();
+        Assert.StartsWith("200 ", said);
+        Assert.Contains("\"done\":true", said);
+        Assert.True(await StateAsync() is { Chat: 1024, NoRoomFor: 2048, Complete: true });
+        Assert.Equal(1024, (await window.GetFromJsonAsync<JsonElement>("/brain/ai/api/ps")).GetProperty("models")[0].GetProperty("context_length").GetInt32());
+
+        rig.Brain.HasRoom = null;
+        Assert.True(await rig.Brain.FreeAsync()); // a game was closed, for example: it may have its whole chat again
+        Assert.StartsWith("200 ", await AnswerAsync());
+        Assert.True(await StateAsync() is { Chat: 2048, NoRoomFor: 0 });
+
+        rig.Brain.HasRoom = _ => false; // now even the shortest has none
+        Assert.True(await rig.Brain.FreeAsync());
+        said = await AnswerAsync();
+        Assert.DoesNotContain("\"done\":true", said);
+        Assert.Contains("needs more memory than", said);
+    }
+
     /// <summary>
     /// On a computer without a graphics chip only the processor is there. The way back to the first one matters: an older NVIDIA driver has stopped working before, after the
     /// Intel one was started again and again.

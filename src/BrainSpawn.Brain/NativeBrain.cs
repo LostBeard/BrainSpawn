@@ -40,6 +40,12 @@ public sealed class NativeBrain : IAsyncDisposable
     Accelerator? _accelerator;
     Engine? _engine;
     int _answering;
+
+    /// <summary>Models that had no room with the chat they should get, by name, and how long a chat they get instead. Until the settings change, or the memory is given back.</summary>
+    readonly ConcurrentDictionary<string, int> _shorter = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>For tests: whether a chat of this many tokens has room. Null: the chip says.</summary>
+    public Func<int, bool>? HasRoom { get; set; }
     volatile string? _learning;
 
     /// <summary>Models with something they have learned (<see cref="Lesson"/>), and the folder where that is.</summary>
@@ -74,10 +80,10 @@ public sealed class NativeBrain : IAsyncDisposable
     public static void KeepCompiled(string folder) => (CudaKernelStore.Directory, CudaKernelStore.Enabled) = (Path.GetFullPath(folder), true);
 
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
-    public int LongestChat { get; set; }
+    public int LongestChat { get; set { if (field != value) _shorter.Clear(); field = value; } }
 
     /// <summary>The chip that runs the models, one of <see cref="Chips"/>. Null, or one that is not there: the best there is. Counts like <see cref="LongestChat"/>.</summary>
-    public string? ChosenChip { get; set; }
+    public string? ChosenChip { get; set { if (field != value) _shorter.Clear(); field = value; } }
 
     /// <summary>What this computer has to run models on, the best first. Looking for it the first time starts every graphics driver.</summary>
     public IReadOnlyList<string> Chips => [.. All().Select(Describe).Distinct()];
@@ -293,7 +299,7 @@ public sealed class NativeBrain : IAsyncDisposable
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot })], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)); // it is listed for a moment longer
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)) { NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -411,7 +417,9 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
 
-    static int ChatFor(ModelInfo model, Device chip, int chosen) => chip.AcceleratorType == AcceleratorType.Velocity
+    int ChatFor(ModelInfo model, Device chip, int chosen) => Math.Min(_shorter.GetValueOrDefault(model.Name, int.MaxValue), WishFor(model, chip, chosen));
+
+    static int WishFor(ModelInfo model, Device chip, int chosen) => chip.AcceleratorType == AcceleratorType.Velocity
         ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false);
 
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
@@ -636,11 +644,11 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync(Activity.Own, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Window.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
+        AnswerAsync(Activity.Own, method, path, body, answer, (engine, a) => engine.Window.TryHandleAsync(method, path, body, a));
 
     /// <summary>The same for another device of the hive. It uses only what is on the disk. A lent assistant answers with what it has learned, too: the hive's counter sees to it that nobody else does.</summary>
     public Task<bool> HandleDeviceAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Devices.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
+        AnswerAsync(from, method, path, body, answer, (engine, a) => engine.Devices.TryHandleAsync(method, path, body, a));
 
     /// <summary>The same for other programs. As with Ollama, they see and use only what is on the disk, and download a model by asking for that ("pull"). What assistants have learned is not for them.</summary>
     public async Task<bool> HandleProgramAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer)
@@ -648,7 +656,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // Programs ask this again and again, only to see whether anyone is there. That is no reason to wake the graphics chip.
         if (method == "GET" && path == "/api/version") { await answer.WriteJsonAsync(200, new { version = OllamaVersion }); return true; }
         if (method is "GET" or "HEAD" && path == "/") { await answer.WriteTextAsync(200, method == "GET" ? "Ollama is running (BrainSpawn)" : ""); return true; } // Ollama's own words, which some look for
-        return await WatchAsync(from, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Programs.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
+        return await AnswerAsync(from, method, path, body, answer, (engine, a) => engine.Programs.TryHandleAsync(method, path, body, a));
     }
 
     /// <summary>What is asked of the models. Programs also ask for lists, some of them every few seconds, and nobody wants to read about that.</summary>
@@ -714,6 +722,7 @@ public sealed class NativeBrain : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _answering) > 0) return false;
+            _shorter.Clear(); // whatever had no room then may have it now
             if (_engine is not { } engine) return true;
             await engine.Registry.EvictAsync();
             await engine.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm);
@@ -727,16 +736,55 @@ public sealed class NativeBrain : IAsyncDisposable
         finally { _starting.Release(); }
     }
 
+    Task<bool> AnswerAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer, Func<Engine, IAiServerTransport, Task<bool>> ask) => WatchAsync(from, method, path, body, answer, watched =>
+        UseAsync(engine => InWordsAsync(WithRoomAsync(engine, body, watched, a => ChatAsync(method, path, a, () => ask(engine, a))), body), NeedsChip(method, path)));
+
+    /// <summary>
+    /// Whether a model has room with its chat, only loading it shows. Where it has none, it gets a shorter chat, and the page says so: a model that remembers less is better than one that does not answer.
+    /// </summary>
+    async Task<bool> WithRoomAsync(Engine engine, JsonElement? body, IAiServerTransport answer, Func<IAiServerTransport, Task<bool>> work)
+    {
+        for (var one = new OneAnswer(answer); ;)
+        {
+            string name;
+            try { return await work(one); }
+            catch (Exception ex) when (IsOutOfMemory(ex) && !IsLost() && Shorten(engine, body) is { } shortened)
+            {
+                name = shortened;
+                _log($"{name} had no room, and gets a chat of {_shorter[name]} tokens: {ex.Message}");
+                if (one.Said) throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} ran out of memory. It now gets shorter chats, up to about {ModelInfo.Words(_shorter[name])} words. Please try again.", ex);
+            }
+            await engine.Registry.EvictAsync(name); // when it was the answer that had no room, the model is still there with the long chat
+        }
+    }
+
+    /// <summary>The next shorter chat for the model that was asked, and its name. Null: it cannot get a shorter one.</summary>
+    string? Shorten(Engine engine, JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } request || !request.TryGetProperty("model", out var asked) || asked.ValueKind != JsonValueKind.String || Find(asked.GetString()!) is not { } model || ModelCatalogue.NotForChat.Contains(model)) return null;
+        var now = ChatFor(model, engine.Chip, engine.LongestChat);
+        var shorter = ShorterChats.Where(l => l < now).ToList();
+        if (shorter.Count == 0) return null;
+        // It has failed, so now the estimate may help: loading a large model again and again takes minutes.
+        _shorter[model.Name] = shorter.Find(l => model.MemoryWith(l) <= engine.Chip.MemorySize) is > 0 and var likely ? likely : shorter[0];
+        return model.Name;
+    }
+
+    static readonly IReadOnlyList<int> ShorterChats = [.. ModelCatalogue.ChatLengths.Reverse(), 2048, 1024];
+
+    bool IsLost() => _accelerator is { AcceleratorType: not AcceleratorType.Velocity } chip && _watch.HasLost(Describe(chip.Device), chip.Synchronize);
+
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body, ModelInfo? known = null)
     {
         try { return await answering; }
-        catch (Exception ex) when (ex is not (OperationCanceledException or ArgumentException) && _accelerator is { AcceleratorType: not AcceleratorType.Velocity } chip && _watch.HasLost(Describe(chip.Device), chip.Synchronize))
+        catch (Exception ex) when (ex is not (OperationCanceledException or ArgumentException) && IsLost())
         {
-            _log($"the driver of {Describe(chip.Device)} was reset: {ex.Message}"); // before the memory: a lost chip has no room for anything either
-            throw new ChipLostException(Describe(chip.Device), ex);
+            var chip = Describe(_accelerator!.Device);
+            _log($"the driver of {chip} was reset: {ex.Message}"); // before the memory: a lost chip has no room for anything either
+            throw new ChipLostException(chip, ex);
         }
-        catch (Exception ex) when (IsOutOfMemory(ex))
+        catch (Exception ex) when (IsOutOfMemory(ex) && ex is not InsufficientMemoryException)
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : known?.Name ?? "The model";
@@ -769,6 +817,8 @@ public sealed class NativeBrain : IAsyncDisposable
         finally { Interlocked.Decrement(ref _answering); }
     }
 
+    int Room(int chat) => HasRoom?.Invoke(chat) == false ? throw new InvalidOperationException("GPU out of memory (a test)") : chat;
+
     async Task<Engine> StartAsync()
     {
         var clock = Stopwatch.StartNew();
@@ -787,7 +837,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
         // is loaded only if a quarter of the card stays free beside it. A model that is alone may have nearly all: Qwen4 35B-A3B with a chat of 262,144 tokens needs 11 of 12 GB.
         var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = chip.AcceleratorType == AcceleratorType.Velocity ? MemoryFor(chip) : chip.MemorySize / 100 * 95, ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 5 };
-        var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
+        var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
             PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokens, pass.ReusedPrefixTokens, pass.GeneratedTokens) }; // the numbers, and nothing that was said
