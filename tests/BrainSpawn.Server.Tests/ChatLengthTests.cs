@@ -57,11 +57,27 @@ public class ChatLengthTests
         UsedMemory.GiveBack(said.Add, long.MaxValue);
         Assert.Empty(said);
         UsedMemory.GiveBack(said.Add, Size / 2);
-        Assert.StartsWith("gave back ", Assert.Single(said));
+        Assert.Matches(@"^gave back .+ of memory in \d+ ms; after \d+ ms .+ are free, and \.NET says .+$", Assert.Single(said));
         Assert.InRange(before - Held(), Size / 2, long.MaxValue);
     }
 
-    /// <summary>One of six changes of the length still left the experts in the file, because the library looked while the free memory was still rising.</summary>
+    /// <summary>The library goes by what .NET says is free. That once stood still 6 GB too low, and the experts stayed in the file.</summary>
+    [Fact]
+    public void The_next_model_waits_until_NET_has_seen_what_is_free()
+    {
+        static (long Seen, int Looks) Look(long free, params long[] says)
+        {
+            var looks = 0;
+            return (UsedMemory.Renewed(() => free, () => says[Math.Min(looks++, says.Length - 1)], 600, _ => { }), looks);
+        }
+
+        Assert.Equal((28_900, 1), Look(29_000, 28_900));
+        Assert.Equal((29_100, 1), Look(29_000, 29_100));
+        Assert.Equal((28_900, 4), Look(29_000, 22_600, 22_600, 22_600, 28_900));
+        Assert.Equal((22_600, 20), Look(29_000, 22_600)); // it gives up, and the log shows both figures
+    }
+
+    /// <summary>The free memory is still rising when the old model's memory has been given back.</summary>
     [Fact]
     public void The_next_model_waits_until_the_free_memory_has_stopped_rising()
     {
