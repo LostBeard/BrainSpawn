@@ -45,9 +45,12 @@ public class TableModelTests(ITestOutputHelper output)
         await AskAllAsync("orders", text.ToString(), questions);
     }
 
-    /// <summary>The words of the tool were chosen with the questions above. These were written before that and never used for it, about a table that is written as in Germany.</summary>
+    /// <summary>
+    /// The words of the tool were chosen with the questions above. These were written before that, about a table that is written as in Germany. Since 2026-12-28 they are no measure of unknown questions any more: that "count" is
+    /// called as a tool of its own was found with them, and the tool understands it now. <see cref="A_small_model_works_with_a_table_that_nothing_was_tuned_for"/> has new ones.
+    /// </summary>
     [ModelsFact]
-    public async Task A_small_model_works_with_a_table_that_nothing_was_tuned_for()
+    public async Task A_small_model_works_with_a_table_written_as_in_Germany()
     {
         var random = new Random(26);
         string Of(params string[] some) => some[random.Next(some.Length)];
@@ -73,6 +76,35 @@ public class TableModelTests(ITestOutputHelper output)
             ("What does an entry cost on average?", [(entries.Sum(e => e.Cents) / 100m / entries.Count).ToString("0.0", CultureInfo.InvariantCulture)]),
             ("How many entries cost less than 100 €?", [$"{entries.Count(e => e.Cents < 10_000)}"]),
             ("How many hours did Bob spend on planning?", [Hours(entries.Where(e => e is { Who: "Bob", Kind: "Planning" }).Select(e => e.Quarters))]),
+        ]);
+    }
+
+    /// <summary>Written on 2026-12-28, after the last change of the tool and before any model had seen them. When something is changed because of an answer here, this needs new questions, too.</summary>
+    [ModelsFact]
+    public async Task A_small_model_works_with_a_table_that_nothing_was_tuned_for()
+    {
+        var random = new Random(27);
+        string Of(params string[] some) => some[random.Next(some.Length)];
+        var trips = Enumerable.Range(0, 300).Select(i => (Day: new DateOnly(2026, 3, 1).AddDays(random.Next(180)), Driver: Of("Lucy", "Omar", "Peter", "Lucy", "Nina"), Town: Of("Leeds", "York", "Hull", "Derby", "York"), Load: Of("Food", "Paper", "Glass"),
+            Miles: random.Next(8, 240), Pence: random.Next(300, 9_000))).OrderBy(t => t.Day).ToList();
+        trips[140] = trips[140] with { Miles = 412, Driver = "Omar" };
+        var text = new StringBuilder("Date,Driver,Town,Load,Miles,Fuel cost\n");
+        foreach (var t in trips) text.Append(CultureInfo.InvariantCulture, $"{t.Day:yyyy-MM-dd},{t.Driver},{t.Town},{t.Load},{t.Miles},£{t.Pence / 100m:0.00}\n");
+        string Money(IEnumerable<int> pence) => (pence.Sum() / 100m).ToString("0.##", CultureInfo.InvariantCulture);
+        await AskAllAsync("trips", text.ToString(),
+        [
+            ("How many miles were driven in total?", [$"{trips.Sum(t => t.Miles)}"]),
+            ("How many trips went to Hull?", [$"{trips.Count(t => t.Town == "Hull")}"]),
+            ("What did the fuel cost altogether?", [Money(trips.Select(t => t.Pence))]),
+            ("How many miles did Nina drive?", [$"{trips.Where(t => t.Driver == "Nina").Sum(t => t.Miles)}"]),
+            ("What was the longest trip, and who drove it?", ["412", "Omar"]),
+            ("Which driver drove the most miles?", [trips.GroupBy(t => t.Driver).MaxBy(g => g.Sum(t => t.Miles))!.Key]),
+            ("How long is a trip on average, in miles?", [(trips.Sum(t => t.Miles) / (decimal)trips.Count).ToString("0.0", CultureInfo.InvariantCulture)]),
+            ("How many towns are there in the list?", ["4"]),
+            ("What did we spend on fuel in June 2026?", [Money(trips.Where(t => t.Day.Month == 6).Select(t => t.Pence))]),
+            ("How many trips were longer than 200 miles?", [$"{trips.Count(t => t.Miles > 200)}"]),
+            ("Which load was carried the fewest times?", [trips.GroupBy(t => t.Load).MinBy(g => g.Count())!.Key]),
+            ("How much fuel money did Peter need for trips to York?", [Money(trips.Where(t => t is { Driver: "Peter", Town: "York" }).Select(t => t.Pence))]),
         ]);
     }
 

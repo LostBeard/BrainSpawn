@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Brain;
 
@@ -50,6 +52,32 @@ public static partial class TableTool
     {
         public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => others.ListAsync(only);
         public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, question, arguments, pause, stop) : others.UseAsync(name, arguments, stop);
+    }
+
+    /// <summary>What a model means by the name of an operation. Null: there is none like it.</summary>
+    static string? Operation(string name) => name.Trim().ToLowerInvariant() switch
+    {
+        "sum" or "total" or "add" => "sum",
+        "average" or "avg" or "mean" => "average",
+        "largest" or "max" or "maximum" or "highest" or "most" => "largest",
+        "smallest" or "min" or "minimum" or "lowest" or "least" => "smallest",
+        "count" or "number" or "how many" => "count",
+        "rows" or "list" or "select" or "show" or "filter" => "rows",
+        "different values" or "distinct" or "unique" or "values" => "different values",
+        _ => null,
+    };
+
+    /// <summary>Small models call "count" as if it were a tool of its own (Qwen3 0.6B, 2026-12-28). When this tool was given and none has that name, this one is meant. Any other call stays as it is.</summary>
+    public static AiToolCall Meaning(AiToolCall call, IReadOnlyList<ToolInfo> given)
+    {
+        if (given.Any(t => t.Name == call.Name) || !given.Any(t => t.Name == Name) || Operation(call.Name) is not { } operation) return call;
+        try
+        {
+            if (JsonNode.Parse(call.ArgumentsJson) is not JsonObject arguments) return call;
+            arguments["operation"] = operation;
+            return call with { Name = Name, ArgumentsJson = arguments.ToJsonString() };
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return call; } // the same name twice is an ArgumentException
     }
 
     /// <summary>Does what the model asks for. What is wrong with its question is in the result, with what it could ask instead.</summary>
@@ -111,17 +139,7 @@ public static partial class TableTool
 
         public async Task<string> AnswerAsync(Func<ValueTask> pause, CancellationToken stop)
         {
-            var what = operation.Trim().ToLowerInvariant() switch
-            {
-                "sum" or "total" or "add" => "sum",
-                "average" or "avg" or "mean" => "average",
-                "largest" or "max" or "maximum" or "highest" or "most" => "largest",
-                "smallest" or "min" or "minimum" or "lowest" or "least" => "smallest",
-                "count" or "number" or "how many" => "count",
-                "rows" or "list" or "select" or "show" or "filter" => "rows",
-                "different values" or "distinct" or "unique" or "values" => "different values",
-                _ => throw new FormatException($"There is no operation \"{operation}\". There are: sum, average, largest, smallest, count, rows, different values."),
-            };
+            var what = Operation(operation) ?? throw new FormatException($"There is no operation \"{operation}\". There are: sum, average, largest, smallest, count, rows, different values.");
             var of = column is null or "*" ? -1 : Column(column);
             if (of < 0 && what is "sum" or "average" or "largest" or "smallest" && of < 0)
                 of = Enumerable.Range(0, table.Columns.Count).Where(c => table.Columns[c].Kind == ColumnKind.Numbers).ToList() is [var only] ? only : throw new FormatException($"Say which column. With numbers there are: {Named(ColumnKind.Numbers)}.");

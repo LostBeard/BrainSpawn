@@ -91,6 +91,28 @@ public class TableTests(ITestOutputHelper output)
         foreach (var broken in new[] { "", "[]", "{", "3", "{\"operation\":5}" }) await AskAsync(tables, broken, fails: true);
     }
 
+    /// <summary>"count" called as a tool, as Qwen3 0.6B did on 2026-12-28.</summary>
+    [Fact]
+    public async Task An_operation_called_as_a_tool_means_this_tool()
+    {
+        var tables = await SheetsAsync(("Sales", Sales));
+        ToolInfo table = TableTool.For(tables)!, risky = new("write_file", "Write", "", "{}", Risky: true), own = new("count", "Count", "", "{}");
+        var asked = 0;
+        async Task<ToolStep> CallAsync(string name, string arguments, params ToolInfo[] given) => await Turn.UseAsync(TableTool.With(new OwnTools(TimeProvider.System), tables, null, NoPause), null, given, new HashSet<string>(), new(name, arguments), "",
+            _ => { asked++; return Task.FromResult(true); }, _ => { }, default);
+        var counted = await CallAsync("count", """{"column":"Customer"}""", table);
+        Assert.False(counted.Failed, counted.Result);
+        Assert.Equal((TableTool.Name, "Whole table"), (counted.Tool, counted.Title));
+        Assert.StartsWith("5 rows. 4 different values in Customer", counted.Result);
+        Assert.StartsWith("Sum of Amount: 1700.00 €", (await CallAsync("total", """{"operation":"","column":"Amount"}""", table)).Result);
+
+        // Nothing else is taken for it, and nothing that was not given can be reached
+        foreach (var (name, given) in new[] { ("count", new[] { risky }), ("count", []), ("delete_all", [table]), ("write_file", [table]), ("query_tables", [table]) }) Assert.StartsWith($"There is no tool named {name}.", (await CallAsync(name, "{}", given)).Result);
+        foreach (var broken in new[] { "", "[]", "{" }) Assert.True((await CallAsync("count", broken, table)).Failed, broken);
+        Assert.Equal("count", TableTool.Meaning(new("count", "{}"), [table, own]).Name); // there is a tool with this name
+        Assert.Equal(0, asked);
+    }
+
     /// <summary>Conditions that Qwen3 0.6B made up on 2026-12-28, and some that look like it and are right.</summary>
     [Fact]
     public async Task A_condition_that_cannot_be_meant_is_left_out()

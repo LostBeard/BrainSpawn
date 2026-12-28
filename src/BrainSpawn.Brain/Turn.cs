@@ -47,6 +47,7 @@ public static class Turn
     public static async Task<ToolStep> UseAsync(IToolBox box, Assistant? who, IReadOnlyList<ToolInfo> given, IReadOnlySet<string> agreed, AiToolCall call, string before, Func<ToolInfo, Task<bool>> mayIt, Action<ToolInfo> begins,
         CancellationToken stop)
     {
+        call = TableTool.Meaning(call, given);
         var tool = given.FirstOrDefault(t => t.Name == call.Name);
         var decision = Tools.Decide(call.Name, given, who?.Permission ?? ToolPermission.AskWhenRisky, agreed);
         if (decision == ToolDecision.Ask && (who is null || !await mayIt(tool!))) return Step(new("The user did not allow this. Go on without it.", Failed: true));
