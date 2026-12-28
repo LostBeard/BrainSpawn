@@ -8,6 +8,8 @@ Long chats: a model can now see as much of a chat as it was made for.
 - **Hive:** devices that lose their connection find each other again within seconds.
 - **Security:** someone on the network could make connections of the Windows app hang and keep the processor busy, without getting access to your hive. This is fixed, so please update.
 
+**Known issue:** if you change *Longest chat* while a very large model such as Qwen 4 35B-A3B is loaded, the model sometimes writes much more slowly afterwards. Restarting BrainSpawn fixes it. We're working on it for the next version.
+
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
 BrainSpawn is still a preview and isn't signed yet, so Windows will warn you about an unknown app when you run the installer. Click *More info*, then *Run anyway*. If BrainSpawn is already installed, it updates itself without this warning.
