@@ -8,4 +8,6 @@ version="${1:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.pr
 rm -rf artifacts/web artifacts/desktop
 dotnet publish src/BrainSpawn.Web -c Release --nologo -v quiet -p:Version="$version" -o artifacts/web
 dotnet publish src/BrainSpawn.Desktop -c Release --nologo -v quiet -p:Version="$version" -r win-x64 --self-contained -p:DebugType=none -o artifacts/desktop
+# The website has the film, the desktop app does not: so it comes after that was made. The tests look for it.
+mkdir -p artifacts/web/wwwroot/film && cp docs/media/five-computers-one-chat.webm artifacts/web/wwwroot/film/
 du -sh artifacts/web/wwwroot artifacts/desktop

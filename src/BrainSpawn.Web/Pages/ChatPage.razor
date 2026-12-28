@@ -34,6 +34,7 @@
                 <img src="favicon.svg" alt="" width="56" height="56" />
                 <h1>What is on your mind?</h1>
                 <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from the fastest of your devices that has this model. What you write goes there and nowhere else." : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, a device of yours. What you write goes there and nowhere else." : "The model runs on this device. What you write stays here.")</p>
+                @if (!Desktop.Available && Chat.Saved.Count == 0) { <FilmCard /> }
             </div>
         }
         @{ var summed = Chat.Messages.LastOrDefault(m => m.Message.Gist is not null)?.Index; }

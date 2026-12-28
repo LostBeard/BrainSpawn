@@ -78,7 +78,9 @@
                 _ => "",
             };
             var chat = State is { TooLarge: false, Chat: > 0, WhyNot: null } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
-            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(Model.MemoryWith(ModelCatalogue.ShortestChat))} of memory";
+            // The library draws with less in a browser.
+            var takes = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && ModelCatalogue.Painting(Model.NameThere)?.BrowserNeededBytes is { } less ? less : Model.MemoryWith(ModelCatalogue.ShortestChat);
+            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(takes)} of memory";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
             var pace = There is null && Brain.PaceOf(Model) is { } words ? $". {char.ToUpperInvariant(words[0])}{words[1..]}" : "";

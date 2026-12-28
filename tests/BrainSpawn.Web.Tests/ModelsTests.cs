@@ -187,6 +187,23 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>Who is new here can watch what the hive does. Nothing of the film is loaded before that is wanted.</summary>
+    [Fact]
+    public async Task A_new_visitor_can_watch_the_film()
+    {
+        await using var app = await AppRig.OpenAsync(site, "");
+        var asked = 0;
+        app.Page.Request += (_, request) => { if (request.Url.EndsWith(".webm")) Interlocked.Increment(ref asked); };
+        var button = app.Page.Locator("#show-film");
+        await Assertions.Expect(button).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        Assert.Equal(0, asked);
+        await button.ClickAsync();
+        await app.Page.WaitForFunctionAsync("document.getElementById('film')?.currentTime > 0.5", null, new() { Timeout = 30_000 });
+        Assert.True(asked > 0);
+        Assert.InRange(await app.Page.EvaluateAsync<double>("document.getElementById('film').getBoundingClientRect().bottom - innerHeight"), -5000, 0); // it is seen whole
+        await app.ShotAsync("home-film");
+    }
+
     /// <summary>What one model did here tells how fast the others will be, before they are downloaded.</summary>
     [Fact]
     public async Task Models_say_how_fast_they_will_write()

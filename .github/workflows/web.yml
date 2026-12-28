@@ -27,7 +27,10 @@ jobs:
       - name: Install the WebAssembly build tools
         run: dotnet workload install wasm-tools
       - name: Publish
-        run: dotnet publish src/BrainSpawn.Web -c Release --nologo -o artifacts/web
+        run: |
+          dotnet publish src/BrainSpawn.Web -c Release --nologo -o artifacts/web
+          mkdir artifacts/web/wwwroot/film   # for the website only: the installer goes without
+          cp docs/media/five-computers-one-chat.webm artifacts/web/wwwroot/film/
       - name: Build the tests and get their browser
         run: |
           dotnet build tests/BrainSpawn.Web.Tests -c Release --nologo

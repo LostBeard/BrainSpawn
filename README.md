@@ -8,7 +8,7 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 ![A chat of five assistants, with a picture of a fox before a lighthouse at sunset](docs/media/hive-five-computers-picture.jpg)
 
 *Five computers in one chat: two Windows PCs and three Macs. Each of the five assistants has its model on another one of them. The picture was drawn on the PC with the largest graphics card
-(GeForce RTX 2060), 23 seconds after it was asked for.*
+(GeForce RTX 2060), 23 seconds after it was asked for. [Watch it as a film](https://brain.spawndev.com/film/five-computers-one-chat.webm), two minutes, not sped up.*
 
 ## Get it
 
@@ -28,8 +28,8 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
   from end to end.
 - **Speech**: talk instead of typing, have answers read aloud by natural voices, and turn a text into a sound file, also with your own voice: you read two sentences aloud, which say that
   you agree. All of it is made on your device.
-- **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. It needs a graphics chip with about 3 GB of memory, or 6 GB
-  for the better model, which is also the one that changes pictures. In the desktop app, another PC of your hive can make them for you.
+- **Pictures** from your words, and changes to pictures you have: "the same fox, in summer". An assistant can draw in a chat, too. A graphics chip should have 6 to 7 GB of
+  memory for it, and in a browser about 5 for the smaller model. The better one also changes pictures. In the desktop app, another PC of your hive can make them for you.
 - **Short videos**, up to five seconds and without sound, from your words or beginning with a picture of yours. The model is a download of 10 GB and needs a graphics chip with about 5 GB of memory.
 - **3D objects** from a picture: turn it on the page, and save it as a GLB file for games, films and 3D programs. The model is a download of 11 GB and needs a graphics chip with about 4 GB of memory.
   One part of it may not be used commercially.
@@ -38,7 +38,8 @@ Run, serve, train and share AI models on your own devices. One app, in a browser
 - **Assistants that learn from you**, in the desktop app: mark an answer as good, or write it as it should have been. From ten marks on, the assistant's own model can learn them. It gets what it learned only if
   it then does better on chats it has not seen, and "as it was before" is one press away. Delete a chat, and you can have it forgotten, too.
 - **An AI server** for other programs on the same computer: Ollama, OpenAI and Anthropic compatible. See [Use it from other programs](#use-it-from-other-programs).
-- **A search for models** on Hugging Face: which files fit your device, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
+- **A search for models** on Hugging Face: which files fit your device and about how fast they will write, one to choose without thinking, and downloads that go on in the background and continue where they stopped.
+- **Nothing is forbidden**: a model that may need more memory than you have is marked, and you can try it all the same.
 - **The models you already have** from Ollama, LM Studio or Hugging Face's tools: the desktop app uses them where they are, without a second copy.
 - A [device check](https://brain.spawndev.com/#/device) that shows what a phone, tablet, headset or PC can do for it.
 
