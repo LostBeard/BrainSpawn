@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using BrainSpawn.Brain;
 using BrainSpawn.Server;
 using Microsoft.Playwright;
@@ -32,7 +33,7 @@ public class TableModelTests(ITestOutputHelper output)
             ("How many orders came from Oslo?", [$"{orders.Count(o => o.City == "Oslo")}"]),
             ("What was the largest order, and who was the customer?", ["1234.5", "Novak"]),
             ("Which city spent the most money?", [Best(o => o.City)]),
-            ("What was the average amount of an order?", [(orders.Sum(o => o.Cents) / 100m / orders.Count).ToString("0.0", CultureInfo.InvariantCulture)[..^2]]),
+            ("What was the average amount of an order?", [(orders.Sum(o => o.Cents) / 100m / orders.Count).ToString("0.0", CultureInfo.InvariantCulture)]),
             ("How many chairs were sold? One order can have several pieces.", [$"{orders.Where(o => o.Product == "Chair").Sum(o => o.Pieces)}"]),
             ("How much was sold in March 2026?", [Money(orders.Where(o => o.Day.Month == 3).Select(o => o.Cents))]),
             ("How many different customers are there?", ["8"]),
@@ -69,11 +70,33 @@ public class TableModelTests(ITestOutputHelper output)
             ("How many entries are there for the tunnel?", [$"{entries.Count(e => e.Project == "Tunnel")}"]),
             ("How many people worked on this?", ["5"]),
             ("How many hours were worked in May 2026?", [Hours(entries.Where(e => e.Day.Month == 5).Select(e => e.Quarters))]),
-            ("What does an entry cost on average?", [(entries.Sum(e => e.Cents) / 100m / entries.Count).ToString("0.0", CultureInfo.InvariantCulture)[..^2]]),
+            ("What does an entry cost on average?", [(entries.Sum(e => e.Cents) / 100m / entries.Count).ToString("0.0", CultureInfo.InvariantCulture)]),
             ("How many entries cost less than 100 €?", [$"{entries.Count(e => e.Cents < 10_000)}"]),
             ("How many hours did Bob spend on planning?", [Hours(entries.Where(e => e is { Who: "Bob", Kind: "Planning" }).Select(e => e.Quarters))]),
         ]);
     }
+
+    /// <summary>Whether an answer has a name, or a number as a whole one, written as in English or in German. A number without decimals has to be exactly that; with some, it may have more of them.</summary>
+    static bool Says(string answer, string right)
+    {
+        if (!decimal.TryParse(right, CultureInfo.InvariantCulture, out var wanted)) return Regex.IsMatch(answer, $@"\b{Regex.Escape(right)}\b", RegexOptions.IgnoreCase);
+        var off = right.IndexOf('.') is >= 0 and var point ? 0.5m / (decimal)Math.Pow(10, right.Length - point - 1) : 0;
+        return Regex.Matches(answer, @"\d[\d.,]*\d|\d").Any(m => new[] { m.Value.Replace(",", ""), m.Value.Replace(".", "").Replace(',', '.') }
+            .Any(written => decimal.TryParse(written, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var said) && Math.Abs(said - wanted) <= off));
+    }
+
+    /// <summary>From answers of 2026-12-28 that were marked wrong when they were right, and the other way round.</summary>
+    [Theory]
+    [InlineData("The most expensive single entry was 3.100,75 €, and it belongs to Clara.", "3100.75", true)]
+    [InlineData("The total amount of money made in Rome is $82,925.64.", "82925.64", true)]
+    [InlineData("Anna worked a total of 574.50 hours.", "574.5", true)]
+    [InlineData("The average cost of an entry is approximately 1252.8045 €.", "1252.8", true)]
+    [InlineData("There are 8 different customers.", "8", true)]
+    [InlineData("The smallest is 20,44 €. After it: Day: 18.03.2026 | Hours: 1,75", "18", false)]
+    [InlineData("She worked 8.75 hours in 2026.", "8", false)]
+    [InlineData("There are 189 entries.", "18", false)]
+    [InlineData("It was Joanna.", "Anna", false)]
+    public void An_answer_is_marked_by_its_whole_numbers_and_names(string answer, string right, bool good) => Assert.Equal(good, Says(answer, right));
 
     async Task AskAllAsync(string name, string text, (string Asked, string[] Right)[] questions)
     {
@@ -118,8 +141,7 @@ public class TableModelTests(ITestOutputHelper output)
                 await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(1, new() { Timeout = 300_000 });
                 await Assertions.Expect(page.Locator("#send")).ToHaveCountAsync(1, new() { Timeout = 300_000 });
                 var answer = (await page.Locator(".message.assistant .prose").Last.InnerTextAsync()).Trim();
-                var plain = answer.Replace(",", "").Replace(" ", "");
-                var good = right.All(r => plain.Contains(r.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+                var good = right.All(r => Says(answer, r));
                 output.WriteLine($"{(good ? "right" : "WRONG")} {file}, {clock.Elapsed.TotalSeconds:0} s: {question} => {answer.ReplaceLineEndings(" ")}   [{string.Join(", ", right)}]");
                 foreach (var step in await page.Locator(".message.assistant .step").AllTextContentsAsync()) output.WriteLine("      " + string.Join(' ', step.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
                 return good;
