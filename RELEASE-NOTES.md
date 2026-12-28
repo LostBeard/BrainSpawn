@@ -4,6 +4,8 @@ Try Dory 2.0, a new chat model for PCs with a strong graphics card.
 - **More model files work:** BrainSpawn can now read files that were compressed to 2 bits.
 - **Line breaks:** when a model starts a new line, the chat now shows a new line.
 - **Formulas** with spaces inside the dollar signs, such as `$ x + 1 $`, are now drawn as formulas.
+- **Fixed:** if you opened another chat while an assistant was still answering, the tools it had used could show up in that chat.
+- **Fixed:** for some models on Hugging Face, such as Gemma 4 by unsloth, BrainSpawn recommended a small helper file that can't chat. Such files are no longer listed.
 - **Clearer wording** on the Train page.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).

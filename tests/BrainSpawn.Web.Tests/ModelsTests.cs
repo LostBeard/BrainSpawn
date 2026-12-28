@@ -256,6 +256,21 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("models-twice-phone");
     }
 
+    /// <summary>As at unsloth/gemma-4-E4B-it-GGUF on 2026-12-28: the smallest file was recommended, and it is no chat model.</summary>
+    [Fact]
+    public async Task What_only_helps_a_model_is_not_offered()
+    {
+        const string Repo = "someone/helped-GGUF";
+        await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Light);
+        await ImitateAsync(app, Repo, 800_000_000, ("MTP/mtp-helped-Q8_0.gguf", 99_000_000), ("MTP/mtp-helped-F16.gguf", 172_000_000), ("mmproj-F16.gguf", 190_000_000), ("helped-Q4_K_M.gguf", 480_000_000), ("helped-Q8_0.gguf", 850_000_000));
+        var found = (await SearchAsync(app, "helped")).Locator($"[data-repo='{Repo}']");
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        await Assertions.Expect(found.Locator("[data-model]")).ToHaveCountAsync(2, new() { Timeout = 20_000 });
+        await Assertions.Expect(found).Not.ToContainTextAsync("mtp");
+        await Assertions.Expect(found.Locator("[data-model]", new() { HasText = "Good choice" })).ToHaveCountAsync(1);
+        await app.ShotAsync("models-without-helpers");
+    }
+
     /// <summary>No chat model of more than 4 GiB has been tried in a browser yet. That is told, and whoever wants to can try.</summary>
     [Fact]
     public async Task What_may_not_fit_into_a_browser_is_told_and_can_be_tried()

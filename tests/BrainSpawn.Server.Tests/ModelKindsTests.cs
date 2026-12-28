@@ -119,4 +119,22 @@ public sealed class ModelKindsTests
             Assert.NotEqual(Works.No, ModelKinds.Of(start.Architecture, 0));
         }));
     }
+
+    /// <summary>Names of real files, 2026-12-28.</summary>
+    [Theory]
+    [InlineData("MTP/mtp-gemma-4-E4B-it-Q8_0.gguf", true)]
+    [InlineData("mtp-gemma-4-E4B-it.gguf", true)]
+    [InlineData("mtp/draft-Qwen4-35B-A3B-RP-Uncensored-4bit.gguf", true)]
+    [InlineData("dflash-gemma-4-31B-it-Q8_0.gguf", true)]
+    [InlineData("DFlash2/GLM-5.3-Flash-DFlash2-Q4_K_M.gguf", true)]
+    [InlineData("mmproj-F16.gguf", true)]
+    [InlineData("gemma-4-E4B-it-mmproj.gguf", true)]
+    [InlineData("Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf", true)]
+    [InlineData("imatrix_unsloth.gguf", true)]
+    [InlineData("gemma-4-E4B-it-Q4_K_M.gguf", false)]
+    [InlineData("UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", false)]
+    [InlineData("Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-NEO-MAX-MTP-IQ2_M.gguf", false)]
+    [InlineData("Qwen4-35B-A3B-AD-IQ2-NoMTP.gguf", false)]
+    [InlineData("DeepSeek-V4.1-Flash-1214-IQ2_XXS-Q2_K-imatrix.gguf", false)]
+    public void What_only_helps_a_model_is_known_by_its_name(string file, bool helps) => Assert.Equal(helps, ModelKinds.IsHelper(file));
 }

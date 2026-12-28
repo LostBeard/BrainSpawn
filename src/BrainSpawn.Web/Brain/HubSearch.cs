@@ -140,12 +140,12 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     static bool Chats(HubRepo repo) => repo.Architecture is { } kind && !kind.Contains("bert", StringComparison.OrdinalIgnoreCase) && !ForSearches().IsMatch(repo.Id[(repo.Id.IndexOf('/') + 1)..])
         && repo.Task is null or "text-generation" or "image-text-to-text" or "any-to-any" or "audio-text-to-text" or "text2text-generation" or "question-answering" or "translation" or "summarization";
 
-    /// <summary>The files of a repository that can be read here, the smallest first, and how many cannot.</summary>
+    /// <summary>The models of a repository that can be read here, the smallest first, and how many cannot. What only helps them is neither.</summary>
     public async Task<(IReadOnlyList<ModelInfo> Models, int Unreadable)> FilesAsync(HubRepo repo)
     {
         try
         {
-            var files = await _hub.FilesAsync(repo.Id);
+            var files = (await _hub.FilesAsync(repo.Id)).Where(f => !ModelKinds.IsHelper(f.File)).ToList();
             var readable = files.Where(f => ModelKinds.IsReadable(f.Quantization, repo.Architecture)).ToList();
             var start = readable.Count == 0 ? null : await StartAsync(readable[0]); // layers and heads are the same in all of them
             return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools) with { OtherFormat = !repo.KnownFormat })], files.Count - readable.Count);

@@ -89,6 +89,16 @@ public static partial class ModelKinds
     [GeneratedRegex(@"(?<![A-Za-z0-9.])([0-9]{1,4}(?:\.[0-9]{1,3})?)([BbMm])(?![A-Za-z0-9])")]
     private static partial Regex Said();
 
+    /// <summary>
+    /// Whether a file only helps another one: it guesses words ahead (mtp, dflash, draft), sees pictures (mmproj), or says what mattered when a file was made smaller (imatrix). One in three of 196 popular repositories
+    /// has some beside the model (2026-12-28), often the smallest files there. Only the name says so before the download. "Qwen3.5-9B-MTP-Q4_K_M" is a whole model.
+    /// </summary>
+    /// <param name="file">Its name, with or without folders.</param>
+    public static bool IsHelper(string file) => Helper().IsMatch(file[(file.LastIndexOf('/') + 1)..]);
+
+    [GeneratedRegex(@"^(mtp|draft|imatrix)[-_.]|(^|[-_.])(mmproj|dflash\d*)[-_.]", RegexOptions.IgnoreCase)]
+    private static partial Regex Helper();
+
     /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>
     public static bool IsReadable(string quantization, string? architecture) => Readable.GetOrAdd((quantization, architecture == "qwen35"), static q => Reads(q.Quantization, q.InOnePiece));
 
