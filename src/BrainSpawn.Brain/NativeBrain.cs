@@ -214,13 +214,13 @@ public sealed class NativeBrain : IAsyncDisposable
 
     public Task StopDownloadAsync(string name) => _downloads.StopAsync(name);
 
-    /// <summary>A model that was pulled by another program came without its facts. They are in the file.</summary>
+    /// <summary>A model that was pulled by another program came without its facts, and one from a search only with those of its first kilobytes. All of them are in the file.</summary>
     ModelInfo? Added(string name)
     {
-        if (_added.Find(name) is not { CachePerToken: 0 } model || !File.Exists(Path.Combine(_folder, KeyOf(model)))) return _added.Find(name);
+        if (_added.Find(name) is not { LookedInto: false } model || !File.Exists(Path.Combine(_folder, KeyOf(model)))) return _added.Find(name);
         try
         {
-            using var file = new FileStream(Path.Combine(_folder, KeyOf(model)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var file = SpawnDev.ILGPU.ML.GGUF.GGUFSplitStream.Create([.. KeysOf(model).Take(model.IsFromOllama ? 1 : model.Parts.Count).Select(k => (Stream)new FileStream(Path.Combine(_folder, k), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))]);
             var header = SpawnDev.ILGPU.ML.GGUF.GGUFParser.ParseHeader(file);
             model = model.With(header);
             _added.Put(model);
@@ -411,18 +411,8 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>What a model may take: the screen and other programs need some of a chip's memory too, and more of the computer's.</summary>
     static long MemoryFor(Device chip) => (long)(chip.AcceleratorType == AcceleratorType.Velocity ? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 : chip.MemorySize * 0.85);
 
-    /// <summary>
-    /// How much of a chat a model gets to see: as much as was chosen, or what fits. By itself it leaves a good part of a chip to the screen and to other programs, and does not
-    /// take gigabytes of ordinary memory.
-    /// </summary>
-    static int ChatFor(ModelInfo model, Device chip, int chosen)
-    {
-        if (model.CachePerToken == 0) return Math.Min(ModelCatalogue.ShortestChat, model.LongestChat); // what a longer one costs is not known yet
-        var processor = chip.AcceleratorType == AcceleratorType.Velocity;
-        return chosen > 0 ? model.ChatWithin(MemoryFor(chip), chosen)
-            : processor ? model.ChatWithin(MemoryFor(chip), 8192)
-            : model.ChatWithin((long)(chip.MemorySize * 0.7), ModelCatalogue.ChatLengths[^1]);
-    }
+    static int ChatFor(ModelInfo model, Device chip, int chosen) => chip.AcceleratorType == AcceleratorType.Velocity
+        ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false);
 
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
     IEnumerable<string> KeysOf(ModelInfo model) => model.IsFromOllama ? [KeyOf(model)] : model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
@@ -795,8 +785,8 @@ public sealed class NativeBrain : IAsyncDisposable
         provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
         // Only CUDA says how much is free, and in Windows that is not enough: with a chat model and one that draws on a card of 12 GB, beside a browser, Windows moved memory out of the card. A step of a drawing
         // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
-        // is loaded only if a tenth of the card stays free beside it. A model that is alone may have that, too.
-        var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = MemoryFor(chip), ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 10 };
+        // is loaded only if a quarter of the card stays free beside it. A model that is alone may have nearly all: Qwen4 35B-A3B with a chat of 262,144 tokens needs 11 of 12 GB.
+        var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = chip.AcceleratorType == AcceleratorType.Velocity ? MemoryFor(chip) : chip.MemorySize / 100 * 95, ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 5 };
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? ChatFor(model, chip, longest) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,

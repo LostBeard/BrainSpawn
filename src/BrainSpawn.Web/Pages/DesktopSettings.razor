@@ -25,7 +25,7 @@
             </select>
         </div>
         <div class="switch">
-            <span><strong>Longest chat</strong><span class="note">How much of a chat a model can see. Longer chats use more graphics memory. If the full length doesn't fit, the model gets as much as possible, and the Models page shows how much that is. Claude Code's instructions alone take up about 12,000 tokens.</span></span>
+            <span><strong>Longest chat</strong><span class="note">How much of a chat a model can see, up to what the model was made for. Automatic picks a length that fits comfortably. Longer chats use more graphics memory and can make a model slower. Claude Code's instructions alone take up about 12,000 tokens.</span></span>
             <select id="longest-chat" class="select" aria-label="Longest chat" @onchange="e => ChangeAsync(new(LongestChat: int.Parse(e.Value!.ToString()!)))">
                 <option value="0" selected="@(state.LongestChat == 0)">Automatic</option>
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }

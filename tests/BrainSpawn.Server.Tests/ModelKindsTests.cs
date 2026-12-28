@@ -114,7 +114,8 @@ public sealed class ModelKindsTests
             Assert.Equal(model.Bytes, file.SizeBytes);
             var start = await hub.StartOfAsync(file.Repo, file.File);
             Assert.NotNull(start);
-            Assert.Equal(model.CachePerToken, ModelInfo.From(file, start).CachePerToken);
+            var whole = ModelInfo.From(file, start).With(await FarFile.HeaderAsync(web, file.Repo, file.File));
+            Assert.Equal((model.CachePerToken, model.Least, 0), (whole.CachePerToken, whole.Least, whole.Outside));
             Assert.True(model.LongestChat <= start.ContextLength, model.Title);
             Assert.NotEqual(Works.No, ModelKinds.Of(start.Architecture, 0));
         }));

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SpawnDev.AI.Server;
+using SpawnDev.ILGPU.ML;
 using SpawnDev.ILGPU.ML.GGUF;
 
 namespace BrainSpawn.Brain;
@@ -81,14 +82,45 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>What it takes in memory, when its size does not tell. 0: see <see cref="MemoryWith"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Needs { get; init; }
 
-    /// <summary>What it takes in memory with room for a chat of this many tokens. Measured: Qwen3 0.6B holds 979, 1,214 and 1,684 MB with 2,048, 4,096 and 8,192.</summary>
-    public long MemoryWith(int chat) => Needs > 0 ? Needs : Bytes + Math.Min(Bytes, 110_000_000) + (long)CachePerToken * Math.Min(chat, LongestChat);
+    /// <summary>What has to be in the chip's memory besides a chat, as the library works it out from the whole header. 0: that is not known, or its size tells it well enough.</summary>
+    public long Least { get; init; }
+
+    /// <summary>What can stay in ordinary memory on top of that: the experts of a mixture, of which every word needs only a few. The more of them are on the chip, the faster it is.</summary>
+    public long Outside { get; init; }
+
+    /// <summary>These figures come from its whole header, and not only from the first kilobytes.</summary>
+    public bool LookedInto { get; init; }
+
+    /// <summary>
+    /// What it takes at least in the chip's memory, about, with room for a chat of this many tokens. Good for a sign and for a length to begin with, never for a refusal. Measured: Qwen3 0.6B holds 979, 1,214 and
+    /// 1,684 MB with 2,048, 4,096 and 8,192.
+    /// </summary>
+    public long MemoryWith(int chat) => Needs > 0 ? Needs : (Least > 0 ? Least : Bytes + Math.Min(Bytes, 110_000_000)) + (long)CachePerToken * Math.Min(chat, LongestChat);
 
     /// <summary>The longest chat, up to <paramref name="most"/> tokens, that fits into this much memory with the model. The shortest one when nothing fits.</summary>
-    public int ChatWithin(long memory, int most)
+    public int ChatWithin(long memory, int most) => LongestWith(most, l => MemoryWith(l) <= memory);
+
+    int LongestWith(int most, Func<int, bool> fits)
     {
         most = Math.Min(most, LongestChat);
-        return ModelCatalogue.ChatLengths.Where(l => l < most).Append(most).OrderDescending().FirstOrDefault(l => MemoryWith(l) <= memory, Math.Min(most, ModelCatalogue.ShortestChat));
+        return ModelCatalogue.ChatLengths.Where(l => l < most).Append(most).OrderDescending().FirstOrDefault(fits, Math.Min(most, ModelCatalogue.ShortestChat));
+    }
+
+    /// <summary>
+    /// How much of a chat it gets to see. What the user has chosen counts, up to what the model was made for: an estimate has been wrong before, and only loading it shows what fits. By itself it leaves a good part
+    /// of a chip to the screen and to other programs, and does not take gigabytes of ordinary memory.
+    /// </summary>
+    /// <param name="chosen">In tokens. 0: nothing is chosen.</param>
+    /// <param name="memory">All of the chip's, or of the computer's.</param>
+    /// <param name="processor">It runs without a graphics chip.</param>
+    public int ChatOn(int chosen, long memory, bool processor)
+    {
+        if (chosen > 0) return Math.Min(chosen, LongestChat);
+        if (CachePerToken == 0) return Math.Min(ModelCatalogue.ShortestChat, LongestChat); // what a longer one costs is not known yet
+        if (processor) return ChatWithin((long)(memory * 0.6), 8192);
+        var room = (long)(memory * 0.7);
+        // The chat takes its memory from the experts. On an RTX 2060 (12 GB) Qwen4 35B-A3B wrote as fast with 32,768 tokens, a sixteenth of the memory, as with 8,192. With 131,072, a quarter, it took a fifth longer (2026-12-28).
+        return LongestWith(int.MaxValue, l => MemoryWith(l) + Outside <= room || (MemoryWith(l) <= room && (long)CachePerToken * l <= memory / 10));
     }
 
     /// <summary>A file on Hugging Face.</summary>
@@ -111,11 +143,27 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     }
 
     /// <summary>With what its file says.</summary>
-    public ModelInfo With(GGUFModel header) => this with
+    public ModelInfo With(GGUFModel header) => (this with { CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), Least = 0, Outside = 0, LookedInto = true }).Weighed(header) with
     {
-        CachePerToken = Math.Max(1, (int)ModelRegistry.EstimateKvBytes(header, 1)), LongestChat = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat,
+        LongestChat = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat,
         Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header), OtherFormat = !ModelKinds.KnowsFormat(header),
     };
+
+    /// <summary>
+    /// Newer kinds do not keep the same of every token in every layer, and mixtures of experts need not be on the chip as a whole: from layers and heads Qwen4 35B-A3B seemed to need 58 GB for a chat of 262,144 tokens, and
+    /// it is 11. The library knows, but only for one of its two engines. The other one runs these three kinds, and takes what was measured.
+    /// </summary>
+    ModelInfo Weighed(GGUFModel header)
+    {
+        if (header.Architecture is "qwen2" or "qwen3" or "llama") return this;
+        try
+        {
+            var (shorter, longer) = (ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat), ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat * 2));
+            var each = (longer.WorkBytes - shorter.WorkBytes) / ModelCatalogue.ShortestChat;
+            return this with { CachePerToken = Math.Max(1, (int)each), Least = shorter.LeastDeviceBytes - each * ModelCatalogue.ShortestChat, Outside = shorter.ExpertBytes - shorter.FewestExpertBytes };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return this; } // the engine cannot build it, and says so elsewhere
+    }
 
     /// <summary>What tells a file from the others of its repository, for people: "Q4_K_M", or its file's name or path where another file has that, too.</summary>
     /// <param name="name">hf.co/owner/repo:Q4_K_M. Behind the first colon there can be another one.</param>
@@ -149,7 +197,7 @@ public static class ModelCatalogue
         new("qwen2.5:1.5b-instruct-q4_k_m", "Qwen2.5 1.5B", "Good answers and longer chats without using much memory. Sometimes forgets to use a tool.", 1_117_320_736, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768, KnowsTools: true),
         new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
-        new("dory2:4b-q4_k_m", "Dory 2.0 4B", "Good answers for its size, but slower than Qwen3 4B, and it can think for several minutes. English only. For a PC with a strong graphics card.", 2_693_927_648, "niruai/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF", "Dory2.0-4B-Q4_K_M.gguf", 212_992, LongestChat: 262_144, Thinks: true, KnowsTools: true),
+        new("dory2:4b-q4_k_m", "Dory 2.0 4B", "Good answers for its size, but slower than Qwen3 4B, and it can think for several minutes. English only. For a PC with a strong graphics card.", 2_693_927_648, "niruai/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF", "Dory2.0-4B-Q4_K_M.gguf", 63_488, LongestChat: 262_144, Thinks: true, KnowsTools: true) { Least = 3_587_245_312 },
         new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
         new("tinystories:260k", "Story toy", "A 1 MB toy that just makes up children's stories. Useful for checking that chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
@@ -222,8 +270,8 @@ public static class ModelCatalogue
     /// <summary>In tokens: how much a model may think before it answers, on top of the answer's own length.</summary>
     public const int LongestThought = 2048;
 
-    /// <summary>What the desktop app offers.</summary>
-    public static readonly IReadOnlyList<int> ChatLengths = [ShortestChat, 8192, 16384, 32768];
+    /// <summary>What the desktop app offers. A model gets no more than it was made for.</summary>
+    public static readonly IReadOnlyList<int> ChatLengths = [ShortestChat, 8192, 16384, 32768, 65536, 131_072, 262_144, 524_288, 1_048_576];
 
     public static ModelInfo Default => All[0];
     public static ModelInfo ForLargeDevices => Find("qwen3:1.7b-q8_0")!;

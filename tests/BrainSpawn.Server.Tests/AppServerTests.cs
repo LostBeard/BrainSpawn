@@ -114,7 +114,8 @@ public class AppServerTests
             return answer.StatusCode;
         }
         Assert.Equal((HttpStatusCode.OK, 8192), (await LongestAsync(8192), rig.Host.State.LongestChat));
-        Assert.Equal((HttpStatusCode.BadRequest, 8192), (await LongestAsync(5_000_000), rig.Host.State.LongestChat)); // no computer has room for that
+        Assert.Equal((HttpStatusCode.OK, 262_144), (await LongestAsync(262_144), rig.Host.State.LongestChat));
+        Assert.Equal((HttpStatusCode.BadRequest, 262_144), (await LongestAsync(5_000_000), rig.Host.State.LongestChat)); // no model was made for that
         Assert.Equal((HttpStatusCode.OK, 0), (await LongestAsync(0), rig.Host.State.LongestChat));
     }
 
