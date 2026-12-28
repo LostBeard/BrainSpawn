@@ -98,6 +98,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public IReadOnlyList<string> Lost { get; private set; } = [];
     /// <summary>Who had to do without them.</summary>
     public string? LostBy { get; private set; }
+
+    /// <summary>What the user has to know when the model may not see the beginning of the last message, because there is too much of it.</summary>
+    public string? TooLong { get; private set; }
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
@@ -160,6 +163,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
         Lost = [];
+        TooLong = null;
         brain.Prefer(With?.Model);
         NoteWhileIdle();
         Changed?.Invoke();
@@ -325,6 +329,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         _answering.Add(chat);
         chat.Noted.Clear();
         Lost = [];
+        TooLong = null;
         for (var more = true; more; instead = null)
         {
             complete = await AnswerOnceAsync(chat, stop, instead);
@@ -395,6 +400,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         {
             const int Theirs = 600; // what it is told of itself there, about. How much was read says it more exactly for the next question
             await FitAsync(() => Task.FromResult(Theirs), model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
+            Measure(Theirs, model.On == who.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             var (gist, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
             await brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, [.. since.SelectMany(m => m.Whole().Select(w => new Said(w.Role, w.Content, m.Read is { Count: > 0 } ? m.Text : null)))], choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
             {
@@ -432,6 +438,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             async Task<string> FirstAsync() => (who?.Told() ?? settings.Choices.Instructions) + (who is null ? "" : await RememberedAsync(who, chat)) + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
             var first = "";
             await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
+            Measure(Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model));
             if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             var options = choices.For(model);
             if (group is not null) options.Stops = GroupTalk.Ends(members);
@@ -472,6 +479,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var (before, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
             var others = await first() + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size() - Gist.Tokens(m.FromFiles()));
             await LookUpAsync(Math.Min(Passages.Room(context), (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
+        }
+
+        // Earlier messages can be shortened, the last one cannot: of what is too long the engine reads only the end. It leaves the answer at least an eighth.
+        void Measure(int first, int context)
+        {
+            if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || (asked.Size() + first) * chat.Weight <= context - context / 8) return;
+            Show(() => TooLong = $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(context)} words at once. If it is, the beginning gets cut off. Try sending it in parts, or allow longer chats in the settings of the desktop app.");
         }
 
         async Task LookUpAsync(int room)

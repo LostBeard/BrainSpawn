@@ -1366,11 +1366,16 @@ public class DesktopTests
         await Assertions.Expect(choice).ToHaveValueAsync("0");
         await choice.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-longest-chat");
-        await page.RunAndWaitForResponseAsync(() => choice.SelectOptionAsync("8192"), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal)); // a reload would break the request off
+        await page.RunAndWaitForResponseAsync(() => choice.SelectOptionAsync("262144"), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal)); // a reload would break the request off
         await Assertions.Expect(page.Locator("[role=alert]")).ToHaveCountAsync(0);
         await page.ReloadAsync(); // asks the desktop again
-        await Assertions.Expect(choice).ToHaveValueAsync("8192");
-        Assert.Contains("\"longestChat\": 8192", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
+        await Assertions.Expect(choice).ToHaveValueAsync("262144");
+        Assert.Contains("\"longestChat\": 262144", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
+        await page.EvaluateAsync("location.hash = '#/models'"); // it counts on every computer, up to what a model was made for
+        await Assertions.Expect(page.Locator("[data-model='dory2:4b-q4_k_m']")).ToContainTextAsync("Remembers about the last 196,500 words of a chat");
+        await Assertions.Expect(page.Locator("[data-model='qwen3:4b-q4_k_m']")).ToContainTextAsync("Remembers about the last 30,500 words of a chat");
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync("Remembers about the last 1,500 words of a chat");
+        await ShotAsync(page, "desktop-models-longest-chat");
     }
 
     [Fact]

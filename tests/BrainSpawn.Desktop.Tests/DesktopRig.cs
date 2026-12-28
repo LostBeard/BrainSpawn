@@ -71,12 +71,17 @@ public sealed class DesktopRig(string? executable = null) : IAsyncDisposable
         info.Environment["BRAINSPAWN_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={_debugPort} {BrowserArguments}";
     }
 
-    /// <summary>The page in the window, once the app has started in it.</summary>
+    /// <summary>
+    /// The page in the window, once the app has started in it. The first WebView2 on a fresh computer takes long: on GitHub's it was not there after 30 seconds, two times in all, with the app running and its window open
+    /// (2026-12-27 and 28). How long a start takes is not what these tests are about, so it is only written down.
+    /// </summary>
     public async Task<IPage> WindowAsync()
     {
         _playwright ??= await Playwright.CreateAsync();
         if (_browser is not null) await _browser.DisposeAsync();
-        _browser = await RetryAsync(() => _playwright.Chromium.ConnectOverCDPAsync($"http://127.0.0.1:{_debugPort}"), () => $"WebView2 did not open. The app {(_started.Exists(p => !p.HasExited) ? "runs" : "has ended")}, its log: {Log}");
+        var clock = Stopwatch.StartNew();
+        _browser = await RetryAsync(() => _playwright.Chromium.ConnectOverCDPAsync($"http://127.0.0.1:{_debugPort}"), () => $"WebView2 did not open. The app {(_started.Exists(p => !p.HasExited) ? "runs" : "has ended")}, its log: {Log}", 120);
+        if (clock.Elapsed.TotalSeconds > 15) Console.WriteLine($"[desktop] WebView2 took {clock.Elapsed.TotalSeconds:0} seconds to open");
         var page = await RetryAsync(() => Task.FromResult(_browser.Contexts.SelectMany(c => c.Pages).First(p => p.Url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal))), "The window shows no page: " + Log);
         await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
         return page;

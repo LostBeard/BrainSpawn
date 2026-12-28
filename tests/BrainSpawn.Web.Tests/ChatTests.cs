@@ -690,6 +690,30 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>The engine reads only the end of it. Without a word, the answers were wrong and nobody knew why.</summary>
+    [Fact]
+    public async Task A_message_that_is_too_long_for_the_model_is_said_to_be()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, note, answers) = (app.Page, app.Page.Locator("#too-long"), app.Page.Locator(".message.assistant:not(.writing):not(#activity)"));
+        await AskAsync(app, string.Join(" ", Enumerable.Repeat("The dog ran to the big tree and saw a red ball.", 250))); // 12,000 letters, and it reads 2,048 tokens
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(note).ToContainTextAsync("Your message may be too long for Story toy, which can read about 1,500 words at once.", new() { Timeout = 60_000 });
+        await app.ShotAsync("chat-too-long");
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 180_000 });
+        await Assertions.Expect(note).ToBeVisibleAsync(); // it explains the answer, too
+        await page.SetViewportSizeAsync(390, 780);
+        await Task.Delay(400);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await app.ShotAsync("chat-too-long-narrow");
+        await page.SetViewportSizeAsync(1280, 800);
+        await page.Locator(".sidebar nav a", new() { HasText = "New chat" }).ClickAsync();
+        await AskAsync(app, "Tell me about a dog");
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 60_000 });
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

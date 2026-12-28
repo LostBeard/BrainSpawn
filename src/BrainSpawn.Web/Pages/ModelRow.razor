@@ -83,7 +83,7 @@
             var chat = State is { Chat: > 0, WhyNot: null } state ? $". Remembers about the last {ModelInfo.Words(state.Chat)} words of a chat{(state.NoRoomFor > 0 ? $", because there was not enough memory for {ModelInfo.Words(state.NoRoomFor)}" : "")}" : "";
             // The library draws with less in a browser.
             var takes = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && ModelCatalogue.Painting(Model.NameThere)?.BrowserNeededBytes is { } less ? less : Model.MemoryWith(ModelCatalogue.ShortestChat);
-            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(takes)} of memory";
+            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs at least {ModelInfo.InWords(takes)} of memory";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
             var size = State is { Complete: true, Owner: not null, Bytes: > 0 } theirs ? ModelInfo.InWords(theirs.Bytes) : Model.Size; // another program can have a larger file of it
