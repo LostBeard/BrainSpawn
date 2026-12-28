@@ -26,6 +26,12 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 {
     /// <summary>The length of chat it should have, when there was no room for that and <see cref="Chat"/> is shorter. 0: it has what it should.</summary>
     public int NoRoomFor { get; init; }
+
+    /// <summary>What the user has chosen for it. Null: nothing, all of it is automatic.</summary>
+    public ModelChoice? Choice { get; init; }
+
+    /// <summary>What it runs with. Null: it is not in memory.</summary>
+    public ModelRun? Run { get; init; }
 }
 
 /// <summary>What a name means in Ollama's registry.</summary>
@@ -35,6 +41,7 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
 [JsonSerializable(typeof(List<ModelInfo>))]
+[JsonSerializable(typeof(ModelChoice))]
 [JsonSerializable(typeof(List<Measured>))]
 [JsonSerializable(typeof(OllamaFind))]
 [JsonSerializable(typeof(ActivityState))]

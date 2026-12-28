@@ -33,7 +33,8 @@ public sealed class ModelsHost : IAsyncDisposable
     public ModelsHost(DataFolder data, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, OllamaModelSource? ollama = null)
     {
         (_data, _log) = (data, log);
-        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json"), ollama) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder };
+        Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json"), ollama) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder,
+            Choices = data.Settings.Models, Chosen = () => data.Change(s => s.Models = new(Brain!.Choices)) };
     }
 
     public NativeBrain Brain { get; }

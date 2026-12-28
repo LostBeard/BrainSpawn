@@ -32,6 +32,7 @@ static class BrainRoutes
             try { return await brain.AtOllamaAsync(name, stop) is { } found ? Results.Json(found, BrainJson.Default.OllamaFind) : Results.Text($"Ollama has no model called \"{name}\", or the model isn't public.", statusCode: StatusCodes.Status404NotFound); }
             catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
         });
+        app.MapPost("/brain/models/choice", (string name, ModelChoice choice) => BrainRoutes.TryAsync(() => { brain.Choose(name, choice); return Task.FromResult<IResult>(Results.NoContent()); }));
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
         // The sound as it is, 32-bit floats: as numbers in JSON a minute of it would be ten megabytes.

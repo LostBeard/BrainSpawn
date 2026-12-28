@@ -12,6 +12,7 @@ using SpawnDev.ILGPU;
 using SpawnDev.ILGPU.ML;
 using SpawnDev.ILGPU.ML.GGUF;
 using SpawnDev.ILGPU.ML.Hub;
+using SpawnDev.ILGPU.ML.Kernels;
 
 namespace BrainSpawn.Brain;
 
@@ -81,6 +82,33 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set { if (field != value) _shorter.Clear(); field = value; } }
+
+    readonly ConcurrentDictionary<string, ModelChoice> _choices = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the user has chosen for single models, by name. Those that are not in it are automatic.</summary>
+    public IReadOnlyDictionary<string, ModelChoice> Choices { get => _choices; init { foreach (var (name, choice) in value) if (choice.Problem() is null) _choices[name] = choice; } }
+
+    /// <summary>Told when a choice has changed, so that it can be kept.</summary>
+    public Action? Chosen { get; init; }
+
+    /// <summary>Counts from the next request: a model that is in memory is loaded again for it then.</summary>
+    public void Choose(string name, ModelChoice choice)
+    {
+        if (Find(name) is not { } model || ModelCatalogue.NotForChat.Contains(model)) throw new ArgumentException($"There is no chat model called {name}.");
+        if (choice.Problem() is { } problem) throw new ArgumentException(problem);
+        if (choice == ModelChoice.Automatic) _choices.TryRemove(model.Name, out _);
+        else _choices[model.Name] = choice;
+        _shorter.TryRemove(model.Name, out _); // it may have room for that
+        Chosen?.Invoke();
+    }
+
+    ModelChoice ChoiceOf(ModelInfo model) => _choices.GetValueOrDefault(model.Name, ModelChoice.Automatic);
+
+    ModelSettings? SettingsFor(string name) => Find(name) is { } model && ChoiceOf(model) is var choice && choice != ModelChoice.Automatic
+        ? new() { KvPrecision = choice.KvBits switch { 32 => KVCachePrecision.F32, 16 => KVCachePrecision.F16, _ => null }, ExpertCacheBytes = choice.ExpertBytes > 0 ? choice.ExpertBytes : null, Drafts = choice.Drafts } : null;
+
+    ModelRun? RunOf(string name) => _engine?.Registry.RunInfo(name) is { } run
+        ? new(run.ContextLength, run.KvPrecision switch { KVCachePrecision.F32 => 32, null => 0, _ => 16 }, run.Drafts, run.ExpertMemoryBytes ?? 0, run.ExpertsStayInFile) : null;
 
     /// <summary>The chip that runs the models, one of <see cref="Chips"/>. Null, or one that is not there: the best there is. Counts like <see cref="LongestChat"/>.</summary>
     public string? ChosenChip { get; set { if (field != value) _shorter.Clear(); field = value; } }
@@ -299,7 +327,7 @@ public sealed class NativeBrain : IAsyncDisposable
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot })], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)) { NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -419,8 +447,13 @@ public sealed class NativeBrain : IAsyncDisposable
 
     int ChatFor(ModelInfo model, Device chip, int chosen) => Math.Min(_shorter.GetValueOrDefault(model.Name, int.MaxValue), WishFor(model, chip, chosen));
 
-    static int WishFor(ModelInfo model, Device chip, int chosen) => chip.AcceleratorType == AcceleratorType.Velocity
-        ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false);
+    int WishFor(ModelInfo model, Device chip, int chosen)
+    {
+        var own = ChoiceOf(model);
+        if (own.Chat > 0) chosen = own.Chat;
+        if (own.KvBits == 32) model = model with { CachePerToken = model.CachePerToken * 2 };
+        return chip.AcceleratorType == AcceleratorType.Velocity ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false);
+    }
 
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
     IEnumerable<string> KeysOf(ModelInfo model) => model.IsFromOllama ? [KeyOf(model)] : model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
@@ -837,7 +870,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
         // is loaded only if a quarter of the card stays free beside it. A model that is alone may have nearly all: Qwen4 35B-A3B with a chat of 262,144 tokens needs 11 of 12 GB.
         var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = chip.AcceleratorType == AcceleratorType.Velocity ? MemoryFor(chip) : chip.MemorySize / 100 * 95, ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 5 };
-        var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0 };
+        var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0, SettingsFor = SettingsFor };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
             PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokens, pass.ReusedPrefixTokens, pass.GeneratedTokens) }; // the numbers, and nothing that was said

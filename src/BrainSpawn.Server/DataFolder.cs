@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BrainSpawn.Brain;
 using System.Text.Json.Serialization;
 
 namespace BrainSpawn.Server;
@@ -23,6 +24,8 @@ public sealed class HostSettings
     public string? Chip { get; set; }
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the graphics chip has room for.</summary>
     public int LongestChat { get; set; }
+    /// <summary>What was chosen for single models, by name.</summary>
+    public Dictionary<string, ModelChoice> Models { get; set; } = [];
     /// <summary>Where downloaded models are kept. Null: in this data folder.</summary>
     public string? ModelsFolder { get; set; }
     /// <summary>Also use the models that Ollama, LM Studio and Hugging Face's tools have downloaded.</summary>

@@ -96,6 +96,48 @@ public sealed class BrainTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task What_is_chosen_for_one_model_counts_from_its_next_answer_and_is_kept()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        async Task<ModelState> StateAsync() => (await window.GetFromJsonAsync("/brain/models", BrainJson.Default.BrainState))!.Models.Single(m => m.Name == Toy);
+        async Task AnswerAsync() { using var answer = await window.SendAsync(Ask(window, Toy, tokens: 5)); Assert.Contains("\"done\":true", await answer.Content.ReadAsStringAsync()); }
+        async Task<string> ChooseAsync(string name, ModelChoice choice)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/brain/models/choice?name={Uri.EscapeDataString(name)}")
+            {
+                Headers = { { "Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority) } },
+                Content = JsonContent.Create(choice, BrainJson.Default.ModelChoice),
+            };
+            using var answer = await window.SendAsync(request);
+            return $"{(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}".TrimEnd();
+        }
+
+        Assert.True(await StateAsync() is { Choice: null, Run: null, Chat: 2048 });
+        await AnswerAsync();
+        output.WriteLine($"automatic: {(await StateAsync()).Run}");
+        Assert.True(await StateAsync() is { Run: { Chat: 2048, KvBits: 16, Drafts: false, ExpertBytes: 0, FromFile: false } });
+
+        var choice = new ModelChoice(1024, 32, 2_000_000_000, true);
+        Assert.Equal("204", await ChooseAsync(Toy, choice));
+        Assert.True(await StateAsync() is { Chat: 1024, Run.Chat: 2048 } waiting && waiting.Choice == choice); // the loaded one is as it was until the next answer
+        await AnswerAsync();
+        output.WriteLine($"chosen: {(await StateAsync()).Run}");
+        Assert.True(await StateAsync() is { Run: { Chat: 1024, KvBits: 32, Drafts: false, ExpertBytes: 0 } }); // it has no experts and was not made to guess ahead
+        Assert.Equal(choice, new DataFolder(rig.Data.Path).Settings.Models[Toy]);
+
+        Assert.StartsWith("400 A chat needs", await ChooseAsync(Toy, new(Chat: 3)));
+        Assert.StartsWith("400 The memory for the chat", await ChooseAsync(Toy, new(KvBits: 8)));
+        Assert.StartsWith("400 There is no chat model", await ChooseAsync("nobody:1b", new(Chat: 4096)));
+        Assert.Equal(choice, (await StateAsync()).Choice);
+
+        Assert.Equal("204", await ChooseAsync(Toy, ModelChoice.Automatic));
+        await AnswerAsync();
+        Assert.True(await StateAsync() is { Choice: null, Run: { Chat: 2048, KvBits: 16 } });
+        Assert.Empty(new DataFolder(rig.Data.Path).Settings.Models);
+    }
+
+    [Fact]
     public async Task A_model_without_room_for_its_chat_answers_with_a_shorter_one_and_says_so()
     {
         await using var rig = await ServerRig.StartAsync(Device);
