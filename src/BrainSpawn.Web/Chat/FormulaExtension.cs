@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Markdig;
 using Markdig.Helpers;
 using Markdig.Parsers;
@@ -61,7 +62,7 @@ sealed class FormulaInline(string tex, bool display, string written) : LeafInlin
     public string Written => written;
 }
 
-sealed class FormulaInlineParser : InlineParser
+sealed partial class FormulaInlineParser : InlineParser
 {
     public FormulaInlineParser() => OpeningCharacters = ['\\', '$'];
 
@@ -77,13 +78,30 @@ sealed class FormulaInlineParser : InlineParser
             if (close[0] == '$' && text[end - 1] == '\\') { end++; continue; } // \$ is a dollar sign
             break;
         }
-        // "It costs $5, not $10" has no formula: as in Pandoc, there is no space inside the dollar signs, and no digit behind them
-        if (open == "$" && (end == from || char.IsWhiteSpace(text[from]) || char.IsWhiteSpace(text[end - 1]) || end < slice.End && char.IsAsciiDigit(text[end + 1]) || slice.PeekCharExtra(-1) is var before && char.IsAsciiLetterOrDigit(before))) return false;
+        // "It costs $5, not $10" has no formula: as in Pandoc, there is no digit behind the dollar signs, and no space inside them, unless there is one on both sides and no word between
+        if (open == "$" && (end == from || end < slice.End && char.IsAsciiDigit(text[end + 1]) || slice.PeekCharExtra(-1) is var before && char.IsAsciiLetterOrDigit(before))) return false;
+        if (open == "$" && (char.IsWhiteSpace(text[from]), char.IsWhiteSpace(text[end - 1])) is not (false, false) and var spaces && (spaces is not (true, true) || !IsSpacedFormula(text[from..end], text[(end + 1)..(slice.End + 1)]))) return false;
         var written = text[slice.Start..(end + close.Length)];
         processor.Inline = new FormulaInline(text[from..end], open is "\\[" or "$$", written) { Span = new(processor.GetSourcePosition(slice.Start, out var line, out var column), processor.GetSourcePosition(end + close.Length - 1)), Line = line, Column = column };
         slice.Start = end + close.Length;
         return true;
     }
+
+    /// <summary>Models write "$ x $" too. "$ 5 and $ 10" looks the same, but has a word between, or an amount behind it.</summary>
+    static bool IsSpacedFormula(string tex, string behind) => tex.Trim() is { Length: > 0 } inside && !Amount().IsMatch(behind) && (Points().IsMatch(inside) || !Word().IsMatch(Commands().Replace(inside, "")));
+
+    [GeneratedRegex(@"^\s+\d")]
+    private static partial Regex Amount();
+
+    /// <summary>A line or a triangle: AB, ABC.</summary>
+    [GeneratedRegex("^[A-Z]{2,3}$")]
+    private static partial Regex Points();
+
+    [GeneratedRegex(@"\\[A-Za-z]+(\{[^{}]*\})?")]
+    private static partial Regex Commands();
+
+    [GeneratedRegex(@"(?<!\S)\p{L}{2,}(?![^\s,.;:!?])")]
+    private static partial Regex Word();
 }
 
 sealed class FormulaBlock(BlockParser parser, string close) : LeafBlock(parser)

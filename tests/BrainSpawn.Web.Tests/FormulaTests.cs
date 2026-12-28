@@ -82,6 +82,33 @@ public class FormulaTests(Site site) : IClassFixture<Site>
         await app.ShotAsync(phone ? "formulas-top-phone" : "formulas-top-desktop");
     }
 
+    /// <summary>As Dory 2.0 and Qwen3 wrote them on 2026-12-28.</summary>
+    [Fact]
+    public async Task Each_line_stays_a_line_and_dollar_signs_with_spaces_are_formulas()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await SaveAsync(app, """
+            apple
+            banana
+            cherry
+
+            Let the cost of the pen be $ x $ dollars, so $ x + (x + 1) = 1.10 $ and $ \text{the pen} = \frac{0.10}{2} $. The line $ AB $ is long.
+
+            It costs $ 5 and $ 10 there, $ 5 or $ ten here, $ 7 $ 8 in a table, and $ x$ is not closed.
+
+            - one
+              and its second line
+            - two
+            """);
+        var prose = app.Page.Locator(".message.assistant > .prose");
+        await Assertions.Expect(prose.Locator("math")).ToHaveCountAsync(4);
+        var text = (await prose.InnerTextAsync()).ReplaceLineEndings("\n");
+        Assert.StartsWith("apple\nbanana\ncherry\n", text);
+        Assert.Contains("one\nand its second line\n", text);
+        Assert.Contains("It costs $ 5 and $ 10 there, $ 5 or $ ten here, $ 7 $ 8 in a table, and $ x$ is not closed.", text);
+        await app.ShotAsync("lines-and-spaced-formulas");
+    }
+
     /// <summary>A model can be talked into writing anything.</summary>
     [Fact]
     public async Task A_formula_brings_no_html_into_the_page_and_cannot_stop_it()

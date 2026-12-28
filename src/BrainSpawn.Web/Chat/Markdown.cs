@@ -12,7 +12,8 @@ namespace BrainSpawn.Web.Chat;
 /// </summary>
 public static partial class Markdown
 {
-    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Use<FormulaExtension>().Build();
+    // A model that starts a new line means one, as in a list of fruits without marks. Markdown itself would put them all in one line.
+    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseSoftlineBreakAsHardlineBreak().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Use<FormulaExtension>().Build();
 
     public static MarkupString Render(string text)
     {
