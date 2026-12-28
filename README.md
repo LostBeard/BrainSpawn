@@ -47,6 +47,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 
 ### Models
 
+- **Start with a recommended model**, from Qwen3 0.6B for almost any device to Qwen3 4B and Dory 2.0 4B for a PC with a strong graphics card.
 - **Find models** on Hugging Face. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
   they're interrupted.
 - **Try any model you like.** If a model may need more memory than you have, BrainSpawn warns you, but doesn't stop you.
