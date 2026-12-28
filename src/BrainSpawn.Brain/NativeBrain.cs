@@ -806,7 +806,7 @@ public sealed class NativeBrain : IAsyncDisposable
             if (_engine is { } old && Volatile.Read(ref _answering) == 0 && (old.LongestChat != LongestChat || old.Chip != Chip))
             {
                 _engine = null;
-                try { await old.DisposeAsync(); }
+                try { await old.DisposeAsync(); UsedMemory.GiveBack(_log); }
                 catch (Exception ex) when (_watch.IsLost(Describe(old.Chip))) { _log($"what was on the lost chip could not be tidied up: {ex.Message}"); }
             }
             engine = _engine ??= await Task.Run(StartAsync);
@@ -837,6 +837,7 @@ public sealed class NativeBrain : IAsyncDisposable
         // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
         // is loaded only if a quarter of the card stays free beside it. A model that is alone may have nearly all: Qwen4 35B-A3B with a chat of 262,144 tokens needs 11 of 12 GB.
         var residency = new ModelResidency(accelerator) { Log = _log, BudgetBytes = chip.AcceleratorType == AcceleratorType.Velocity ? MemoryFor(chip) : chip.MemorySize / 100 * 95, ReserveBytes = chip.AcceleratorType == AcceleratorType.Velocity ? 0 : chip.MemorySize / 5 };
+        residency.Evicted += _ => UsedMemory.GiveBack(_log); // before the next one is loaded in its place
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0 };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,

@@ -85,7 +85,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>What has to be in the chip's memory besides a chat, as the library works it out from the whole header. 0: that is not known, or its size tells it well enough.</summary>
     public long Least { get; init; }
 
-    /// <summary>What can stay in ordinary memory on top of that: the experts of a mixture, of which every word needs only a few. The more of them are on the chip, the faster it is.</summary>
+    /// <summary>What it takes of ordinary memory: the experts of a mixture, of which every word needs only a few. All of them are there, and the more are on the chip as well, the faster it is.</summary>
     public long Outside { get; init; }
 
     /// <summary>These figures come from its whole header, and not only from the first kilobytes.</summary>
@@ -160,7 +160,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
         {
             var (shorter, longer) = (ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat), ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat * 2));
             var each = (longer.WorkBytes - shorter.WorkBytes) / ModelCatalogue.ShortestChat;
-            return this with { CachePerToken = Math.Max(1, (int)each), Least = shorter.LeastDeviceBytes - each * ModelCatalogue.ShortestChat, Outside = shorter.ExpertBytes - shorter.FewestExpertBytes };
+            return this with { CachePerToken = Math.Max(1, (int)each), Least = shorter.LeastDeviceBytes - each * ModelCatalogue.ShortestChat, Outside = shorter.ExpertBytes };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return this; } // the engine cannot build it, and says so elsewhere
     }

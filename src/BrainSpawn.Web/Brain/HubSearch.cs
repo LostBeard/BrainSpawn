@@ -64,14 +64,14 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>How fast its usual file writes on this device. Null: nobody knows, or another device is looked at.</summary>
     public string? PaceOf(HubRepo repo) => brain.Shown is not null || WorksHere(repo) == Works.No || FitOf(repo) == Fitting.No || !Pace.ReadsAll(repo.Id + " " + repo.Architecture) ? null : brain.PaceOf(ModelKinds.SizeOf(repo));
 
-    /// <summary>"about 2 GB", or "at least 1.7 GB" where only a smaller file than the usual one fits.</summary>
+    /// <summary>"about 2 GB of memory", or "at least 1.7 GB of memory" where only a smaller file than the usual one fits.</summary>
     public string? NeedsOf(HubRepo repo)
     {
         if (repo.Parameters <= 0 || WorksHere(repo) == Works.No) return null;
         var (usual, least) = ModelKinds.NeedsOf(repo);
         var room = brain.MemoryThere > 0 ? brain.MemoryThere : brain.MostThere;
-        if (room > 0 && usual > room && ModelKinds.PartOf(repo) is > 0 and var part) return $"at least {ModelInfo.InWords(part)}";
-        return room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}";
+        if (room > 0 && usual > room && ModelKinds.PartOf(repo) is > 0 and var part) return $"at least {ModelInfo.InWords(part)} of graphics memory and a lot of regular memory";
+        return (room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}") + " of memory";
     }
 
     /// <summary>The searched words when they can be a model's name at Ollama, and whether they can hardly be anything else: "llama3.2:1b", "ollama run llama3.2", or the address of its page. Null: they cannot.</summary>

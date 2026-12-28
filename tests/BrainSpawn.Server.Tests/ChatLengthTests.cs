@@ -7,7 +7,7 @@ namespace BrainSpawn.Server.Tests;
 public class ChatLengthTests
 {
     /// <summary>Qwen4 35B-A3B in UD-Q4_K_XL: 36 GB of file, of which 4.6 have to be on the chip.</summary>
-    static readonly ModelInfo Qwen4 = new("qwen4", "Qwen4", "", 36_620_000_000, "a/b", "c.gguf", 22_784, LongestChat: 1_048_576) { Least = 4_631_171_584, Outside = 20_722_483_200, LookedInto = true };
+    static readonly ModelInfo Qwen4 = new("qwen4", "Qwen4", "", 36_620_000_000, "a/b", "c.gguf", 22_784, LongestChat: 1_048_576) { Least = 4_631_171_584, Outside = 21_390_000_000, LookedInto = true };
 
     static ModelInfo Named(string name) => name == "qwen4" ? Qwen4 : ModelCatalogue.Find(name)!;
 
@@ -41,6 +41,25 @@ public class ChatLengthTests
 
     [Fact]
     public void Without_a_graphics_chip_it_stays_short_by_itself() => Assert.Equal(8192, ModelCatalogue.Default.ChatOn(0, 64L << 30, processor: true));
+
+    /// <summary>As the library holds the experts of a mixture: in arrays that stay where they are. 21 GB of them were still there when the next model looked for room.</summary>
+    [Fact]
+    public void The_memory_of_a_dropped_model_is_given_back_at_once()
+    {
+        const int Size = 300_000_000;
+        static long Held() { using var me = System.Diagnostics.Process.GetCurrentProcess(); return me.PrivateMemorySize64; }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void Use() => Array.Fill(GC.AllocateUninitializedArray<byte>(Size, pinned: true), (byte)1);
+
+        var said = new List<string>();
+        Use();
+        var before = Held();
+        UsedMemory.GiveBack(said.Add, long.MaxValue);
+        Assert.Empty(said);
+        UsedMemory.GiveBack(said.Add, Size / 2);
+        Assert.StartsWith("gave back ", Assert.Single(said));
+        Assert.InRange(before - Held(), Size / 2, long.MaxValue);
+    }
 
     /// <summary>From the header on Hugging Face, of which a few megabytes are read. The model is in two files.</summary>
     [Fact]
