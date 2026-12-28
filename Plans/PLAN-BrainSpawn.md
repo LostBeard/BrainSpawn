@@ -27,6 +27,10 @@ working in the released app, not when the code is written. A limit that is set "
 | 12-28 | Dory 2.0, Qwen 4 and Gemma 4 named in the README | Done |
 | 12-23 | Easy to install, updates itself, light and dark follow the system, layout much like Unsloth Desktop | Done |
 | 12-23 | Chat, server for Ollama's, OpenAI's and Anthropic's programs, training, pictures, video, sound, tools (MCP), assistants with memory, hive of several devices | Released with 0.3.0; compare PARITY.md |
+| 12-23 | A weak device in the hive lets a stronger one do the work: a phone that joins uses the models of the desktop | Works between computers (five in one chat, 12-27). **OPEN: never tried on a phone.** TJ has an old one with Android 10, at times a newer one, a Quest 3 and a Lenovo tablet |
+| 12-23 | Assistants with a name, a persona, a history and a memory of their own | Released with 0.3.0 |
+| 12-23 | Starts with Windows, has a tray icon; find, download, load, manage and delete models | Done |
+| 12-28 | Compare with Unsloth Desktop itself on NV1080: same model, same settings, side by side | Speed of Qwen 4 is measured against TJ's session there. **OPEN**: a comparison of the answers and of other models |
 | 12-27 | Finished work goes to master, the website and an installer the same day | Rule |
 | 12-27 | The best screenshots and recordings in the README, on the website and in posts | README has pictures; website: the video of five computers; posts OPEN |
 | 12-28 | Plain, natural English everywhere | Rule |
