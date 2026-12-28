@@ -5,3 +5,9 @@
 3. **Before each release, go through the table row by row.** Try each point in the app that is to be released, bring its state up to date, and tell TJ what is still open.
 4. A limit that is set "for now" is an open point and goes into the table.
 5. The rules for all SpawnDev projects are in `AGENTS.md` in the folder of all projects.
+
+## Test runs
+
+- Run tests with `node tools/test-stats.mjs Server|Web|Desktop [--filter ...]`, not with `dotnet test`. It keeps the time of every test and the speeds in the folder BRAINSPAWN_STATS, and compares them with the last run and the last release.
+- The full runs before a release get `--release v0.3.8`. `SpeedTests` with real models belongs to them.
+- A test that takes twice as long, all of them together a quarter more, or a speed that drops by a fifth: find out why before the release. Exit code 3 says so.
