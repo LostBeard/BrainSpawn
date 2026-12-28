@@ -2,6 +2,7 @@
 @inject BrainClient Brain
 @inject HubSearch Search
 @inject DesktopClient Desktop
+@inject Library Library
 
 <section class="page-body">
     <h1>Models</h1>
@@ -110,6 +111,8 @@
     {
         Brain.Changed += StateHasChanged;
         Search.Changed += StateHasChanged;
+        Library.Changed += StateHasChanged;
+        if (Library.Made is null) _ = Library.LookAsync(); // how long the last ones took
         _ = WatchAsync();
     }
 
@@ -139,5 +142,6 @@
         _stop.Cancel();
         Brain.Changed -= StateHasChanged;
         Search.Changed -= StateHasChanged;
+        Library.Changed -= StateHasChanged;
     }
 }

@@ -11,7 +11,7 @@
 <section class="page-body" id="assistant">
     @if (_now is { } now)
     {
-        <h1>@(IsNew ? "New assistant" : $"Change {_saved!.Name}")</h1>
+        <h1>@(IsNew ? "New assistant" : $"Edit {_saved!.Name}")</h1>
         <form class="card form" id="assistant-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="beside">
                 <Avatar Of="now" Large="@true" />

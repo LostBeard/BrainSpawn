@@ -194,7 +194,7 @@ public class DesktopTests
         await page.ReloadAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Iris]")).ToBeVisibleAsync();
         await ShotAsync(page, "desktop-assistants");
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Iris" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Iris" }).ClickAsync();
         await page.Locator("#assistant-delete").ClickAsync();
         await page.Locator("#delete-agree").ClickAsync();
         await Assertions.Expect(page.Locator("#assistants")).ToBeVisibleAsync(); // it goes there when the file is gone
@@ -228,7 +228,13 @@ public class DesktopTests
         await ShotAsync(page, "desktop-activity");
         // They tell how fast the model is, too: whoever only uses other programs would never see it otherwise.
         await page.EvaluateAsync("location.hash = '#/models'");
-        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync(new Regex("Wrote about \\d+ words a second on this device"), new() { Timeout = 30_000 });
+        var pace = page.Locator("[data-model='tinystories:260k'] [data-pace]");
+        await Assertions.Expect(pace).ToContainTextAsync("Probably writes");
+        await Task.Delay(6000); // it has looked again by then
+        await Assertions.Expect(pace).ToContainTextAsync("Probably writes"); // answers of 40 tokens are too short to tell
+        // One whole answer that is long enough counts, while the page stays open.
+        (await program.PostAsync("/api/chat", Body("""{"model":"tinystories:260k","stream":false,"messages":[{"role":"user","content":"Tell me about a cat"}],"options":{"num_predict":60}}"""))).EnsureSuccessStatusCode();
+        await Assertions.Expect(pace).ToHaveTextAsync(new Regex("^Wrote about \\d+ words a second on this device$"), new() { Timeout = 30_000 });
         await ShotAsync(page, "desktop-models-speed");
         await page.EvaluateAsync("location.hash = '#/activity'");
         await page.Locator("#free").ClickAsync();

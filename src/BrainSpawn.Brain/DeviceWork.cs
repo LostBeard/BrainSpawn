@@ -12,6 +12,9 @@ public sealed record DeviceWork(double Power, int Waiting, List<string> Loaded, 
     /// <summary>In tokens. A shorter answer says little about the speed.</summary>
     public const int Enough = 8;
 
+    /// <summary>The same for a number that is shown. On an RTX 2060 answers of 15 to 50 tokens came at half to three quarters of the speed of longer ones.</summary>
+    public const int EnoughToShow = 50;
+
     /// <summary>For how many questions something counts that is being drawn: they wait until it is done.</summary>
     public const int Drawing = 5;
 

@@ -10,7 +10,7 @@
 <section class="page-body" id="learning" data-looked="@(_looked ? "yes" : "no")">
     @if (Who is { } who)
     {
-        <div class="title-row"><h1>Teach @who.Name</h1><a class="button" href="@($"#/assistants/{who.Id}")">Change @who.Name</a></div>
+        <div class="title-row"><h1>Teach @who.Name</h1><a class="button" href="@($"#/assistants/{who.Id}")">Edit @who.Name</a></div>
         <p class="lead">In your chats, mark good answers from @who.Name and correct bad ones. @who.Name's model can then learn from them and answer more like that. All of this stays on this computer.</p>
         @if (!Coach.Available)
         {

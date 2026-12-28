@@ -53,12 +53,12 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Ada", "Émile <i>"]);
         await app.ShotAsync("assistants");
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ada" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Ada" }).ClickAsync();
         await page.Locator("#assistant-about").FillAsync("Counts things");
         await page.Locator("#assistant-think").CheckAsync();
         await name.PressAsync("Enter");
         await Assertions.Expect(Card(page, "Ada")).ToContainTextAsync("Counts things");
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ada" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Ada" }).ClickAsync();
         await Assertions.Expect(page.Locator("#assistant-think")).ToBeCheckedAsync();
         await page.GoBackAsync(); // the address leads back, as on every page
         await Assertions.Expect(page.Locator(".person")).ToHaveCountAsync(2);
@@ -111,7 +111,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
             }
             """);
         await app.ReloadAsync();
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Cal" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Cal" }).ClickAsync();
         await Assertions.Expect(calculator).ToBeCheckedAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AlwaysAsk");
         var gone = page.Locator("#assistant-tools .tick", new() { HasText = "elsewhere_search" });

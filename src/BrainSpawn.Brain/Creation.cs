@@ -17,7 +17,8 @@ namespace BrainSpawn.Brain;
 /// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second. Of speech: the recording with whose voice it is said, or null.</param>
 /// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
 /// <param name="Words">Of speech with the voice of a recording: what is said in that, word for word. The model needs both.</param>
-public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null)
+/// <param name="Took">How long it was made, in seconds, with loading the model. 0: not known.</param>
+public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null, double Took = 0)
 {
     public const string Speech = "speech", Picture = "picture", Video = "video", Object = "object", Given = "given", Recording = "recording";
 
@@ -120,7 +121,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
 
     /// <summary>What can be made, without what is only known when it is made. It may have been made before.</summary>
     /// <exception cref="ArgumentException">It cannot be made.</exception>
-    public static Creation Wish(Creation asked) => Checked(asked) is { IsBrought: false } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
+    public static Creation Wish(Creation asked) => Checked(asked) is { IsBrought: false } good ? good with { FileName = null, Bytes = 0, Took = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
         : throw new ArgumentException("This can't be created here.");
 
     string Ending => Kind switch { Speech or Recording => ".wav", Video => VideoFile.Ending, Object => ".glb", _ => ".png" };

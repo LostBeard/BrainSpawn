@@ -49,7 +49,7 @@
             {
                 <div class="actions">
                     @if (server.On) { <button type="button" class="button" aria-label="@($"Refresh {server.Name}")" disabled="@(state is null)" @onclick="() => LookAsync(server, true)">Refresh</button> }
-                    <button type="button" class="button" aria-label="@($"Change {server.Name}")" @onclick="() => _form = server">Change</button>
+                    <button type="button" class="button" aria-label="@($"Edit {server.Name}")" @onclick="() => _form = server">Edit</button>
                     @if (server.Pass is not null) { <button type="button" class="button" aria-label="@($"Sign out of {server.Name}")" @onclick="() => TryAsync(() => SignOutAsync(server))">Sign out</button> }
                     <button type="button" class="button" aria-label="@($"Remove {server.Name}")" @onclick="() => _removing = server.Id">Remove</button>
                 </div>

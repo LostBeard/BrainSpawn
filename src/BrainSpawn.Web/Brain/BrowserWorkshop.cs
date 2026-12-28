@@ -138,6 +138,7 @@ public sealed class BrowserWorkshop : IWorkshop
         {
             foreach (var id in wish.Sources()) sources.Add(new(await FileOfAsync(id, wish)));
             var bytes = 0L;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var made = await maker.MakeAsync(wish, sources, async piece =>
             {
                 using (piece)
@@ -153,7 +154,7 @@ public sealed class BrowserWorkshop : IWorkshop
                 await file.Write(made.Start);
             }
             await file.Close(); // only now is it there
-            wish = wish with { Bytes = bytes, Seed = made.What.Seed, Seconds = made.What.Seconds };
+            wish = wish with { Bytes = bytes, Seed = made.What.Seed, Seconds = made.What.Seconds, Took = Math.Round(clock.Elapsed.TotalSeconds, 1) };
         }
         catch
         {

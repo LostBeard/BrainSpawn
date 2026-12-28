@@ -1,7 +1,7 @@
 @inject IToolServers Servers
 
 <form class="card form" id="server-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-    <strong>@(IsNew ? "Add tools" : $"Change {Of.Name}")</strong>
+    <strong>@(IsNew ? "Add tools" : $"Edit {Of.Name}")</strong>
     @if (IsNew)
     {
         <details id="paste">

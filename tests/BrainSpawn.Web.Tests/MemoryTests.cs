@@ -60,7 +60,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         }
         await page.GetByRole(AriaRole.Button, new() { Name = "Always include: The user likes tea." }).ClickAsync();
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea.", "The user is called Zoë.", "The user has <b>two</b> cats."]);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Change: The user has <b>two</b> cats." }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Edit: The user has <b>two</b> cats." }).ClickAsync();
         await app.ShotAsync("memory-change");
         await page.Locator("#memory-edit").FillAsync("The user has three cats.");
         await page.Locator("#memory-edit").PressAsync("Enter");
@@ -200,7 +200,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         async Task SetAsync(bool shares)
         {
             await page.EvaluateAsync("location.hash = '#/assistants'");
-            await page.GetByRole(AriaRole.Link, new() { Name = "Change Dot" }).ClickAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Edit Dot" }).ClickAsync();
             await page.Locator("#assistant-shares").SetCheckedAsync(shares);
             await page.Locator("#assistant-shares").ScrollIntoViewIfNeededAsync();
             await app.ShotAsync($"memory-share-{(shares ? "on" : "off")}{(phone ? "-phone" : "")}");

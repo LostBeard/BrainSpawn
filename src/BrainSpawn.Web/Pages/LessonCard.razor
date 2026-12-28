@@ -50,12 +50,12 @@
     {
         (null, _, _) => "There were too few examples to set any aside for testing. Try it yourself by asking something that wasn't in the examples.",
         (_, _, 0) => $"It didn't get better at {Kept}, so it answers like the original model. More examples or smaller steps may help.",
-        ({ } before, { } after, var best) => $"It does {(after < before * .995 ? $"{(before - after) / before * 100:0}%" : "slightly")} better on {Kept} ({LossCurve.Loss(before)} before, {LossCurve.Loss(after)} now; lower is better).{(best < Rounds ? $" After round {best} it was only memorizing, so the version from that round was kept." : "")}",
+        ({ } before, { } after, var best) => $"On {Kept}, it's now {(after < before * .995 ? $"{(before - after) / before * 100:0}%" : "slightly")} better ({LossCurve.Loss(after)} instead of {LossCurve.Loss(before)}; lower is better).{(best < Rounds ? $" After round {best} it was only memorizing, so the version from that round was kept." : "")}",
         _ => "",
     };
 
     /// <summary>In a lesson that goes on from another one it may have seen them there.</summary>
-    string Kept => Of.From is null ? "examples it hadn't seen before" : "the test examples used this time";
+    string Kept => Of.From is null ? "examples it had never seen" : "the test examples used this time";
 
     void Talk()
     {

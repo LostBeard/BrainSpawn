@@ -173,9 +173,9 @@ public sealed class SignInTests : IAsyncLifetime
 
         foreach (var (how, why) in new[]
         {
-            ("closed", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."),
-            ("none", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."),
-            ("script", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."), // the library does not even ask us
+            ("closed", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Edit\", then \"Headers\"."),
+            ("none", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Edit\", then \"Headers\"."),
+            ("script", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Edit\", then \"Headers\"."), // the library does not even ask us
         })
         {
             await using var other = await ServeAsync(how);

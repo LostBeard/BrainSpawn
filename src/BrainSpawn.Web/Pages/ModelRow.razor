@@ -1,13 +1,15 @@
 @inject BrainClient Brain
 @inject ChatSession Chat
+@inject Library Library
 
 <div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0, WhyNot: null } ? "no" : State.Complete ? "yes" : "part")">
     <span>
         <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }@if (MayNotFit) { <span class="tag bad" data-fit="No">May not fit</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
-        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it, you agree to <a href="@terms.Address" target="_blank" rel="noopener">its license</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the second license</a></text> }.</span> }
+        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it, you agree to @if (terms.Second is { } second) { <text>both licenses (<a href="@terms.Address" target="_blank" rel="noopener">first</a>, <a href="@second" target="_blank" rel="noopener">second</a>)</text> } else { <a href="@terms.Address" target="_blank" rel="noopener">its license</a> }.</span> }
         <span class="note">@Facts</span>
         @if (There is null && Brain.PaceOf(Model) is { } pace) { <span class="note" data-pace>@char.ToUpperInvariant(pace[0])@pace[1..]</span> }
+        @if (There is null && MakingTime.Of(Model, Library.Made, Library.NeedsPage) is { } takes) { <span class="note" data-takes>@takes</span> }
         @if (MayNotFit) { <span class="note">@Doubt</span> }
         @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
         else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn doesn't fully support this model's chat format yet, so its answers may be worse than they should be.</span> }

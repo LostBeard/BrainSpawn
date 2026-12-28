@@ -19,9 +19,9 @@
                 @if (state.Chip is { Chosen: { } missing } && missing != state.Chip.Now) { <span class="note" role="alert" id="chip-problem">@Named(missing) isn't available right now. Until it's back, models run on @Named(state.Chip.Now).</span> }
             </span>
             <select id="chip" class="select" aria-label="Runs on" @onchange="e => ChangeAsync(new(Chip: e.Value?.ToString()))">
-                <option value="@string.Empty" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Named(state.Chip.Now)}" : "Automatic")</option>
-                @foreach (var chip in state.Chip.All) { <option @key="chip" value="@chip" selected="@(state.Chip.Chosen == chip)">@Named(chip)</option> }
-                @if (state.Chip.Chosen is { } gone && !state.Chip.All.Contains(gone)) { <option value="@gone" selected disabled>@Named(gone)</option> }
+                <option value="@string.Empty" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Listed(state.Chip.Now)}" : "Automatic")</option>
+                @foreach (var chip in state.Chip.All) { <option @key="chip" value="@chip" selected="@(state.Chip.Chosen == chip)">@Listed(chip)</option> }
+                @if (state.Chip.Chosen is { } gone && !state.Chip.All.Contains(gone)) { <option value="@gone" selected disabled>@Listed(gone)</option> }
             </select>
         </div>
         <div class="switch">
@@ -31,13 +31,13 @@
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
             </select>
         </div>
-        <label class="switch"><span><strong>Use models of other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Use models from other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
         @if (state.Models.Own is { } own)
         {
             <div class="switch column" id="own-folder-row">
                 <span>
                     <strong>Your own model files</strong>
-                    <span class="note">A folder with GGUF files that you have already, with all folders in it. BrainSpawn uses them from where they are, and never changes or deletes them.@(own is { Folder: not null, Problem: null } ? own.Files switch { 0 => " There is no model file in this one.", 1 => " This folder contains one.", _ => $" This folder contains {own.Files:N0}." } : "")</span>
+                    <span class="note">A folder of GGUF files you already have, including its subfolders. BrainSpawn uses them where they are and never changes or deletes them.@(own is { Folder: not null, Problem: null } ? own.Files switch { 0 => " There is no model file in this one.", 1 => " This folder contains one.", _ => $" This folder contains {own.Files:N0}." } : "")</span>
                     @if (own.Problem is { } wrong) { <span class="note" role="alert" id="own-problem">@wrong</span> }
                 </span>
                 <span class="field wide">
@@ -126,13 +126,13 @@
     <div class="card list">
         <label class="switch"><span><strong>Update automatically</strong><span class="note">Checks for a new version twice a day and downloads it. The update is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
         <div class="switch">
-            <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }<a id="whats-new" href="https://github.com/LostBeard/BrainSpawn/releases" target="_blank" rel="noopener">What is new</a></span>
+            <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }<a id="whats-new" href="https://github.com/LostBeard/BrainSpawn/releases" target="_blank" rel="noopener">What's new</a></span>
             @if (state.Update.Status == "ready") { <button type="button" class="button primary" id="restart" @onclick="RestartAsync">Restart now</button> }
             else if (state.Installed) { <button type="button" class="button" id="check" disabled="@Busy(state)" @onclick="CheckAsync">Check now</button> }
         </div>
         @if (state.Data is { } data && state.Models.Folder.StartsWith(data.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase) is var inside)
         {
-            <div class="switch"><span id="data-folder"><strong>Uninstalling</strong><span class="note">You can uninstall BrainSpawn like any other app. Your chats@(inside ? ", models" : null) and everything you made stay in <code>@data</code>@if (!inside) { <text>, and the downloaded models in <code>@state.Models.Folder</code></text> }. If you want to remove those too, delete them yourself.</span></span></div>
+            <div class="switch"><span id="data-folder"><strong>Uninstalling</strong><span class="note">You can uninstall BrainSpawn like any other app. Your chats@(inside ? ", models" : null) and everything you've made stay in <code>@data</code>@if (!inside) { <text>, and the downloaded models in <code>@state.Models.Folder</code></text> }. If you want to remove those too, delete them yourself.</span></span></div>
         }
     </div>
 }
@@ -198,6 +198,7 @@
     }
 
     static string Named(string chip) => chip == BrainState.Processor ? "the processor (slow)" : chip;
+    static string Listed(string chip) => chip == BrainState.Processor ? "Processor (slow)" : chip;
 
     Task AddKeyAsync() => TryAsync(async () =>
     {

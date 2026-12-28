@@ -43,7 +43,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         // It is still there after a reload. The key is kept and not shown, and stays when the user leaves it empty.
         await app.ReloadAsync();
         await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
-        await page.GetByRole(AriaRole.Button, new() { Name = "Change My shop" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Edit My shop" }).ClickAsync();
         await Assertions.Expect(page.Locator("#server-secrets")).ToHaveValueAsync("Authorization: ");
         await save.ClickAsync();
         await Assertions.Expect(page.Locator("#server-form")).ToHaveCountAsync(0);
@@ -82,7 +82,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         async Task OpenCalAsync()
         {
             await GoAsync(page, "#/assistants");
-            await page.GetByRole(AriaRole.Link, new() { Name = "Change Cal" }).ClickAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Edit Cal" }).ClickAsync();
             await Assertions.Expect(page.Locator("#assistant-tools input[value=calculate]")).ToBeVisibleAsync();
         }
     }

@@ -124,7 +124,7 @@ public sealed partial record Lesson(string Id, string Title, string Model, DateT
     /// <summary>The model that this has made of another one.</summary>
     public ModelInfo Made(ModelInfo learner) => learner with
     {
-        Name = Name!, Title = Title, About = $"{learner.Title}, after it has learned from {(For is not null ? $"{Examples:N0} answers that you have marked" : Examples == 1 ? "one example of yours" : $"{Examples:N0} examples of yours")}.", Taught = Id, Private = For is not null,
+        Name = Name!, Title = Title, About = $"{learner.Title}, trained on {(For is not null ? $"{Examples:N0} answers you marked" : Examples == 1 ? "one of your examples" : $"{Examples:N0} of your examples")}.", Taught = Id, Private = For is not null,
     };
 }
 

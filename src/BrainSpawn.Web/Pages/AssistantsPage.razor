@@ -39,7 +39,7 @@ else
                     <div class="who"><Avatar Of="one" /><span><strong>@one.Name</strong><span class="note">@one.About</span></span></div>
                     <div class="actions">
                         <button type="button" class="button primary" aria-label="@($"Chat with {one.Name}")" @onclick="() => Begin(one)">Chat</button>
-                        <a class="button" href="@($"#/assistants/{one.Id}")" aria-label="@($"Change {one.Name}")">Change</a>
+                        <a class="button" href="@($"#/assistants/{one.Id}")" aria-label="@($"Edit {one.Name}")">Edit</a>
                         <a class="button" href="@($"#/assistants/{one.Id}/memory")" aria-label="@($"Memory of {one.Name}")">Memory</a>
                         @if (one.Coached) { <a class="button" href="@($"#/assistants/{one.Id}/learning")" aria-label="@($"What {one.Name} learns")">Learning</a> }
                         @if (one.Model is not null) { <span class="note">@(Brain.Find(one.Model)?.Title ?? one.Model)</span> }

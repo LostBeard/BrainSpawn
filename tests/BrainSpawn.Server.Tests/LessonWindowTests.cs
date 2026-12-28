@@ -70,6 +70,7 @@ public sealed class LessonWindowTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator("#seen-next")).ToBeDisabledAsync();
         await Expect("#lesson-title").ToHaveValueAsync("The ship");
         await Expect("#lesson-how").ToContainTextAsync("With ten or more examples");
+        await Expect("#lesson-forgets").ToContainTextAsync("can forget some of what it knew");
         await page.Locator("#lesson-rounds").FillAsync("0");
         await Assertions.Expect(page.Locator("#lesson-start")).ToBeDisabledAsync();
         await page.Locator("#lesson-rounds").FillAsync("60");
@@ -134,7 +135,7 @@ public sealed class LessonWindowTests(ITestOutputHelper output)
         await Expect(".lesson[data-state=learned]").ToHaveCountAsync(2, new() { Timeout = slow });
         var second = page.Locator(".lesson >> nth=0"); // the newest first
         await Assertions.Expect(second.Locator("strong >> nth=0")).ToHaveTextAsync("More");
-        await Assertions.Expect(second.Locator(".outcome")).ToHaveTextAsync(new Regex("^(It does (\\d+%|slightly) better on the test examples used this time|It didn't get better at the test examples)"));
+        await Assertions.Expect(second.Locator(".outcome")).ToHaveTextAsync(new Regex("^(On the test examples used this time, it's now (\\d+%|slightly) better|It didn't get better at the test examples)"));
         await Assertions.Expect(second.Locator(".plot .dot")).ToHaveCountAsync(13); // before the first round, and after each
         await second.Locator(".plot").HoverAsync();
         await Assertions.Expect(second.Locator(".tip")).ToContainTextAsync("test");

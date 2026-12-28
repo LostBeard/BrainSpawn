@@ -102,7 +102,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         string[] ids = [Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N")];
         foreach (var (id, model, width, height, minutes) in new[] { (ids[0], "flux2-klein", 512, 768, 5), (ids[1], "sd-turbo", 512, 512, 2) })
         {
-            var about = JsonSerializer.Serialize(new { id, kind = "picture", prompt = Fox, model, at = DateTimeOffset.Now.AddMinutes(-minutes), width, height, seed = 7, fileName = $"A red fox {id[..6]}.png", bytes = 4_321 });
+            var about = JsonSerializer.Serialize(new { id, kind = "picture", prompt = Fox, model, at = DateTimeOffset.Now.AddMinutes(-minutes), width, height, seed = 7, fileName = $"A red fox {id[..6]}.png", bytes = 4_321, took = model == "flux2-klein" ? 132.4 : 0 });
             await page.EvaluateAsync("""
                 async ([id, about, name, width, height]) => {
                     const canvas = new OffscreenCanvas(+width, +height), paint = canvas.getContext('2d'), sky = paint.createLinearGradient(0, 0, 0, +height);
@@ -121,6 +121,12 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await app.ReloadAsync();
         var cards = page.Locator(".made");
         await Assertions.Expect(cards).ToHaveCountAsync(2);
+        await page.EvaluateAsync("location.hash = '#/models'"); // how long it takes: here if that is known, and else where it was measured
+        await Assertions.Expect(page.Locator("[data-model='flux2-klein'] [data-takes]")).ToHaveTextAsync("Made a 512 x 768 picture in about 2 minutes on this device");
+        await Assertions.Expect(page.Locator("[data-model='sd-turbo'] [data-takes]")).ToHaveTextAsync("Made a 512 x 512 picture in about 20 seconds on a GeForce RTX 2060 with 12 GB of memory, in the desktop app");
+        await page.Locator("[data-model='sd-turbo']").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync($"models-takes{(phone ? "-phone" : "")}");
+        await page.EvaluateAsync("location.hash = '#/library'");
         await Assertions.Expect(cards.First).ToHaveAttributeAsync("data-made", ids[1]);
         await Assertions.Expect(cards.First.Locator(".made-foot .note")).ToContainTextAsync("SD-Turbo, 512 x 512, seed 7, ");
         await Assertions.Expect(cards.First.Locator("audio")).ToHaveCountAsync(0);
@@ -456,8 +462,8 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         var row = page.Locator("#create-needs .switch");
         await Assertions.Expect(row).ToContainTextAsync("11.2 GB");
         await Assertions.Expect(row).ToContainTextAsync("doesn't allow commercial use");
-        await Assertions.Expect(row.GetByText("its license")).ToHaveAttributeAsync("href", new Regex("^https://bria.ai/"));
-        await Assertions.Expect(row.GetByText("the second license")).ToHaveAttributeAsync("href", new Regex("^https://ai.meta.com/.*dinov3"));
+        await Assertions.Expect(row.GetByRole(AriaRole.Link, new() { Name = "first" })).ToHaveAttributeAsync("href", new Regex("^https://bria.ai/"));
+        await Assertions.Expect(row.GetByRole(AriaRole.Link, new() { Name = "second" })).ToHaveAttributeAsync("href", new Regex("^https://ai.meta.com/.*dinov3"));
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         await app.ShotAsync($"create-object-needs{(phone ? "-phone" : "")}");
         app.AssertClean();

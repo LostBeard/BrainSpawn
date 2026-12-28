@@ -218,7 +218,7 @@
             <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
-                else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Change {who.Name}")" title="@($"Change {who.Name}")"><Icon Name="sliders" /></a> }
+                else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Edit {who.Name}")" title="@($"Edit {who.Name}")"><Icon Name="sliders" /></a> }
                 else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="@(Chat.Group is null ? "Chat settings" : "Who is here")" title="@(Chat.Group is null ? "Chat settings" : "Who is here")" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
                 <label class="picker" hidden="@(Chat.Group is not null && Chat.Members.All(m => Brain.Find(m.Model) is not null))"><span class="visually-hidden">Model</span>
                     <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">

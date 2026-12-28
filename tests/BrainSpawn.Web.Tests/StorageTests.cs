@@ -30,14 +30,14 @@ public class StorageTests(Site site) : IClassFixture<Site>
         var page = app.Page;
         await AddAsync(page, "Ann");
         await AddAsync(page, "Ben");
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ann" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Ann" }).ClickAsync();
         await page.Locator("#assistant-name").FillAsync("Zoë");
         await page.Locator("#assistant-save").ClickAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync();
         await app.ReloadAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
         await Assertions.Expect(page.Locator("[data-assistant=Ann]")).ToHaveCountAsync(0);
-        await page.GetByRole(AriaRole.Link, new() { Name = "Change Ben" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Ben" }).ClickAsync();
         await page.Locator("#assistant-delete").ClickAsync();
         await page.Locator("#delete-agree").ClickAsync();
         await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync();

@@ -98,6 +98,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
             var sources = new List<Bytes>();
             foreach (var id in wish.Sources())
                 sources.Add(new((await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } one && wish.Suits(one) && File.Exists(PathOf(one)) ? await File.ReadAllBytesAsync(PathOf(one), stop) : throw new IOException(wish.SourceIsGone)));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             await using (var file = File.Create(unfinished))
             {
                 var made = await maker.MakeAsync(wish, sources, async piece => { using (piece) await file.WriteAsync(((Bytes)piece).Data, stop); }, report, stop);
@@ -106,7 +107,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
                     file.Position = 0;
                     await file.WriteAsync(made.Start, stop);
                 }
-                wish = wish with { Bytes = file.Length, Seed = made.What.Seed, Seconds = made.What.Seconds };
+                wish = wish with { Bytes = file.Length, Seed = made.What.Seed, Seconds = made.What.Seconds, Took = Math.Round(clock.Elapsed.TotalSeconds, 1) };
             }
             File.Move(unfinished, PathOf(wish), overwrite: true);
         }

@@ -80,7 +80,7 @@ public sealed class LessonTests(ITestOutputHelper output)
         Assert.Equal((10, 310, 4), ((good with { Examples = 100 }).KeptAside, (good with { Examples = 100 }).Work, (good with { Examples = 100 }).StepSize));
         Assert.Equal((0, 27, 2), ((good with { Examples = 9 }).KeptAside, (good with { Examples = 9 }).Work, (good with { Examples = 9 }).StepSize));
         var made = (good with { Name = "a:trained", Examples = 1200 }).Made(ModelCatalogue.Find(Toy)!);
-        Assert.Equal(("a:trained", "The ship's boy", "Story toy, after it has learned from 1,200 examples of yours.", good.Id, "tinyllamas/stories260K.gguf"), (made.Name, made.Title, made.About, made.Taught, made.File));
+        Assert.Equal(("a:trained", "The ship's boy", "Story toy, trained on 1,200 of your examples.", good.Id, "tinyllamas/stories260K.gguf"), (made.Name, made.Title, made.About, made.Taught, made.File));
         Assert.Equal(good.Id, JsonSerializer.Deserialize(JsonSerializer.Serialize(made, BrainJson.Default.ModelInfo), BrainJson.Default.ModelInfo)!.Taught);
     }
 

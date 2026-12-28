@@ -218,7 +218,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     {
         OperationCanceledException or TimeoutException => $"You aren't signed in to {server.Name}.",
         _ when Inside<HttpRequestException>(ex) is { StatusCode: null } => Why(server, Inside<HttpRequestException>(ex)!),
-        _ => $"{server.Name} doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\".",
+        _ => $"{server.Name} doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Edit\", then \"Headers\".",
     };
 
     StdioClientTransportOptions Start(ToolServer server)

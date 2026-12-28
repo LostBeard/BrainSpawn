@@ -291,13 +291,13 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         if (now?.Chip is null || now.Chip != Device && !OnProcessor) return;
         foreach (var one in now.Requests.Reverse()) // the newest come first
-            if (one is { From: not Activity.Own, State: "done" or "stopped", Written: >= DeviceWork.Enough, WriteSpeed: { } speed } && _heard.Add(one.Id)
+            if (one is { From: not Activity.Own, State: "done" or "stopped", Written: >= DeviceWork.EnoughToShow, WriteSpeed: { } speed } && _heard.Add(one.Id)
                 && Find(one.Model) is { On: null, IsAnywhere: false } model && !ModelCatalogue.NotForChat.Contains(model)) Remember(model, speed);
     }
 
     void Remember(ModelInfo model, AiChatUsage usage)
     {
-        if (usage is { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed }) Remember(model, speed);
+        if (usage is { GeneratedTokens: >= DeviceWork.EnoughToShow, DecodeTokensPerSecond: { } speed }) Remember(model, speed);
     }
 
     void Remember(ModelInfo model, double speed)

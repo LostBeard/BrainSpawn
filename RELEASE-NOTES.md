@@ -1,9 +1,9 @@
-BrainSpawn is easier to read.
+See how long a picture, video or 3D object takes before you download the model for it.
 
-- **Clearer wording:** we rewrote the text throughout the app in plain, natural English, including settings, hints and error messages.
-- **Speeds include other programs:** if you use BrainSpawn with other programs, such as Ollama clients, their answers now count toward the expected speed on the Models page. Before, you had to chat in BrainSpawn first.
-- **Easier to find:** the expected speed now has its own line for each model.
-- **Fixed:** right after a hive's new main device reconnected, inviting another device could fail with a message that it hadn't connected yet.
+- **Time for pictures, videos and 3D objects:** at first you see what we measured on a GeForce RTX 2060. Once you've made something yourself, you see how long it took on your device.
+- **Fairer speeds for chat models:** very short answers no longer count, because they made a model look slower than it is.
+- **Training:** the Train page now says that a model can forget some of what it knew while it learns your examples.
+- **Clearer wording** in Settings, Models, Assistants and Train.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 

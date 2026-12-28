@@ -253,6 +253,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             Assert.Null(error);
             byte[] all = [.. "BEGINNER"u8, .. files[0], .. files[1]];
             Assert.Equal((all.Length, 42, wish.On), (made!.Bytes, made.Seed, made.On));
+            Assert.InRange(made.Took, 0.1, 60);
             Assert.Equal(SHA256.HashData(all), SHA256.HashData(await File.ReadAllBytesAsync((await workshop.FileOfAsync(made.Id))!.Value.Path)));
             Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
         }
