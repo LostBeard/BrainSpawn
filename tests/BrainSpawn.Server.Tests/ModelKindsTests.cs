@@ -90,7 +90,6 @@ public sealed class ModelKindsTests
         Assert.Equal("Qwen3 0.6B", ModelCatalogue.Default.Title);
     }
 
-    /// <summary>On the real Hugging Face: the sizes written down here are those of the files, and the memory of a chat is what the header says.</summary>
     /// <summary>From the real headers. The first is of a kind that chats, and only its header says that it makes vectors.</summary>
     [Theory]
     [InlineData("Qwen/Qwen3-Embedding-0.6B-GGUF", "Qwen3-Embedding-0.6B-Q8_0.gguf", ModelKinds.NotForChat)]
@@ -103,6 +102,7 @@ public sealed class ModelKindsTests
         Assert.Equal(why, ModelKinds.InTheWay(await new HuggingFaceModels(web).SupportAsync(repo, file)));
     }
 
+    /// <summary>On the real Hugging Face: the sizes written down here are those of the files, and the memory of a chat is what the header says.</summary>
     [Fact]
     public async Task The_recommended_models_are_as_they_are_written_down()
     {

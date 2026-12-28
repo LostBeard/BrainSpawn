@@ -186,9 +186,10 @@ public static partial class ModelKinds
 
     static readonly ConcurrentDictionary<string, int> Bytes = new();
 
-    /// <summary>What 100 numbers take in a file, from the sizes of real ones (2026-12-26).</summary>
-    static int BytesOf(string quantization) => Mix().Replace(quantization, "") switch
+    /// <summary>What 100 numbers take in a file, from the sizes of real ones (2026-12-26, those of three bits and fewer 2026-12-28).</summary>
+    static int BytesOf(string quantization) => quantization is "Q3_K_S" ? 46 : quantization is "Q3_K_L" ? 54 : Mix().Replace(quantization, "") switch
     {
+        "IQ1_S" => 26, "IQ1_M" => 28, "IQ2_XXS" => 30, "IQ2_XS" => 33, "IQ2_S" => 35, "IQ2_M" => 37, "Q2_K" => 40, "Q3_K" => 50,
         "IQ3_XXS" => 42, "IQ3_XS" => 45, "IQ3_S" => 47, "IQ3_M" => 48, "IQ4_XS" => 57, "IQ4_NL" or "Q4_0" => 59, "Q4_1" => 64, "Q5_0" => 69, "Q5_K" => 71, "Q6_K" => 83, "Q8_0" => 107, "F16" or "BF16" => 200, "F32" => 400,
         _ => UsualBytes,
     };

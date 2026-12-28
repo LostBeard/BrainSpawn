@@ -22,18 +22,21 @@ public sealed class ModelPartsTests
     [InlineData("mistral3", "Q4_K_M", true, Works.Untried)]
     [InlineData("mistral3", "Q4_K_M", false, Works.Partly)]
     [InlineData("phi3", "Q4_K_M", false, Works.Partly)]
-    [InlineData("deepseek2", "Q4_K_M", true, Works.No)]
-    [InlineData("qwen3", "Q2_K", true, Works.No)]
+    [InlineData("deepseek2", "Q4_K_M", true, Works.Untried)]
+    [InlineData("falcon", "Q4_K_M", true, Works.No)]
+    [InlineData("qwen3", "Q2_K", true, Works.Checked)]
+    [InlineData("qwen3", "Q4_0_4_4", true, Works.No)] // made for one kind of processor
     public void The_sign_says_the_worst_that_is_known(string kind, string format, bool chat, Works works)
         => Assert.Equal(works, ModelKinds.Of(new HubRepo("a/b", 1, 1, kind, 4096, 1_500_000_000, false, null, null) { Quantizations = [format], KnownFormat = chat }));
 
     [Theory]
-    [InlineData("qwen35", "Q2_K Q3_K_M", false)]
-    [InlineData("qwen35", "Q2_K Q8_0", true)]
+    [InlineData("qwen35", "Q2_K Q3_K_M", true)]
+    [InlineData("qwen35", "Q4_0_4_4 Q8_0", true)]
     [InlineData("qwen3", "Q4_K_M", true)]
     [InlineData("qwen3", "", true)] // the hub said nothing about its files
-    [InlineData("qwen3", "Q2_K Q3_K_S", false)]
-    [InlineData("llama", "IQ3_XXS", false)] // has parts in IQ2_S
+    [InlineData("qwen3", "Q2_K Q3_K_S", true)]
+    [InlineData("llama", "Q4_0_4_4 Q4_0_8_8", false)]
+    [InlineData("llama", "IQ3_XXS", true)] // has parts in IQ2_S
     [InlineData("llama", "IQ3_XS", true)]
     [InlineData("llama", "IQ3_M", true)]
     [InlineData("llama", "IQ4_XS", true)]
@@ -44,7 +47,8 @@ public sealed class ModelPartsTests
     [Theory]
     [InlineData("Q4_K_M Q8_0", 5_000_000_000, 0, Fitting.No)]
     [InlineData("Q4_K_M IQ3_XS", 5_000_000_000, 0, Fitting.Tight)]
-    [InlineData("Q4_K_M IQ3_XXS", 5_000_000_000, 0, Fitting.No)] // the smaller one cannot be read
+    [InlineData("Q4_K_M Q2_K", 4_000_000_000, 0, Fitting.Tight)]
+    [InlineData("Q8_0 Q4_0_4_4", 6_000_000_000, 0, Fitting.No)] // the smaller one cannot be read
     [InlineData("Q4_K_M IQ3_XS", 4_000_000_000, 0, Fitting.No)]
     [InlineData("Q4_K_M Q8_0", 9_000_000_000, 0, Fitting.Well)]
     [InlineData("Q8_0", 9_000_000_000, 0, Fitting.No)] // nothing smaller is there

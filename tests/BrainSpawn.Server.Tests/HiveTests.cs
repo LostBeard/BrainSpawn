@@ -386,13 +386,19 @@ public sealed partial class HiveTests
         Assert.Equal(second, await ChooseAsync(pc, ""));
         Assert.Null(await tablet.Hive.ChooseAsync("qwen3:0.6b-q8_0", [], default));
 
-        // An answer that broke off after a few words is the same as one in one piece.
+        // One device goes on with an answer that broke off on another one just as that one would have. That it is the same as an answer in one piece only holds for real models: ResumeTests.
         var whole = await tablet.AskAsync(pc, words: 60);
-        var part = whole[..(whole.Length / 2)];
-        var rest = new System.Text.StringBuilder();
-        var answer = new OllamaWords.Answer(null, piece => rest.Append(piece), _ => { }, null);
-        await tablet.Hive.AskAsync(second, "POST", "/api/chat", OllamaWords.Question(Toy, [new("user", "Once upon a time"), new("assistant", part)], new() { MaxOutputTokens = 60, Temperature = 0 }, false, null, goOn: true), line => answer.Read(line), default);
-        Assert.StartsWith(whole[part.Length..], rest.ToString());
+        async Task<string> GoOnAsync(string device, bool goOn = true)
+        {
+            var rest = new System.Text.StringBuilder();
+            var answer = new OllamaWords.Answer(null, piece => rest.Append(piece), _ => { }, null);
+            await tablet.Hive.AskAsync(device, "POST", "/api/chat", OllamaWords.Question(Toy, [new("user", "Once upon a time"), new("assistant", whole[..(whole.Length / 2)])], new() { MaxOutputTokens = 60, Temperature = 0 }, false, null, goOn), line => answer.Read(line), default);
+            return rest.ToString();
+        }
+        var rest = await GoOnAsync(second);
+        Assert.NotEmpty(rest);
+        Assert.Equal(await GoOnAsync(first), rest);
+        Assert.NotEqual(await GoOnAsync(second, goOn: false), rest);
 
         // Whoever is busy is not asked, if there is another one.
         var (busy, over) = (new TaskCompletionSource(), new CancellationTokenSource());

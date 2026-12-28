@@ -103,8 +103,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(files.First).ToContainTextAsync("Good choice");
         await Assertions.Expect(found.GetByText("Good choice")).ToHaveCountAsync(1);
         await Assertions.Expect(found.Locator("[data-model$=':Q4_K_M']")).ToHaveCountAsync(1);
-        await Assertions.Expect(found).ToContainTextAsync("that BrainSpawn can't read yet");
-        await Assertions.Expect(found.Locator("[data-model$=':Q2_K']")).ToHaveCountAsync(0);
+        await Assertions.Expect(found.Locator("[data-model$=':Q2_K']")).ToContainTextAsync("gives worse answers than the usual 4-bit version"); // all of its files can be read
+        await Assertions.Expect(found.GetByText("that BrainSpawn can't read yet")).ToHaveCountAsync(0);
         await found.EvaluateAsync("e => e.scrollIntoView()");
         await app.ShotAsync($"models-files-{(phone ? "phone" : "desktop")}");
         Assert.Equal(0, await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));

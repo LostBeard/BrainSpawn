@@ -163,7 +163,7 @@ public sealed class OllamaNamesTests(ITestOutputHelper output)
         Assert.Equal(await AnswerAsync(client, "/api/chat", "stories"), await AnswerAsync(client, "/api/chat", "stories:latest"));
         Assert.True((await rig.Brain.StateAsync()).Models.Single(m => m.Name == "stories:latest") is { Complete: true, Chat: 512, Other: { CachePerToken: 512, OtherFormat: true } }); // from its file
 
-        foreach (var (name, why) in new[] { ("novel", "run this model yet"), ("search", "This model is for searching"), ("broken", "damaged"), ("nothing", "nothing\\u0027 not found"), ("hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_0", "run this model yet") })
+        foreach (var (name, why) in new[] { ("novel", "run this model yet"), ("search", "This model is for searching"), ("broken", "damaged"), ("nothing", "nothing\\u0027 not found"), ("hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_0", "This model is for searching") })
         {
             var said = await PullAsync(name);
             output.WriteLine($"{name}: {said}");
@@ -183,10 +183,11 @@ public sealed class OllamaNamesTests(ITestOutputHelper output)
     {
         await using var rig = await ServerRig.StartAsync(Device);
         using var window = await rig.WindowAsync();
-        var (llama, tiny, other) = (await FindAsync(window, "llama3.2:1b"), await FindAsync(window, "tinyllama"), await FindAsync(window, "ministral-3:3b"));
-        output.WriteLine($"{llama}\n{tiny}\n{other}");
+        var (llama, tiny, pictures, other) = (await FindAsync(window, "llama3.2:1b"), await FindAsync(window, "tinyllama"), await FindAsync(window, "ministral-3:3b"), await FindAsync(window, "phi:2.7b"));
+        output.WriteLine($"{llama}\n{tiny}\n{pictures}\n{other}");
         Assert.True(llama is { Works: Works.Checked, WhyNot: null, Model: { LongestChat: 131_072, KnowsTools: true, OtherFormat: false, Bytes: > 1_300_000_000 } });
-        Assert.True(tiny is { Works: Works.Partly, WhyNot: null, Model: { Name: "tinyllama:latest", OtherFormat: true } });
+        Assert.True(tiny is { Works: Works.Checked, WhyNot: null, Model: { Name: "tinyllama:latest", OtherFormat: false } });
+        Assert.StartsWith("BrainSpawn can't run this model yet.", pictures!.WhyNot); // its file has the part for pictures inside
         Assert.StartsWith("BrainSpawn can't run this model yet.", other!.WhyNot);
     }
 }
