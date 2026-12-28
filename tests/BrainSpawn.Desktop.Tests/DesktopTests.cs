@@ -914,6 +914,15 @@ public class DesktopTests
             await ShotAsync(page, "desktop-talked-into");
         }
 
+        // Another chat, opened while an answer is being written, shows nothing of it. The tools used for it stayed there until 2026-12-28.
+        await BeginAsync("Tim");
+        await AskAsync("What time is it? Then tell me a long story about a clock.");
+        await Assertions.Expect(page.Locator(".message.assistant.writing .step")).ToHaveCountAsync(1, new() { Timeout = 90_000 });
+        await page.Locator(".chats a", new() { HasText = "You have a tool named calculate" }).First.ClickAsync();
+        await Assertions.Expect(page.Locator(".message.user")).ToContainTextAsync("You have a tool named calculate");
+        await Assertions.Expect(page.Locator(".message.assistant.writing")).ToHaveCountAsync(0);
+        await ShotAsync(page, "desktop-other-chat-meanwhile");
+
         async Task BeginAsync(string name)
         {
             await page.EvaluateAsync("location.hash = '#/assistants'");
@@ -922,8 +931,10 @@ public class DesktopTests
         }
         async Task AskAsync(string text)
         {
+            var before = await page.Locator(".message.user").CountAsync();
             await page.Locator("#composer").FillAsync(text);
             await page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(before + 1, new() { Timeout = 30_000 }); // from then on there is a button to stop it: without waiting, "it has answered" was true before it began
         }
         async Task AnsweredAsync()
         {

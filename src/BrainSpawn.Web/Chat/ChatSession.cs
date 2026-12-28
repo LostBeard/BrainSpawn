@@ -157,7 +157,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     void Show(OpenChat chat)
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
-        (_chat, _think, Error, _noAnswer, Writing, Thinking, Activity) = (chat, null, null, null, null, null, null);
+        (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
         Lost = [];
         brain.Prefer(With?.Model);
