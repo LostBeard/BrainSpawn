@@ -1,10 +1,10 @@
-See how long a picture, video or 3D object takes before you download the model for it.
+Try Dory 2.0, a new chat model for PCs with a strong graphics card.
 
-- **Time for pictures, videos and 3D objects:** at first you see what we measured on a GeForce RTX 2060. Once you've made something yourself, you see how long it took on your device.
-- **Fairer speeds for chat models:** very short answers no longer count, because they made a model look slower than it is.
-- **Training:** the Train page now says that a model can forget some of what it knew while it learns your examples.
-- **Reading aloud:** if a voice on your device doesn't work, BrainSpawn now tells you instead of staying silent.
-- **Clearer wording** in Settings, Models, Assistants and Train.
+- **Dory 2.0 4B** is now one of the recommended models. It can think before it answers, and it can use tools. In our test on a GeForce RTX 2060 it answered all eight questions correctly, just like Qwen3 4B. It writes more slowly but thinks more briefly. It only knows English.
+- **More model files work:** BrainSpawn can now read files that were compressed to 2 bits.
+- **Line breaks:** when a model starts a new line, the chat now shows a new line.
+- **Formulas** with spaces inside the dollar signs, such as `$ x + 1 $`, are now drawn as formulas.
+- **Clearer wording** on the Train page.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
