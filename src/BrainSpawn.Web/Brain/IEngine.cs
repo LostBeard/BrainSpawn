@@ -48,6 +48,12 @@ public interface IEngine
 
     /// <summary>Removes the file, and forgets a model that was added.</summary>
     Task DeleteAsync(ModelInfo model);
+
+    /// <summary>Whether single models can have settings of their own here.</summary>
+    bool TakesChoices => false;
+
+    /// <summary>What the user has chosen for this model. It counts from its next answer.</summary>
+    Task ChooseAsync(ModelInfo model, ModelChoice choice) => throw new NotSupportedException();
 }
 
 public enum Shortage { Disk }
@@ -55,5 +61,5 @@ public enum Shortage { Disk }
 /// <param name="Device">The chip, by name, when it is known.</param>
 /// <param name="Large">It can take a model of about 2 GB.</param>
 /// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
-/// <param name="Most">What a chat model gets at most where nobody knows how much memory there is. 0: no such limit.</param>
-public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, long Most = 0);
+/// <param name="Unknown">Nobody can know how much memory there is, as in a browser.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false);

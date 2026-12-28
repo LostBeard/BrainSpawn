@@ -43,7 +43,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most devices.", fit.Large, Most: ModelInfo.MostInBrowser);
+        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most devices.", fit.Large, Unknown: true);
     }
 
     /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>

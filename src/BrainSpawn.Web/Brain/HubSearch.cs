@@ -35,7 +35,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     public const long Small = 1_950_000_000;
 
     /// <summary>What can be wished for on the device that is looked at.</summary>
-    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w switch { Wish.Fits => brain.MemoryThere > 0, Wish.Small => brain.MostThere > 0, _ => true });
+    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w switch { Wish.Fits => brain.MemoryThere > 0, Wish.Small => brain.UnknownThere, _ => true });
 
     public void Toggle(Wish wish)
     {
@@ -59,7 +59,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     public static bool HasReadable(HubRepo repo) => ModelKinds.HasReadable(repo.Quantizations, repo.Architecture);
 
     /// <summary>On the device that is looked at.</summary>
-    public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo, brain.MemoryThere, brain.MostThere);
+    public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo, brain.MemoryThere);
 
     /// <summary>How fast its usual file writes on this device. Null: nobody knows, or another device is looked at.</summary>
     public string? PaceOf(HubRepo repo) => brain.Shown is not null || WorksHere(repo) == Works.No || FitOf(repo) == Fitting.No || !Pace.ReadsAll(repo.Id + " " + repo.Architecture) ? null : brain.PaceOf(ModelKinds.SizeOf(repo));
@@ -69,8 +69,8 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     {
         if (repo.Parameters <= 0 || WorksHere(repo) == Works.No) return null;
         var (usual, least) = ModelKinds.NeedsOf(repo);
-        var room = brain.MemoryThere > 0 ? brain.MemoryThere : brain.MostThere;
-        if (room > 0 && usual > room && ModelKinds.PartOf(repo) is > 0 and var part) return $"at least {ModelInfo.InWords(part)} of graphics memory and a lot of regular memory";
+        var room = brain.MemoryThere;
+        if ((room > 0 ? usual > room : brain.UnknownThere && usual >= Small) && ModelKinds.PartOf(repo) is > 0 and var part && part < usual) return $"at least {ModelInfo.InWords(part)} of graphics memory and a lot of regular memory";
         return (room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}") + " of memory";
     }
 
@@ -165,6 +165,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         var open = files.Where(m => m is { Least: 0, IsFromHub: true }).OrderByDescending(m => m.File.Contains("Q4_K_M", StringComparison.OrdinalIgnoreCase));
         if (ModelKinds.IsMeasured(repo.Architecture) || open.FirstOrDefault() is not { } one) return files;
         if (_weighed.TryGetValue(repo.Id, out var known)) return known;
+        if (files.FirstOrDefault(m => m.Least > 0) is { } ours) return [.. files.Select(m => m.Least == 0 ? m.Like(ours) : m)]; // one of them is on our list, with its figures
         try
         {
             var looked = one.Weighed(await FarHeader.ReadAsync(http, one.Repo, one.File));

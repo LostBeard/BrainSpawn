@@ -16,9 +16,9 @@
         </label>
     }
     @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" Models you choose here are downloaded there.")</p> }
-    else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.MostThere > 0 ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
+    else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.UnknownThere ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
     @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, you can use the models on a device that has a graphics card.</p> }
-    @if (Brain.MostThere > 0) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Chat models that need more than about 4 GB haven't been tested in a browser yet. You can try them here or use the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
+    @if (Brain.UnknownThere) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Large models are faster in the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
     <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
         <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
         <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>

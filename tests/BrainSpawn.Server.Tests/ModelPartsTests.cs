@@ -45,19 +45,17 @@ public sealed class ModelPartsTests
 
     /// <summary>8 billion numbers: about 5.6 GB with the usual file, 4.3 GB with IQ3_XS and 9.3 GB with Q8_0.</summary>
     [Theory]
-    [InlineData("Q4_K_M Q8_0", 5_000_000_000, 0, Fitting.No)]
-    [InlineData("Q4_K_M IQ3_XS", 5_000_000_000, 0, Fitting.Tight)]
-    [InlineData("Q4_K_M Q2_K", 4_000_000_000, 0, Fitting.Tight)]
-    [InlineData("Q8_0 Q4_0_4_4", 6_000_000_000, 0, Fitting.No)] // the smaller one cannot be read
-    [InlineData("Q4_K_M IQ3_XS", 4_000_000_000, 0, Fitting.No)]
-    [InlineData("Q4_K_M Q8_0", 9_000_000_000, 0, Fitting.Well)]
-    [InlineData("Q8_0", 9_000_000_000, 0, Fitting.No)] // nothing smaller is there
-    [InlineData("", 5_000_000_000, 0, Fitting.No)] // the hub said nothing about its files
-    [InlineData("Q4_K_M Q8_0", 0, 5_000_000_000, Fitting.No)] // a browser
-    [InlineData("Q4_K_M IQ3_XS", 0, 5_000_000_000, Fitting.Unknown)]
-    [InlineData("Q4_K_M", 0, 0, Fitting.Unknown)]
-    public void The_smallest_file_that_can_be_read_decides_whether_a_model_fits(string formats, long memory, long most, Fitting fit)
-        => Assert.Equal(fit, ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, 8_000_000_000, false, null, null) { Quantizations = formats.Split(' ', StringSplitOptions.RemoveEmptyEntries) }, memory, most));
+    [InlineData("Q4_K_M Q8_0", 5_000_000_000, Fitting.No)]
+    [InlineData("Q4_K_M IQ3_XS", 5_000_000_000, Fitting.Tight)]
+    [InlineData("Q4_K_M Q2_K", 4_000_000_000, Fitting.Tight)]
+    [InlineData("Q8_0 Q4_0_4_4", 6_000_000_000, Fitting.No)] // the smaller one cannot be read
+    [InlineData("Q4_K_M IQ3_XS", 4_000_000_000, Fitting.No)]
+    [InlineData("Q4_K_M Q8_0", 9_000_000_000, Fitting.Well)]
+    [InlineData("Q8_0", 9_000_000_000, Fitting.No)] // nothing smaller is there
+    [InlineData("", 5_000_000_000, Fitting.No)] // the hub said nothing about its files
+    [InlineData("Q4_K_M", 0, Fitting.Unknown)] // a browser
+    public void The_smallest_file_that_can_be_read_decides_whether_a_model_fits(string formats, long memory, Fitting fit)
+        => Assert.Equal(fit, ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, 8_000_000_000, false, null, null) { Quantizations = formats.Split(' ', StringSplitOptions.RemoveEmptyEntries) }, memory));
 
     [Theory]
     [InlineData("Qwen3-1.7B.i1-IQ3_XS.gguf", true)]

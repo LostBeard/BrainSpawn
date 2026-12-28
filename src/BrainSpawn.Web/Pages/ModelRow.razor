@@ -10,6 +10,7 @@
         <span class="note">@Facts</span>
         @if (There is null && Brain.PaceOf(Model) is { } pace) { <span class="note" data-pace>@char.ToUpperInvariant(pace[0])@pace[1..]</span> }
         @if (There is null && MakingTime.Of(Model, Library.Made, Library.NeedsPage) is { } takes) { <span class="note" data-takes>@takes</span> }
+        @if (There is null && State?.Run is { FromFile: true }) { <span class="note" role="alert" data-from-file>This model is slow right now because there wasn't enough free memory when it was loaded. Close other programs, then free the memory on the <a href="#/activity">Activity</a> page. The next answer loads it again.</span> }
         @if (MayNotFit) { <span class="note">@Doubt</span> }
         @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
         else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn doesn't fully support this model's chat format yet, so its answers may be worse than they should be.</span> }
@@ -26,6 +27,7 @@
         @if (Running is not null) { <button type="button" class="button" @onclick="() => DoAsync(() => Here ? Brain.StopDownloadAsync(Model) : Brain.StopDownloadThereAsync(Model))">Stop</button> }
         else
         {
+            @if (CanChoose) { <button type="button" class="icon-button" aria-label="@($"Settings for {Model.Title}")" title="Settings" aria-expanded="@(_open ? "true" : "false")" data-settings @onclick="() => _open = !_open"><Icon Name="sliders" /></button> }
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
             @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Doesn't work yet</span> }
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
@@ -36,10 +38,11 @@
         }
     </span>
 </div>
+@if (_open && CanChoose) { <ModelChoices Model="Model" /> }
 
 @code {
     string? _error;
-    bool _checking, _refused;
+    bool _checking, _refused, _open;
 
     [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
 
@@ -64,6 +67,8 @@
     Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     bool MayNotFit => (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
     internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
+    /// <summary>On the Models page, for a chat model that is on this device.</summary>
+    bool CanChoose => !Here && There is null && Brain.TakesChoices && State is { Complete: true, WhyNot: null } && !ModelCatalogue.NotForChat.Contains(Model);
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     JobState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => ModelInfo.VariantOf(Model.Name, Model.Parts.Count);

@@ -21,10 +21,15 @@ public sealed class ModelKindsTests
     [InlineData("gemma4", 4_500_000_000, Works.Checked)] // E2B and E4B
     [InlineData("gemma4", 25_200_000_000, Works.Untried)]
     [InlineData("qwen35moe", 35_000_000_000, Works.Untried)]
-    [InlineData("qwen4exp", 35_000_000_000, Works.Untried)]
-    [InlineData("phi3", 3_800_000_000, Works.Untried)]
+    [InlineData("qwen4exp", 35_000_000_000, Works.Checked)]
+    [InlineData("qwen4exp", 56_400_000_000, Works.Checked)] // as the hub counts it
+    [InlineData("qwen4exp", 235_000_000_000, Works.Untried)]
+    [InlineData("gpt-oss", 20_900_000_000, Works.Checked)]
+    [InlineData("gpt-oss", 116_800_000_000, Works.Untried)]
+    [InlineData("phi3", 3_800_000_000, Works.Checked)] // Phi-4-mini
+    [InlineData("phi3", 14_000_000_000, Works.Untried)]
     [InlineData("deepseek2", 16_000_000_000, Works.Untried)]
-    [InlineData("dory2", 3_970_000_000, Works.Untried)]
+    [InlineData("dory2", 3_970_000_000, Works.Checked)]
     [InlineData("rwkv7", 3_000_000_000, Works.No)]
     [InlineData("bert", 100_000_000, Works.No)] // the engine runs these three, but they cannot chat
     [InlineData("nomic-bert", 137_000_000, Works.No)]
@@ -71,7 +76,7 @@ public sealed class ModelKindsTests
     public void The_guess_from_the_parameters_is_near_the_truth(long parameters, long bytes, int cache)
     {
         var needs = new ModelInfo("a", "A", "", bytes, "a/b", "c.gguf", cache).MemoryWith(ModelCatalogue.ShortestChat);
-        Fitting Guess(long parameters, long memory) => ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, parameters, false, null, null) { Quantizations = ["Q4_K_M", "Q8_0"] }, memory, 0);
+        Fitting Guess(long parameters, long memory) => ModelKinds.Guess(new HubRepo("a/b", 1, 1, "llama", 4096, parameters, false, null, null) { Quantizations = ["Q4_K_M", "Q8_0"] }, memory);
         Assert.Equal(Fitting.No, Guess(parameters, needs * 7 / 10));
         Assert.NotEqual(Fitting.No, Guess(parameters, needs * 13 / 10));
         Assert.Equal(Fitting.Well, Guess(parameters, needs * 23 / 10)); // rather too cautious: chats of the small Qwen2.5 models take a quarter of what those of Qwen3 take
@@ -92,8 +97,8 @@ public sealed class ModelKindsTests
     {
         var repo = new HubRepo(name, 1, 1, kind, 4096, parameters, false, null, null) { Quantizations = ["Q4_K_M", "Q8_0"] };
         Assert.InRange((double)ModelKinds.PartOf(repo) / needs, 0.9, 1.5);
-        Assert.Equal(Fitting.Tight, ModelKinds.Guess(repo, 10_950_000_000, 0)); // an RTX 2060 with 12 GB
-        Assert.Equal(Fitting.No, ModelKinds.Guess(repo, 1_825_000_000, 0));
+        Assert.Equal(Fitting.Tight, ModelKinds.Guess(repo, 10_950_000_000)); // an RTX 2060 with 12 GB
+        Assert.Equal(Fitting.No, ModelKinds.Guess(repo, 1_825_000_000));
         Assert.Equal(0, ModelKinds.PartOf(repo with { Id = "a/Llama-3.1-70B-GGUF", Architecture = "llama" }));
     }
 
@@ -124,6 +129,7 @@ public sealed class ModelKindsTests
     {
         using var web = new HttpClient();
         var hub = new HuggingFaceModels(web);
+        List<string> others = [];
         await Task.WhenAll(ModelCatalogue.All.Where(m => m.Repo != "ggml-org/models").Select(async model =>
         {
             var file = (await hub.FilesAsync(model.Repo)).Single(f => f.File == model.File);
@@ -131,10 +137,12 @@ public sealed class ModelKindsTests
             var start = await hub.StartOfAsync(file.Repo, file.File);
             Assert.NotNull(start);
             var whole = ModelInfo.From(file, start).With(await FarHeader.ReadAsync(web, file.Repo, file.File));
-            Assert.Equal((model.CachePerToken, model.Least, 0), (whole.CachePerToken, whole.Least, whole.Outside));
+            if ((model.CachePerToken, model.Least, model.Outside) != (whole.CachePerToken, whole.Least, whole.Outside)) lock (others) others.Add($"{model.Title}: {whole.CachePerToken}, Least = {whole.Least}, Outside = {whole.Outside}");
+            Assert.True((whole.Thinks || !model.Thinks) && (whole.KnowsTools || !model.KnowsTools) && !whole.OtherFormat, $"{model.Title} is said to think or to know tools, and its file does not say so"); // what it can do and does badly is left out on purpose
             Assert.True(model.LongestChat <= start.ContextLength, model.Title);
             Assert.NotEqual(Works.No, ModelKinds.Of(start.Architecture, 0));
         }));
+        Assert.True(others.Count == 0, "Their headers say: " + string.Join("; ", others));
     }
 
     /// <summary>Names of real files, 2026-12-28.</summary>

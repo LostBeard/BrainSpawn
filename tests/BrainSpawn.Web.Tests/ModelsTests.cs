@@ -234,7 +234,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         var (large, small) = (app.Page.Locator("[data-repo='someone/Qwen3-32B-MTP-GGUF']"), app.Page.Locator("[data-repo='someone/Qwen3-1.7B-GGUF']"));
         await Assertions.Expect(small).ToContainTextAsync("1.7 billion parameters");
         await Assertions.Expect(large).ToContainTextAsync("32 billion parameters");
-        await Assertions.Expect(large.Locator("[data-fit]")).ToHaveAttributeAsync("data-fit", "No");
+        await Assertions.Expect(large).ToContainTextAsync("needs about 20.2 GB of memory");
+        await Assertions.Expect(large.Locator("[data-fit]")).ToHaveCountAsync(0); // nobody knows how much there is
         await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Under 2 GB", Exact = true }).ClickAsync();
         await Assertions.Expect(app.Page.Locator("[data-repo]")).ToHaveCountAsync(1);
         await Assertions.Expect(small).ToBeVisibleAsync();
@@ -279,29 +280,31 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Light);
         var found = (await SearchAsync(app, Repo)).Locator($"[data-repo='{Repo}']");
         await Assertions.Expect(found).ToContainTextAsync("needs at least 4.4 GB of graphics memory and a lot of regular memory", new() { Timeout = 20_000 });
+        await Assertions.Expect(found.Locator("[data-works]").First).ToHaveAttributeAsync("data-works", "Checked");
+        await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
+        await Assertions.Expect(found).Not.ToContainTextAsync("been tested");
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
         await Assertions.Expect(found.Locator("[data-model]", new() { HasText = "Q4_K_XL" })).ToContainTextAsync(new Regex(@"needs at least 4\.\d GB of graphics memory plus \d\d\.\d GB of regular memory"), new() { Timeout = 60_000 });
         await found.Locator("[data-model]", new() { HasText = "Q4_K_XL" }).ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("models-mixture");
     }
 
-    /// <summary>No chat model of more than 4 GiB has been tried in a browser yet. That is told, and whoever wants to can try.</summary>
+    /// <summary>A browser does not say how much memory there is. So the page says what a model needs, and nothing about whether it fits: Qwen 4 "may not fit" was wrong on a card with 12 GB (2026-12-28).</summary>
     [Fact]
-    public async Task What_may_not_fit_into_a_browser_is_told_and_can_be_tried()
+    public async Task What_a_large_model_needs_is_told_in_a_browser_without_a_guess()
     {
         const string Repo = "someone/big-7B-GGUF";
         await using var app = await AppRig.OpenAsync(site, "models");
         await ImitateAsync(app, Repo, 7_000_000_000, ("big-7B-Q4_K_M.gguf", 4_300_000_000), ("big-7B-IQ3_XS.gguf", 3_150_000_000));
-        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("been tested in a browser yet");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("compare it with what each model needs");
         var found = (await SearchAsync(app, "big")).Locator($"[data-repo='{Repo}']");
-        await Assertions.Expect(found).ToContainTextAsync("needs at least 3.9 GB of memory"); // with the smaller file
+        await Assertions.Expect(found).ToContainTextAsync("needs about 5.0 GB of memory");
         await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
         var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XS']"));
-        await Assertions.Expect(large).ToContainTextAsync("May not fit", new() { Timeout = 20_000 });
-        await Assertions.Expect(large).ToContainTextAsync("You can still try it");
-        await Assertions.Expect(small).Not.ToContainTextAsync("You can still try it");
-        await Assertions.Expect(large.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeEnabledAsync();
+        await Assertions.Expect(large.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeEnabledAsync(new() { Timeout = 20_000 });
+        await Assertions.Expect(found).Not.ToContainTextAsync("May not fit");
+        await Assertions.Expect(found).Not.ToContainTextAsync("You can still try it");
         await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
         await Assertions.Expect(small).ToContainTextAsync("worse answers than the usual 4-bit version");
         await Assertions.Expect(large).Not.ToContainTextAsync("worse answers");
@@ -311,7 +314,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await ImitateAsync(app, "someone/huge-70B-GGUF", 70_000_000_000, ("huge-70B-Q4_K_M.gguf", 42_000_000_000));
         await app.Page.Locator("#search").FillAsync("huge");
         await app.Page.Locator("#search").PressAsync("Enter");
-        await Assertions.Expect(app.Page.Locator("[data-repo='someone/huge-70B-GGUF'] [data-fit=No]")).ToHaveTextAsync("May not fit", new() { Timeout = 20_000 });
+        await Assertions.Expect(app.Page.Locator("[data-repo='someone/huge-70B-GGUF']")).ToContainTextAsync("needs about 43.4 GB of memory", new() { Timeout = 20_000 });
         await app.ShotAsync("models-too-much");
     }
 

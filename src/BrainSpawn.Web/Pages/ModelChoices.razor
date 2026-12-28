@@ -1,0 +1,80 @@
+@inject BrainClient Brain
+
+<div class="model-choices" data-choices="@Model.Name">
+    <div class="switch">
+        <span><strong>Longest chat</strong><span class="note">How much of a chat this model can see. Longer chats use more graphics memory and can make it slower.</span></span>
+        <select class="select" data-choice="chat" aria-label="Longest chat of this model" disabled="@_busy" @onchange="e => ChooseAsync(Now with { Chat = Number(e) })">
+            <option value="0" selected="@(Now.Chat == 0)">As in Settings</option>
+            @foreach (var length in Lengths) { <option @key="length" value="@length" selected="@(Now.Chat == length)">@length.ToString("N0") tokens</option> }
+        </select>
+    </div>
+    <div class="switch">
+        <span><strong>Chat memory (KV cache)</strong><span class="note">How precisely the model remembers the chat. 32-bit is more precise, but takes twice as much memory.</span></span>
+        <select class="select" data-choice="kv" aria-label="Precision of the chat memory" disabled="@_busy" @onchange="e => ChooseAsync(Now with { KvBits = Number(e) })">
+            <option value="0" selected="@(Now.KvBits != 32)">16-bit</option>
+            <option value="32" selected="@(Now.KvBits == 32)">32-bit</option>
+        </select>
+    </div>
+    @if (Model.Outside > 0)
+    {
+        <div class="switch">
+            <span><strong>Graphics memory for experts</strong><span class="note">This model consists of many small experts, and only a few of them work on each word. The more of them are in graphics memory, the faster it is. Automatic uses all the memory that's left.</span></span>
+            <select class="select" data-choice="experts" aria-label="Graphics memory for experts" disabled="@_busy" @onchange="e => ChooseAsync(Now with { ExpertBytes = Number(e) * 1_000_000_000L })">
+                <option value="0" selected="@(Now.ExpertBytes == 0)">Automatic</option>
+                @foreach (var size in Sizes) { <option @key="size" value="@size" selected="@(Now.ExpertBytes == size * 1_000_000_000L)">@size GB</option> }
+            </select>
+        </div>
+    }
+    <div class="switch">
+        <span><strong>Predict several words at once (MTP)</strong><span class="note">Can make a model faster. Only some models can do it, such as Qwen 4. With very long chats, it can be faster without.</span></span>
+        <select class="select" data-choice="drafts" aria-label="Predict several words at once" disabled="@_busy" @onchange="e => ChooseAsync(Now with { Drafts = Number(e) switch { 1 => true, 2 => false, _ => null } })">
+            <option value="0" selected="@(Now.Drafts is null)">Automatic</option>
+            <option value="1" selected="@(Now.Drafts == true)">On</option>
+            <option value="2" selected="@(Now.Drafts == false)">Off</option>
+        </select>
+    </div>
+    <div class="choices-foot">
+        <span class="note" role="status">@InWords</span>
+        @if (Now != ModelChoice.Automatic) { <button type="button" class="button" data-choice="reset" disabled="@_busy" @onclick="() => ChooseAsync(ModelChoice.Automatic)">Reset all</button> }
+    </div>
+    @if (_error is { } error) { <p class="note" role="alert">@error</p> }
+</div>
+
+@code {
+    string? _error;
+    bool _busy;
+
+    [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
+
+    ModelState? State => Brain.StateOf(Model);
+    ModelChoice Now => State?.Choice ?? ModelChoice.Automatic;
+    IEnumerable<int> Lengths => ModelCatalogue.ChatLengths.Where(l => l < Model.LongestChat).Append(Model.LongestChat).Append(Now.Chat).Where(l => l > 0).Distinct().Order();
+    IEnumerable<long> Sizes => new long[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48 }.Where(s => s * 1_000_000_000 < Brain.Memory).Append(Now.ExpertBytes / 1_000_000_000).Where(s => s > 0).Distinct().Order();
+
+    /// <summary>What it runs with now, which may not be what was chosen: not every model has everything.</summary>
+    string InWords
+    {
+        get
+        {
+            if (State?.Run is not { } run) return "Changes count from the next answer.";
+            var parts = new List<string> { $"{run.Chat:N0} tokens" };
+            if (run.KvBits > 0) parts.Add($"{run.KvBits}-bit chat memory");
+            if (run.ExpertBytes > 0) parts.Add($"{ModelInfo.InWords(run.ExpertBytes)} for experts");
+            parts.Add(run.Drafts ? "predicts several words at once" : "predicts one word at a time");
+            return $"Loaded with {string.Join(", ", parts)}. Changes count from the next answer.";
+        }
+    }
+
+    protected override Task OnInitializedAsync() => DoAsync(Brain.LookAtModelsAsync); // what is loaded changes with every answer
+
+    static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);
+    Task ChooseAsync(ModelChoice choice) => DoAsync(() => Brain.ChooseForAsync(Model, choice));
+
+    async Task DoAsync(Func<Task> work)
+    {
+        _busy = true;
+        try { await work(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

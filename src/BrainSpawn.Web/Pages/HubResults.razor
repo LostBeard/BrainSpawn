@@ -33,7 +33,7 @@ else
                     <span class="actions">
                         @if (works == Works.No) { }
                         else if (repo.Gated) { <a class="button" href="@($"https://huggingface.co/{repo.Id}")" target="_blank" rel="noopener">Needs an account</a> }
-                        else { <button type="button" class="button" aria-expanded="@(_open == repo.Id ? "true" : "false")" @onclick="() => OpenAsync(repo)">@(_open == repo.Id ? "Close" : "Choose")</button> }
+                        else { <button type="button" class="button" aria-expanded="@(_open == repo.Id ? "true" : "false")" @onclick="() => OpenAsync(repo)">@(_open == repo.Id ? "Close" : "Choose a version")</button> }
                     </span>
                 </div>
                 @if (_open == repo.Id)

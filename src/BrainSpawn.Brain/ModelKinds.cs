@@ -52,10 +52,14 @@ public static partial class ModelKinds
         _ => Works.Untried,
     };
 
-    /// <summary>From trials with BrainSpawn itself and from the makers of the engine (2026-12-25).</summary>
+    /// <summary>From trials with BrainSpawn itself, and from the makers of the engine: a real file of this model wrote the same words as with llama.cpp (2026-12-28).</summary>
     static bool IsTried(string architecture, long parameters) => architecture switch
     {
         "qwen2" or "qwen3" or "llama" => true,
+        "qwen4exp" => parameters is > 30_000_000_000 and < 60_000_000_000, // the 35B-A3B. The hub counts its tables as well and says 56 billion
+        "dory2" or "mistral3" or "phi3" or "smollm3" => parameters is > 2_500_000_000 and < 4_500_000_000, // Dory 2.0 4B, Ministral 3 3B, Phi-4-mini, SmolLM3 3B
+        "lfm2moe" => parameters is > 7_000_000_000 and < 10_000_000_000, // LFM2 8B-A1B
+        "gpt-oss" => parameters is > 19_000_000_000 and < 23_000_000_000, // the 20B
         "qwen35" => parameters is > 0 and < 1_000_000_000,
         "gemma3" => parameters is > 0 and < 500_000_000,
         "gemma4" => parameters is > 0 and < 14_000_000_000, // E2B, E4B and the 12B; the larger ones are mixtures of experts
@@ -179,13 +183,11 @@ public static partial class ModelKinds
     /// Before its files are looked at, by their names: as it would be in the usual 4 bits. Where that does not fit, a smaller file can. It counts as tight.
     /// </summary>
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
-    /// <param name="most">What a model gets there at most when the memory is unknown. 0: no such limit.</param>
-    public static Fitting Guess(HubRepo repo, long memory, long most)
+    public static Fitting Guess(HubRepo repo, long memory)
     {
-        if (repo.Parameters <= 0) return Fitting.Unknown;
+        if (repo.Parameters <= 0 || memory <= 0) return Fitting.Unknown;
         var (usual, least) = FilesOf(repo);
         var smallest = MemoryOf(repo.Parameters, 1, least);
-        if (memory <= 0) return most > 0 && smallest > most ? Fitting.No : Fitting.Unknown;
         return Of(MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 2, usual), memory) is not Fitting.No and var fit ? fit : smallest <= memory || PartOf(repo) is > 0 and var part && part <= memory ? Fitting.Tight : Fitting.No;
     }
 
