@@ -2,7 +2,7 @@ See how fast a model should run before you download it.
 
 - **Expected speed:** each chat model on the Models page now shows roughly how fast it should write on your device, for example "about 8 words a second, faster than you read". BrainSpawn works this out from the speed of your earlier answers. Before your first answer, it makes a rough guess based on your graphics card.
 - **Measured speed:** models you've already used show how fast they actually were.
-- **No guesswork:** if the speed can't be estimated, BrainSpawn doesn't show one. That's the case for models that may not fit in memory and for "mixture of experts" models.
+- **Sometimes no speed:** BrainSpawn doesn't show one if it can't make a reasonable estimate. That's the case for models that may not fit in memory and for "mixture of experts" models.
 - **Correct sizes:** models you downloaded with another program, such as Ollama, now show their actual file size.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
