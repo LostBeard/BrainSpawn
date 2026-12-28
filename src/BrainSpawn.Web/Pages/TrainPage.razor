@@ -109,17 +109,17 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                     <details id="lesson-more">
                         <summary>More</summary>
                         <div class="choices">
-                            <label>Room for new things
+                            <label>Learning capacity
                                 <select class="select" id="lesson-room" disabled="@GoesOn" @onchange="e => Room.Room = int.Parse((string)e.Value!)">@foreach (var room in Lesson.Rooms) { <option value="@room" selected="@(room == Room.Room)">@($"Rank {room}")</option> }</select>
                             </label>
-                            <label>How far each step goes
+                            <label>Step size
                                 <select class="select" id="lesson-speed" @onchange="e => Room.Speed = Lesson.Speeds[int.Parse((string)e.Value!)]">@foreach (var (speed, i) in Lesson.Speeds.Select((s, i) => (s, i)).ToList()) { <option value="@i" selected="@(speed == Room.Speed)">@Pace(speed)</option> }</select>
                             </label>
                             <label>Longest example
                                 <select class="select" id="lesson-longest" @onchange="e => DoAsync(() => { Room.LongestExample = int.Parse((string)e.Value!); return Room.PreviewAsync(); })">@foreach (var length in Lesson.ExampleLengths) { <option value="@length" selected="@(length == Room.LongestExample)">@($"{length:N0} tokens")</option> }</select>
                             </label>
                         </div>
-                        <p class="note">A larger size can learn more but uses more memory. Larger steps learn faster, but the model also forgets more of what it knew.</p>
+                        <p class="note">With more capacity, the model can learn more, but training uses more memory. Larger steps learn faster, but the model also forgets more of what it knew.</p>
                     </details>
                     <p class="note" id="lesson-how">@How(examples.Count)</p>
                     <p class="note" id="lesson-forgets">While it learns your examples, a model can forget some of what it knew before, so other answers may get worse. Use Compare afterwards to see the difference. The original model stays as it is.</p>

@@ -24,6 +24,10 @@ public sealed class MakingTimeTests
     {
         Assert.Equal("Made a 512 x 512 picture in about 40 seconds on this device", MakingTime.Of(Klein, [Picture(300, 1), Picture(41, 5), Picture(9, 9, side: 256)])); // of those like the newest one the quickest
         Assert.Contains("RTX 2060", MakingTime.Of(Klein, [Picture(5, 1, on: new string('a', 64)), Picture(0, 2)])); // another device made it, or it is from before times were kept
+        var turbo = ModelCatalogue.Painters[1]; // its time says nothing about another model, not even for a picture of the same size
+        Creation[] both = [Creation.Draw("A boat", turbo.Name, 512, 512) with { Took = 19.3, At = DateTimeOffset.Now }, Picture(0, 600)];
+        Assert.Equal("Made a 512 x 512 picture in about 20 seconds on this device", MakingTime.Of(turbo, both));
+        Assert.Equal("Made a 1024 x 1024 picture in about a minute on a GeForce RTX 2060 with 12 GB of memory", MakingTime.Of(Klein, both));
         var film = Creation.Film("A boat", 704, 480, 2, null) with { Took = 200 };
         Assert.Equal("Made a 2-second video in about 3 minutes on this device", MakingTime.Of(ModelCatalogue.ForVideo, [film]));
         Assert.Equal(0, Creation.Wish(film).Took);
