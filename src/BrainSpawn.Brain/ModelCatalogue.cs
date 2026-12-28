@@ -153,9 +153,9 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// Newer kinds do not keep the same of every token in every layer, and mixtures of experts need not be on the chip as a whole: from layers and heads Qwen4 35B-A3B seemed to need 58 GB for a chat of 262,144 tokens, and
     /// it is 11. The library knows, but only for one of its two engines. The other one runs these three kinds, and takes what was measured.
     /// </summary>
-    ModelInfo Weighed(GGUFModel header)
+    public ModelInfo Weighed(GGUFModel header)
     {
-        if (header.Architecture is "qwen2" or "qwen3" or "llama") return this;
+        if (ModelKinds.IsMeasured(header.Architecture)) return this;
         try
         {
             var (shorter, longer) = (ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat), ModelNeeds.Of(header, Bytes, ModelCatalogue.ShortestChat * 2));
@@ -164,6 +164,9 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return this; } // the engine cannot build it, and says so elsewhere
     }
+
+    /// <summary>With the figures of another file of the same model, as far as its own size goes: the chat costs the same.</summary>
+    public ModelInfo Like(ModelInfo looked) => this with { CachePerToken = looked.CachePerToken, Least = (long)((double)looked.Least * Bytes / looked.Bytes), Outside = (long)((double)looked.Outside * Bytes / looked.Bytes) };
 
     /// <summary>What tells a file from the others of its repository, for people: "Q4_K_M", or its file's name or path where another file has that, too.</summary>
     /// <param name="name">hf.co/owner/repo:Q4_K_M. Behind the first colon there can be another one.</param>

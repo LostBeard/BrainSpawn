@@ -70,6 +70,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         if (repo.Parameters <= 0 || WorksHere(repo) == Works.No) return null;
         var (usual, least) = ModelKinds.NeedsOf(repo);
         var room = brain.MemoryThere > 0 ? brain.MemoryThere : brain.MostThere;
+        if (room > 0 && usual > room && ModelKinds.PartOf(repo) is > 0 and var part) return $"at least {ModelInfo.InWords(part)}";
         return room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}";
     }
 
@@ -151,6 +152,29 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
             return ([.. readable.Select(f => ModelCatalogue.All.FirstOrDefault(m => m.Repo == f.Repo && m.File == f.File) ?? ModelInfo.From(f, start, repo.Thinks, repo.Tools) with { OtherFormat = !repo.KnownFormat })], files.Count - readable.Count);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { throw new IOException(InWords(ex), ex); }
+    }
+
+    readonly Dictionary<string, IReadOnlyList<ModelInfo>> _weighed = [];
+
+    /// <summary>
+    /// The same models with what they really need: the first kilobytes do not tell which parts of a newer kind have to be on the chip. For that the whole header of one file is read, which takes a few seconds. When
+    /// that does not work, they stay as they are.
+    /// </summary>
+    public async Task<IReadOnlyList<ModelInfo>> WeighAsync(HubRepo repo, IReadOnlyList<ModelInfo> files)
+    {
+        var open = files.Where(m => m is { Least: 0, IsFromHub: true }).OrderByDescending(m => m.File.Contains("Q4_K_M", StringComparison.OrdinalIgnoreCase));
+        if (ModelKinds.IsMeasured(repo.Architecture) || open.FirstOrDefault() is not { } one) return files;
+        if (_weighed.TryGetValue(repo.Id, out var known)) return known;
+        try
+        {
+            var looked = one.Weighed(await FarHeader.ReadAsync(http, one.Repo, one.File));
+            return _weighed[repo.Id] = looked.Least == 0 ? files : [.. files.Select(m => m == one ? looked : m.Least == 0 ? m.Like(looked) : m)];
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"[models] what {one.Name} needs could not be read: {ex.Message}");
+            return files;
+        }
     }
 
     async Task<GGUFModel?> StartAsync(HubFile file)

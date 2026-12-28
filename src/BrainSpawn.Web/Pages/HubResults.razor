@@ -83,7 +83,11 @@ else
         try
         {
             var files = await Search.FilesAsync(repo);
-            if (_open == repo.Id) _files = files;
+            if (_open != repo.Id) return;
+            _files = files;
+            StateHasChanged(); // they are there at once, and a moment later they say more
+            var weighed = await Search.WeighAsync(repo, files.Models);
+            if (_open == repo.Id) _files = (weighed, files.Unreadable);
         }
         catch (Exception ex) { if (_open == repo.Id) _error = ex.Message; }
     }

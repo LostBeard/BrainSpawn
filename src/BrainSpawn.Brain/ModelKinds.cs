@@ -158,6 +158,23 @@ public static partial class ModelKinds
     /// <param name="memory">Of the device, as much of it as models may take. 0: unknown.</param>
     public static Fitting In(this ModelInfo model, long memory) => Of(model.MemoryWith(ModelCatalogue.ShortestChat), model.MemoryWith(ModelCatalogue.ShortestChat * 2), memory);
 
+    /// <summary>The kinds whose memory follows from the size of the file, as measured. The engine that runs them is not the one that the library's figures are for.</summary>
+    public static bool IsMeasured(string? architecture) => architecture is "qwen2" or "qwen3" or "llama";
+
+    /// <summary>
+    /// What a mixture of experts has to have on the chip, about, by its name. The rest of it can stay in ordinary memory. 0: it is none. From the headers of six real ones (2026-12-28): 3.0 to 4.7 GB with 3 billion active
+    /// numbers (Qwen3 Coder 30B, Qwen3.6 and Qwen4 35B), 5.1 with 4 (Gemma 4 26B), and 3.6 of 12.5 GB for gpt-oss 20B, whose name does not say it.
+    /// </summary>
+    public static long PartOf(HubRepo repo)
+    {
+        if (repo.Parameters <= 0 || Pace.ReadsAll(repo.Id + " " + repo.Architecture)) return 0;
+        var whole = NeedsOf(repo).Usual;
+        return Math.Min(whole, Active().Match(repo.Id) is { Success: true } active ? 1_700_000_000 + (long)(double.Parse(active.Groups[1].ValueSpan, CultureInfo.InvariantCulture) * 900_000_000) : whole / 3);
+    }
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9])A([0-9]{1,3}(?:\.[0-9]{1,2})?)B(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex Active();
+
     /// <summary>
     /// Before its files are looked at, by their names: as it would be in the usual 4 bits. Where that does not fit, a smaller file can. It counts as tight.
     /// </summary>
@@ -169,7 +186,7 @@ public static partial class ModelKinds
         var (usual, least) = FilesOf(repo);
         var smallest = MemoryOf(repo.Parameters, 1, least);
         if (memory <= 0) return most > 0 && smallest > most ? Fitting.No : Fitting.Unknown;
-        return Of(MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 2, usual), memory) is not Fitting.No and var fit ? fit : smallest <= memory ? Fitting.Tight : Fitting.No;
+        return Of(MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 2, usual), memory) is not Fitting.No and var fit ? fit : smallest <= memory || PartOf(repo) is > 0 and var part && part <= memory ? Fitting.Tight : Fitting.No;
     }
 
     /// <summary>The memory its usual file needs, about, and what the smallest one needs that can be read here.</summary>

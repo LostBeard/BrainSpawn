@@ -46,7 +46,7 @@ public static partial class Pace
     /// <summary>A mixture of experts reads only a part of itself for each token, and the size of the file does not say how much.</summary>
     public static bool ReadsAll(string name) => !Mixture().IsMatch(name);
 
-    [GeneratedRegex(@"moe|mixtral|(?<![a-z0-9])\d+x\d+(\.\d+)?b|(?<![a-z0-9])a\d+(\.\d+)?b(?![a-z0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"moe|mixtral|gpt-oss|(?<![a-z0-9])\d+x\d+(\.\d+)?b|(?<![a-z0-9])a\d+(\.\d+)?b(?![a-z0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex Mixture();
 
     /// <summary>"about 13 words a second".</summary>

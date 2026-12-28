@@ -81,6 +81,22 @@ public sealed class ModelKindsTests
         Assert.Equal(Fitting.Unknown, Guess(parameters, 0));
     }
 
+    /// <summary>What the headers of real files say they need at least on the chip with 4,096 tokens (2026-12-28). By their size alone none of them seemed to fit into 12 GB.</summary>
+    [Theory]
+    [InlineData("unsloth/Qwen4-35B-A3B-GGUF", "qwen4exp", 35_000_000_000, 4_720_000_000)]
+    [InlineData("unsloth/Qwen3.6-35B-A3B-GGUF", "qwen35moe", 35_000_000_000, 4_170_000_000)]
+    [InlineData("unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", "qwen3moe", 30_500_000_000, 3_020_000_000)]
+    [InlineData("unsloth/gemma-4-26B-A4B-it-GGUF", "gemma4", 26_000_000_000, 5_110_000_000)]
+    [InlineData("unsloth/gpt-oss-20b-GGUF", "gpt-oss", 20_900_000_000, 3_640_000_000)]
+    public void A_mixture_of_experts_fits_when_the_part_does_that_has_to_be_on_the_chip(string name, string kind, long parameters, long needs)
+    {
+        var repo = new HubRepo(name, 1, 1, kind, 4096, parameters, false, null, null) { Quantizations = ["Q4_K_M", "Q8_0"] };
+        Assert.InRange((double)ModelKinds.PartOf(repo) / needs, 0.9, 1.5);
+        Assert.Equal(Fitting.Tight, ModelKinds.Guess(repo, 10_950_000_000, 0)); // an RTX 2060 with 12 GB
+        Assert.Equal(Fitting.No, ModelKinds.Guess(repo, 1_825_000_000, 0));
+        Assert.Equal(0, ModelKinds.PartOf(repo with { Id = "a/Llama-3.1-70B-GGUF", Architecture = "llama" }));
+    }
+
     [Fact]
     public void Every_recommended_model_has_a_name_and_a_file_of_its_own()
     {
@@ -114,7 +130,7 @@ public sealed class ModelKindsTests
             Assert.Equal(model.Bytes, file.SizeBytes);
             var start = await hub.StartOfAsync(file.Repo, file.File);
             Assert.NotNull(start);
-            var whole = ModelInfo.From(file, start).With(await FarFile.HeaderAsync(web, file.Repo, file.File));
+            var whole = ModelInfo.From(file, start).With(await FarHeader.ReadAsync(web, file.Repo, file.File));
             Assert.Equal((model.CachePerToken, model.Least, 0), (whole.CachePerToken, whole.Least, whole.Outside));
             Assert.True(model.LongestChat <= start.ContextLength, model.Title);
             Assert.NotEqual(Works.No, ModelKinds.Of(start.Architecture, 0));

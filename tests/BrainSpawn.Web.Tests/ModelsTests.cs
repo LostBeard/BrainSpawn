@@ -271,6 +271,20 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("models-without-helpers");
     }
 
+    /// <summary>On the real Hugging Face. The first kilobytes of its files do not tell what has to be on the graphics card, and its size says 37 GB.</summary>
+    [Fact]
+    public async Task What_a_mixture_of_experts_needs_is_read_from_its_header()
+    {
+        const string Repo = "unsloth/Qwen4-35B-A3B-GGUF";
+        await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Light);
+        var found = (await SearchAsync(app, Repo)).Locator($"[data-repo='{Repo}']");
+        await Assertions.Expect(found).ToContainTextAsync("needs at least 4.4 GB of memory", new() { Timeout = 20_000 });
+        await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        await Assertions.Expect(found.Locator("[data-model*='UD-Q4_K_XL']")).ToContainTextAsync(new Regex(@"needs at least 4\.\d GB of graphics memory plus \d\d\.\d GB of regular memory"), new() { Timeout = 60_000 });
+        await found.Locator("[data-model*='UD-Q4_K_XL']").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("models-mixture");
+    }
+
     /// <summary>No chat model of more than 4 GiB has been tried in a browser yet. That is told, and whoever wants to can try.</summary>
     [Fact]
     public async Task What_may_not_fit_into_a_browser_is_told_and_can_be_tried()

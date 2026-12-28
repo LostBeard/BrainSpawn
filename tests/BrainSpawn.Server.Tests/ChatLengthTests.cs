@@ -1,7 +1,5 @@
-using System.Net.Http.Headers;
 using BrainSpawn.Brain;
 using SpawnDev.AI.Server;
-using SpawnDev.ILGPU.ML.GGUF;
 
 namespace BrainSpawn.Server.Tests;
 
@@ -49,61 +47,19 @@ public class ChatLengthTests
     public async Task A_mixture_of_experts_needs_a_part_of_its_file_on_the_chip()
     {
         using var web = new HttpClient();
-        var file = (await new HuggingFaceModels(web).FilesAsync("unsloth/Qwen4-35B-A3B-GGUF")).Single(f => f.File.Contains("UD-Q4_K_XL"));
-        var model = ModelInfo.From(file, null).With(await FarFile.HeaderAsync(web, file.Repo, file.File));
+        var files = await new HuggingFaceModels(web).FilesAsync("unsloth/Qwen4-35B-A3B-GGUF");
+        var file = files.Single(f => f.File.Contains("UD-Q4_K_XL"));
+        var model = ModelInfo.From(file, null).With(await FarHeader.ReadAsync(web, file.Repo, file.File));
         Assert.True(model is { LookedInto: true, LongestChat: 1_048_576 });
         Assert.InRange(model.CachePerToken, 20_000, 26_000);
         Assert.InRange(model.MemoryWith(ModelCatalogue.ShortestChat), 4_000_000_000, 5_500_000_000);
         Assert.InRange(model.MemoryWith(262_144), 9_500_000_000, 11_500_000_000);
         Assert.InRange(model.Outside, 18_000_000_000, 23_000_000_000);
+
+        // The other files of the repository are not looked into. What is said of them has to be near the truth all the same.
+        var small = ModelInfo.From(files.Single(f => f.File.Contains("UD-Q2_K_XL")), null);
+        var (guessed, real) = (small.Like(model), small.With(await FarHeader.ReadAsync(web, small.Repo, small.File)));
+        Assert.InRange((double)guessed.MemoryWith(ModelCatalogue.ShortestChat) / real.MemoryWith(ModelCatalogue.ShortestChat), 0.85, 1.15);
+        Assert.InRange((double)guessed.Outside / real.Outside, 0.75, 1.35);
     }
-}
-
-/// <summary>A file on Hugging Face, of which only the parts are read that are asked for.</summary>
-sealed class FarFile(HttpClient web, string address, long length) : Stream
-{
-    const int Block = 4 << 20;
-    readonly Dictionary<long, byte[]> _had = [];
-
-    public static async Task<GGUFModel> HeaderAsync(HttpClient web, string repo, string file)
-    {
-        await using var all = await GGUFSplitStream.OpenAsync(file, async name =>
-        {
-            var address = $"https://huggingface.co/{repo}/resolve/main/{name}";
-            using var ask = new HttpRequestMessage(HttpMethod.Get, address) { Headers = { Range = new RangeHeaderValue(0, 0) } };
-            using var answer = (await web.SendAsync(ask)).EnsureSuccessStatusCode();
-            return new FarFile(web, address, answer.Content.Headers.ContentRange!.Length!.Value);
-        });
-        return await GGUFParser.ParseHeaderAsync(all);
-    }
-
-    async ValueTask<int> TakeAsync(Memory<byte> to, CancellationToken stop)
-    {
-        if (Position >= length || to.Length == 0) return 0;
-        var at = Position / Block;
-        if (!_had.TryGetValue(at, out var block))
-        {
-            using var ask = new HttpRequestMessage(HttpMethod.Get, address) { Headers = { Range = new RangeHeaderValue(at * Block, Math.Min(length, (at + 1) * Block) - 1) } };
-            using var answer = (await web.SendAsync(ask, stop)).EnsureSuccessStatusCode();
-            _had[at] = block = await answer.Content.ReadAsByteArrayAsync(stop);
-        }
-        var from = (int)(Position % Block);
-        var count = Math.Min(to.Length, block.Length - from);
-        block.AsMemory(from, count).CopyTo(to);
-        Position += count;
-        return count;
-    }
-
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => TakeAsync(buffer, cancellationToken);
-    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => TakeAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-    public override int Read(byte[] buffer, int offset, int count) => Task.Run(() => TakeAsync(buffer.AsMemory(offset, count), default).AsTask()).GetAwaiter().GetResult();
-    public override long Seek(long offset, SeekOrigin origin) => Position = origin switch { SeekOrigin.Begin => offset, SeekOrigin.Current => Position + offset, _ => length + offset };
-    public override bool CanRead => true;
-    public override bool CanSeek => true;
-    public override bool CanWrite => false;
-    public override long Length => length;
-    public override long Position { get; set; }
-    public override void Flush() { }
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

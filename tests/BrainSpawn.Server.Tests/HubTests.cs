@@ -61,7 +61,7 @@ public sealed class HubTests(ITestOutputHelper output)
         Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Name)).Length > 20);
 
         await using (var next = new ModelsHost(new DataFolder(rig.DataPath), _ => { }, Device, () => [])) // the next start of the app
-            Assert.True((await next.Brain.StateAsync()).Models.Single(m => m.Name == Name) is { Complete: true } again && again.Other == model);
+            Assert.True((await next.Brain.StateAsync()).Models.Single(m => m.Name == Name) is { Complete: true } again && again.Other == model with { LookedInto = true, OtherFormat = true }); // now its whole header was read
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(window, HttpMethod.Delete, "/brain/models?name=" + Uri.EscapeDataString(Name))).StatusCode);
         Assert.Null(await StateAsync(window, Name));
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder));
