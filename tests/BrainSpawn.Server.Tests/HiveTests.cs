@@ -48,6 +48,8 @@ public sealed partial class HiveTests
         public AssistantsHost People { get; private set; } = null!;
         public HiveHome Hive { get; private set; } = null!;
         public List<string> Log { get; } = [];
+        /// <summary>Is told each line of the log at the moment it is written.</summary>
+        public Action<string>? Heard { get; set; }
         /// <summary>What it saves of its hive when it has a lender of its own.</summary>
         public Records Kept { get; } = new();
 
@@ -70,7 +72,11 @@ public sealed partial class HiveTests
 
         public void Start()
         {
-            void Write(string line) { lock (Log) Log.Add($"{DateTime.Now:mm:ss.fff} {line}"); }
+            void Write(string line)
+            {
+                lock (Log) Log.Add($"{DateTime.Now:mm:ss.fff} {line}");
+                Heard?.Invoke(line);
+            }
             Models = new ModelsHost(Data, Write, Chip, () => []);
             People = new AssistantsHost(Data.Path, Write);
             Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
@@ -708,11 +714,14 @@ public sealed partial class HiveTests
         await tablet.UntilAsync(s => s.Claims is not null, "the same question: it had followed the mini");
         await tablet.Hive.SettleAsync(chosen);
         Assert.Equal("The laptop is now the main device in the hive.", tablet.Hive.State.Said);
+        var early = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (away)
         {
             await mini.UntilAsync(s => s.Devices.Count == 3, "its changes, made again");
             await mini.Hive.MakeOwnerAsync(mini.Sees(tablet)!.Id);
             Assert.StartsWith("The laptop is now the main device in the hive, but this device hasn't connected to it since.", (await Assert.ThrowsAsync<IOException>(mini.Hive.InviteAsync)).Message);
+            // Asked at the moment the laptop comes, before its list has: the app waits for that.
+            mini.Heard = line => { if (line == "hive: The laptop is here") early.TrySetResult(mini.Hive.InviteAsync()); };
             laptop.Start();
         }
 
@@ -726,9 +735,7 @@ public sealed partial class HiveTests
         output.WriteLine(Logs(laptop, mini, tablet));
         try
         {
-            for (var tries = 0; ; tries++) // what the first device has signed may still be on its way
-                try { await mini.Hive.InviteAsync(); break; }
-                catch (IOException ex) when (tries < 200 && ex.Message.StartsWith("The laptop has the first place", StringComparison.Ordinal)) { await Task.Delay(50); }
+            await (away ? await early.Task.WaitAsync(TimeSpan.FromSeconds(30)) : mini.Hive.InviteAsync());
             await LetInAsync(mini, watch); // and both owners can go on
             await LetInAsync(laptop, screen);
         }

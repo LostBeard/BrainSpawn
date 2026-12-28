@@ -296,13 +296,14 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     public async Task InviteAsync()
     {
         await StopInvitingAsync();
-        HiveMember member;
-        HiveRecord record;
-        await _turn.WaitAsync(); // it may be on its way in: then there is nobody yet who could invite
-        try { (member, record) = Mine(); }
-        finally { _turn.Release(); }
         var mine = await KeyAsync();
-        var list = await new HiveMembership(mine, record.Root, record.HiveId, member.Registry!.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto);
+        var (member, record, list) = await NowAsync();
+        // When the device in the first place has just come, its list follows a moment later.
+        for (var tries = 0; tries < 20 && !list.CanIntroduceDevices(mine.PublicKey) && State.Devices.Exists(d => d is { Me: false, Here: true } && d.Id == Id(list.PinnedRoot)); tries++)
+        {
+            await Task.Delay(250);
+            (member, record, list) = await NowAsync();
+        }
         if (!list.CanIntroduceDevices(mine.PublicKey))
         {
             var first = list.Current?.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(list.PinnedRoot))?.Label ?? "Another device";
@@ -314,6 +315,16 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         var stop = _inviting = new CancellationTokenSource();
         Change(change: () => _invite = new(Invitation.Link(invite), DateTimeOffset.FromUnixTimeMilliseconds(invite.ExpiresAtUnixMs)));
         _ = ListenAsync();
+
+        async Task<(HiveMember, HiveRecord, RegistryVerifier)> NowAsync()
+        {
+            HiveMember member;
+            HiveRecord record;
+            await _turn.WaitAsync(); // it may be on its way in: then there is nobody yet who could invite
+            try { (member, record) = Mine(); }
+            finally { _turn.Release(); }
+            return (member, record, await new HiveMembership(mine, record.Root, record.HiveId, member.Registry!.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto));
+        }
 
         async Task ListenAsync()
         {
