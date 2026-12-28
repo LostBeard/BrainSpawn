@@ -48,6 +48,8 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 ### Models
 
 - **Start with a recommended model**, from Qwen3 0.6B for almost any device to Qwen3 4B and Dory 2.0 4B for a PC with a strong graphics card.
+- **Run Gemma 4 and Qwen 4** in the desktop app. We tested Gemma 4 E4B and Qwen 4 35B-A3B on a GeForce RTX 2060 with 12 GB. Qwen 4 is a 36 GB download in the version we tested and needs a PC with
+  32 GB of memory. For now, it only sees about the last 3,000 words of a chat, so don't give it long texts yet.
 - **Find models** on Hugging Face. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
   they're interrupted.
 - **Try any model you like.** If a model may need more memory than you have, BrainSpawn warns you, but doesn't stop you.
