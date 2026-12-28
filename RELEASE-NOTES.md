@@ -1,10 +1,10 @@
-Models say how fast they will write, before you download them.
+See how fast a model should run before you download it.
 
-- **The expected speed** stands beside the size of each chat model, on the Models page and in the search: *Should write about 8 words a second, faster than you read*. BrainSpawn remembers how fast your answers came and works out the other models from that. Before your first answer it goes by your graphics card, and says only whether a model is probably faster or slower than you read.
-- **Models you have used** say how fast they were on your device.
-- **No speed** is said where the size does not tell it: for models that may not fit, and for mixtures of experts.
-- A model that another program has downloaded is shown with the size of that file.
+- **Expected speed:** each chat model on the Models page now shows roughly how fast it should write on your device, for example "about 8 words a second, faster than you read". BrainSpawn works this out from the speed of your earlier answers. Before your first answer, it makes a rough guess based on your graphics card.
+- **Measured speed:** models you've already used show how fast they actually were.
+- **No guesswork:** if the speed can't be estimated, BrainSpawn doesn't show one. That's the case for models that may not fit in memory and for "mixture of experts" models.
+- **Correct sizes:** models you downloaded with another program, such as Ollama, now show their actual file size.
 
-What came with the versions before is on the [page of all releases](https://github.com/LostBeard/BrainSpawn/releases).
+You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
-BrainSpawn is still a preview, and not signed yet, so Windows warns that it does not know the installer: choose *More info*, then *Run anyway*. An installed copy updates itself without that warning.
+BrainSpawn is still a preview and isn't signed yet, so Windows will warn you about an unknown app when you run the installer. Click *More info*, then *Run anyway*. If BrainSpawn is already installed, it updates itself without this warning.
