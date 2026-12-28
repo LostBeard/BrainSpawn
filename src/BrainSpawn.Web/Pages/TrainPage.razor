@@ -26,7 +26,7 @@
             <h2>Learning now</h2>
             @foreach (var lesson in state.UnderWay) { <LessonNow @key="lesson.What.Id" Of="lesson" /> }
         }
-        <h2>@(state.UnderWay.Count + Learned.Count > 0 ? "Another lesson" : "A lesson")</h2>
+        <h2>@(state.UnderWay.Count + Learned.Count > 0 ? "Train another model" : "Train a model")</h2>
         <div class="card form" id="lesson">
             @if (Room.Examples is not { } examples)
             {

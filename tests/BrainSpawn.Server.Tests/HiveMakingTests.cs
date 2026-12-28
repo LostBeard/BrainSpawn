@@ -213,6 +213,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     {
         // It gives back what it got, in small pieces, after a beginning that is only known at the end.
         Creation? asked = null;
+        Func<Task<string?>> shown = () => Task.FromResult<string?>(null); // what the laptop says about it now
         var lender = new TestLender(async (wish, sources, write, report, stop) =>
         {
             asked = wish;
@@ -220,7 +221,12 @@ public sealed partial class HiveTests(ITestOutputHelper output)
             await write(new Bytes(new byte[8]));
             foreach (Bytes source in sources) foreach (var piece in source.Data.Chunk(100_000)) await write(new Bytes(piece));
             report(4, 5, "Finishing");
-            await Task.Delay(200, stop);
+            // It goes on when the other side shows that. After a fixed time a busy computer may not have looked yet.
+            for (var tries = 0; await shown() != "Finishing"; tries++)
+            {
+                if (tries == 500) throw new IOException("How far it is was not told to the other device.");
+                await Task.Delay(20, stop);
+            }
             return new(wish with { Seed = 42 }, "BEGINNER"u8.ToArray());
         });
         await using var hub = await LocalHub.StartAsync();
@@ -232,6 +238,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Empty(pc.Sees(laptop)!.Offer!.Makes!); // no model is on it
 
         await using var workshop = WorkshopOf(laptop);
+        shown = async () => (await workshop.LookAsync()).Making.FirstOrDefault()?.State.Doing;
         var pixels = new byte[4 * 400 * 300];
         new Random(7).NextBytes(pixels); // so it cannot be packed: about half a megabyte
         for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
@@ -242,12 +249,11 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         for (var round = 0; round < 3; round++) // one after the other on the same connection
         {
             wish = wish with { Id = Guid.NewGuid().ToString("N") };
-            var (made, error, said) = await HaveMadeAsync(workshop, wish);
+            var (made, error, _) = await HaveMadeAsync(workshop, wish);
             Assert.Null(error);
             byte[] all = [.. "BEGINNER"u8, .. files[0], .. files[1]];
             Assert.Equal((all.Length, 42, wish.On), (made!.Bytes, made.Seed, made.On));
             Assert.Equal(SHA256.HashData(all), SHA256.HashData(await File.ReadAllBytesAsync((await workshop.FileOfAsync(made.Id))!.Value.Path)));
-            Assert.Contains("Finishing", said);
             Assert.Equal((wish.Id, wish.Prompt, null), (asked!.Id, asked.Prompt, asked.On));
         }
         Assert.Contains(pc.Log, line => line.EndsWith(" hive: The laptop has asked for a picture", StringComparison.Ordinal));
