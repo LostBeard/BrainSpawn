@@ -18,7 +18,34 @@ public static class UsedMemory
         if (before < much) return;
         var clock = Stopwatch.StartNew();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        GC.Collect(0); // what .NET says about free memory is as old as its last look
-        log($"gave back {ModelInfo.InWords(Math.Max(0, before - GC.GetTotalMemory(false)))} of memory in {clock.ElapsedMilliseconds} ms");
+        var given = Math.Max(0, before - GC.GetTotalMemory(false));
+        var collected = clock.ElapsedMilliseconds;
+        var free = Settled(Free, Thread.Sleep);
+        log($"gave back {ModelInfo.InWords(given)} of memory in {collected} ms, {ModelInfo.InWords(free)} free after {clock.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>What is free, as the library sees it. What .NET says about that is as old as its last collection.</summary>
+    static long Free()
+    {
+        GC.Collect(0);
+        var info = GC.GetGCMemoryInfo(GCKind.Any);
+        return info.TotalAvailableMemoryBytes - info.MemoryLoadBytes;
+    }
+
+    /// <summary>
+    /// Waits until the free memory has not risen for half a second, for three seconds at most. Windows needs a moment for 21 GB: half a second after they were given back, 4 GB more were free (RTX 2060 PC, 2026-12-28).
+    /// </summary>
+    public static long Settled(Func<long> free, Action<int> wait)
+    {
+        const int Step = 100, Calm = 5, Most = 30;
+        var most = free();
+        for (int i = 0, calm = 0; i < Most && calm < Calm; i++)
+        {
+            wait(Step);
+            var now = free();
+            calm = now > most ? 0 : calm + 1;
+            most = Math.Max(most, now);
+        }
+        return most;
     }
 }

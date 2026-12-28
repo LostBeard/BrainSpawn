@@ -61,6 +61,23 @@ public class ChatLengthTests
         Assert.InRange(before - Held(), Size / 2, long.MaxValue);
     }
 
+    /// <summary>One of six changes of the length still left the experts in the file, because the library looked while the free memory was still rising.</summary>
+    [Fact]
+    public void The_next_model_waits_until_the_free_memory_has_stopped_rising()
+    {
+        static (long Free, int Waited) Wait(Func<int, long> freeAfter)
+        {
+            var waited = 0;
+            return (UsedMemory.Settled(() => freeAfter(waited), ms => waited += ms), waited);
+        }
+
+        Assert.Equal((27_500, 500), Wait(_ => 27_500));
+        Assert.Equal((27_500, 1_000), Wait(ms => ms < 500 ? 23_509 + ms : 27_500));
+        Assert.Equal((27_500, 900), Wait(ms => ms < 400 ? 23_509 : 27_500)); // it stands still for a moment on the way
+        Assert.Equal(3_000, Wait(ms => ms).Waited);                          // never longer, whatever another program does
+        Assert.Equal((9_000, 500), Wait(ms => 9_000 - ms));
+    }
+
     /// <summary>From the header on Hugging Face, of which a few megabytes are read. The model is in two files.</summary>
     [Fact]
     public async Task A_mixture_of_experts_needs_a_part_of_its_file_on_the_chip()
