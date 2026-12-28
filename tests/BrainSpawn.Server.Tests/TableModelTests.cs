@@ -91,6 +91,10 @@ public class TableModelTests(ITestOutputHelper output)
             await page.GotoAsync(server.WindowAddress);
             await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
             await page.Locator("#model").SelectOptionAsync(Model);
+            // Always the likeliest word: with the default of 0.7 it was luck whether enough answers were right.
+            await page.Locator("#chat-settings-button").ClickAsync();
+            await page.Locator("#temperature").FillAsync("0");
+            await page.Locator("#chat-settings-button").ClickAsync();
 
             var (with, without) = (0, 0);
             foreach (var (asked, right) in questions)

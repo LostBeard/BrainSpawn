@@ -85,6 +85,10 @@ public class GistTests(ITestOutputHelper output)
             await page.GotoAsync(server.WindowAddress);
             await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
             await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
+            // Always the likeliest word: with the default of 0.7 it was luck whether enough answers were right.
+            await page.Locator("#chat-settings-button").ClickAsync();
+            await page.Locator("#temperature").FillAsync("0");
+            await page.Locator("#chat-settings-button").ClickAsync();
 
             await AskAsync("Hello! My name is Thorben. I am planning a birthday party for my daughter Mila, who turns seven on the 14th of March. She is allergic to walnuts.");
             for (var i = 0; i < Texts.Length; i++) await AskAsync($"What is this text about? Say it in one sentence.\n\n{Texts[i]}");
