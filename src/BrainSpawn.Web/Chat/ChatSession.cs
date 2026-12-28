@@ -101,6 +101,18 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>What the user has to know when the model may not see the beginning of the last message, because there is too much of it.</summary>
     public string? TooLong { get; private set; }
+    /// <summary>The same for a text that is still being written, so that it can be changed before it is sent. Null: it fits, or how much the model reads is not known yet.</summary>
+    public string? WouldBeTooLong(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var asked = Gist.Tokens(text) + Gist.Tokens(With?.Told() ?? settings.Choices.Instructions);
+        return Models.Where(m => brain.KnowsWhatItReads(m) && IsTooLong(asked, _chat, brain.ReadsAtOnce(m))).MinBy(brain.ReadsAtOnce) is { } model ? TooLongFor(model, brain.ReadsAtOnce(model)) : null;
+    }
+
+    // Earlier messages can be shortened, the last one cannot: of what is too long the engine reads only the end. It leaves the answer at least an eighth.
+    static bool IsTooLong(int tokens, OpenChat chat, int context) => tokens * chat.Weight > context - context / 8;
+    static string TooLongFor(ModelInfo model, int context) => $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(context)} words at once. If it is, the beginning gets cut off. Try sending it in parts{(context < model.LongestChat ? ", or allow longer chats in the settings of the desktop app" : "")}.";
+
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
@@ -481,11 +493,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             await LookUpAsync(Math.Min(Passages.Room(context), (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
         }
 
-        // Earlier messages can be shortened, the last one cannot: of what is too long the engine reads only the end. It leaves the answer at least an eighth.
         void Measure(int first, int context)
         {
-            if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || (asked.Size() + first) * chat.Weight <= context - context / 8) return;
-            Show(() => TooLong = $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(context)} words at once. If it is, the beginning gets cut off. Try sending it in parts, or allow longer chats in the settings of the desktop app.");
+            if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || !IsTooLong(asked.Size() + first, chat, context)) return;
+            Show(() => TooLong = TooLongFor(model, context));
         }
 
         async Task LookUpAsync(int room)

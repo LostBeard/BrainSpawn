@@ -99,6 +99,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>In tokens, what a model reads at once where it runs, its answer included.</summary>
     public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
 
+    /// <summary>Whether <see cref="ReadsAtOnce"/> is certain, and not the least that can be expected. In a browser the brain says it after its start, with the first answer.</summary>
+    public bool KnowsWhatItReads(ModelInfo model) => model.On is not null || StateOf(model) is { Chat: > 0 } || model.LongestChat <= ModelCatalogue.ShortestChat;
+
     /// <summary>It is estimated to need more memory than there is for models. That is a warning and forbids nothing: the estimate can be wrong, and some drivers help out with ordinary memory.</summary>
     public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory, _most));
 

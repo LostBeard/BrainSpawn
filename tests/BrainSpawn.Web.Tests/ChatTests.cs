@@ -696,7 +696,14 @@ public class ChatTests(Site site) : IClassFixture<Site>
     {
         await using var app = await OpenWithToyAsync(site);
         var (page, note, answers) = (app.Page, app.Page.Locator("#too-long"), app.Page.Locator(".message.assistant:not(.writing):not(#activity)"));
-        await AskAsync(app, string.Join(" ", Enumerable.Repeat("The dog ran to the big tree and saw a red ball.", 250))); // 12,000 letters, and it reads 2,048 tokens
+        var much = string.Join(" ", Enumerable.Repeat("The dog ran to the big tree and saw a red ball.", 250)); // 12,000 letters, and it reads 2,048 tokens
+        await page.Locator("#composer").FillAsync(much);
+        await Assertions.Expect(note).ToContainTextAsync("Your message may be too long for Story toy, which can read about 1,500 words at once."); // while it can still be changed
+        await Assertions.Expect(note).ToContainTextAsync("Try sending it in parts."); // it was not made for more, so no setting helps
+        await app.ShotAsync("chat-too-long-before");
+        await page.Locator("#composer").FillAsync("The dog ran to the big tree.");
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        await AskAsync(app, much);
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(note).ToContainTextAsync("Your message may be too long for Story toy, which can read about 1,500 words at once.", new() { Timeout = 60_000 });
         await app.ShotAsync("chat-too-long");

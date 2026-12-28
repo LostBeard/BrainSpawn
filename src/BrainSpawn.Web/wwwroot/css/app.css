@@ -306,7 +306,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .ticks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .ticks .select { width: 100%; }
 .tick input { flex: none; }
-#tools-off, #tools-lost { margin-bottom: 8px; }
+#tools-off, #tools-lost, #too-long { margin-bottom: 8px; }
 .tool-group { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .tool-group > .tick { margin-top: 10px; }
 .tick > span { min-width: 0; overflow-wrap: anywhere; }

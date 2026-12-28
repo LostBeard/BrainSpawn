@@ -204,7 +204,7 @@
         @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title can't use tools. @able.Name answers without them.</p> }
-        @if (Chat.TooLong is { } much) { <p class="note" id="too-long" role="status">@much</p> }
+        @if ((Chat.WouldBeTooLong(_text) ?? Chat.TooLong) is { } much) { <p class="note" id="too-long" role="status">@much</p> }
         @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): currently unavailable.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
