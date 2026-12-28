@@ -81,7 +81,8 @@
             var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(Model.MemoryWith(ModelCatalogue.ShortestChat))} of memory";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
-            return Model.Size + needs + place + chat + (others ? ". It has worked in a browser on a Mac with 16 GB of memory" : "");
+            var pace = There is null && Brain.PaceOf(Model) is { } words ? $". {char.ToUpperInvariant(words[0])}{words[1..]}" : "";
+            return Model.Size + needs + place + chat + pace + (others ? ". It has worked in a browser on a Mac with 16 GB of memory" : "");
         }
     }
 

@@ -97,6 +97,7 @@ else
         "by " + repo.Id[..repo.Id.IndexOf('/')],
         repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
         Search.NeedsOf(repo) is { } needs ? $"needs {needs} of memory" : null,
+        Search.PaceOf(repo),
         repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
         repo.Thinks ? "can think first" : null,
         repo.Tools ? "can use tools" : null,

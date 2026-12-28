@@ -31,6 +31,7 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
 [JsonSerializable(typeof(List<ModelInfo>))]
+[JsonSerializable(typeof(List<Measured>))]
 [JsonSerializable(typeof(OllamaFind))]
 [JsonSerializable(typeof(ActivityState))]
 [JsonSerializable(typeof(List<Assistant>))]

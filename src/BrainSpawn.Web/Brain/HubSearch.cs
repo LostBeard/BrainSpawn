@@ -61,6 +61,9 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>On the device that is looked at.</summary>
     public Fitting FitOf(HubRepo repo) => ModelKinds.Guess(repo, brain.MemoryThere, brain.MostThere);
 
+    /// <summary>How fast its usual file writes on this device. Null: nobody knows, or another device is looked at.</summary>
+    public string? PaceOf(HubRepo repo) => brain.Shown is not null || WorksHere(repo) == Works.No || FitOf(repo) == Fitting.No || !Pace.ReadsAll(repo.Id + " " + repo.Architecture) ? null : brain.PaceOf(ModelKinds.SizeOf(repo));
+
     /// <summary>"about 2 GB", or "at least 1.7 GB" where only a smaller file than the usual one fits.</summary>
     public string? NeedsOf(HubRepo repo)
     {

@@ -161,6 +161,9 @@ public static partial class ModelKinds
     /// <summary>The memory its usual file needs, about, and what the smallest one needs that can be read here.</summary>
     public static (long Usual, long Least) NeedsOf(HubRepo repo) => FilesOf(repo) is var (usual, least) ? (MemoryOf(repo.Parameters, 1, usual), MemoryOf(repo.Parameters, 1, least)) : default;
 
+    /// <summary>The size of its usual file, about.</summary>
+    public static long SizeOf(HubRepo repo) => Math.Max(0, repo.Parameters) * FilesOf(repo).Usual / 100;
+
     const int UsualBytes = 61;
 
     /// <summary>What 100 numbers take in the file that is nearest to the usual 4 bits, and in the smallest one. Some models come in 8 or 16 bits only.</summary>

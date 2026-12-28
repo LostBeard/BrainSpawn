@@ -187,6 +187,22 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>What one model did here tells how fast the others will be, before they are downloaded.</summary>
+    [Fact]
+    public async Task Models_say_how_fast_they_will_write()
+    {
+        await using var app = await AppRig.OpenAsync(site, "models");
+        var (known, next) = (app.Page.Locator("[data-model='qwen3:0.6b-q8_0']"), app.Page.Locator("[data-model='qwen3:1.7b-q8_0']"));
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("known after your first answer");
+        await Assertions.Expect(next).Not.ToContainTextAsync("words a second");
+        await app.Page.EvaluateAsync("""localStorage.setItem('brainspawn.models.speeds', '[{"chip":"","model":"qwen3:0.6b-q8_0","bytes":639446688,"last":[18.3,9]}]')""");
+        await app.Page.ReloadAsync();
+        await Assertions.Expect(known).ToContainTextAsync("Has written about 14 words a second here", new() { Timeout = 60_000 });
+        await Assertions.Expect(next).ToContainTextAsync("Should write about 5 words a second, about as fast as you read");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).Not.ToContainTextAsync("known after your first answer");
+        await app.ShotAsync("models-pace");
+    }
+
     /// <summary>The hub looks into one file of a repository, and that can be a small helper of a large model.</summary>
     [Fact]
     public async Task A_helper_file_does_not_make_a_large_model_small()

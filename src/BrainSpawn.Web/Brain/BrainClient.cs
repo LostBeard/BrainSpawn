@@ -9,7 +9,7 @@ namespace BrainSpawn.Web.Brain;
 /// <summary>The app's way to the models: which one is chosen, which downloads the user agreed to, and asking it.</summary>
 public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 {
-    const string ModelKey = "brainspawn.model", AgreedKey = "brainspawn.models.agreed";
+    const string ModelKey = "brainspawn.model", AgreedKey = "brainspawn.models.agreed", SpeedsKey = "brainspawn.models.speeds";
     Task? _looking;
     Dictionary<string, ModelState> _states = [];
 
@@ -269,7 +269,47 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false);
 
     Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn) =>
-        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn);
+        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn);
+
+    // ------------------------------------------------------------------ how fast they write here
+
+    List<Measured>? _speeds;
+
+    /// <summary>What was measured on the chip that is used now.</summary>
+    IEnumerable<Measured> Speeds => (_speeds ??= ReadSpeeds()).Where(m => m.Chip == (Device ?? ""));
+
+    List<Measured> ReadSpeeds()
+    {
+        try { return store.Get(SpeedsKey) is { } saved ? JsonSerializer.Deserialize(saved, BrainJson.Default.ListMeasured) ?? [] : []; }
+        catch (JsonException ex) { Console.WriteLine($"[models] the measured speeds could not be read: {ex.Message}"); return []; }
+    }
+
+    void Remember(ModelInfo model, AiChatUsage usage)
+    {
+        if (model.Private || usage is not { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed } || !(speed > 0)) return;
+        var (all, chip) = (_speeds ??= ReadSpeeds(), Device ?? "");
+        var before = all.Find(m => m.Chip == chip && m.Model == model.Name);
+        if (before is not null) all.Remove(before);
+        all.Add(new(chip, model.Name, model.Bytes, [.. (before?.Last ?? []).TakeLast(DeviceWork.Recent - 1), Math.Round(speed, 1)]));
+        if (all.Count > 50) all.RemoveAt(0); // the one that was not used for longest
+        store.Set(SpeedsKey, JsonSerializer.Serialize(all, BrainJson.Default.ListMeasured));
+    }
+
+    /// <summary>How fast a chat model writes on this device, as the end of a sentence about it. Null: nobody knows, or it may not fit, and then the size says nothing about the speed.</summary>
+    public string? PaceOf(ModelInfo model)
+    {
+        if (ModelCatalogue.NotForChat.Contains(model)) return null;
+        if (Speeds.FirstOrDefault(m => m.Model == model.Name) is { Speed: > 0 } own) return $"has written {Pace.InWords(own.Speed)} here";
+        return TooLarge(model) || !Pace.ReadsAll(model.Name + " " + model.File) ? null : PaceOf(model.Bytes);
+    }
+
+    /// <summary>The same for a model of which only the size is known.</summary>
+    public string? PaceOf(long bytes) => bytes <= 0 || OnProcessor ? null
+        : Pace.Of(bytes, Speeds.Where(m => Memory == 0 || m.Bytes < Memory * 0.8)) is { } speed ? $"should write {Pace.InWords(speed)}, {Pace.BesideReading(speed)}"
+        : Memory > 0 ? $"probably writes {Pace.BesideReading(Pace.Guess(bytes, DeviceWork.PowerOf(false, Device ?? "", (long)(Memory / 0.85))))}" : null;
+
+    /// <summary>A browser does not say what chip it has, so before the first answer nothing is known.</summary>
+    public bool PaceUnknown => Missing is null && Memory == 0 && Pace.Of(1_000_000_000, Speeds) is null;
 
     ModelInfo? _place; // of the answer that is being written
 
