@@ -451,8 +451,8 @@ Steps, each with tests over real connections:
    see every other one and its models, which one does "Fastest device" take when several ask at once, what happens when one goes away during an answer, how long until a new device sees all
    offers, and which connections are direct. Pictures and recordings of it are kept for the README and the website.
 
-**Risk to settle early:** SpawnDev.Hive's phone milestone (M3) has not started. Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker, but nobody has
-run a hive member on a real phone. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
+**Risk to settle early:** Chrome for Android has long had no SharedWorker; our client falls back to a dedicated worker. Real phones were members of a hive on 2026-12-24 (step 2), but nobody has
+kept one in it for long. A phone also stops a page it moves to the background, so a phone is a helper that may vanish, never the only holder of anything.
 
 ## UI
 
@@ -551,7 +551,7 @@ Taken as the default unless TJ says otherwise: Windows x64 first, with Linux and
 
 ## Phones and headsets
 
-No hive member has run on a phone yet, and SpawnGen crashed on TJ's Android 10 phone (cause not known; its web runtime is about 91 MB). So the web app starts small, and its first
+SpawnGen crashed on TJ's Android 10 phone (cause not known; its web runtime is about 91 MB). So the web app starts small, and its first
 feature is a **device check** (`#/device`): it tries a .NET worker, WebGPU compute, storage and WebRTC, and saves each step before it starts. A step that kills the page is named on
 the next visit. The AI libraries are only added once there are reports from real devices, and then loaded so that a device that cannot take them still gets the app.
 
