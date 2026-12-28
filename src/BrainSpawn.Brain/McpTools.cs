@@ -69,7 +69,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         var longest = ask is null ? Patience : ForUsers;
         IClientTransport transport = server.Address is { } address
             ? new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(address), Name = server.Name, AdditionalHeaders = server.Secrets?.ToDictionary(), EnableStandaloneGetStream = false, OAuth = Passes(server, ask) }, http, ownsHttpClient: false)
-            : programs ? new StdioClientTransport(Start(server)) : throw new NotSupportedException("A browser cannot start programs. The desktop app can.");
+            : programs ? new StdioClientTransport(Start(server)) : throw new NotSupportedException("Browsers can't start programs. Use the desktop app for this.");
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
         patience.CancelAfter(longest);
         var client = await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "BrainSpawn", Version = typeof(McpTools).Assembly.GetName().Version?.ToString(3) ?? "0" }, InitializationTimeout = longest }, cancellationToken: patience.Token);
@@ -123,8 +123,8 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
 
     public async Task<SignInPage> SignInAsync(string id)
     {
-        if (await FindAsync(id) is not { On: true, Address: not null } server) throw new ArgumentException("There is nothing to sign in to.");
-        if (back?.Address is null || server.HasKey) throw new ArgumentException($"{server.Name} is asked with the key in its headers. Take that out to sign in.");
+        if (await FindAsync(id) is not { On: true, Address: not null } server) throw new ArgumentException("This server doesn't need you to sign in.");
+        if (back?.Address is null || server.HasKey) throw new ArgumentException($"{server.Name} already uses the key in its headers. Remove the key if you want to sign in instead.");
         var (page, stop) = (new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously), new CancellationTokenSource(ForUsers));
         SigningIn? before;
         SigningIn now;
@@ -170,12 +170,12 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     {
         var to = asked.AuthorizationUri;
         if (page.Task.IsCompleted) throw Again(server); // the connection lives on after the sign-in and may be refused one day. Nobody shows the user a page then
-        if (!IsSafe(to, new Uri(server.Address!))) throw new SignInException($"{server.Name} names a page to sign in that is not safe to open.");
-        var answer = back!.WaitAsync(WayBack.Read(to.Query).GetValueOrDefault("state") ?? throw new SignInException($"{server.Name} cannot be signed in to safely."), stop);
+        if (!IsSafe(to, new Uri(server.Address!))) throw new SignInException($"{server.Name} uses a sign-in page that isn't safe to open.");
+        var answer = back!.WaitAsync(WayBack.Read(to.Query).GetValueOrDefault("state") ?? throw new SignInException($"{server.Name} doesn't offer a safe way to sign in."), stop);
         page.TrySetResult(to);
         var said = await answer;
         if (said.GetValueOrDefault("error") is { } error)
-            throw new SignInException(error == "access_denied" ? $"{to.IdnHost} says that you did not agree." : $"{to.IdnHost} says: {About(said.GetValueOrDefault("error_description") ?? error)}");
+            throw new SignInException(error == "access_denied" ? $"{to.IdnHost} reports that you didn't agree." : $"{to.IdnHost} says: {About(said.GetValueOrDefault("error_description") ?? error)}");
         return new AuthorizationResult { Code = said["code"], State = said["state"], Iss = said.GetValueOrDefault("iss") };
     }
 
@@ -216,9 +216,9 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
     /// <summary>Why signing in did not work.</summary>
     static string WhyNot(ToolServer server, Exception ex) => Inside<SignInException>(ex)?.Message ?? ex switch
     {
-        OperationCanceledException or TimeoutException => $"Nobody has signed in to {server.Name}.",
+        OperationCanceledException or TimeoutException => $"You aren't signed in to {server.Name}.",
         _ when Inside<HttpRequestException>(ex) is { StatusCode: null } => Why(server, Inside<HttpRequestException>(ex)!),
-        _ => $"{server.Name} does not let BrainSpawn sign in. If it gives you a key, put that in: \"Change\", then \"Headers it needs\".",
+        _ => $"{server.Name} doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\".",
     };
 
     StdioClientTransportOptions Start(ToolServer server)
@@ -272,7 +272,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
             if (connected is not null && WantsSignIn(server, ex)) Forget(server.Id, connected); // or its tools would look as if they were here
             if (ex is not IOException || connected is null) return new(Why(server, ex), Failed: true); // not tried again: it may have been done
             Forget(server.Id, connected); // it has ended, also when its client takes a moment to notice: the next call begins anew
-            return new($"{server.Name} has ended: {ex.Message}", Failed: true);
+            return new($"{server.Name} has stopped: {ex.Message}", Failed: true);
         }
     }
 
@@ -285,7 +285,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
                 TextContentBlock t => t.Text,
                 EmbeddedResourceBlock { Resource: TextResourceContents r } => r.Text,
                 ResourceLinkBlock l => $"{l.Title ?? l.Name}: {l.Uri}",
-                _ => $"({part.Type}: cannot be shown yet)",
+                _ => $"({part.Type}: can't be shown yet)",
             });
         if (text.Length == 0 && result.StructuredContent is { } structured) text.Append(structured.ToString());
         return text.ToString().Trim() is { Length: > 0 } some ? some : "Done.";
@@ -293,13 +293,13 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
 
     static string Why(ToolServer server, Exception ex) => Inside<SignInException>(ex)?.Message ?? ex switch
     {
-        OperationCanceledException or TimeoutException => $"{server.Name} did not answer in time.",
-        _ when !server.HasKey && IsNo(ex) => $"{server.Name} wants you to sign in, or a key.",
-        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden } => $"{server.Name} wants a key, or another one.",
-        HttpRequestException { StatusCode: { } code } => $"{server.Name} answered {(int)code}. The address may be wrong: many end in /mcp.",
-        HttpRequestException => $"{server.Name} cannot be reached at {server.Address}." + (OperatingSystem.IsBrowser() ? " Or it does not let websites ask it: then the desktop app can still use it." : ""),
-        _ when server.Program is { } program && !IsThere(program) => $"There is no program {program} on this computer. {From(program)}",
-        _ when server.Program is not null => $"{server.Name} was started and did not begin to speak: {ex.Message}",
+        OperationCanceledException or TimeoutException => $"{server.Name} didn't respond in time.",
+        _ when !server.HasKey && IsNo(ex) => $"{server.Name} needs you to sign in or enter a key.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden } => $"{server.Name} needs a key, or a different one.",
+        HttpRequestException { StatusCode: { } code } => $"{server.Name} answered {(int)code}. The address may be wrong. Many end in /mcp.",
+        HttpRequestException => $"{server.Name} can't be reached at {server.Address}." + (OperatingSystem.IsBrowser() ? " It may be blocking websites. If so, you can still use it in the desktop app." : ""),
+        _ when server.Program is { } program && !IsThere(program) => $"{program} isn't installed on this computer. {From(program)}",
+        _ when server.Program is not null => $"{server.Name} was started but didn't respond: {ex.Message}",
         _ => $"{server.Name}: {ex.Message}",
     };
 
@@ -309,7 +309,7 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         "npx" or "node" or "npm" => "It comes with Node.js, from nodejs.org.",
         "uvx" or "uv" => "It comes with uv, from docs.astral.sh/uv.",
         "docker" => "It comes with Docker, from docker.com.",
-        _ => "Is it installed?",
+        _ => "Check that its name is right.",
     };
 
     /// <summary>Whether the system would find it. Windows starts it through a shell, and then one that is missing looks like one that has ended.</summary>
@@ -322,15 +322,15 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
 
     public async Task SaveAsync(ToolServer server)
     {
-        var good = ToolServer.Checked(server) ?? throw new ArgumentException("It needs a name, and an address that begins with https:// or http://, or a program.");
-        if (good.Program is not null && !programs) throw new ArgumentException("A browser cannot start programs. The desktop app can.");
+        var good = ToolServer.Checked(server) ?? throw new ArgumentException("Enter a name, and either a program or an address that starts with https:// or http://.");
+        if (good.Program is not null && !programs) throw new ArgumentException("Browsers can't start programs. Use the desktop app for this.");
         await _turn.WaitAsync();
         try
         {
             var before = await FindAsync(good.Id);
             var whole = good.WithSecretsOf(before is not null && SameTarget(before, good) ? before : null);
             if (good.Secrets?.Keys.FirstOrDefault(k => !whole.Secrets!.ContainsKey(k)) is { } empty)
-                throw new ArgumentException(before?.Secrets?.ContainsKey(empty) == true ? $"Give {empty} again: it would go to somebody else now." : $"{empty} has no value.");
+                throw new ArgumentException(before?.Secrets?.ContainsKey(empty) == true ? $"Enter {empty} again, because it would now be sent to a different server." : $"{empty} has no value.");
             await store.SaveAsync(whole with { Pass = before is not null && SameTarget(before, whole) && !whole.HasKey ? before.Pass : null }); // the page has not seen it
         }
         finally { _turn.Release(); }

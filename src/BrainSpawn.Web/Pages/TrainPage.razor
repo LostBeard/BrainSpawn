@@ -9,16 +9,16 @@
 
 <section class="page-body" id="train" data-looked="@(!Room.CanTeach || Room.State is not null ? "yes" : "no")">
     <h1>Train</h1>
-    <p class="lead">Teach a model with your own examples: how you answer, what you know, how it should sound. What it learns is kept beside the model, and the model itself stays as it is.</p>
+    <p class="lead">Train a model on your own examples to teach it how you answer, what you know or how it should sound. What it learns is saved separately, so the original model isn't changed.</p>
     @if (!Room.CanTeach)
     {
         <div class="card" id="train-elsewhere">
-            <strong>Models learn in the desktop app</strong>
-            <p class="note">A browser cannot do this yet. BrainSpawn for Windows can, and your examples stay on your computer there too.</p>
+            <strong>Training works in the desktop app</strong>
+            <p class="note">This isn't possible in a browser yet, but it works in BrainSpawn for Windows. Your examples stay on your computer there too.</p>
             <div class="actions"><a class="button" href="@ChatPage.Installer">Get the desktop app</a></div>
         </div>
     }
-    @if ((_error ?? Room.Problem) is { } problem) { <div class="card" role="alert" id="train-problem"><strong>That did not work</strong><p class="note">@problem</p></div> }
+    @if ((_error ?? Room.Problem) is { } problem) { <div class="card" role="alert" id="train-problem"><strong>That didn't work</strong><p class="note">@problem</p></div> }
     @if (Room.State is { } state)
     {
         @if (state.UnderWay.Count > 0)
@@ -31,19 +31,19 @@
             @if (Room.Examples is not { } examples)
             {
                 <div class="labelled">
-                    <strong>What it is to learn from</strong>
-                    <span class="note">Questions with the answers you want to hear, as a CSV, JSON or JSON Lines file. A few dozen good ones do more than thousands of careless ones.</span>
+                    <strong>Examples to learn from</strong>
+                    <span class="note">Use a CSV, JSON or JSON Lines file with questions and the answers you want. A few dozen good examples work better than thousands of sloppy ones.</span>
                 </div>
                 <div class="actions">
                     <label class="bring"><input type="file" id="examples-file" accept=".csv,.tsv,.json,.jsonl,.ndjson,.txt" disabled="@_busy" @ref="_file" @onchange="ChooseFileAsync" /><span class="button primary">@(_busy ? "Reading" : "Choose a file")</span></label>
                     <button type="button" class="button" id="examples-chats" disabled="@_busy" @onclick="() => DoAsync(TakeChatsAsync)">Use my chats</button>
                 </div>
                 <details>
-                    <summary>What such a file looks like</summary>
-                    <p class="note">A table with a column for the question and one for the answer, as any spreadsheet program saves it:</p>
+                    <summary>What the file should look like</summary>
+                    <p class="note">A table with one column for questions and one for answers, saved from any spreadsheet program:</p>
                     <pre>question,answer
 Where do we meet?,"At the old bridge, at eight."</pre>
-                    <p class="note">Or one example a line, also with whole conversations, as other programs write them (OpenAI, ShareGPT, Alpaca):</p>
+                    <p class="note">Or one example per line, including whole conversations, in the format used by OpenAI, ShareGPT or Alpaca:</p>
                     <pre>{"messages":[{"role":"user","content":"Where do we meet?"},{"role":"assistant","content":"At the old bridge, at eight."}]}</pre>
                 </details>
             }
@@ -51,7 +51,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
             {
                 <div class="switch">
                     <span><strong id="examples-count">@Counted(examples.Count, "example")</strong><span class="note">@examples.File, read as @examples.Format@(examples.LeftOut > 0 ? $". {Counted(examples.LeftOut, "line")} left out" : "")</span></span>
-                    <button type="button" class="button" id="examples-other" @onclick="Room.Forget">Take others</button>
+                    <button type="button" class="button" id="examples-other" @onclick="Room.Forget">Choose different examples</button>
                 </div>
                 @if (examples.Problems.Count > 0)
                 {
@@ -64,7 +64,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                 {
                     <div class="labelled">
                         <strong>A model that can learn</strong>
-                        <span class="note">There is none on this computer yet. These two are small enough to learn on most graphics cards.</span>
+                        <span class="note">You don't have one on this computer yet. These two are small enough to train on most graphics cards.</span>
                     </div>
                     <div class="list" id="learners">@foreach (var model in Beginners) { <ModelRow @key="model.Name" Model="model" Here="true" /> }</div>
                 }
@@ -77,7 +77,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                     </label>
                     <div class="labelled" id="seen">
                         <strong>What it sees</strong>
-                        <span class="note">It learns to say the marked part. The rest tells it when.</span>
+                        <span class="note">It learns to write the highlighted part. The rest shows it when to do so.</span>
                         @if (Room.Preview is { } seen)
                         {
                             @foreach (var (one, index) in seen.Select((s, i) => (s, i)).ToList())
@@ -91,8 +91,8 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                             @if (examples.Count > Classroom.Shown)
                             {
                                 <div class="actions">
-                                    <button type="button" class="button" disabled="@(Room.At == 0)" @onclick="() => DoAsync(() => Room.PreviewAsync(Room.At - Classroom.Shown))">Earlier ones</button>
-                                    <button type="button" class="button" id="seen-next" disabled="@(Room.At + Classroom.Shown >= examples.Count)" @onclick="() => DoAsync(() => Room.PreviewAsync(Room.At + Classroom.Shown))">Next ones</button>
+                                    <button type="button" class="button" disabled="@(Room.At == 0)" @onclick="() => DoAsync(() => Room.PreviewAsync(Room.At - Classroom.Shown))">Previous</button>
+                                    <button type="button" class="button" id="seen-next" disabled="@(Room.At + Classroom.Shown >= examples.Count)" @onclick="() => DoAsync(() => Room.PreviewAsync(Room.At + Classroom.Shown))">Next</button>
                                 </div>
                             }
                         }
@@ -103,7 +103,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                         </label>
                         <label>Rounds
                             <input type="number" id="lesson-rounds" min="1" max="@Lesson.MostRounds" value="@Room.Rounds" @oninput="e => Room.Rounds = int.TryParse((string?)e.Value, out var n) ? n : 0" />
-                            <span class="note">How often it goes through all of them. Three are a good start; with a few dozen examples it takes ten or more.</span>
+                            <span class="note">How many times it goes through all the examples. Three is a good start. With only a few dozen examples, use ten or more.</span>
                         </label>
                     </div>
                     <details id="lesson-more">
@@ -119,7 +119,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                                 <select class="select" id="lesson-longest" @onchange="e => DoAsync(() => { Room.LongestExample = int.Parse((string)e.Value!); return Room.PreviewAsync(); })">@foreach (var length in Lesson.ExampleLengths) { <option value="@length" selected="@(length == Room.LongestExample)">@($"{length:N0} tokens")</option> }</select>
                             </label>
                         </div>
-                        <p class="note">More room holds more, and takes more memory. Longer steps learn faster, and forget faster what the model knew.</p>
+                        <p class="note">A larger size can learn more but uses more memory. Larger steps learn faster, but the model also forgets more of what it knew.</p>
                     </details>
                     <p class="note" id="lesson-how">@How(examples.Count)</p>
                     <div class="actions"><button type="button" class="button primary" id="lesson-start" disabled="@(_busy || Room.Title.Trim().Length == 0 || Room.Rounds is < 1 or > Lesson.MostRounds || Room.Model is null)" @onclick="() => DoAsync(Room.StartAsync)">Start</button></div>
@@ -165,8 +165,8 @@ Where do we meet?,"At the old bridge, at eight."</pre>
     static string Pace(float speed) => speed.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) + (speed == 2e-4f ? ", the usual" : "");
 
     string How(int count) => new Lesson("", "", "", default) { Examples = count }.KeptAside is > 0 and var aside
-        ? $"{Counted(aside, "example")} of them {(aside == 1 ? "is" : "are")} kept aside. It never learns from {(aside == 1 ? "it" : "them")}: {(aside == 1 ? "it shows" : "they show")} after every round whether it has understood, or only learned by heart. The best round is what you get."
-        : "With ten examples or more, some are kept aside to test it with. With fewer, nobody can tell whether it has understood or only learned them by heart.";
+        ? $"{Counted(aside, "example")} of them {(aside == 1 ? "is" : "are")} set aside for testing. The model never learns from {(aside == 1 ? "it" : "them")}, so after every round you can see whether it understood or just memorized. The best round is kept."
+        : "With ten or more examples, some are set aside for testing. With fewer, there's no way to tell if the model understood them or just memorized them.";
 
     async Task ChooseFileAsync()
     {
@@ -182,7 +182,7 @@ Where do we meet?,"At the old bridge, at eight."</pre>
     {
         var examples = (await Chats.ListAsync()).Select(chat => new AiTrainingExample([.. new ChatTree(chat.Messages, chat.Last).Shown.Select(m => m.Message)
             .Where(m => m.Text.Trim().Length > 0).Select(m => new AiChatMessage(m.Role, m.Text))])).Where(e => e.Messages.Any(m => m.Role == "assistant")).ToList();
-        if (examples.Count == 0) throw new IOException("There is no chat with an answer yet.");
+        if (examples.Count == 0) throw new IOException("You don't have any chats with answers yet.");
         using var lines = new MemoryStream();
         await AiTrainingData.WriteAsync(lines, examples);
         using var blob = new Blob([lines.ToArray()]);

@@ -165,7 +165,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     public bool RemoveKey(string start) => _api!.Keys.Remove(start);
 
     public void BrowseForModels() => Browse("Where should BrainSpawn keep its models?", _models!.Brain.Folder, folder => _ = _models.MoveAsync(folder));
-    public void BrowseForOwn() => Browse("Which folder has your model files?", _models!.Brain.OwnFolder is { } own && Directory.Exists(own) ? own : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder => _models.UseFolder(folder));
+    public void BrowseForOwn() => Browse("Which folder contains your model files?", _models!.Brain.OwnFolder is { } own && Directory.Exists(own) ? own : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder => _models.UseFolder(folder));
 
     void Browse(string question, string from, Action<string> then)
     {

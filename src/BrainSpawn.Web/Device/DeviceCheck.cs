@@ -50,10 +50,10 @@ public sealed partial class DeviceCheck
             new() { Id = "browser", Title = "Browser" },
             new() { Id = "worker", Title = "Background worker" },
             new() { Id = "gpu", Title = "Graphics chip (WebGPU)" },
-            new() { Id = "compute", Title = "Computing on the graphics chip" },
+            new() { Id = "compute", Title = "Computing on the graphics card" },
             new() { Id = "webgl", Title = "Older graphics (WebGL 2)" },
             new() { Id = "storage", Title = "Storage for models" },
-            new() { Id = "webrtc", Title = "Device to device connection (WebRTC)" },
+            new() { Id = "webrtc", Title = "Device-to-device connection (WebRTC)" },
             new() { Id = GpuMemory, Title = "Graphics memory limit" },
         ],
     };
@@ -107,7 +107,7 @@ public sealed partial class DeviceCheck
                 {
                     (step.State, step.Detail) = await RunStepAsync(step).WaitAsync(TimeSpan.FromMinutes(2));
                 }
-                catch (TimeoutException) { (step.State, step.Detail) = (StepState.Failed, Join(step.Detail, "No answer within two minutes.")); }
+                catch (TimeoutException) { (step.State, step.Detail) = (StepState.Failed, Join(step.Detail, "No response within two minutes.")); }
                 catch (Exception ex) { (step.State, step.Detail) = (StepState.Failed, Join(step.Detail, ex.Message)); }
                 Save();
             }

@@ -155,9 +155,9 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Null(all[0].WhyNot);
         Assert.Equal($"In {Path.GetDirectoryName(file)}. BrainSpawn uses that file and leaves it as it is.", all[0].Other!.About);
         Assert.All(all[1..], s => Assert.Equal($"In {mine}.", s.Other!.About));
-        Assert.Equal("This file is damaged, or it is not a model.", all[1].WhyNot);
-        Assert.StartsWith("BrainSpawn cannot run this model yet. What is in the way: ", all[2].WhyNot);
-        Assert.Contains("It cannot chat", all[3].WhyNot);
+        Assert.Equal("This file is damaged or isn't a model.", all[1].WhyNot);
+        Assert.StartsWith("BrainSpawn can't run this model yet. Reason: ", all[2].WhyNot);
+        Assert.Contains("It can't chat", all[3].WhyNot);
         output.WriteLine(all[2].WhyNot);
 
         var answer = await AnswerAsync(window, "/brain/ai/api/chat", "My stories");
@@ -171,7 +171,7 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         using (var delete = await AskAsync(programs.Client, "/api/delete", new { model = "My stories" }, "DELETE")) Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
 
         // A choice that cannot be used changes nothing.
-        foreach (var (wrong, why) in new[] { ("my models", "whole path"), (Path.Combine(_place, "nowhere"), "is not there"), (file, "is a file"), (Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!, "takes too long"), (rig.Brain.Folder, "its own models") })
+        foreach (var (wrong, why) in new[] { ("my models", "full path"), (Path.Combine(_place, "nowhere"), "doesn't exist"), (file, "is a file"), (Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!, "take too long"), (rig.Brain.Folder, "its own models") })
         {
             rig.Models.UseFolder(wrong);
             Assert.Contains(why, rig.Models.State.Own!.Problem);
@@ -187,7 +187,7 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Directory.Move(mine, mine + " away"); // a drive that is taken out
         rig.Models.UseFolder(mine + " away");
         Directory.Move(mine + " away", mine);
-        Assert.EndsWith("is not there now. Its models can be used again as soon as it is.", rig.Models.State.Own!.Problem);
+        Assert.EndsWith("isn't available right now. You can use its models again once it's back.", rig.Models.State.Own!.Problem);
         rig.Models.UseFolder("");
         Assert.Equal(new(null, 0, null), rig.Models.State.Own);
         Assert.Null(rig.Data.Settings.OwnFolder);
@@ -272,7 +272,7 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         using var window = await rig.WindowAsync();
         var novel = Assert.Single(await StatesAsync(window), s => s.Name == "hf.co/some-one/Stories-GGUF:Q4_0");
         Assert.Equal((false, "LM Studio"), (novel.Complete, novel.Owner));
-        Assert.Contains("cannot run this model yet", novel.WhyNot);
+        Assert.Contains("can't run this model yet", novel.WhyNot);
         using (var failed = await AskAsync(window, "/brain/ai/api/chat", Question(novel.Name))) Assert.Equal(HttpStatusCode.NotFound, failed.StatusCode);
         Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Theirs)).Length > 20);
         File.Delete(Path.Combine(folder, "novel-Q4_0.gguf")); // it is not held open

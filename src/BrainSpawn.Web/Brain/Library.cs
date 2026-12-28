@@ -149,7 +149,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
         {
             if (Making.Find(m => m is { What.On: null, State: { Waiting: false, Error: null } }) is not { } now) return null;
             var what = now.What.Kind switch { Creation.Picture => "picture", Creation.Video => "video", Creation.Object => "3D object", _ => "recording" };
-            return now.State.Ending ? $"Waiting for the {what} to stop" : $"Waiting for the {what} that is being made";
+            return now.State.Ending ? $"Waiting for the {what} to stop" : $"Waiting for the current {what} to finish";
         }
     }
 

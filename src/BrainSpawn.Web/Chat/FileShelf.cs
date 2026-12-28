@@ -38,7 +38,7 @@ public sealed class FileShelf(SpawnJSRuntime js)
                 TextFile? saved;
                 try { saved = await _files.ReadAsync(file.Id); }
                 catch (System.Text.Json.JsonException) { saved = null; }
-                if (saved is null) throw new IOException($"{file.Name} is not on this device any more. Take it out of this chat, and add it again.");
+                if (saved is null) throw new IOException($"{file.Name} is no longer on this device. Remove it from this chat and add it again.");
                 _open[file.Id] = open = (saved, await Passages.OfAsync(saved.Pages, new Pauses(js).TakeAsync, saved.HasTables));
             }
             all.Add(open);

@@ -113,7 +113,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>It is going through what the user has written.</summary>
     public bool Noting => _noting is not null;
     /// <summary>Why the last question has no answer, when nothing failed. Null when it has one, or is being answered. A saved chat may end so too.</summary>
-    public string? Unanswered => Busy || Error is not null || Messages.Count == 0 ? null : _noAnswer ?? (Messages[^1].Message.Role == "user" ? "This question was not answered." : null);
+    public string? Unanswered => Busy || Error is not null || Messages.Count == 0 ? null : _noAnswer ?? (Messages[^1].Message.Role == "user" ? "This question wasn't answered." : null);
     string? _noAnswer;
 
     public async Task LoadAsync()
@@ -174,7 +174,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         foreach (var file in chat.Files ?? []) await shelf.DeleteAsync(file); // first: without the chat nobody would find them any more
         await store.DeleteAsync(chat.Id);
         try { await coaching.ForgetChatAsync(chat.Id); }
-        catch (Exception ex) { Error = "The chat is deleted, but not what was marked in it: " + ex.Message; Changed?.Invoke(); }
+        catch (Exception ex) { Error = "The chat was deleted, but the answers you marked in it weren't: " + ex.Message; Changed?.Invoke(); }
     }
 
     /// <summary>From now on, questions are looked up in this file, too.</summary>
@@ -195,7 +195,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Changed?.Invoke();
         if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
         try { await shelf.DeleteAsync(file); }
-        catch (Exception ex) { Error = $"{file.Name} could not be deleted from this device: {ex.Message}"; Changed?.Invoke(); }
+        catch (Exception ex) { Error = $"{file.Name} couldn't be deleted from this device: {ex.Message}"; Changed?.Invoke(); }
     }
 
     public void Stop()
@@ -456,7 +456,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 thought.Clear();
                 clock.Reset();
                 seconds = 0;
-                Show(() => (Writing, Thinking, ThoughtFor, Activity) = ("", null, null, ("Looking for other words", -1)));
+                Show(() => (Writing, Thinking, ThoughtFor, Activity) = ("", null, null, ("Finding related words", -1)));
             }
         }
         void Weigh(List<AiChatMessage> read, IReadOnlyList<string>? tools, int counted)
@@ -520,10 +520,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         if (complete && mine) Answered?.Invoke(chat.Tree.Shown[^1].Message);
         if (answer.Length == 0 && mine) _noAnswer = end switch
         {
-            "stopped" => "You stopped it before the first word.",
-            "length" when thought.Length > 0 => $"{title} reached the length limit while it was still thinking. Ask it something smaller, or turn off Think first.",
+            "stopped" => "You stopped it before it wrote anything.",
+            "length" when thought.Length > 0 => $"{title} reached the length limit while it was still thinking. Try a simpler question, or turn off Think first.",
             "length" => $"{title} reached the length limit before it wrote anything.",
-            _ => $"{title} ended its answer before the first word. Small models do that at times.",
+            _ => $"{title} stopped before writing anything. Small models do that sometimes.",
         };
         if (mine) (Writing, Thinking, Activity, Steps) = (null, null, null, []);
         Changed?.Invoke();
@@ -611,7 +611,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         const string Start = "The user said: ";
         var (text, most) = (shown.Message.Text.ReplaceLineEndings(" "), Memories.LongestNote - Start.Length);
         try { foreach (var place in Members.Select(MemoryBook.PlaceOf).Distinct()) _chat.Noted.AddRange(await book.AddAsync(place, [Start + (text.Length > most ? text[..(most - 3)] + "..." : text)], _chat.Id)); }
-        catch (Exception ex) { Error = "That could not be noted: " + ex.Message; }
+        catch (Exception ex) { Error = "Couldn't save the note: " + ex.Message; }
         Changed?.Invoke();
     }
 
@@ -623,7 +623,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             foreach (var place in Places)
                 foreach (var same in book.Of(place).Where(e => _chat.Noted.Contains(e.Id) && e.Text == note.Text).ToList()) await book.ForgetAsync(place, same.Id);
         }
-        catch (Exception ex) { Error = "That could not be taken back: " + ex.Message; }
+        catch (Exception ex) { Error = "Couldn't undo that: " + ex.Message; }
         Changed?.Invoke();
     }
 
@@ -681,6 +681,6 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             await shelf.SaveAsync(open.Files);
             await store.SaveAsync(chat);
         }
-        catch (Exception ex) { Error = "This chat could not be saved on this device: " + ex.Message; Changed?.Invoke(); }
+        catch (Exception ex) { Error = "Couldn't save this chat on this device: " + ex.Message; Changed?.Invoke(); }
     }
 }

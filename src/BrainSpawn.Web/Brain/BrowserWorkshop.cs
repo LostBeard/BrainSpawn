@@ -127,7 +127,7 @@ public sealed class BrowserWorkshop : IWorkshop
 
     async Task MakeAsync(Creation wish, JobReport report, CancellationToken stop)
     {
-        var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is in no hive any more.");
+        var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is no longer in a hive.");
         var name = wish.NameOfFile();
         wish = wish with { FileName = name };
         using var folder = await FolderAsync();

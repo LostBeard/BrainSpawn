@@ -2,17 +2,17 @@
 @inject BrainClient Brain
 @inject Library Library
 
-@if (Brain.Looked && Camera is null && Brain.StateOf(ModelCatalogue.ForVideo) is null) { <p class="note" id="create-not-here">Videos need a graphics chip that can compute, and this device has none.</p> }
+@if (Brain.Looked && Camera is null && Brain.StateOf(ModelCatalogue.ForVideo) is null) { <p class="note" id="create-not-here">Creating videos requires a supported graphics card, and this device doesn't have one.</p> }
 else if (Brain.Looked && Camera is null)
 {
-    <p>First, the model that makes videos has to be on this device:</p>
+    <p>First, download the model that creates videos:</p>
     <div class="card list" id="create-needs"><ModelRow Model="ModelCatalogue.ForVideo" Here /></div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-    <SourcePicker Label="Begin with a picture of yours, and end with another one (optional)" Next="The last picture" Most="Creation.MostEnds" OnChange="() => Library.VideoSize = null" />
-    <label>What should happen in it? In English.
+    <SourcePicker Label="Start with one of your pictures, and end with another (optional)" Next="The last picture" Most="Creation.MostEnds" OnChange="() => Library.VideoSize = null" />
+    <label>What should happen? (in English)
         <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="A red fox walks slowly through fresh snow at the edge of a forest. Soft morning light, and the camera follows it." value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
-        <span class="note">Say what moves, how the light is and what the camera does. The more you say, the closer it comes to what you mean.</span>
+        <span class="note">Describe the movement, the lighting and the camera. The more detail you give, the closer the result will be to what you have in mind.</span>
     </label>
     <div class="choices">
         <label>Length
@@ -35,15 +35,15 @@ else if (Brain.Looked && Camera is null)
         }
     </div>
     <details>
-        <summary>The same video again</summary>
+        <summary>Make the same video again</summary>
         <label>Seed
             <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
-            <span class="note">Each video in the library shows its seed. With the same seed, words, size and length the same video is made.</span>
+            <span class="note">Each video in the library shows its seed. The same seed, description, size and length create the same video.</span>
         </label>
     </details>
-    @if (Brain.NameOf(Camera?.On) is { } there) { <p class="note" id="create-where">@there makes it. The video is kept on this device.</p> }
+    @if (Brain.NameOf(Camera?.On) is { } there) { <p class="note" id="create-where">Created on @there. The video is saved on this device.</p> }
     <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Camera is null || string.IsNullOrWhiteSpace(Library.Words) || !Library.SeedIsFine)">Create</button></div>
-    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
+    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed must be a whole number, up to @(int.MaxValue).</p> }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </form>
 

@@ -4,7 +4,7 @@
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <div class="turning" data-state="@(_error is not null ? "failed" : _scene is null ? "opens" : "shown")" data-triangles="@(_scene?.Triangles ?? 0)">
-    <canvas @ref="_canvas" tabindex="0" role="img" aria-label="@($"{Name}, as a 3D object. The arrow keys turn it.")"></canvas>
+    <canvas @ref="_canvas" tabindex="0" role="img" aria-label="@($"{Name} as a 3D object. Use the arrow keys to turn it.")"></canvas>
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
     else if (_scene is null) { <p class="note" role="status">Opening</p> }
     else { <div class="nearer"><button type="button" class="icon-button" title="Nearer" aria-label="Nearer" @onclick="() => _scene.Zoom(0.8)">+</button><button type="button" class="icon-button" title="Farther away" aria-label="Farther away" @onclick="() => _scene.Zoom(1.25)">&minus;</button></div> }
@@ -28,7 +28,7 @@
             if (_gone) { scene.Dispose(); return; }
             _scene = scene;
         }
-        catch (Exception ex) { _error = "It cannot be shown here: " + ex.Message; }
+        catch (Exception ex) { _error = "Couldn't display it: " + ex.Message; }
         StateHasChanged();
     }
 

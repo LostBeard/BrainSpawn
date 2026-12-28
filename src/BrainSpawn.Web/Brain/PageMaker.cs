@@ -26,7 +26,7 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
     public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var here = await engine.OnDeviceAsync();
-        if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is not on this device any more. Download it, and try again."); // it would do so without asking
+        if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is no longer on this device. Download it and try again."); // it would do so without asking
         if (wish.Kind != Creation.Speech)
             using (await engine.Turns.EnterAsync(true, stop, wish.Waits(report))) return await ShowAsync(wish, sources, write, report, stop);
         if (!wish.IsInOwnVoice) return await SayAsync(wish, part => engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!), write, report, stop);

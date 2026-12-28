@@ -11,7 +11,7 @@
     <div class="added" id="files">
         @foreach (var file in Chat.Files)
         {
-            <span class="file" @key="file.Id" data-file="@file.Name"><Icon Name="page" /><span class="name" title="@file.Name">@file.Name</span>@if (Size(file) is { } size) { <span class="note">@size</span> }<button type="button" class="icon-button" aria-label="@($"Take out {file.Name}")" title="Take it out of this chat. What was read from it stays." @onclick="() => Chat.RemoveAsync(file)"><Icon Name="cross" /></button></span>
+            <span class="file" @key="file.Id" data-file="@file.Name"><Icon Name="page" /><span class="name" title="@file.Name">@file.Name</span>@if (Size(file) is { } size) { <span class="note">@size</span> }<button type="button" class="icon-button" aria-label="@($"Remove {file.Name}")" title="Remove it from this chat. What the model already read stays in the chat." @onclick="() => Chat.RemoveAsync(file)"><Icon Name="cross" /></button></span>
         }
         @if (_reading is { } reading)
         {
@@ -19,7 +19,7 @@
         }
     </div>
 }
-@foreach (var (name, why) in _failed) { <p class="note unread" role="alert"><span><strong>@name</strong> could not be added. @why</span><button type="button" class="icon-button" aria-label="Close" title="Close" @onclick="() => _failed.Remove((name, why))"><Icon Name="cross" /></button></p> }
+@foreach (var (name, why) in _failed) { <p class="note unread" role="alert"><span><strong>@name</strong> couldn't be added. @why</span><button type="button" class="icon-button" aria-label="Close" title="Close" @onclick="() => _failed.Remove((name, why))"><Icon Name="cross" /></button></p> }
 
 @code {
     public const string Input = "add-files";

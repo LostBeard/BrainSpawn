@@ -7,8 +7,8 @@
 {
     <figure class="curve">
         <figcaption class="note">
-            <span>How much the right answers surprise it. Lower is better.</span>
-            @if (_aside.Count > 0) { <span class="key aside">Examples kept aside</span><span class="key learning">Those it is learning</span> }
+            <span>How far off the model is from the right answers. Lower is better.</span>
+            @if (_aside.Count > 0) { <span class="key aside">Test examples</span><span class="key learning">Training examples</span> }
         </figcaption>
         <div class="plot" @ref="_plot" tabindex="0" role="img" aria-label="@Words" @onkeydown="OnKey" @onblur="() => _at = null">
             @foreach (var tick in new[] { 0, _top / 2, _top }) { <span class="tick-y" style="@($"bottom:{Y(tick)}%")">@tick.ToString("0.##", CultureInfo.InvariantCulture)</span> }
@@ -22,7 +22,7 @@
             {
                 <i class="hair" style="@($"left:{X(at)}%")"></i>
                 <div class="tip @(at > Rounds / 2.0 ? "left" : "")" style="@($"left:{X(at)}%")">
-                    @if (Nearest(_aside, at) is { } aside && Math.Abs(aside.Round - at) < .5) { <span class="key aside"><strong>@Loss(aside.Loss)</strong> kept aside</span> }
+                    @if (Nearest(_aside, at) is { } aside && Math.Abs(aside.Round - at) < .5) { <span class="key aside"><strong>@Loss(aside.Loss)</strong> test</span> }
                     @if (Nearest(_learning, at) is { } learning) { <span class="key learning"><strong>@Loss(learning.Loss)</strong> learning</span> }
                     <span class="note">@(at == 0 ? "Before the first round" : $"Round {Math.Clamp(Math.Ceiling(at), 1, Rounds):0}")</span>
                 </div>
@@ -34,7 +34,7 @@
             <details>
                 <summary>As a table</summary>
                 <div class="rows"><table>
-                    <thead><tr><th scope="col">After</th>@if (_aside.Count > 0) { <th scope="col">Kept aside</th> }<th scope="col">Learning, on average</th></tr></thead>
+                    <thead><tr><th scope="col">After</th>@if (_aside.Count > 0) { <th scope="col">Test examples</th> }<th scope="col">Training examples, average</th></tr></thead>
                     <tbody>@foreach (var row in Rows) { <tr><td>@(row.Round == 0 ? "Start" : $"Round {row.Round}")</td>@if (_aside.Count > 0) { <td>@row.Aside</td> }<td>@row.Learning</td></tr> }</tbody>
                 </table></div>
             </details>
@@ -112,8 +112,8 @@
     /// <summary>With as many digits as it takes to tell two of them apart.</summary>
     public static string Loss(double loss) => loss.ToString(loss < .1 ? "0.0000" : "0.00", CultureInfo.InvariantCulture);
 
-    string Words => $"How surprised it was by the right answers, over {Rounds} rounds. Lower is better. "
-        + (_aside.Count > 1 ? $"On examples kept aside {Loss(_aside[0].Loss)} at first and {Loss(_aside[^1].Loss)} at last." : $"On those it was learning {Loss(_learning[0].Loss)} at first and {Loss(_learning[^1].Loss)} at last.");
+    string Words => $"How far off the model was from the right answers over {Rounds} rounds. Lower is better. "
+        + (_aside.Count > 1 ? $"Test examples: {Loss(_aside[0].Loss)} at the start and {Loss(_aside[^1].Loss)} at the end." : $"Training examples: {Loss(_learning[0].Loss)} at the start and {Loss(_learning[^1].Loss)} at the end.");
 
     IEnumerable<(int Round, string Aside, string Learning)> Rows => Enumerable.Range(0, Rounds + 1).Select(round =>
     {

@@ -28,11 +28,11 @@ public static class FileText
             var head = await BytesAsync(file, 0, Head);
             if (head.AsSpan().StartsWith("PK\u0003\u0004"u8)) (pages, cut, sheets) = await OfficeAsync(file, new(js));
             else (pages, cut) = head.AsSpan(0, Math.Min(head.Length, 1024)).IndexOf("%PDF-"u8) >= 0 ? await PdfAsync(js, file, progress)
-                : head.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? throw new IOException("It has a password, or an old office program made it. Save it as DOCX, XLSX or PDF without a password, and add that.")
+                : head.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? throw new IOException("It has a password or is in an old Office format. Save it as DOCX, XLSX or PDF without a password, then add that file.")
                 : await PlainAsync(file, head);
         }
-        catch (JSException ex) { throw new IOException("The browser could not read it: " + ex.Message, ex); }
-        if (pages.TrueForAll(string.IsNullOrWhiteSpace)) throw new IOException(pages.Count > 0 && file.Size > 0 ? "There is no text in it. A scanned page is a picture, which BrainSpawn cannot read yet." : "It is empty.");
+        catch (JSException ex) { throw new IOException("The browser couldn't read it: " + ex.Message, ex); }
+        if (pages.TrueForAll(string.IsNullOrWhiteSpace)) throw new IOException(pages.Count > 0 && file.Size > 0 ? "It doesn't contain any text. Scanned pages are pictures, and BrainSpawn can't read those yet." : "It is empty.");
         return new(Guid.NewGuid().ToString("N"), file.Name, pages, cut, sheets);
     }
 
@@ -48,7 +48,7 @@ public static class FileText
     {
         const long Most = TextFile.Longest * 3L; // bytes, in most languages
         var wide = head is [0xFF, 0xFE, ..] ? "utf-16le" : head is [0xFE, 0xFF, ..] ? "utf-16be" : null;
-        if (wide is null && head.Contains((byte)0)) throw new IOException("BrainSpawn reads PDF, Word, Excel, PowerPoint and OpenDocument files, and all kinds of plain text. This is none of them.");
+        if (wide is null && head.Contains((byte)0)) throw new IOException("This file type isn't supported. BrainSpawn can read PDF, Word, Excel, PowerPoint, OpenDocument and plain text files.");
         using var part = file.Slice(0, Math.Min(file.Size, Most));
         var text = wide is null ? await part.TextAsString() ?? "" : await AsAsync(wide);
         if (wide is null && text.AsSpan(0, Math.Min(text.Length, 200_000)).Contains('\uFFFD')) text = await AsAsync("windows-1252"); // from an older program
@@ -74,9 +74,9 @@ public static class FileText
             foreach (var (part, into, most) in tables.Excel(entries.Keys)) await UnpackAsync(file, entries[part], into, most, pauses);
             return (tables.Pages, tables.Cut, tables.Names);
         }
-        if (entries.ContainsKey("xl/workbook.bin")) throw new IOException("BrainSpawn cannot read this kind of Excel file. Save it as XLSX, and add that.");
+        if (entries.ContainsKey("xl/workbook.bin")) throw new IOException("BrainSpawn can't read this type of Excel file. Save it as XLSX, then add that file.");
         var parts = OfficeText.PartsOf(entries.Keys);
-        if (parts.Count == 0) throw new IOException("This is a ZIP file. Unpack it, and add the files that matter.");
+        if (parts.Count == 0) throw new IOException("This is a ZIP file. Unzip it and add the files you need.");
         if (parts is ["content.xml"] && await IsOpenTableAsync(file, entries, pauses))
         {
             await UnpackAsync(file, entries["content.xml"], tables.OpenDocument(), TextFile.Longest, pauses);
@@ -166,7 +166,7 @@ public static class FileText
         }
     }
 
-    static IOException Damaged() => new("The file is damaged, or it has a password.");
+    static IOException Damaged() => new("The file is damaged or has a password.");
 
     // ------------------------------------------------------------------ PDF
 
@@ -187,7 +187,7 @@ public static class FileText
         catch (Exception ex)
         {
             _pdfjs = null; // the next one tries again
-            throw new IOException("What reads PDF files could not be loaded. Is there a connection to where BrainSpawn comes from? " + ex.Message, ex);
+            throw new IOException("Couldn't load the PDF reader. Are you online? " + ex.Message, ex);
         }
         using var buffer = await file.ArrayBuffer();
         using var data = new Uint8Array(buffer);
@@ -196,7 +196,7 @@ public static class FileText
         {
             SpawnJSObjectReference pdf;
             try { pdf = await loading.GetAsync<SpawnJSObjectReference>("promise"); }
-            catch (JSException ex) { throw new IOException(ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase) ? "It has a password. Save it without one, and add that." : "It is damaged, or no real PDF file. " + ex.Message, ex); }
+            catch (JSException ex) { throw new IOException(ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase) ? "It has a password. Save it without one, then add that file." : "It's damaged or isn't a real PDF file. " + ex.Message, ex); }
             using (pdf)
             {
                 var (pages, letters, count) = (new List<string>(), 0, pdf.Get<int>("numPages"));

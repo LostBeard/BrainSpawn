@@ -69,7 +69,7 @@ public sealed class PageHive : IHive
                 await Task.WhenAny(mine.Task, Task.Delay(TakingOver));
             }
             finally { _tabs.Changed -= OnChanged; }
-            if (!_tabs.IsLeader) throw new IOException("Another tab of this browser has the hive open and does not let go. Close it, and try again.");
+            if (!_tabs.IsLeader) throw new IOException("The hive is still open in another tab of this browser. Close that tab and try again.");
         }
         await _home.StartAsync();
     }
@@ -126,7 +126,7 @@ public sealed class PageHive : IHive
 
         public Task WriteAsync(HiveRecord? record)
         {
-            if (!store.Set(RecordKey, record is null ? null : JsonSerializer.Serialize(record, HiveJson.Default.HiveRecord))) throw new IOException("This browser does not let BrainSpawn save anything, so it cannot belong to a hive. A private window may be the reason.");
+            if (!store.Set(RecordKey, record is null ? null : JsonSerializer.Serialize(record, HiveJson.Default.HiveRecord))) throw new IOException("This browser doesn't let BrainSpawn save anything, so it can't join a hive. This can happen in a private window.");
             return Task.CompletedTask;
         }
     }
@@ -150,8 +150,8 @@ sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit de
     public async Task TakeAsync(ModelInfo model)
     {
         if (ModelCatalogue.Known(model.Name) is { } ours) model = ours;
-        else if (!model.IsFromHub) throw new IOException("This is not a model of Hugging Face.");
-        if (await engine.ShortageAsync(model) is not null) throw new IOException($"There is not enough room in the browser of that device: {model.Title} needs {model.Size}.");
+        else if (!model.IsFromHub) throw new IOException("This model isn't from Hugging Face.");
+        if (await engine.ShortageAsync(model) is not null) throw new IOException($"There isn't enough browser storage on that device: {model.Title} needs {model.Size}.");
         if (ModelCatalogue.Known(model.Name) is null) await engine.AddAsync(model);
         await engine.DownloadAsync(model);
         _ = Room.KeepAsync();

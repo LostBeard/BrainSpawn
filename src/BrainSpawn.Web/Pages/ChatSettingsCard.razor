@@ -2,14 +2,14 @@
 
 <div class="card form" id="chat-settings" role="group" aria-labelledby="chat-settings-title">
     <div class="head">
-        <div><strong id="chat-settings-title">Chat settings</strong><p class="note">For every chat on this device, from the next question on.</p></div>
+        <div><strong id="chat-settings-title">Chat settings</strong><p class="note">Applies to every chat on this device, starting with your next message.</p></div>
         <button type="button" class="icon-button" aria-label="Close the chat settings" @onclick="OnClose"><Icon Name="cross" /></button>
     </div>
     <div class="pair">
         <label>Preset
             <select class="select" id="preset" @onchange="Choose">
-                @if (!IsDefault && Kept is null) { <option value="@string.Empty" selected="@true">Not saved</option> }
-                <option value="@Defaults" selected="@IsDefault">The defaults</option>
+                @if (!IsDefault && Kept is null) { <option value="@string.Empty" selected="@true">Unsaved changes</option> }
+                <option value="@Defaults" selected="@IsDefault">Defaults</option>
                 @foreach (var preset in Settings.Presets) { <option @key="preset.Name" value="@preset.Name" selected="@(Kept == preset)">@preset.Name</option> }
             </select>
         </label>
@@ -17,15 +17,15 @@
         else if (!IsDefault)
         {
             <div class="beside">
-                <label>Keep these settings as
-                    <input id="preset-name" maxlength="@ChatPreset.LongestName" placeholder="A name" autocomplete="off" value="@_name" @oninput="e => _name = Text(e)" />
+                <label>Save as a preset
+                    <input id="preset-name" maxlength="@ChatPreset.LongestName" placeholder="Preset name" autocomplete="off" value="@_name" @oninput="e => _name = Text(e)" />
                 </label>
                 <button type="button" class="button" id="preset-save" disabled="@(_name.Trim().Length == 0)" @onclick="Keep">@(Settings.Presets.Any(p => IsNamed(p, _name)) ? "Replace" : "Save")</button>
             </div>
         }
     </div>
-    @if (_refused) { <p class="note" role="alert">This browser does not let BrainSpawn store it. The preset is gone when this page is closed.</p> }
-    <ChoicesFields Value="Now" ValueChanged="Set" Hint="What the model should know or keep to. For example: Answer in short sentences." />
+    @if (_refused) { <p class="note" role="alert">This browser doesn't let BrainSpawn save the preset, so it will be lost when you close this page.</p> }
+    <ChoicesFields Value="Now" ValueChanged="Set" Hint="What the model should know or do. For example: Answer in short sentences." />
 </div>
 
 @code {

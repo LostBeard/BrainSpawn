@@ -43,7 +43,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : "This browser cannot use the graphics chip for computing (WebGPU), which the models need. A current Chrome or Edge can, on most devices.", fit.Large, Most: ModelInfo.MostInBrowser);
+        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most devices.", fit.Large, Most: ModelInfo.MostInBrowser);
     }
 
     /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>
@@ -79,7 +79,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the frames
         }, stop);
         if (wrong is not null) throw wrong;
-        return answer.Reason ?? (stop.IsCancellationRequested ? "stop" : throw new HttpRequestException("The answer broke off."));
+        return answer.Reason ?? (stop.IsCancellationRequested ? "stop" : throw new HttpRequestException("The answer was cut off."));
     }
 
     /// <summary>What this page and the other devices of the hive have asked.</summary>

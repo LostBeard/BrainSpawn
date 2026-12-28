@@ -9,32 +9,32 @@
     else if (_state is not { } state) { <p class="lead" role="status">@(_error ?? "Looking")</p> }
     else
     {
-        <p class="lead">What the models on this computer do, and for whom. Questions and answers are not recorded, and the list is empty again after a restart.</p>
+        <p class="lead">Shows what the models on this computer are doing and for which program. Questions and answers aren't recorded, and the list is cleared when you restart.</p>
         @if (_error is not null) { <p class="card" role="alert">@_error</p> }
         <h2>In memory</h2>
         <div class="card list" id="loaded">
             @if (state.Loaded.Count == 0)
             {
-                <div class="switch"><span><strong>No model is loaded</strong><span class="note">The first question loads one. That takes longer than the questions after it.</span></span></div>
+                <div class="switch"><span><strong>No model is loaded</strong><span class="note">A model is loaded when you ask your first question, so that one takes longer.</span></span></div>
             }
             else
             {
                 <div class="switch">
                     <span>
                         <strong>@ModelInfo.InWords(state.Loaded.Sum(m => m.Bytes)) of @ModelInfo.InWords(state.Memory)</strong>
-                        <span class="note">@state.Chip. Models stay loaded for the next question, until another one needs the room.</span>
-                        <progress max="1000" value="@(state.Loaded.Sum(m => m.Bytes) * 1000 / Math.Max(1, state.Memory))" aria-label="Memory that models take"></progress>
+                        <span class="note">@state.Chip. Models stay loaded until another one needs the memory.</span>
+                        <progress max="1000" value="@(state.Loaded.Sum(m => m.Bytes) * 1000 / Math.Max(1, state.Memory))" aria-label="Memory used by models"></progress>
                     </span>
                     <span class="actions"><button type="button" class="button" id="free" disabled="@(state.Requests.Any(r => r.State == "running"))" @onclick="FreeAsync">Free</button></span>
                 </div>
                 @foreach (var model in state.Loaded)
                 {
-                    <div class="switch" @key="model.Name" data-loaded="@model.Name"><span><strong>@Title(model.Name)</strong><span class="note">@ModelInfo.InWords(model.Bytes)@(model.Chat > 0 ? $", with room for the last {ModelInfo.Words(model.Chat)} words or so of a chat" : "")</span></span></div>
+                    <div class="switch" @key="model.Name" data-loaded="@model.Name"><span><strong>@Title(model.Name)</strong><span class="note">@ModelInfo.InWords(model.Bytes)@(model.Chat > 0 ? $", with room for about the last {ModelInfo.Words(model.Chat)} words of a chat" : "")</span></span></div>
                 }
             }
         </div>
         <h2>Requests</h2>
-        @if (state.Requests.Count == 0) { <p class="note">Nobody has asked for anything since BrainSpawn was started.</p> }
+        @if (state.Requests.Count == 0) { <p class="note">No requests since BrainSpawn started.</p> }
         else
         {
             <div class="card list" id="requests">
@@ -82,7 +82,7 @@
     async Task TryAsync(Func<Task> work)
     {
         try { await work(); _error = null; }
-        catch (Exception ex) { _error = $"The app does not answer: {ex.Message}"; }
+        catch (Exception ex) { _error = $"The app isn't responding: {ex.Message}"; }
     }
 
     string Title(string name) => (ModelCatalogue.Known(name) ?? Brain.Find(name))?.Title ?? name;

@@ -56,8 +56,8 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
         else if ((method, path) is ("POST", HivePaths.Take or HivePaths.StopTaking)) await TakeAsync();
         else if ((method, path) == ("POST", HivePaths.Make)) await MakeAsync();
-        else if (!IsOpen(method, path)) Refuse(404, "This is not for other devices.");
-        else if (await offer() is not { Lends: true } now) Refuse(403, "That device does not lend its models at the moment.");
+        else if (!IsOpen(method, path)) Refuse(404, "This isn't available to other devices.");
+        else if (await offer() is not { Lends: true } now) Refuse(403, "That device isn't sharing its models right now.");
         else if (path == HivePaths.Work) Say(JsonSerializer.Serialize(await lender.WorkAsync(), HiveJson.Default.DeviceWork));
         else if (method == "POST" && !now.Models.Any(m => !m.Private && m.Name == ModelOf(bodyJson))) Refuse(404, "That model is no longer on the other device.");
         else await lender.ServeAsync(from, method, path, bodyJson, onFrame, ct);
@@ -68,8 +68,8 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
 
         async Task TakeAsync()
         {
-            if (await offer() is not { Takes: true }) { Refuse(403, "That device does not take models from others."); return; }
-            if (Read(HiveJson.Default.ModelInfo) is not { Name: not null, Repo: not null, File: not null } model) { Refuse(400, "This is no model."); return; }
+            if (await offer() is not { Takes: true }) { Refuse(403, "That device doesn't let others download models to it."); return; }
+            if (Read(HiveJson.Default.ModelInfo) is not { Name: not null, Repo: not null, File: not null } model) { Refuse(400, "This isn't a model."); return; }
             try { await (path == HivePaths.Take ? lender.TakeAsync(model) : lender.StopTakingAsync(model)); }
             catch (Exception ex) when (ex is IOException or ArgumentException) { Refuse(409, ex.Message); return; }
             log($"hive: {from} {(path == HivePaths.Take ? "has asked for" : "has stopped")} {model.Name}");
@@ -78,11 +78,11 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
 
         async Task MakeAsync()
         {
-            if (await offer() is not { Lends: true, Makes: { } makes } || files is null || lender.Maker is not { } maker) { Refuse(403, "That device makes nothing for others at the moment."); return; }
-            if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { IsBrought: false } what) { Refuse(400, "This is nothing that can be made."); return; }
+            if (await offer() is not { Lends: true, Makes: { } makes } || files is null || lender.Maker is not { } maker) { Refuse(403, "That device isn't creating anything for others right now."); return; }
+            if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { IsBrought: false } what) { Refuse(400, "This can't be created."); return; }
             if (!makes.Contains(what.Model)) { Refuse(404, "That model is no longer on the other device."); return; }
             var sizes = wish.Sources ?? [];
-            if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "What it is to be made from is too large to be sent."); return; }
+            if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "The source files are too large to send."); return; }
             void Write(MakeLine line)
             {
                 ct.ThrowIfCancellationRequested();
@@ -124,14 +124,14 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
 
         void Allow()
         {
-            if (Read(DeskJson.Default.ToolAnswer) is not { Id: { } id } answer || !_wishes.TryRemove(id, out var wish)) { Refuse(404, "Nobody waits for that any more."); return; }
+            if (Read(DeskJson.Default.ToolAnswer) is not { Id: { } id } answer || !_wishes.TryRemove(id, out var wish)) { Refuse(404, "No one is waiting for this anymore."); return; }
             wish.TrySetResult(answer.Yes);
             Say("{}");
         }
 
         async Task AssistAsync()
         {
-            if (await offer() is not { Assistants: { } lent } now || desk is null) { Refuse(403, "That device does not lend its assistants at the moment."); return; }
+            if (await offer() is not { Assistants: { } lent } now || desk is null) { Refuse(403, "That device isn't sharing its assistants right now."); return; }
             if (Read(DeskJson.Default.AssistantQuestion) is not { } question || lent.All(a => a.Id != question.Assistant)) { Refuse(404, "That assistant is no longer on the other device."); return; }
             void Write(AssistantLine line)
             {

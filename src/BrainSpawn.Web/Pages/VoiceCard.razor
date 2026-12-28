@@ -10,11 +10,11 @@
 <section class="card form" id="voice-card" aria-labelledby="voice-title">
     <div>
         <strong id="voice-title">Add your voice</strong>
-        <p class="note">Read the words below aloud, once, where it is quiet. They say that you agree, and this device checks that they were said, because nobody's voice should be used without their knowing. The recording stays on this device.</p>
+        <p class="note">In a quiet place, read the text below aloud once. It says that you agree, and this device checks that you said it, because no one's voice should be used without their permission. The recording stays on this device.</p>
     </div>
     @if (Brain.StateOf(ModelCatalogue.ForListening) is not { Complete: true })
     {
-        <p>First, the model that listens has to be on this device:</p>
+        <p>First, download the speech recognition model:</p>
         <div class="card list" id="voice-needs"><ModelRow Model="ModelCatalogue.ForListening" Here /></div>
     }
     <label>Whose voice is it?<input id="voice-name" maxlength="@RecordedVoice.LongestName" placeholder="Your name" autocomplete="off" value="@_name" @oninput="e => _name = (string?)e.Value ?? string.Empty" /></label>
@@ -26,7 +26,7 @@
             <time aria-hidden="true">@($"0:{(int)(_microphone?.Listened.TotalSeconds ?? 0):00}")</time>
         </span>
     }
-    else if (_step == Step.Checking) { <span class="listening" role="status" id="voice-checking"><span class="spinner"></span>Listening to your recording</span> }
+    else if (_step == Step.Checking) { <span class="listening" role="status" id="voice-checking"><span class="spinner"></span>Checking your recording</span> }
     @if (_error is not null) { <p class="note" role="alert" id="voice-error">@_error</p> }
     <div class="actions">
         <button type="button" class="button" id="voice-close" @onclick="OnDone">Cancel</button>
@@ -76,7 +76,7 @@
         try
         {
             using var recording = await _microphone!.StopAsync();
-            if (_microphone.HeardNothing) throw new InvalidOperationException("Nothing was heard. Is the right microphone chosen, and is it turned on?");
+            if (_microphone.HeardNothing) throw new InvalidOperationException("Couldn't hear anything. Is the right microphone selected and turned on?");
             using var sound = await SoundFile.ReadAsync(recording, NaturalVoice.Rate);
             using var wave = SoundFile.Write(sound, NaturalVoice.Rate);
             while (Chat.Busy && !_gone) await Task.Delay(200); // an answer that is being written comes first

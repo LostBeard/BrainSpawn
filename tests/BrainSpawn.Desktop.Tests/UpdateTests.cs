@@ -59,7 +59,7 @@ public class UpdateTests
             await Assertions.Expect(page.Locator("#start-with-windows")).ToBeCheckedAsync();
             await Assertions.Expect(page.Locator("#auto-update")).Not.ToBeCheckedAsync();
             await page.Locator("#check").ClickAsync();
-            await Assertions.Expect(page.Locator("#update-status")).ToContainTextAsync($"Version {newer} is the newest", new() { Timeout = 30_000 });
+            await Assertions.Expect(page.Locator("#update-status")).ToContainTextAsync($"Version {newer} is up to date", new() { Timeout = 30_000 });
 
             Run(installed, "--quit");
             await rig.WindowGoneAsync();

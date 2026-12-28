@@ -148,7 +148,7 @@ public class DesktopTests
         var toy = page.Locator("[data-model='tinystories:260k']");
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes");
         await Assertions.Expect(page.Locator(".lead")).ToContainTextAsync("These run on this device, on ");
-        await Assertions.Expect(toy).ToContainTextAsync("Has written about "); // measured with the answer above
+        await Assertions.Expect(toy).ToContainTextAsync("Wrote about "); // measured with the answer above
         var search = page.Locator("#helper-models [data-model='all-minilm']"); // for other programs: it can be downloaded, but not chosen for a chat
         await Assertions.Expect(search).ToHaveAttributeAsync("data-here", "no");
         await Assertions.Expect(search.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
@@ -211,7 +211,7 @@ public class DesktopTests
         var (rows, loaded) = (page.Locator("[data-request]"), page.Locator("#loaded"));
         await page.Locator("nav.bottom a", new() { HasText = "Activity" }).ClickAsync();
         await Assertions.Expect(loaded).ToContainTextAsync("No model is loaded");
-        await Assertions.Expect(page.Locator(".page-body")).ToContainTextAsync("Nobody has asked for anything");
+        await Assertions.Expect(page.Locator(".page-body")).ToContainTextAsync("No requests since BrainSpawn started");
         await ShotAsync(page, "desktop-activity-empty");
 
         using var program = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{rig.ApiPort}") };
@@ -226,6 +226,11 @@ public class DesktopTests
         await Assertions.Expect(rows.Last).ToHaveAttributeAsync("data-state", "failed");
         await Assertions.Expect(loaded).ToContainTextAsync("Story toy");
         await ShotAsync(page, "desktop-activity");
+        // They tell how fast the model is, too: whoever only uses other programs would never see it otherwise.
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync(new Regex("Wrote about \\d+ words a second on this device"), new() { Timeout = 30_000 });
+        await ShotAsync(page, "desktop-models-speed");
+        await page.EvaluateAsync("location.hash = '#/activity'");
         await page.Locator("#free").ClickAsync();
         await Assertions.Expect(loaded).ToContainTextAsync("No model is loaded");
         await Assertions.Expect(page.Locator("[role=alert]")).ToHaveCountAsync(0);
@@ -249,12 +254,12 @@ public class DesktopTests
         var taken = ((IPEndPoint)other.LocalEndpoint).Port;
         await page.Locator("#api-port").FillAsync(taken.ToString());
         await page.Locator("#api-port").PressAsync("Enter");
-        await Assertions.Expect(page.Locator("#api-problem")).ToContainTextAsync($"Another program uses port {taken}.");
+        await Assertions.Expect(page.Locator("#api-problem")).ToContainTextAsync($"Another program is using port {taken}.");
         await Assertions.Expect(page.Locator("#api-status")).ToHaveTextAsync("Not running");
         await ShotAsync(page, "desktop-api-taken");
         await page.Locator("#api-port").FillAsync("80");
         await page.Locator("#api-port").PressAsync("Enter");
-        await Assertions.Expect(page.Locator("#api-problem")).ToHaveTextAsync("A port is a number from 1024 to 65535.");
+        await Assertions.Expect(page.Locator("#api-problem")).ToHaveTextAsync("Enter a number from 1024 to 65535.");
 
         var free = DesktopRig.FreePort();
         await page.Locator("#api-port").FillAsync(free.ToString());
@@ -278,7 +283,7 @@ public class DesktopTests
         // Other devices: off until the user turns it on, and then with a key only.
         await Assertions.Expect(page.Locator("#api-network")).Not.ToBeCheckedAsync();
         await page.Locator("#api-network").CheckAsync();
-        await Assertions.Expect(page.Locator("#network-addresses")).ToHaveTextAsync($"They find it at http://127.0.0.2:{free}");
+        await Assertions.Expect(page.Locator("#network-addresses")).ToHaveTextAsync($"Address: http://127.0.0.2:{free}");
         await page.Locator("#key-name").FillAsync("Phone");
         await page.Locator("#key-name").ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-network");
@@ -344,7 +349,7 @@ public class DesktopTests
         await page.Locator("#search-close").ClickAsync();
         var added = page.Locator($"#added-models [data-model='{Name}']");
         await Assertions.Expect(added).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
-        await Assertions.Expect(added).ToContainTextAsync("Sees the last 380 words or so of a chat");
+        await Assertions.Expect(added).ToContainTextAsync("Remembers about the last 380 words of a chat");
         await added.GetByRole(AriaRole.Button, new() { Name = "Use" }).ClickAsync();
         await page.EvaluateAsync("location.hash = '#/'");
         await page.Locator("#composer").FillAsync("Once upon a time");
@@ -436,7 +441,7 @@ public class DesktopTests
 
         await SearchAsync("ollama run llama3.2:1b");
         await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync(new() { Timeout = 30_000 }); // Hugging Face is searched for it too
-        await Assertions.Expect(block).ToContainTextAsync("This can be the name of a model at Ollama.");
+        await Assertions.Expect(block).ToContainTextAsync("This could be a model on Ollama.");
         await ShotAsync(page, "desktop-ollama-ask");
         await ask.ClickAsync();
         var row = block.Locator("[data-model='llama3.2:1b']");
@@ -448,11 +453,11 @@ public class DesktopTests
         await ShotAsync(page, "desktop-ollama-found");
 
         await SearchAsync("tinyllama"); // could be anything, so it is only a line
-        await Assertions.Expect(block).ToContainTextAsync("can also be the name of a model at Ollama");
+        await Assertions.Expect(block).ToContainTextAsync("could also be a model on Ollama");
         await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await ShotAsync(page, "desktop-ollama-perhaps");
         await ask.ClickAsync();
-        await Assertions.Expect(block).ToContainTextAsync("does not know the format of its chats yet", new() { Timeout = 30_000 });
+        await Assertions.Expect(block).ToContainTextAsync("doesn't fully support this model's chat format yet", new() { Timeout = 30_000 });
         await ShotAsync(page, "desktop-ollama-partly");
 
         await SearchAsync("qwen3:0.6b-q8_0"); // one of ours has this name
@@ -464,7 +469,7 @@ public class DesktopTests
 
         await SearchAsync("ministral-3:3b");
         await ask.ClickAsync();
-        await Assertions.Expect(block).ToContainTextAsync("What is in the way", new() { Timeout = 30_000 });
+        await Assertions.Expect(block).ToContainTextAsync("Reason: ", new() { Timeout = 30_000 });
         await Assertions.Expect(block.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
         await ShotAsync(page, "desktop-ollama-fails");
 
@@ -498,16 +503,16 @@ public class DesktopTests
         var (folder, row) = (page.Locator("#own-folder"), page.Locator("#own-folder-row"));
         await folder.FillAsync("my models");
         await folder.PressAsync("Tab");
-        await Assertions.Expect(page.Locator("#own-problem")).ToContainTextAsync("whole path");
+        await Assertions.Expect(page.Locator("#own-problem")).ToContainTextAsync("full path");
         await folder.FillAsync(mine);
         await folder.PressAsync("Tab");
         await Assertions.Expect(page.Locator("#own-problem")).ToHaveCountAsync(0);
-        await Assertions.Expect(row).ToContainTextAsync("There are 2 in this folder.");
+        await Assertions.Expect(row).ToContainTextAsync("This folder contains 2.");
         await row.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-own-folder");
         await page.Locator("#browse-own").ClickAsync();
         nint dialog = 0;
-        for (var i = 0; i < 100 && dialog == 0; i++) { await Task.Delay(100); dialog = FindWindow("#32770", "Which folder has your model files?"); }
+        for (var i = 0; i < 100 && dialog == 0; i++) { await Task.Delay(100); dialog = FindWindow("#32770", "Which folder contains your model files?"); }
         Assert.NotEqual(0, dialog);
         await Task.Delay(500);
         PostMessage(dialog, 0x0010, 0, 0); // closed without a choice
@@ -516,10 +521,10 @@ public class DesktopTests
 
         await page.EvaluateAsync("location.hash = '#/models'");
         var (runs, fails) = (page.Locator("[data-model='Stories for children, Q8_0']"), page.Locator("[data-model='a-new-kind-of-model-Q4_K_M']"));
-        await Assertions.Expect(fails).ToContainTextAsync("Does not work yet", new() { Timeout = 10_000 });
-        await Assertions.Expect(fails).ToContainTextAsync("What is in the way");
+        await Assertions.Expect(fails).ToContainTextAsync("Doesn't work yet", new() { Timeout = 10_000 });
+        await Assertions.Expect(fails).ToContainTextAsync("Reason: ");
         await Assertions.Expect(fails.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
-        await Assertions.Expect(fails).Not.ToContainTextAsync("Sees the last");
+        await Assertions.Expect(fails).Not.ToContainTextAsync("Remembers about the last");
         await Assertions.Expect(fails).Not.ToContainTextAsync("BrainSpawn uses");
         await Assertions.Expect(runs.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Use"]); // it is not ours to delete
         await fails.ScrollIntoViewIfNeededAsync();
@@ -544,7 +549,7 @@ public class DesktopTests
     [Fact]
     public async Task After_a_reset_of_the_driver_the_app_starts_again_with_one_click()
     {
-        const string Why = "The driver of the graphics chip Test was reset, and BrainSpawn cannot use the chip any more. Restart BrainSpawn, and ask again.";
+        const string Why = "The graphics driver for Test was reset, so BrainSpawn can no longer use it. Restart BrainSpawn and try again.";
         await using var rig = new DesktopRig();
         var first = rig.Start();
         var page = await rig.WindowAsync();
@@ -600,7 +605,7 @@ public class DesktopTests
         await page.ReloadAsync(); // it has asked already
         var row = page.Locator("#models [data-model='tinystories:260k']");
         await Assertions.Expect(row.Locator("[data-fit]")).ToHaveTextAsync("May not fit", new() { Timeout = 60_000 });
-        await Assertions.Expect(row).ToContainTextAsync("You can try it");
+        await Assertions.Expect(row).ToContainTextAsync("You can still try it");
         await ShotAsync(page, "desktop-models-may-not-fit");
         await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
         Assert.Matches("^POST .*tinystories", await asked.Task.WaitAsync(TimeSpan.FromSeconds(20)));
@@ -649,7 +654,7 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Waiting for the picture to stop", new() { Timeout = 20_000 });
         await ShotAsync(page, "desktop-waits-for-drawing");
         state = """{"done":1,"total":4}""";
-        await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Waiting for the picture that is being made", new() { Timeout = 10_000 });
+        await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Waiting for the current picture to finish", new() { Timeout = 10_000 });
         free.SetResult();
         await Assertions.Expect(page.Locator(".message.assistant .prose")).ToContainTextAsync("There was a fox.", new() { Timeout = 20_000 });
     }
@@ -957,7 +962,7 @@ public class DesktopTests
         await BeginAsync("Dora", "Emil");
         await page.EvaluateAsync("window.busy = []; new MutationObserver(() => { const now = document.querySelector('#activity .activity')?.innerText; if (now && now !== busy.at(-1)) busy.push(now); }).observe(document.body, { subtree: true, childList: true, characterData: true }); 0");
         await AskAsync("How are you?", "Dora", "Emil");
-        Assert.Single(await page.EvaluateAsync<string[]>("busy"), b => b == "Looking for other words");
+        Assert.Single(await page.EvaluateAsync<string[]>("busy"), b => b == "Finding related words");
     }
 
     /// <summary>An answer is read with a natural voice. What the window plays is kept, and Whisper writes it down: the same words in the same order, and none of the code.</summary>
@@ -1091,8 +1096,8 @@ public class DesktopTests
         Assert.NotEqual(before[0], before[1]); // each has a seed of its own
 
         var seed = Regex.Match(await page.Locator(".made").First.Locator(".made-foot .note").InnerTextAsync(), "seed (\\d+)").Groups[1].Value;
-        await page.Locator(".made").First.GetByLabel("Use the words again").ClickAsync();
-        await page.GetByText("The same picture again").ClickAsync();
+        await page.Locator(".made").First.GetByLabel("Reuse the description").ClickAsync();
+        await page.GetByText("Make the same picture again").ClickAsync();
         await page.Locator("#create-seed").FillAsync("7a");
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         await page.Locator("#create-seed").FillAsync(seed);
@@ -1192,7 +1197,7 @@ public class DesktopTests
         await page.Locator("#composer").FillAsync("");
         await page.Locator("#dictate").ClickAsync(); // only the silence at the start: a model would make something up
         await page.Locator("#dictate-done").ClickAsync();
-        await Assertions.Expect(page.Locator("#dictation-card")).ToContainTextAsync("Nothing was heard");
+        await Assertions.Expect(page.Locator("#dictation-card")).ToContainTextAsync("Couldn't hear anything");
         await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("");
 
         await page.Locator("#dictate").ClickAsync(); // on another page nobody would see that it listens
@@ -1287,10 +1292,12 @@ public class DesktopTests
         rig.Start();
         var page = await rig.WindowAsync();
         var again = page.Locator("#again");
+        var answers = 0;
         async Task<string> AnswerAsync(ILocator button)
         {
             await button.ClickAsync();
-            await Assertions.Expect(again).ToHaveCountAsync(0);
+            // By the number of the answer: the toy can be done before anybody has seen that the button was gone.
+            if (++answers > 1) await Assertions.Expect(page.Locator(".message.assistant .versions")).ToHaveTextAsync(new Regex($@"^\s*{answers} / {answers}\s*$"), new() { Timeout = 90_000 });
             await Assertions.Expect(again).ToBeVisibleAsync(new() { Timeout = 90_000 });
             return await page.Locator(".message.assistant .prose").InnerTextAsync();
         }
@@ -1316,7 +1323,7 @@ public class DesktopTests
         rig.Start();
         var page = await rig.WindowAsync();
         await page.EvaluateAsync("location.hash = '#/models'");
-        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync("Sees the last 1,500 words or so of a chat");
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToContainTextAsync("Remembers about the last 1,500 words of a chat");
         await ShotAsync(page, "desktop-models-chat");
         await page.EvaluateAsync("location.hash = '#/settings'");
         var choice = page.Locator("#longest-chat");
@@ -1349,7 +1356,7 @@ public class DesktopTests
 
         await folder.FillAsync("models");
         await folder.PressAsync("Tab");
-        await Assertions.Expect(page.Locator("#models-problem")).ToContainTextAsync("whole path");
+        await Assertions.Expect(page.Locator("#models-problem")).ToContainTextAsync("full path");
         await row.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-models-folder-problem");
 
@@ -1458,7 +1465,7 @@ public class DesktopTests
             await page.Locator("#start-with-windows").UncheckAsync();
             await DesktopRig.RetryAsync(() => run.GetValue(name) is null ? Task.FromResult(true) : throw new InvalidOperationException(), "The start entry stayed.", 5);
 
-            await Assertions.Expect(page.Locator("#update-status")).ToContainTextAsync("cannot update itself");
+            await Assertions.Expect(page.Locator("#update-status")).ToContainTextAsync("can't update itself");
             await page.Locator("#close-to-tray").UncheckAsync();
             await DesktopRig.RetryAsync(() => File.ReadAllText(Path.Combine(rig.Data, "settings.json")).Contains("\"closeToTray\": false")
                 ? Task.FromResult(true) : throw new InvalidOperationException(), "The setting was not saved.", 5);

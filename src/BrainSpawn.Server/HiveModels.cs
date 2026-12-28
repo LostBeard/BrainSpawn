@@ -95,7 +95,7 @@ sealed class HiveModels(NativeBrain brain, HiveHome hive)
             if (JsonNode.Parse(frame.Data ?? "{}") is JsonObject all && all["error"] is { } error) return error is JsonObject inner ? inner["message"]?.ToString() ?? inner.ToJsonString() : error.ToString();
         }
         catch (JsonException) { }
-        return frame.Data ?? "The other device gave no answer.";
+        return frame.Data ?? "The other device didn't respond.";
     }
 
     static Task WriteAsync(IAiServerTransport answer, AiWireFrame frame, bool begun) => frame.T switch

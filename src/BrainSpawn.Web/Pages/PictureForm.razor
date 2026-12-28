@@ -2,16 +2,16 @@
 @inject BrainClient Brain
 @inject Library Library
 
-@if (Brain.Looked && Ready.Count == 0 && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Pictures need a graphics chip that can compute, and this device has none.</p> }
+@if (Brain.Looked && Ready.Count == 0 && ModelCatalogue.Painters.All(m => Brain.StateOf(m) is null)) { <p class="note" id="create-not-here">Creating pictures requires a supported graphics card, and this device doesn't have one.</p> }
 else if (Brain.Looked && Fitting.Count == 0)
 {
-    <p>@(Library.From.Count > 0 ? "First, the model that changes pictures has to be on this device:" : "First, a model that draws has to be on this device. One is enough:")</p>
+    <p>@(Library.From.Count > 0 ? "First, download the model that edits pictures:" : "First, download a model that creates pictures. You only need one:")</p>
     <div class="card list" id="create-needs">@foreach (var one in ModelCatalogue.Painters.Where(m => Library.From.Count == 0 || Changes(m)).ToList()) { <ModelRow @key="one.Name" Model="one" Here /> }</div>
 }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
     @if (Library.From.Count > 0 || Ready.Exists(Changes) || ModelCatalogue.Painters.Any(m => Changes(m) && Brain.StateOf(m) is not null))
     {
-        <SourcePicker Label="Make it from your pictures (optional)" Most="Creation.MostSources" OnChange="() => Library.Size = null" />
+        <SourcePicker Label="Start from your own pictures (optional)" Most="Creation.MostSources" OnChange="() => Library.Size = null" />
     }
     <label>@(Library.From.Count > 0 ? "What should be different?" : "What should it show?")
         <textarea id="create-words" rows="4" maxlength="@Creation.LongestDescription" placeholder="@(Library.From.Count > 0 ? "Make it winter, with snow on the roofs." : "A red fox in the snow, in the light of early morning.")" value="@Library.Words" @oninput="e => Library.Words = (string?)e.Value ?? string.Empty"></textarea>
@@ -37,15 +37,15 @@ else if (Brain.Looked && Fitting.Count == 0)
         </label>
     </div>
     <details>
-        <summary>The same picture again</summary>
+        <summary>Make the same picture again</summary>
         <label>Seed
             <input id="create-seed" inputmode="numeric" maxlength="10" placeholder="Any" value="@Library.Seed" @oninput="e => Library.Seed = (string?)e.Value ?? string.Empty" />
-            <span class="note">Each picture in the library shows its seed. With the same seed, words, size and model the same picture is drawn. With other words it becomes a relative of it.</span>
+            <span class="note">Each picture in the library shows its seed. The same seed, description, size and model create the same picture. If you change the description, you get a similar one.</span>
         </label>
     </details>
-    @if (Brain.NameOf(Painter?.On) is { } there) { <p class="note" id="create-where">@there draws it. The picture is kept on this device.</p> }
+    @if (Brain.NameOf(Painter?.On) is { } there) { <p class="note" id="create-where">Created on @there. The picture is saved on this device.</p> }
     <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Painter is null || string.IsNullOrWhiteSpace(Library.Words) || !Library.SeedIsFine)">Create</button></div>
-    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed has to be a whole number, @(int.MaxValue) at most.</p> }
+    @if (!Library.SeedIsFine) { <p class="note" role="alert">The seed must be a whole number, up to @(int.MaxValue).</p> }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </form>
 

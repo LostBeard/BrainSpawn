@@ -5,18 +5,19 @@
     <span>
         <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }@if (MayNotFit) { <span class="tag bad" data-fit="No">May not fit</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
-        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it you agree to that: <a href="@terms.Address" target="_blank" rel="noopener">read the licence</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the other one</a></text> }.</span> }
+        @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it, you agree to <a href="@terms.Address" target="_blank" rel="noopener">its license</a>@if (terms.Second is { } second) { <text> and <a href="@second" target="_blank" rel="noopener">the second license</a></text> }.</span> }
         <span class="note">@Facts</span>
+        @if (There is null && Brain.PaceOf(Model) is { } pace) { <span class="note" data-pace>@char.ToUpperInvariant(pace[0])@pace[1..]</span> }
         @if (MayNotFit) { <span class="note">@Doubt</span> }
         @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
-        else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
-        @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Saves memory, but answers worse than the usual 4 bits, most of all in small models.</span> }
+        else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn doesn't fully support this model's chat format yet, so its answers may be worse than they should be.</span> }
+        @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Uses less memory, but gives worse answers than the usual 4-bit version, especially with small models.</span> }
         @if (Running is { } load)
         {
             @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
             <span class="note" role="status">@Progress(load)</span>
         }
-        @if (_checking) { <span class="note" role="status">Checking whether it runs here</span> }
+        @if (_checking) { <span class="note" role="status">Checking if it runs here</span> }
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
     </span>
     <span class="actions">
@@ -24,8 +25,8 @@
         else
         {
             @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
-            @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Does not work yet</span> }
-            else if (_refused) { <span class="tag bad">Does not work yet</span> }
+            @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Doesn't work yet</span> }
+            else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
             else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">In use</span> }
@@ -60,7 +61,7 @@
     HiveDevice? There => Here ? null : Brain.Shown;
     Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     bool MayNotFit => (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
-    internal const string Doubt = "It probably needs more memory than there is for models. You can try it: it may be very slow, stop with an error, or freeze the screen for a while.";
+    internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);
     JobState? Running => State?.Download is { Error: null } load ? load : null;
     string Quantization => ModelInfo.VariantOf(Model.Name, Model.Parts.Count);
@@ -72,26 +73,25 @@
             var place = State switch
             {
                 null or { Bytes: 0 } or { Owner: not null, Other: not null } => "",
-                { Owner: { } owner } => $", on this device: {owner} has it",
+                { Owner: { } owner } => $", already on this device from {owner}",
                 { Complete: true } => $", on {There?.Name ?? "this device"}",
                 { Download: null } part => $", {ModelInfo.InWords(part.Bytes)} of it downloaded",
                 _ => "",
             };
-            var chat = State is { TooLarge: false, Chat: > 0, WhyNot: null } state ? $". Sees the last {ModelInfo.Words(state.Chat)} words or so of a chat" : "";
+            var chat = State is { TooLarge: false, Chat: > 0, WhyNot: null } state ? $". Remembers about the last {ModelInfo.Words(state.Chat)} words of a chat" : "";
             // The library draws with less in a browser.
             var takes = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && ModelCatalogue.Painting(Model.NameThere)?.BrowserNeededBytes is { } less ? less : Model.MemoryWith(ModelCatalogue.ShortestChat);
             var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs {ModelInfo.InWords(takes)} of memory";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
-            var pace = There is null && Brain.PaceOf(Model) is { } words ? $". {char.ToUpperInvariant(words[0])}{words[1..]}" : "";
             var size = State is { Complete: true, Owner: not null, Bytes: > 0 } theirs ? ModelInfo.InWords(theirs.Bytes) : Model.Size; // another program can have a larger file of it
-            return size + needs + place + chat + pace + (others ? ". It has worked in a browser on a Mac with 16 GB of memory" : "");
+            return size + needs + place + chat + (others ? ". Tested in a browser on a Mac with 16 GB of memory" : "");
         }
     }
 
     static string Progress(JobState load) => load switch
     {
-        { Waiting: true } => "Waits for the one before it",
+        { Waiting: true } => "Waiting for the previous one",
         { Done: 0 } => "Starting",
         _ => $"{load.Done / 1e6:N0} of {load.Total / 1e6:N0} MB{BrainClient.Left(load.SecondsLeft)}",
     };

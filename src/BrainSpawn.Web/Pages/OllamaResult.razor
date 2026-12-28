@@ -4,7 +4,7 @@
 @if (!Surely && _found is null)
 {
     <p class="note" id="at-ollama">
-        "@Name" can also be the name of a model at Ollama. <button type="button" class="link" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look for it there</button>
+        "@Name" could also be a model on Ollama. <button type="button" class="link" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look it up</button>
         @if (_busy) { <span role="status">Asking Ollama</span> }
         @if (_error is not null) { <span role="alert">@_error</span> }
     </p>
@@ -19,20 +19,20 @@ else
             <div class="switch">
                 <span>
                     <strong>@Name</strong>
-                    <span class="note">This can be the name of a model at Ollama.</span>
+                    <span class="note">This could be a model on Ollama.</span>
                     @if (_busy) { <span class="note" role="status">Asking Ollama</span> }
                     @if (_error is not null) { <span class="note" role="alert">@_error</span> }
                 </span>
-                <span class="actions"><button type="button" class="button" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look for it there</button></span>
+                <span class="actions"><button type="button" class="button" id="ask-ollama" disabled="@_busy" @onclick="AskAsync">Look it up</button></span>
             </div>
         }
     </div>
 }
 @if (_found is { } its)
 {
-    @if (its is { Works: Works.Untried, WhyNot: null }) { <p class="note">Nobody has confirmed right answers for this kind and size yet.</p> }
+    @if (its is { Works: Works.Untried, WhyNot: null }) { <p class="note">This type of model hasn't been tested in this size yet.</p> }
     @if (its.Model.IsFromOllama) { <p class="note" id="ollama-versions">Its other versions are on <a href="@($"https://{its.Model.Repo}/tags")" target="_blank" rel="noopener">its page at Ollama</a>. Search here for one by its full name.</p> }
-    else { <p class="note" id="ollama-ours">BrainSpawn has this model under the same name, so Ollama was not asked.</p> }
+    else { <p class="note" id="ollama-ours">BrainSpawn already has a model with this name, so it didn't check Ollama.</p> }
 }
 
 @code {
@@ -49,7 +49,7 @@ else
     {
         (_busy, _error) = (true, null);
         try { _found = await Desktop.AtOllamaAsync(Name); }
-        catch (Exception ex) { _error = ex is HttpRequestException ? "The app does not answer." : ex.Message; }
+        catch (Exception ex) { _error = ex is HttpRequestException ? "The app isn't responding." : ex.Message; }
         finally { _busy = false; }
     }
 }

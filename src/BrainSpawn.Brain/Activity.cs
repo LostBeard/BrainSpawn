@@ -27,6 +27,9 @@ public sealed record ActivityState(string? Chip, long Memory, IReadOnlyList<Load
 /// <summary>The last requests to the engine. They are kept in memory only, and are gone when the app is closed.</summary>
 public sealed class Activity
 {
+    /// <summary>Who asked, when it was BrainSpawn's own window.</summary>
+    public const string Own = "BrainSpawn";
+
     const int Most = 100;
 
     sealed class Entry(int id, string from, string route, string? model)

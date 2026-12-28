@@ -13,7 +13,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
 {
     readonly HttpClient _http = new() { BaseAddress = new Uri(js.AppBaseUri), Timeout = Timeout.InfiniteTimeSpan }; // the first answer waits for a download
 
-    async Task<BrainState> StateAsync() => await _http.GetFromJsonAsync("brain/models", BrainJson.Default.BrainState) ?? throw new HttpRequestException("The desktop app gave no answer.");
+    async Task<BrainState> StateAsync() => await _http.GetFromJsonAsync("brain/models", BrainJson.Default.BrainState) ?? throw new HttpRequestException("The desktop app didn't respond.");
 
     public async Task<EngineState> LookAsync()
     {
@@ -37,14 +37,14 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         while (await reader.ReadLineAsync(stop) is { } line)
             if (answer.Read(line)) return answer.Reason!;
-        throw new HttpRequestException(response.IsSuccessStatusCode ? "The answer broke off." : $"The desktop app answered {(int)response.StatusCode}.");
+        throw new HttpRequestException(response.IsSuccessStatusCode ? "The answer was cut off." : $"The desktop app returned an error ({(int)response.StatusCode}).");
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language)
     {
         using var response = await js.Fetch(js.AppBaseUri + $"brain/hear?rate={Chat.Dictation.Rate}&language={Uri.EscapeDataString(language)}", new FetchOptions { Method = "POST", Body = sound });
         var text = await response.Text();
-        return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
+        return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app returned an error ({response.Status}).");
     }
 
     public int SaidAtOnce => NaturalVoice.ShortPart;
@@ -52,7 +52,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice)
     {
         using var response = await js.Fetch(js.AppBaseUri + "brain/speak?voice=" + Uri.EscapeDataString(voice.Id), new FetchOptions { Method = "POST", Body = text });
-        if (!response.Ok) throw new IOException(await response.Text() is { Length: > 0 } why ? why : $"The app answered {response.Status}.");
+        if (!response.Ok) throw new IOException(await response.Text() is { Length: > 0 } why ? why : $"The app returned an error ({response.Status}).");
         using var sound = await response.ArrayBuffer();
         return new(sound);
     }
@@ -71,7 +71,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     static async Task TellAsync(Task<HttpResponseMessage> request)
     {
         using var response = await request;
-        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync() is { Length: > 0 } sentence ? sentence : $"The app answered {(int)response.StatusCode}.");
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync() is { Length: > 0 } sentence ? sentence : $"The app returned an error ({(int)response.StatusCode}).");
     }
 
     public void Dispose() => _http.Dispose();

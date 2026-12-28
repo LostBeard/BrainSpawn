@@ -20,7 +20,7 @@ public interface IPictures
             {
                 var state = await look();
                 if (state.Made.Find(c => c.Id == id) is { } made) return made;
-                if (state.Making.Find(m => m.What.Id == id) is not { } making) throw new IOException("The user has stopped it.");
+                if (state.Making.Find(m => m.What.Id == id) is not { } making) throw new IOException("You stopped it.");
                 if (making.State.Error is { } why) throw new IOException(why);
                 await Task.Delay(300, stop);
             }

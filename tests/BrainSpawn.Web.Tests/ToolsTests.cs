@@ -27,11 +27,11 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await save.ClickAsync();
         await page.Locator("#server-address").FillAsync("ftp://example.com/mcp"); // the first one the browser itself refuses
         await save.ClickAsync();
-        await Assertions.Expect(problem).ToContainTextAsync("begins with https:// or http://");
+        await Assertions.Expect(problem).ToContainTextAsync("starts with https:// or http://");
         await page.Locator("#server-address").FillAsync(shop.Address);
         await page.Locator("#server-secrets").FillAsync("open sesame");
         await save.ClickAsync();
-        await Assertions.Expect(problem).ToHaveTextAsync("A header is written like Authorization: value.");
+        await Assertions.Expect(problem).ToHaveTextAsync("Write headers like this: Authorization: value");
         await page.Locator("#server-secrets").FillAsync("Authorization: Bearer open sesame");
         await app.ShotAsync("tools-form" + kind);
         await save.ClickAsync();
@@ -69,7 +69,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await card.Locator("input[type=checkbox]").UncheckAsync();
         await Assertions.Expect(card).ToContainTextAsync("Off");
         await OpenCalAsync();
-        await Assertions.Expect(page.Locator("#assistant-tools .tick", new() { HasText = "my-shop__add_note" })).ToContainTextAsync("Not here now");
+        await Assertions.Expect(page.Locator("#assistant-tools .tick", new() { HasText = "my-shop__add_note" })).ToContainTextAsync("Unavailable");
         await GoAsync(page, "#/tools");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove My shop" }).ClickAsync();
         await app.ShotAsync("tools-remove" + kind);
@@ -101,7 +101,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await page.Locator("#server-name").FillAsync("Shop");
         await page.Locator("#server-address").FillAsync(shop.Address);
         await page.Locator("#server-save").ClickAsync();
-        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("Shop wants you to sign in, or a key.", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("Shop needs you to sign in or enter a key.", new() { Timeout = 30_000 });
         await app.ShotAsync("tools-sign-in" + kind);
         Assert.Equal("", await File.ReadAllTextAsync(desk)); // nobody has introduced themselves for the user
 
@@ -114,7 +114,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(button).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await button.ClickAsync();
         await AnswerAsync("#refuse");
-        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("127.0.0.1 says that you did not agree.", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("[role=alert]")).ToHaveTextAsync("127.0.0.1 reports that you didn't agree.", new() { Timeout = 30_000 });
 
         await button.ClickAsync();
         var there = await AnswerAsync("#agree", close: false);
@@ -136,7 +136,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         // Who comes back when nobody waits is told so.
         var late = await app.Context.NewPageAsync();
         await late.GotoAsync(page.Url.Split('#')[0] + "?code=1&state=2");
-        await Assertions.Expect(late.Locator("#signed-in")).ToContainTextAsync("Nobody waits for this any more", new() { Timeout = 60_000 });
+        await Assertions.Expect(late.Locator("#signed-in")).ToContainTextAsync("This sign-in has expired", new() { Timeout = 60_000 });
 
         async Task<IPage> AnswerAsync(string what, bool close = true)
         {
@@ -166,10 +166,10 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#server-address")).ToHaveValueAsync(shop.Address);
         await page.Locator("#server-save").ClickAsync();
         var card = page.Locator("[data-server=Calculate]");
-        await Assertions.Expect(card.Locator("[role=alert]")).ToContainTextAsync("Calculate cannot be reached at " + shop.Address, new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("[role=alert]")).ToContainTextAsync("Calculate can't be reached at " + shop.Address, new() { Timeout = 30_000 });
         await app.ShotAsync("tools-unreachable");
         await using var back = await ToolsRig.ServeAsync(port: new Uri(shop.Address).Port);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Look again at Calculate" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Refresh Calculate" }).ClickAsync();
         await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
         await GoAsync(page, "#/assistants/new");
         await Assertions.Expect(page.Locator(".tool-group summary")).ToHaveTextAsync("Calculate: 0 of 8");

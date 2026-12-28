@@ -75,7 +75,7 @@ public class DeviceCheckTests(Site site) : IClassFixture<Site>
         var states = await StatesAsync(app);
         Assert.Equal(["Missing", "Missing", "Missing"], [states["gpu"], states["compute"], states["webrtc"]]);
         Assert.Equal("Passed", states["worker"]);
-        await Assertions.Expect(app.Page.Locator("#verdict")).ToContainTextAsync("No graphics chip for models");
+        await Assertions.Expect(app.Page.Locator("#verdict")).ToContainTextAsync("No supported graphics card");
         await app.ShotAsync("device-no-gpu");
         app.AssertClean();
     }

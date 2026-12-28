@@ -47,8 +47,8 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     /// <exception cref="ArgumentException">It is too short or too long.</exception>
     public static Creation Record(string? name, double seconds)
     {
-        if (seconds < RecordedVoice.Shortest) throw new ArgumentException("The recording is too short. Read the whole text aloud.");
-        if (seconds > RecordedVoice.Longest) throw new ArgumentException($"The recording is too long. It may take {RecordedVoice.Longest:0} seconds.");
+        if (seconds < RecordedVoice.Shortest) throw new ArgumentException("The recording is too short. Please read the whole text aloud.");
+        if (seconds > RecordedVoice.Longest) throw new ArgumentException($"The recording is too long. It can be up to {RecordedVoice.Longest:0} seconds.");
         name = name?.Trim() is { Length: > 0 } said ? said[..Math.Min(said.Length, RecordedVoice.LongestName)] : "My voice";
         return new(Guid.NewGuid().ToString("N"), Recording, RecordedVoice.ToRead, "", DateTimeOffset.Now, name, Seconds: seconds);
     }
@@ -63,7 +63,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public bool Suits(Creation source) => Kind == Speech ? source.Kind == Recording && source.Prompt == Words : source.Kind is Picture or Given;
 
     /// <summary>For the user, when one of <see cref="Sources"/> cannot be found.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string SourceIsGone => Kind == Speech ? "The recording of this voice is not in the library any more." : "A picture it was to be made from is not in the library any more.";
+    [System.Text.Json.Serialization.JsonIgnore] public string SourceIsGone => Kind == Speech ? "The recording of this voice is no longer in the library." : "A picture needed for this is no longer in the library.";
 
     /// <param name="painter">One of <see cref="ModelCatalogue.Painters"/>, by name.</param>
     public static Creation Draw(string description, string painter, int width, int height, int? seed = null)
@@ -121,7 +121,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     /// <summary>What can be made, without what is only known when it is made. It may have been made before.</summary>
     /// <exception cref="ArgumentException">It cannot be made.</exception>
     public static Creation Wish(Creation asked) => Checked(asked) is { IsBrought: false } good ? good with { FileName = null, Bytes = 0, Seconds = good.Kind == Video ? good.Seconds : 0 }
-        : throw new ArgumentException("That is nothing that can be made here.");
+        : throw new ArgumentException("This can't be created here.");
 
     string Ending => Kind switch { Speech or Recording => ".wav", Video => VideoFile.Ending, Object => ".glb", _ => ".png" };
 
@@ -158,7 +158,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         // The pixels at the end count like one more step.
         Progress = p => report(p.Stage switch { AiImageStage.Drawing => p.Step - 1, AiImageStage.Finishing => p.Steps, _ => 0 }, p.Steps + 1, p.Stage switch
         {
-            AiImageStage.Reading => sources.Count > 0 ? "Looking at your picture" : "Reading your words", AiImageStage.Loading => "Getting the model ready", AiImageStage.Finishing => "Finishing",
+            AiImageStage.Reading => sources.Count > 0 ? "Looking at your picture" : "Reading your description", AiImageStage.Loading => "Loading the model", AiImageStage.Finishing => "Finishing",
             _ => p.Steps == 1 ? "Drawing" : $"Drawing, step {p.Step} of {p.Steps}",
         }),
     };
@@ -171,7 +171,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         // The pixels and the file count like one more step each.
         Progress = p => report(p.Stage switch { AiVideoStage.Drawing => p.Step - 1, AiVideoStage.Finishing => p.Steps, AiVideoStage.Writing => p.Steps + 1, _ => 0 }, p.Steps + 2, p.Stage switch
         {
-            AiVideoStage.Reading => ends.Count > 0 ? "Reading your words and looking at your pictures" : "Reading your words", AiVideoStage.Loading => "Getting the model ready",
+            AiVideoStage.Reading => ends.Count > 0 ? "Reading your description and looking at your pictures" : "Reading your description", AiVideoStage.Loading => "Loading the model",
             AiVideoStage.Finishing => "Finishing", AiVideoStage.Writing => "Making the file", _ => $"Drawing, step {p.Step} of {p.Steps}",
         }),
     };
@@ -183,8 +183,8 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         Model = Model, Seed = Seed,
         Progress = stage => report((int)stage, ShapeSteps, stage switch
         {
-            AiMeshStage.CuttingOut => "Finding it in the picture", AiMeshStage.Looking => "Looking at it", AiMeshStage.Roughing => "Making the rough shape", AiMeshStage.Shaping => "Making the surface",
-            AiMeshStage.Colouring => "Colouring it", _ => "Making the file",
+            AiMeshStage.CuttingOut => "Finding the object in the picture", AiMeshStage.Looking => "Looking at it", AiMeshStage.Roughing => "Creating the rough shape", AiMeshStage.Shaping => "Making the surface",
+            AiMeshStage.Colouring => "Coloring it", _ => "Making the file",
         }),
     };
 

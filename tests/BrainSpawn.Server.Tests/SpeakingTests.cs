@@ -34,13 +34,13 @@ public sealed class SpeakingTests(ITestOutputHelper output)
             output.WriteLine($"{(int)response.StatusCode} {text}");
             return (response.StatusCode, JsonDocument.Parse(text).RootElement.GetProperty("error").GetProperty("message").GetString()!);
         }
-        Assert.Equal((HttpStatusCode.NotFound, "Kokoro is not on this device yet. Download it in BrainSpawn: Settings, Voice."), await AskAsync(new { model = "tts-1", input = "Hello.", voice = "alloy" }));
-        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' does not speak. Use kokoro-82m."), await AskAsync(new { model = "gpt-5", input = "Hello.", voice = "alloy" }));
+        Assert.Equal((HttpStatusCode.NotFound, "Kokoro isn't on this device yet. Download it in BrainSpawn: Settings, Voice."), await AskAsync(new { model = "tts-1", input = "Hello.", voice = "alloy" }));
+        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' can't create speech. Use kokoro-82m."), await AskAsync(new { model = "gpt-5", input = "Hello.", voice = "alloy" }));
         var (status, why) = await AskAsync(new { model = "tts-1", input = "Hello.", voice = "nobody" });
         Assert.True(status == HttpStatusCode.BadRequest && why.StartsWith("There is no voice 'nobody'. There are af_heart, ") && why.Contains("bm_george"), why);
         Assert.Equal((HttpStatusCode.BadRequest, "'input' is missing: the text to say."), await AskAsync(new { model = "tts-1", input = " " }));
         Assert.Contains("cannot be made as 'aac'", (await AskAsync(new { model = "tts-1", input = "Hello.", response_format = "aac" })).Why);
-        Assert.Contains("speed", (await AskAsync(new { model = "tts-1", input = "Hello.", speed = 1.5 })).Why);
+        Assert.Contains("Speeds", (await AskAsync(new { model = "tts-1", input = "Hello.", speed = 1.5 })).Why);
         using var broken = await http.PostAsync("/v1/audio/speech", new StringContent("Hello."));
         Assert.Equal(HttpStatusCode.BadRequest, broken.StatusCode);
         using var get = await http.GetAsync("/v1/audio/speech");
@@ -53,7 +53,7 @@ public sealed class SpeakingTests(ITestOutputHelper output)
             using var response = await window.SendAsync(request);
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
-        Assert.Equal((HttpStatusCode.Conflict, "Kokoro is not on this device yet."), await SayAsync("kokoro:af_heart", "Hello."));
+        Assert.Equal((HttpStatusCode.Conflict, "Kokoro isn't on this device yet."), await SayAsync("kokoro:af_heart", "Hello."));
         Assert.Equal((HttpStatusCode.BadRequest, ""), await SayAsync("nobody", "Hello."));
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.DataPath, "*", SearchOption.AllDirectories), f => f.Contains("okoro"));
     }

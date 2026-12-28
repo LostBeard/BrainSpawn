@@ -16,7 +16,7 @@ public sealed partial class DeviceCheck
         var lines = new List<string>
         {
             navigator.UserAgent,
-            $"{navigator.HardwareConcurrency ?? 0} processor threads" + (memory is { } gb ? $", {gb:0.##} GB of memory or more" : ", memory size not told"),
+            $"{navigator.HardwareConcurrency ?? 0} processor threads" + (memory is { } gb ? $", {gb:0.##} GB of memory or more" : ", memory size not reported"),
             $"Screen {screen.Width} x {screen.Height}, touch points {navigator.MaxTouchPoints}",
             $"Secure page: {YesNo(window.IsSecureContext)}, isolated for threads: {YesNo(window.CrossOriginIsolated == true)}",
         };
@@ -26,10 +26,10 @@ public sealed partial class DeviceCheck
     /// <summary>Starts a second copy of the app in a worker, as the browser's Brain will run, and lets it compute.</summary>
     async Task<(StepState, string)> WorkerAsync()
     {
-        var shared = $"Shared worker (one Brain for all tabs): {(_workers.SharedWebWorkerSupported ? "available" : "not in this browser")}";
+        var shared = $"Shared worker (one for all tabs): {(_workers.SharedWebWorkerSupported ? "available" : "not in this browser")}";
         if (!_workers.WebWorkerSupported) return (StepState.Missing, shared);
         var watch = Stopwatch.StartNew();
-        using var worker = await _workers.GetWebWorker() ?? throw new InvalidOperationException("The browser did not start a worker.");
+        using var worker = await _workers.GetWebWorker() ?? throw new InvalidOperationException("The browser didn't start a worker.");
         var answer = await worker.Run(() => SumInWorker(100_000));
         var time = Ms(watch);
         if (answer != "DedicatedWorkerGlobalScope 5000050000") throw new InvalidOperationException($"The worker answered '{answer}'.");
@@ -53,7 +53,7 @@ public sealed partial class DeviceCheck
         var name = string.Join(' ', new[] { info.Vendor, info.Architecture, info.Device, info.Description }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var lines = new List<string>
         {
-            name.Length > 0 ? name : "The browser does not tell which chip",
+            name.Length > 0 ? name : "The browser doesn't say which graphics card",
             $"Largest buffer {Size(limits.MaxBufferSize ?? 0)}, largest binding {Size(limits.MaxStorageBufferBindingSize ?? 0)}, {limits.MaxStorageBuffersPerShaderStage} storage buffers a shader",
             $"16-bit floats: {YesNo(features.Has("shader-f16"))}, subgroups: {YesNo(features.Has("subgroups"))}",
         };
@@ -125,11 +125,11 @@ public sealed partial class DeviceCheck
 
     (StepState, string) WebGl()
     {
-        if (!OffscreenCanvas.Supported) return (StepState.Missing, "No canvas for background work in this browser.");
+        if (!OffscreenCanvas.Supported) return (StepState.Missing, "This browser doesn't support background canvases.");
         using var canvas = new OffscreenCanvas(16, 16);
         using var context = canvas.JSRef!.Call<string, SpawnJSObject?>("getContext", "webgl2");
         return context is null
-            ? (StepState.Missing, "This browser has no WebGL 2.")
+            ? (StepState.Missing, "This browser doesn't support WebGL 2.")
             : (StepState.Passed, "Available as a fallback");
     }
 
@@ -160,7 +160,7 @@ public sealed partial class DeviceCheck
             using var buffer = await saved.ArrayBuffer();
             read.Stop();
             using var view = new Uint8Array(buffer);
-            if (view.Length != megabytes << 20 || view.JSRef!.Get<int>(view.Length - 1) != 0x5A) return (StepState.Failed, Join(space, "The file did not read back as it was written."));
+            if (view.Length != megabytes << 20 || view.JSRef!.Get<int>(view.Length - 1) != 0x5A) return (StepState.Failed, Join(space, "The file wasn't the same when it was read back."));
             return (StepState.Passed, Join(space, $"Wrote {megabytes} MB in {Ms(write)}, read it in {Ms(read)}"));
         }
         finally
@@ -177,7 +177,7 @@ public sealed partial class DeviceCheck
     /// </summary>
     async Task<(StepState, string)> WebRtcAsync()
     {
-        if (_js.Get<SpawnJSObject?>("RTCPeerConnection") is null) return (StepState.Missing, "This browser has no WebRTC.");
+        if (_js.Get<SpawnJSObject?>("RTCPeerConnection") is null) return (StepState.Missing, "This browser doesn't support WebRTC.");
         var watch = Stopwatch.StartNew();
         using var a = new RTCPeerConnection();
         using var b = new RTCPeerConnection();
@@ -206,7 +206,7 @@ public sealed partial class DeviceCheck
         }
         catch (TimeoutException)
         {
-            return (StepState.Unclear, "Two peers in this page did not find each other. That happens where a system hides local addresses. A hive can pass messages through a server instead, which this check does not try.");
+            return (StepState.Unclear, "Two test connections on this page couldn't find each other. That can happen if the system hides local addresses. A hive can use a server instead, which this check doesn't test.");
         }
         finally
         {

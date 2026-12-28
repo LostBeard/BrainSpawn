@@ -42,7 +42,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await name.FillAsync("Émile <i>");
         await page.Locator(".colors label").Nth(4).ClickAsync();
         await save.ClickAsync();
-        await Assertions.Expect(Card(page, "Émile <i>")).ToContainTextAsync("Explains things without technical words.");
+        await Assertions.Expect(Card(page, "Émile <i>")).ToContainTextAsync("Explains things in simple terms.");
         await Assertions.Expect(Card(page, "Émile <i>").Locator(".avatar.c4")).ToHaveTextAsync("É");
 
         await app.ReloadAsync();
@@ -71,7 +71,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await app.ReloadAsync();
         await Assertions.Expect(page.Locator(".person strong")).ToHaveTextAsync(["Émile <i>"]);
         await GoAsync(page, "#/assistants/nobody");
-        await Assertions.Expect(page.Locator("#assistant")).ToContainTextAsync("There is no such assistant");
+        await Assertions.Expect(page.Locator("#assistant")).ToContainTextAsync("This assistant isn't on this device");
         app.AssertClean();
     }
 
@@ -91,7 +91,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await calculator.CheckAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");
         await permission.SelectOptionAsync("AlwaysAsk");
-        await Assertions.Expect(page.Locator("#no-tools")).ToContainTextAsync("Story toy has not learned to use tools");
+        await Assertions.Expect(page.Locator("#no-tools")).ToContainTextAsync("Story toy can't use tools");
         await page.Locator("#assistant-tools").ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("assistant-tools" + (phone ? "-phone" : ""));
         await page.Locator("#assistant-save").ClickAsync();
@@ -115,13 +115,13 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(calculator).ToBeCheckedAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AlwaysAsk");
         var gone = page.Locator("#assistant-tools .tick", new() { HasText = "elsewhere_search" });
-        await Assertions.Expect(gone).ToContainTextAsync("Not here now");
+        await Assertions.Expect(gone).ToContainTextAsync("Unavailable");
         await gone.ClickAsync();
         await Assertions.Expect(gone).ToHaveCountAsync(0);
         await page.Locator("#assistant-save").ClickAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Cal" }).ClickAsync();
-        await Assertions.Expect(page.Locator("#tools-off")).ToHaveTextAsync("Story toy has not learned to use tools. Cal answers without them.");
+        await Assertions.Expect(page.Locator("#tools-off")).ToHaveTextAsync("Story toy can't use tools. Cal answers without them.");
         await AskAsync(page, "What is 2 + 2?");
         await page.Locator("#agree").ClickAsync();
         await page.StopAsync(10);

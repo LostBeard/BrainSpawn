@@ -61,7 +61,7 @@ public sealed class VideoTests(ITestOutputHelper output)
         var said = new List<(long, long, string?)>();
         var asked = Creation.Film(Fox, 704, 480, 1).ToFilm((done, total, doing) => said.Add((done, total, doing)), []);
         foreach (var now in new AiVideoProgress[] { new(AiVideoStage.Reading, 0, 7), new(AiVideoStage.Loading, 0, 7), new(AiVideoStage.Drawing, 1, 7), new(AiVideoStage.Drawing, 7, 7), new(AiVideoStage.Finishing, 0, 7), new(AiVideoStage.Writing, 0, 7) }) asked.Progress!(now);
-        Assert.Equal([(0, 9, "Reading your words"), (0, 9, "Getting the model ready"), (0, 9, "Drawing, step 1 of 7"), (6, 9, "Drawing, step 7 of 7"), (7, 9, "Finishing"), (8, 9, "Making the file")], said);
+        Assert.Equal([(0, 9, "Reading your description"), (0, 9, "Loading the model"), (0, 9, "Drawing, step 1 of 7"), (6, 9, "Drawing, step 7 of 7"), (7, 9, "Finishing"), (8, 9, "Making the file")], said);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class VideoTests(ITestOutputHelper output)
         while ((failed = Assert.Single((await window.GetFromJsonAsync("/brain/made", BrainJson.Default.WorkshopState))!.Making)).State.Error is null) await Task.Delay(50);
         output.WriteLine(failed.State.Error);
         Assert.Contains("LTX-Video", failed.State.Error);
-        Assert.Contains("not on this device", failed.State.Error);
+        Assert.Contains("n't on this device", failed.State.Error);
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder, "*", SearchOption.AllDirectories));
     }
 

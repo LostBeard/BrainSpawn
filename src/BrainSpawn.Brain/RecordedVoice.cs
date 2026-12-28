@@ -25,6 +25,6 @@ public sealed record RecordedVoice(float[] Sound, int Rate, string Words)
     /// <summary>Why a recording is not kept, in a sentence for the user. Null: it is all right.</summary>
     /// <param name="heard">What <see cref="ModelCatalogue.ForListening"/> has written down.</param>
     public static string? WrongWords(string heard) =>
-        !heard.Any(char.IsLetterOrDigit) ? "No words were understood. Is the right microphone chosen?"
-        : SpokenTextCheck.WordErrorRateStrict(ToRead, heard) > MostWrong ? $"The words were not understood well enough. This was heard: \"{(heard.Length > 200 ? heard[..200] + "..." : heard)}\" Read the whole text aloud, close to the microphone and where it is quiet." : null;
+        !heard.Any(char.IsLetterOrDigit) ? "Couldn't hear any words. Is the right microphone selected?"
+        : SpokenTextCheck.WordErrorRateStrict(ToRead, heard) > MostWrong ? $"Couldn't understand you well enough. This is what was heard: \"{(heard.Length > 200 ? heard[..200] + "..." : heard)}\" Read the whole text aloud in a quiet place, close to the microphone." : null;
 }

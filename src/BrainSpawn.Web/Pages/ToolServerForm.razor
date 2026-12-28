@@ -5,32 +5,32 @@
     @if (IsNew)
     {
         <details id="paste">
-            <summary>Paste what its instructions give</summary>
+            <summary>Paste the setup text from its instructions</summary>
             <label>It looks like { "mcpServers": { ... } }<textarea id="server-json" rows="6" spellcheck="false" value="@_json" @oninput="e => _json = Text(e)"></textarea></label>
             <div class="actions"><button type="button" class="button" id="read-json" disabled="@(string.IsNullOrWhiteSpace(_json) || _busy)" @onclick="ReadJsonAsync">Use this</button></div>
         </details>
     }
     @if (Servers.CanStartPrograms)
     {
-        <div class="segments" role="group" aria-label="Where the tools are">
-            <button type="button" id="is-program" aria-pressed="@(_program ? "true" : "false")" @onclick="() => _program = true">A program here</button>
-            <button type="button" id="is-address" aria-pressed="@(_program ? "false" : "true")" @onclick="() => _program = false">At an address</button>
+        <div class="segments" role="group" aria-label="Where the tools run">
+            <button type="button" id="is-program" aria-pressed="@(_program ? "true" : "false")" @onclick="() => _program = true">A program on this computer</button>
+            <button type="button" id="is-address" aria-pressed="@(_program ? "false" : "true")" @onclick="() => _program = false">A web address</button>
         </div>
     }
-    <label>Name<input id="server-name" maxlength="@ToolServer.LongestName" autocomplete="off" placeholder="What you call it" value="@_name" @oninput="e => _name = Text(e)" /></label>
+    <label>Name<input id="server-name" maxlength="@ToolServer.LongestName" autocomplete="off" placeholder="Name" value="@_name" @oninput="e => _name = Text(e)" /></label>
     @if (_program)
     {
         <label>Command<input id="server-command" autocomplete="off" spellcheck="false" placeholder="npx -y @@modelcontextprotocol/server-filesystem C:\Notes" value="@_command" @oninput="e => _command = Text(e)" /></label>
-        <label>Keys it needs, one in a line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="API_KEY=..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
-        <p class="note">BrainSpawn starts this program, and it can do on this computer whatever you can. Add only what you trust.</p>
+        <label>Keys, one per line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="API_KEY=..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
+        <p class="note">BrainSpawn will run this program, and it can do anything on this computer that you can. Only add programs you trust.</p>
     }
     else
     {
         <label>Address<input type="url" id="server-address" autocomplete="off" spellcheck="false" placeholder="https://example.com/mcp" value="@_address" @oninput="e => _address = Text(e)" /></label>
-        <label>Headers it needs, one in a line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="Authorization: Bearer ..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
-        <p class="note">Leave the headers empty when you sign in there with an account. What an assistant asks there leaves this device.@(Servers.CanStartPrograms ? "" : " Programs on your own computer can lend their tools to BrainSpawn's Windows app.")</p>
+        <label>Headers, one per line<textarea id="server-secrets" rows="2" spellcheck="false" placeholder="Authorization: Bearer ..." value="@_secrets" @oninput="e => _secrets = Text(e)"></textarea></label>
+        <p class="note">Leave the headers empty if you sign in with an account. What an assistant sends there leaves this device.@(Servers.CanStartPrograms ? "" : " To use programs on your own computer, get BrainSpawn for Windows.")</p>
     }
-    @if (Of.Secrets is { Count: > 0 }) { <p class="note">What you leave empty after a name stays as it is.</p> }
+    @if (Of.Secrets is { Count: > 0 }) { <p class="note">Values you leave empty stay unchanged.</p> }
     @if (_problem is not null) { <p class="note" role="alert" id="server-problem">@_problem</p> }
     <div class="actions">
         <button type="submit" class="button primary" id="server-save" disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_program ? _command : _address))">Save</button>
@@ -89,7 +89,7 @@
         foreach (var line in _secrets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var at = line.IndexOf(sign);
-            if (at <= 0) throw new FormatException(_program ? "A key is written like API_KEY=value." : "A header is written like Authorization: value.");
+            if (at <= 0) throw new FormatException(_program ? "Write keys like this: API_KEY=value" : "Write headers like this: Authorization: value");
             found[line[..at].Trim()] = line[(at + 1)..].Trim();
         }
         return found;

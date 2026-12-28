@@ -138,7 +138,7 @@ public sealed class CoachWindowTests(ITestOutputHelper output)
         Task<List<Mark>> MarksAsync() => page.EvaluateAsync<string>($"fetch('brain/marks?assistant={ada.Id}').then(r => r.text())").ContinueWith(t => System.Text.Json.JsonSerializer.Deserialize(t.Result, BrainJson.Default.ListMark)!);
         await page.Locator("[aria-label='What Ada learns']").ClickAsync();
         await Expect("#learning-empty").ToHaveCountAsync(1, new() { Timeout = soon });
-        await Expect("#learning-count").ToHaveTextAsync("0 answers to learn from, and none to test it with. It takes 8 at least, and 2 for the test from other chats than those it learns from.");
+        await Expect("#learning-count").ToHaveTextAsync("0 answers for learning, and none for testing. You need at least 8 for learning, plus 2 from other chats for testing.");
         await Assertions.Expect(page.Locator("#learning-start")).ToBeDisabledAsync();
         await ShotAsync("coach-empty");
 
@@ -190,7 +190,7 @@ public sealed class CoachWindowTests(ITestOutputHelper output)
         for (var i = 0; i < 6; i++) await SeedAsync(first, 2 * i + 2, Facts[i].Question, Facts[i].Answer);
         for (var i = 0; i < 2; i++) await SeedAsync(other, 2 * i + 2, Facts[i].Question, Facts[i].Answer);
         await page.Locator(".marked-link >> nth=0").ClickAsync();
-        await Expect("#learning-count").ToHaveTextAsync("8 answers to learn from, and 2 from other chats to test it with. It does not learn those.", new() { Timeout = soon });
+        await Expect("#learning-count").ToHaveTextAsync("8 answers for learning, and 2 from other chats for testing. It won't learn from those.", new() { Timeout = soon });
         await Expect("#marks .switch").ToHaveCountAsync(10);
         await Expect("#marks").ToContainTextAsync("Written by you, from Who built this ship?");
         await ShotAsync("coach-ready");
@@ -201,9 +201,9 @@ public sealed class CoachWindowTests(ITestOutputHelper output)
         // It is better, so Ada answers with it now.
         await Expect("#versions .switch").ToHaveCountAsync(2, new() { Timeout = slow });
         await Expect("[data-version='ada:trained'] .actions").ToContainTextAsync("In use");
-        await Expect("[data-version='ada:trained']").ToContainTextAsync(new Regex("Story toy and 10 marked answers\\. The answers for the test surprise it \\d+% less\\."));
+        await Expect("[data-version='ada:trained']").ToContainTextAsync(new Regex("Story toy and 10 marked answers\\. It does \\d+% better on the test answers\\."));
         await Assertions.Expect(page.Locator("#learning-start")).ToBeDisabledAsync();
-        await Expect("#learning-next").ToContainTextAsync("It has tried all of these already.");
+        await Expect("#learning-next").ToContainTextAsync("It has already tried all of these.");
         await ShotAsync("coach-learned");
         await page.Locator("[data-version=plain] button").ClickAsync();
         await Expect("[data-version=plain] .actions").ToContainTextAsync("In use", new() { Timeout = soon });
@@ -216,7 +216,7 @@ public sealed class CoachWindowTests(ITestOutputHelper output)
         for (var i = 0; i < 24; i++) await SeedAsync(first, 101 + 2 * i, Facts[i % Facts.Length].Question, string.Concat(Enumerable.Range(0, 30).Select(_ => (char)letters.Next('a', 'z' + 1))));
         await AgainAsync();
         await page.Locator("#learning-start").ClickAsync();
-        await Expect("#learning-vain .outcome").ToContainTextAsync("but not better than what it has already", new() { Timeout = slow });
+        await Expect("#learning-vain .outcome").ToContainTextAsync("but not better than the current version", new() { Timeout = slow });
         await Expect("#learning-vain .plot").ToHaveCountAsync(1);
         await Expect("[data-version='ada:trained'] .actions").ToContainTextAsync("In use");
         await ShotAsync("coach-vain");

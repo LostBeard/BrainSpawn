@@ -2,7 +2,7 @@
 @implements IDisposable
 @inject Reader Reader
 
-@if (Reader.Voices.Count == 0) { <p class="note" id="no-voices">This device offers no voice that works without sending the text somewhere, so nothing can be read aloud here.</p> }
+@if (Reader.Voices.Count == 0) { <p class="note" id="no-voices">This device has no voice that works without sending text to a server, so answers can't be read aloud here.</p> }
 else
 {
     <div class="voice-choice">
@@ -11,14 +11,14 @@ else
             @if (Value is { } gone && Reader.Voices.All(v => v.Id != gone)) { <option value="@gone" selected="@true">A voice of another device</option> }
             @foreach (var kind in Reader.Voices.GroupBy(v => v.Natural is not null).ToList())
             {
-                <optgroup @key="kind.Key" label="@(kind.Key ? "Natural voices" : "Voices of this device")">
+                <optgroup @key="kind.Key" label="@(kind.Key ? "Natural voices" : "Voices on this device")">
                     @foreach (var voice in kind) { <option @key="voice.Id" value="@voice.Id" selected="@(voice.Id == Value)">@voice.Name (@voice.Language)</option> }
                 </optgroup>
             }
         </select>
         <button type="button" class="button" id="@(Id + "-try")" @onclick="Try">@(Reader.Reading == this ? "Stop" : "Listen")</button>
     </div>
-    @if (Reader is { Slow: true } && Reader.Find(Value)?.Natural is not null) { <p class="note" id="@(Id + "-slow")">This device needs longer to make a natural voice than you need to listen, so there are pauses between the sentences.</p> }
+    @if (Reader is { Slow: true } && Reader.Find(Value)?.Natural is not null) { <p class="note" id="@(Id + "-slow")">This device creates natural speech more slowly than it plays, so there will be pauses between sentences.</p> }
     @if (Reader.Failed is { } failed && failed.Of == this) { <p class="note" role="alert">@failed.Why</p> }
 }
 

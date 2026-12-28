@@ -122,7 +122,7 @@ public sealed class ApiTests(ITestOutputHelper output)
         var port = ((IPEndPoint)other.LocalEndpoint).Port;
         await using var api = await StartAsync(rig, port);
         Assert.Null(api.State.Address);
-        Assert.StartsWith($"Another program uses port {port}.", api.State.Problem);
+        Assert.StartsWith($"Another program is using port {port}.", api.State.Problem);
 
         rig.Data.Change(s => s.ApiPort = FreePort());
         await api.ApplyAsync();

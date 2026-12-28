@@ -68,7 +68,7 @@ public sealed class CoachTests(ITestOutputHelper output)
     {
         Assert.Equal((HttpStatusCode.Accepted, ""), await LearnAsync(window, who));
         var id = Assert.Single((await LookAsync(window)).UnderWay).What.Id;
-        Assert.Equal((HttpStatusCode.BadRequest, $"{who.Name} is learning already."), await LearnAsync(window, who));
+        Assert.Equal((HttpStatusCode.BadRequest, $"{who.Name} is already learning."), await LearnAsync(window, who));
         while (true)
         {
             var now = await LookAsync(window);
@@ -117,10 +117,10 @@ public sealed class CoachTests(ITestOutputHelper output)
         foreach (var one in bad)
         {
             using var refused = await window.PostAsJsonAsync("/brain/marks", one, BrainJson.Default.Mark);
-            Assert.Equal((HttpStatusCode.BadRequest, "That is no answer to learn from."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+            Assert.Equal((HttpStatusCode.BadRequest, "This answer can't be used for learning."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
         }
-        Assert.Equal((HttpStatusCode.BadRequest, "It takes 8 answers to learn from, and 2 from other chats to test it with. So far there are 6 and 2."), await LearnAsync(window, ada, Toy));
-        Assert.Equal((HttpStatusCode.BadRequest, "There is no such assistant."), await LearnAsync(window, ada with { Id = NewId() }));
+        Assert.Equal((HttpStatusCode.BadRequest, "You need at least 8 answers for learning and 2 from other chats for testing. So far you have 6 and 2."), await LearnAsync(window, ada, Toy));
+        Assert.Equal((HttpStatusCode.BadRequest, "This assistant doesn't exist."), await LearnAsync(window, ada with { Id = NewId() }));
 
         // Taken back, with a chat, and with the assistant.
         await DeleteAsync(window, $"/brain/marks?assistant={ada.Id}&id={kept.Id}");

@@ -14,10 +14,10 @@
             </select>
         </label>
     }
-    @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" What you choose here is downloaded there.")</p> }
-    else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.MostThere > 0 ? ", in the background of this page" : ""). A model is downloaded once, and only after you agree.</p> }
-    @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat: even the first word of an answer can take several minutes. With <a href="#/hive">the hive</a> you can use the models of a device that has one.</p> }
-    @if (Brain.MostThere > 0) { <p class="note" id="memory-unknown">A browser does not say how much memory the graphics chip has. Compare it with what each model needs. Chat models that need more than about 4 GB have not been tried in a browser yet. You can try them, or use the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " How fast the models write here is known after your first answer." : "")</p> }
+    @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" Models you choose here are downloaded there.")</p> }
+    else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.MostThere > 0 ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
+    @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, you can use the models on a device that has a graphics card.</p> }
+    @if (Brain.MostThere > 0) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Chat models that need more than about 4 GB haven't been tested in a browser yet. You can try them here or use the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
     <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
         <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
         <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>
@@ -64,7 +64,7 @@
                 @foreach (var model in Brain.FromOthers.Concat(Brain.Unusable)) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
-        @if (Desktop.Available) { <p class="note" id="own-files">Do you have model files (GGUF) in a folder of your own? <a href="#/settings">Choose it in the settings</a>, and they are used from where they are.</p> }
+        @if (Desktop.Available) { <p class="note" id="own-files">Do you already have model files (GGUF) in a folder? <a href="#/settings">Choose it in the settings</a> to use them right where they are.</p> }
         @if (Brain.Missing is null) { @OnOthers }
     }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
@@ -77,7 +77,7 @@
             @foreach (var model in Brain.Anywhere)
             {
                 <div class="switch" @key="model.Name" data-model="@model.Name">
-                    <span><strong>@model.Title</strong><span class="note">@Holders(model). The hive finds the fastest for each answer</span></span>
+                    <span><strong>@model.Title</strong><span class="note">@Holders(model). The hive picks the fastest device for each answer</span></span>
                     <span class="actions">
                         @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
                         else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
@@ -87,7 +87,7 @@
             @foreach (var model in Brain.OnOthers)
             {
                 <div class="switch" @key="model.Name" data-model="@model.Name">
-                    <span><strong>@model.Title</strong><span class="note">@model.Size@(Brain.IsHere(model) ? "" : ". That device is not connected")</span></span>
+                    <span><strong>@model.Title</strong><span class="note">@model.Size@(Brain.IsHere(model) ? "" : ". That device isn't connected")</span></span>
                     <span class="actions">
                         @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
                         else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
@@ -119,8 +119,13 @@
         await Brain.LookAsync();
         while (!_stop.IsCancellationRequested)
         {
-            try { await Brain.OnDeviceAsync(); _error = null; }
-            catch (Exception ex) { _error = "It is not known which models are here: " + ex.Message; StateHasChanged(); }
+            try
+            {
+                await Brain.OnDeviceAsync();
+                _error = null;
+                if (Desktop.Available) Brain.Hear(await Desktop.ActivityAsync());
+            }
+            catch (Exception ex) { _error = "Couldn't check which models are here: " + ex.Message; StateHasChanged(); }
             for (var i = 0; i < 6 && !_stop.IsCancellationRequested; i++)
             {
                 await Task.Delay(500);

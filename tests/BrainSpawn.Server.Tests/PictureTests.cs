@@ -73,7 +73,7 @@ public sealed class PictureTests(ITestOutputHelper output)
         await AskAsync(early);
         Making failed;
         while ((failed = Assert.Single((await LookAsync()).Making)).State.Error is null) await Task.Delay(50);
-        Assert.Equal("SD-Turbo is not on this device yet.", failed.State.Error);
+        Assert.Equal("SD-Turbo isn't on this device yet.", failed.State.Error);
         await rig.Workshop.StopAsync(early.Id);
 
         await ToyPainter.PutAsync(rig.Brain.Folder);
@@ -139,9 +139,9 @@ public sealed class PictureTests(ITestOutputHelper output)
             return failed.State.Error;
         }
         var winter = Creation.Draw("Make it winter", "flux2-klein", 512, 384) with { From = given.Id };
-        Assert.Equal("FLUX.2 klein is not on this device yet.", await WhyNotAsync(winter));
+        Assert.Equal("FLUX.2 klein isn't on this device yet.", await WhyNotAsync(winter));
         await rig.Workshop.DeleteAsync(given.Id);
-        Assert.Equal("A picture it was to be made from is not in the library any more.", await WhyNotAsync(winter with { Id = Guid.NewGuid().ToString("N") }));
+        Assert.Equal("A picture needed for this is no longer in the library.", await WhyNotAsync(winter with { Id = Guid.NewGuid().ToString("N") }));
         using (var nothing = await window.PostAsJsonAsync("/brain/made", given, BrainJson.Default.Creation)) Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode); // nothing is made that way
         Assert.Empty(Directory.GetFiles(rig.Workshop.Folder));
     }
@@ -212,9 +212,9 @@ public sealed class PictureTests(ITestOutputHelper output)
             output.WriteLine($"{(int)response.StatusCode} {text[..Math.Min(200, text.Length)]}");
             return (response.StatusCode, JsonDocument.Parse(text).RootElement.GetProperty("error").GetProperty("message").GetString()!);
         }
-        Assert.Equal((HttpStatusCode.NotFound, "No model that draws is on this device yet. Download it in BrainSpawn: Create."), await AskAsync(new { prompt = Fox }));
-        Assert.Equal((HttpStatusCode.NotFound, "SD-Turbo is not on this device yet. Download it in BrainSpawn: Create."), await AskAsync(new { prompt = Fox, model = Turbo }));
-        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' does not draw. Use flux2-klein or sd-turbo."), await AskAsync(new { prompt = Fox, model = "gpt-5" }));
+        Assert.Equal((HttpStatusCode.NotFound, "This device doesn't have a model that can create pictures yet. Download it in BrainSpawn: Create."), await AskAsync(new { prompt = Fox }));
+        Assert.Equal((HttpStatusCode.NotFound, "SD-Turbo isn't on this device yet. Download it in BrainSpawn: Create."), await AskAsync(new { prompt = Fox, model = Turbo }));
+        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' can't create pictures. Use flux2-klein or sd-turbo."), await AskAsync(new { prompt = Fox, model = "gpt-5" }));
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder)); // nothing was downloaded
 
         await ToyPainter.PutAsync(rig.Brain.Folder);
@@ -236,7 +236,7 @@ public sealed class PictureTests(ITestOutputHelper output)
 
         // Changing them. The one that is here cannot, so the refusals show what has arrived.
         var file = one.ImageBytes.ToArray();
-        foreach (var (model, content, status, why) in new[] { (Turbo, file, 400, "sd-turbo cannot change pictures."), ("dall-e-2", file, 404, "No model that changes pictures is on this device yet."), ("dall-e-2", file[..200], 400, "this PNG file cannot be read") })
+        foreach (var (model, content, status, why) in new[] { (Turbo, file, 400, "sd-turbo cannot change pictures."), ("dall-e-2", file, 404, "This device doesn't have a model that can edit pictures yet."), ("dall-e-2", file[..200], 400, "this PNG file cannot be read") })
         {
             using var stream = new MemoryStream(content);
             var other = new OpenAIClient(new ApiKeyCredential("anything"), new OpenAIClientOptions { Endpoint = new Uri(api.Address + "/v1") }).GetImageClient(model);
@@ -250,12 +250,12 @@ public sealed class PictureTests(ITestOutputHelper output)
             return (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("message").GetString()!);
         }
         var url = "data:image/png;base64," + Convert.ToBase64String(file);
-        Assert.Equal((HttpStatusCode.NotFound, "No model that changes pictures is on this device yet. Download it in BrainSpawn: Create."), await ChangeAsync(new { prompt = Fox, images = new[] { new { image_url = url } } }));
+        Assert.Equal((HttpStatusCode.NotFound, "This device doesn't have a model that can edit pictures yet. Download it in BrainSpawn: Create."), await ChangeAsync(new { prompt = Fox, images = new[] { new { image_url = url } } }));
         Assert.Equal((HttpStatusCode.BadRequest, "'images' is missing: the pictures to change."), await ChangeAsync(new { prompt = Fox }));
         Assert.Equal((HttpStatusCode.BadRequest, "flux2-klein takes up to 10 pictures."), await ChangeAsync(new { prompt = Fox, image = Enumerable.Repeat(url, 10).Append("no picture") })); // counted before any is decoded
         Assert.Equal((HttpStatusCode.BadRequest, "'mask' is not supported. Say in the prompt what should change."), await ChangeAsync(new { prompt = Fox, image = url, mask = url }));
         Assert.Equal((HttpStatusCode.BadRequest, "Pictures are not fetched from an address. Send them as data URLs."), await ChangeAsync(new { prompt = Fox, image = "https://example.com/fox.png" }));
-        Assert.Equal((HttpStatusCode.BadRequest, "A picture is no valid base64."), await ChangeAsync(new { prompt = Fox, image = "fox!" }));
+        Assert.Equal((HttpStatusCode.BadRequest, "A picture isn't valid base64."), await ChangeAsync(new { prompt = Fox, image = "fox!" }));
         Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(new { prompt = Fox, image = Convert.ToBase64String("GIF89a, and nothing that could be read"u8) })).Status);
     }
 }

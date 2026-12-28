@@ -12,7 +12,7 @@
     <div class="card row">
         <div>
             <strong>Theme</strong>
-            <p class="note">System follows this device, and is dark when the device does not say.</p>
+            <p class="note">System uses your device's setting, or dark if there isn't one.</p>
         </div>
         <div class="segments" role="group" aria-labelledby="theme-label">
             @foreach (var choice in Enum.GetValues<ThemeChoice>())
@@ -26,9 +26,9 @@
     <div class="card row" id="voices">
         <div>
             <strong>Reading aloud</strong>
-            <p class="note">The voices of this device read answers aloud. Nothing leaves it: voices that send the text to a server are not offered.</p>
+            <p class="note">Your device's voices read answers aloud. Voices that send text to a server aren't offered, so nothing leaves this device.</p>
         </div>
-        <VoiceChoice Id="voice" Value="@Reader.Voice" ValueChanged="v => Reader.Voice = v" Otherwise="What suits your language" />
+        <VoiceChoice Id="voice" Value="@Reader.Voice" ValueChanged="v => Reader.Voice = v" Otherwise="Match my language" />
     </div>
     @if (Brain.Missing is null && Brain.StateOf(ModelCatalogue.ForSpeaking) is not null)
     {
@@ -37,10 +37,10 @@
     <div class="card row">
         <div>
             <strong>Dictation</strong>
-            <p class="note">The microphone in the message box writes down what you say, on this device. Choose the language you speak then.</p>
+            <p class="note">Use the microphone in the message box to dictate. Your speech is processed on this device. Choose the language you speak.</p>
         </div>
-        <select class="select" id="dictation-language" aria-label="Language of dictation" @onchange="e => Dictation.Chosen = (string?)e.Value">
-            <option value="@string.Empty" selected="@(Dictation.Chosen is null)">Your browser's, or English</option>
+        <select class="select" id="dictation-language" aria-label="Dictation language" @onchange="e => Dictation.Chosen = (string?)e.Value">
+            <option value="@string.Empty" selected="@(Dictation.Chosen is null)">Your browser's language, or English</option>
             @foreach (var (tag, name) in Languages.All) { <option @key="tag" value="@tag" selected="@(tag == Dictation.Chosen)">@name</option> }
         </select>
     </div>
@@ -48,8 +48,8 @@
     <h2>Tools</h2>
     <div class="card row">
         <div>
-            <strong>Tools of others</strong>
-            <p class="note">Programs and services that speak MCP can lend your assistants what they can do.</p>
+            <strong>More tools</strong>
+            <p class="note">Programs and services that support MCP can give your assistants new abilities.</p>
         </div>
         <a class="button" id="to-tools" href="#/tools">Open</a>
     </div>

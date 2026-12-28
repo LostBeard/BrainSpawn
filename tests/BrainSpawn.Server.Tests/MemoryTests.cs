@@ -86,7 +86,7 @@ public sealed class MemoryTests
         // A damaged file is not taken for an empty one.
         await File.WriteAllTextAsync(Path.Combine(folder, ben + ".json"), "[ broken");
         using var damaged = await window.GetAsync("/brain/memories?assistant=" + ben);
-        Assert.Equal((HttpStatusCode.Conflict, "The file with these notes is damaged. It was left as it is."), (damaged.StatusCode, await damaged.Content.ReadAsStringAsync()));
+        Assert.Equal((HttpStatusCode.Conflict, "The file with these notes is damaged. It wasn't changed."), (damaged.StatusCode, await damaged.Content.ReadAsStringAsync()));
         using var refused = await ChangeAsync(ben, new(Put: [Note("The user likes tea.")]));
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("[ broken", await File.ReadAllTextAsync(Path.Combine(folder, ben + ".json")));

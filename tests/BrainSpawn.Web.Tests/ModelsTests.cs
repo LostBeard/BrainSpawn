@@ -103,7 +103,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(files.First).ToContainTextAsync("Good choice");
         await Assertions.Expect(found.GetByText("Good choice")).ToHaveCountAsync(1);
         await Assertions.Expect(found.Locator("[data-model$=':Q4_K_M']")).ToHaveCountAsync(1);
-        await Assertions.Expect(found).ToContainTextAsync("that BrainSpawn cannot read yet");
+        await Assertions.Expect(found).ToContainTextAsync("that BrainSpawn can't read yet");
         await Assertions.Expect(found.Locator("[data-model$=':Q2_K']")).ToHaveCountAsync(0);
         await found.EvaluateAsync("e => e.scrollIntoView()");
         await app.ShotAsync($"models-files-{(phone ? "phone" : "desktop")}");
@@ -121,7 +121,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         ILocator Button(ILocator row, string name) => row.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
         await Button(first, "Download").ClickAsync();
         await Button(second, "Download").ClickAsync();
-        await Assertions.Expect(second).ToContainTextAsync("Waits for the one before it");
+        await Assertions.Expect(second).ToContainTextAsync("Waiting for the previous one");
         await Assertions.Expect(first.GetByRole(AriaRole.Status)).ToHaveTextAsync(new Regex(@"^[1-9]\d* of 386 MB"), new() { Timeout = 60_000 });
         await app.ShotAsync("models-downloading");
         await Button(first, "Stop").ClickAsync();
@@ -149,13 +149,13 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#browse").ClickAsync();
         var results = app.Page.Locator("#results");
         await Assertions.Expect(results).ToBeVisibleAsync(new() { Timeout = 20_000 });
-        await Assertions.Expect(app.Page.Locator("#results-title")).ToHaveTextAsync("Popular on Hugging Face, the most downloaded first");
+        await Assertions.Expect(app.Page.Locator("#results-title")).ToHaveTextAsync("Popular on Hugging Face, most downloaded first");
         var (all, not) = (results.Locator("[data-repo]"), results.Locator("[data-works=No]"));
         ILocator Wish(string name) => app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
         await Assertions.Expect(Wish("Works here")).ToHaveAttributeAsync("aria-pressed", "true");
         await Assertions.Expect(Wish("Fits")).ToHaveCountAsync(0); // nobody knows
         await Assertions.Expect(not).ToHaveCountAsync(0);
-        await Assertions.Expect(app.Page.Locator("#not-yet")).ToContainTextAsync("cannot be run by BrainSpawn yet");
+        await Assertions.Expect(app.Page.Locator("#not-yet")).ToContainTextAsync("can't run in BrainSpawn yet");
         await app.ShotAsync($"models-browse-{kind}");
         async Task<int> CountAsync() => int.Parse((await app.Page.Locator("#result-count").InnerTextAsync()).Split(' ')[0]);
         var here = await CountAsync();
@@ -165,7 +165,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(all).ToHaveCountAsync(80);
 
         await Wish("Works here").ClickAsync(); // now the rest, too, which can be looked at and not downloaded
-        await Assertions.Expect(not.First).ToHaveTextAsync("Does not work yet");
+        await Assertions.Expect(not.First).ToHaveTextAsync("Doesn't work yet");
         Assert.True(await CountAsync() > here);
         await Assertions.Expect(results.Locator("[data-repo]:has([data-works=No]) button")).ToHaveCountAsync(0);
         await Assertions.Expect(app.Page.Locator("#not-yet")).ToHaveCountAsync(0);
@@ -210,13 +210,13 @@ public class ModelsTests(Site site) : IClassFixture<Site>
     {
         await using var app = await AppRig.OpenAsync(site, "models");
         var (known, next) = (app.Page.Locator("[data-model='qwen3:0.6b-q8_0']"), app.Page.Locator("[data-model='qwen3:1.7b-q8_0']"));
-        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("known after your first answer");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("after your first answer");
         await Assertions.Expect(next).Not.ToContainTextAsync("words a second");
         await app.Page.EvaluateAsync("""localStorage.setItem('brainspawn.models.speeds', '[{"chip":"","model":"qwen3:0.6b-q8_0","bytes":639446688,"last":[18.3,9]}]')""");
         await app.Page.ReloadAsync();
-        await Assertions.Expect(known).ToContainTextAsync("Has written about 14 words a second here", new() { Timeout = 60_000 });
+        await Assertions.Expect(known).ToContainTextAsync("Wrote about 14 words a second on this device", new() { Timeout = 60_000 });
         await Assertions.Expect(next).ToContainTextAsync("Should write about 5 words a second, about as fast as you read");
-        await Assertions.Expect(app.Page.Locator("#memory-unknown")).Not.ToContainTextAsync("known after your first answer");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).Not.ToContainTextAsync("after your first answer");
         await app.ShotAsync("models-pace");
     }
 
@@ -263,19 +263,19 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         const string Repo = "someone/big-7B-GGUF";
         await using var app = await AppRig.OpenAsync(site, "models");
         await ImitateAsync(app, Repo, 7_000_000_000, ("big-7B-Q4_K_M.gguf", 4_300_000_000), ("big-7B-IQ3_XS.gguf", 3_150_000_000));
-        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("not been tried in a browser yet");
+        await Assertions.Expect(app.Page.Locator("#memory-unknown")).ToContainTextAsync("been tested in a browser yet");
         var found = (await SearchAsync(app, "big")).Locator($"[data-repo='{Repo}']");
         await Assertions.Expect(found).ToContainTextAsync("needs at least 3.9 GB of memory"); // with the smaller file
         await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
         var (large, small) = (found.Locator($"[data-model='hf.co/{Repo}:Q4_K_M']"), found.Locator($"[data-model='hf.co/{Repo}:IQ3_XS']"));
         await Assertions.Expect(large).ToContainTextAsync("May not fit", new() { Timeout = 20_000 });
-        await Assertions.Expect(large).ToContainTextAsync("You can try it");
-        await Assertions.Expect(small).Not.ToContainTextAsync("You can try it");
+        await Assertions.Expect(large).ToContainTextAsync("You can still try it");
+        await Assertions.Expect(small).Not.ToContainTextAsync("You can still try it");
         await Assertions.Expect(large.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeEnabledAsync();
         await Assertions.Expect(small.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeVisibleAsync();
-        await Assertions.Expect(small).ToContainTextAsync("answers worse than the usual 4 bits");
-        await Assertions.Expect(large).Not.ToContainTextAsync("answers worse");
+        await Assertions.Expect(small).ToContainTextAsync("worse answers than the usual 4-bit version");
+        await Assertions.Expect(large).Not.ToContainTextAsync("worse answers");
         await app.ShotAsync("models-too-large");
 
         // None of its files is small enough: it is found all the same.
@@ -335,8 +335,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(row).ToContainTextAsync("Good choice", new() { Timeout = 20_000 });
         await Assertions.Expect(found.Locator("[data-works]")).ToHaveAttributeAsync("data-works", "Checked");
         await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
-        await Assertions.Expect(row.GetByRole(AriaRole.Alert)).ToContainTextAsync("BrainSpawn cannot run this model yet. What is in the way: the file sets llama.attention.clamp_kqv = 8", new() { Timeout = 20_000 });
-        await Assertions.Expect(row).ToContainTextAsync("Does not work yet");
+        await Assertions.Expect(row.GetByRole(AriaRole.Alert)).ToContainTextAsync("BrainSpawn can't run this model yet. Reason: the file sets llama.attention.clamp_kqv = 8", new() { Timeout = 20_000 });
+        await Assertions.Expect(row).ToContainTextAsync("Doesn't work yet");
         await Assertions.Expect(row).Not.ToContainTextAsync("Good choice");
         await Assertions.Expect(found.Locator("[data-works]")).ToHaveAttributeAsync("data-works", "No");
         await Assertions.Expect(row.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
@@ -368,7 +368,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await using var app = await AppRig.OpenAsync(site, "models");
         var results = await SearchAsync(app, "google gemma 3 qat q4_0 gguf");
         await Assertions.Expect(results.GetByRole(AriaRole.Link, new() { Name = "Needs an account" }).First).ToBeVisibleAsync();
-        await Assertions.Expect(results).ToContainTextAsync("Nobody has confirmed right answers for this kind (gemma3) and size yet.");
+        await Assertions.Expect(results).ToContainTextAsync("This type of model (gemma3) hasn't been tested in this size yet.");
         await app.ShotAsync("models-search-gated");
         await SearchAsync(app, "ollama run llama3.2:1b"); // on Hugging Face these are two words
         await Assertions.Expect(results.Locator("[data-repo*='lama-3.2-1B' i]").First).ToBeVisibleAsync();
@@ -381,11 +381,11 @@ public class ModelsTests(Site site) : IClassFixture<Site>
             await app.Page.Locator("#search").FillAsync(words);
             await app.Page.Locator("#search-go").ClickAsync();
             await Assertions.Expect(app.Page.Locator("#results-title")).ToContainTextAsync(words);
-            await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("Nothing was found that can chat.", new() { Timeout = 20_000 });
+            await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("No chat models found.", new() { Timeout = 20_000 });
         }
         await app.Page.Locator("#search").FillAsync("no-such-model-has-ever-been-called-this-7f3a");
         await app.Page.Locator("#search-go").ClickAsync();
-        await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("Nothing was found.");
+        await Assertions.Expect(app.Page.Locator(".page-body")).ToContainTextAsync("No models found.");
         app.AssertClean();
     }
 }

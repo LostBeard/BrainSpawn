@@ -208,7 +208,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
         }
-        catch (Exception ex) { Missing = "The device could not be examined: " + ex.Message; }
+        catch (Exception ex) { Missing = "Couldn't check this device: " + ex.Message; }
         Looked = true;
         Changed?.Invoke();
     }
@@ -254,7 +254,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             var shortage = await engine.ShortageAsync(model);
             if (shortage is null) return null;
-            return $"{model.Title} needs {model.Size}, and there is not that much left for BrainSpawn. A private window gets little room. Otherwise free some space on the disk, or choose a smaller model.";
+            return $"{model.Title} needs {model.Size}, but there isn't enough space left for BrainSpawn. Private windows get very little space. Otherwise, free up some disk space or choose a smaller model.";
         }
         catch (Chat.NoFilesException ex) { return ex.Message; }
         catch (Exception ex)
@@ -284,9 +284,25 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         catch (JsonException ex) { Console.WriteLine($"[models] the measured speeds could not be read: {ex.Message}"); return []; }
     }
 
+    readonly HashSet<int> _heard = [];
+
+    /// <summary>Answers for other programs come from the same chip, so they tell the speed too. Those of this window are remembered when they end.</summary>
+    public void Hear(ActivityState? now)
+    {
+        if (now?.Chip is null || now.Chip != Device && !OnProcessor) return;
+        foreach (var one in now.Requests.Reverse()) // the newest come first
+            if (one is { From: not Activity.Own, State: "done" or "stopped", Written: >= DeviceWork.Enough, WriteSpeed: { } speed } && _heard.Add(one.Id)
+                && Find(one.Model) is { On: null, IsAnywhere: false } model && !ModelCatalogue.NotForChat.Contains(model)) Remember(model, speed);
+    }
+
     void Remember(ModelInfo model, AiChatUsage usage)
     {
-        if (model.Private || usage is not { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed } || !(speed > 0)) return;
+        if (usage is { GeneratedTokens: >= DeviceWork.Enough, DecodeTokensPerSecond: { } speed }) Remember(model, speed);
+    }
+
+    void Remember(ModelInfo model, double speed)
+    {
+        if (model.Private || !(speed > 0)) return;
         var (all, chip) = (_speeds ??= ReadSpeeds(), Device ?? "");
         var before = all.Find(m => m.Chip == chip && m.Model == model.Name);
         if (before is not null) all.Remove(before);
@@ -300,7 +316,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public string? PaceOf(ModelInfo model)
     {
         if (ModelCatalogue.NotForChat.Contains(model)) return null;
-        if (Speeds.FirstOrDefault(m => m.Model == model.Name) is { Speed: > 0 } own) return $"has written {Pace.InWords(own.Speed)} here";
+        if (Speeds.FirstOrDefault(m => m.Model == model.Name) is { Speed: > 0 } own) return $"wrote {Pace.InWords(own.Speed)} on this device";
         return TooLarge(model) || !Pace.ReadsAll(model.Name + " " + model.File) ? null : PaceOf(model.Bytes);
     }
 
@@ -322,8 +338,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             _place = null;
             if (await hive.ChooseAsync(model.NameThere, failed, stop) is not { } device)
-                throw last ?? new IOException("None of the devices that have this model is connected. Open BrainSpawn on one of them, or choose another model.");
-            var there = _place = device.Length == 0 ? Ours(model.NameThere) ?? throw new IOException("This device does not have the model any more.")
+                throw last ?? new IOException("None of the devices with this model are connected. Open BrainSpawn on one of them, or choose another model.");
+            var there = _place = device.Length == 0 ? Ours(model.NameThere) ?? throw new IOException("This device no longer has the model.")
                 : OnOthers.FirstOrDefault(m => m.On == device && m.NameThere == model.NameThere) ?? throw new IOException("That model is no longer on the other device.");
             onPlace?.Invoke(there);
             var goOn = text.Length > 0;
@@ -351,7 +367,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
             catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the lines
         }, stop);
         if (wrong is not null) throw wrong;
-        return answer.Reason ?? throw new HttpRequestException("The answer broke off.");
+        return answer.Reason ?? throw new HttpRequestException("The answer was cut off.");
     }
 
     /// <summary>Asks an assistant that lives on another device. It answers there, with what it is told, knows and can do there.</summary>
@@ -372,7 +388,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
             catch (Exception ex) { wrong = ex; }
         }, stop);
         if (wrong is not null) throw wrong;
-        if (!ended) throw new HttpRequestException("The answer broke off.");
+        if (!ended) throw new HttpRequestException("The answer was cut off.");
     }
 
     /// <summary>Tells it whether it may use the tool it has asked for.</summary>
@@ -398,13 +414,13 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         if (model.On is { } device)
         {
             if (Place(model) is not { Here: true } place) return ($"Looking for {Place(model)?.Name ?? "the other device"}", -1);
-            return (await ProgressThereAsync(device))?.Phase == "load" ? ($"{place.Name} gets the model ready", -1) : null;
+            return (await ProgressThereAsync(device))?.Phase == "load" ? ($"{place.Name} is loading the model", -1) : null;
         }
         return await engine.ProgressAsync() switch
         {
             { Phase: "download", TotalBytes: > 0 } p => ($"Downloading {p.BytesReceived / 1e6:0} of {p.TotalBytes / 1e6:0} MB{Left(p.SecondsRemaining)}", p.Percent),
             { Phase: "download" } => ("Downloading", -1),
-            { Phase: "load" } => ("Getting the model ready", -1),
+            { Phase: "load" } => ("Loading the model", -1),
             _ => null,
         };
     }

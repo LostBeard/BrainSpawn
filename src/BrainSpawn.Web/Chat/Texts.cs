@@ -41,7 +41,7 @@ public abstract class Texts
         }
         catch (NoFilesException ex)
         {
-            if (chosen == Files) throw new IOException("The browser does not open its files for this site at the moment. Restart the browser and try again.", ex);
+            if (chosen == Files) throw new IOException("The browser can't access its storage for this site right now. Restart the browser and try again.", ex);
             Console.WriteLine($"[storage] no files here, so chats are kept in the database: {ex.InnerException?.Message}");
             return new TableTexts(); // not remembered: a private window is asked again, and forgets all by itself
         }
@@ -152,7 +152,7 @@ public abstract class Texts
                 using var table = change.ObjectStore<string, string>(folder);
                 var done = new TaskCompletionSource();
                 void OnComplete() => done.TrySetResult();
-                void OnAbort() => done.TrySetException(new IOException(change.Error?.Message ?? "The browser did not keep it."));
+                void OnAbort() => done.TrySetException(new IOException(change.Error?.Message ?? "The browser didn't save it."));
                 change.OnComplete += OnComplete;
                 change.OnAbort += OnAbort;
                 try
@@ -185,7 +185,7 @@ public abstract class Texts
 
 /// <summary>The browser gives this site no files. The message is for the user.</summary>
 public sealed class NoFilesException(Exception? why = null)
-    : IOException("This browser gives websites no room for large files. Private windows of Safari and Firefox never do, and Safari itself does from version 26 on.", why);
+    : IOException("This browser doesn't let websites save large files. Private windows in Safari and Firefox never allow it. Safari supports it from version 26 on.", why);
 
 /// <summary>The files that a browser keeps for this site alone. Models, pictures and sounds need them.</summary>
 public static class SiteFiles

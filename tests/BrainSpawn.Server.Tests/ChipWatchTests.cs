@@ -2,7 +2,7 @@ using BrainSpawn.Brain;
 
 namespace BrainSpawn.Server.Tests;
 
-/// <summary>Windows takes a graphics chip away from a program whose work takes too long. That is not to be provoked in a test: it has crashed a whole computer.</summary>
+/// <summary>Windows takes a graphics chip away from a program whose work take too long. That is not to be provoked in a test: it has crashed a whole computer.</summary>
 public sealed class ChipWatchTests
 {
     [Fact]

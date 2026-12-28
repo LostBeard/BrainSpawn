@@ -22,7 +22,7 @@ public sealed class BytesWire : IPieceWire
 }
 
 /// <summary>The connection ended while a file was on its way.</summary>
-sealed class GoneException(Exception? inner = null) : IOException("The other device has gone.", inner);
+sealed class GoneException(Exception? inner = null) : IOException("The other device disconnected.", inner);
 
 /// <summary>
 /// Files on their way between this device and one other, beside what the two say to each other. Each piece is two messages: which file it belongs to, and the piece as it is. Nothing is taken
@@ -86,7 +86,7 @@ sealed class HiveFiles
         TaskCompletionSource _change = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Exception? _failed;
         long _got;
-        const string TooMuch = "The other device has sent more than it had said.";
+        const string TooMuch = "The other device sent more data than expected.";
 
         /// <summary>Why no more of it is taken. Null: nothing is wrong.</summary>
         public IOException? Wrong => Volatile.Read(ref _failed) is { } why ? why as IOException ?? new(why.Message, why) : null;

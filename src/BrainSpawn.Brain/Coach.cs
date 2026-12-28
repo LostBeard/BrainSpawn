@@ -25,7 +25,7 @@ public sealed class Coach : IDisposable
         (school.LearnedFor, school.Gone) = (LearnedAsync, GoneAsync);
     }
 
-    string FolderOf(string assistant) => Assistant.IsId(assistant) ? Path.Combine(_folder, assistant) : throw new ArgumentException("There is no such assistant.");
+    string FolderOf(string assistant) => Assistant.IsId(assistant) ? Path.Combine(_folder, assistant) : throw new ArgumentException("This assistant doesn't exist.");
 
     JsonFiles<Mark> FilesOf(string assistant) => _files.GetOrAdd(assistant, a => new(FolderOf(a), BrainJson.Default.Mark, m => m.Id, Mark.Checked, _log));
 
@@ -36,7 +36,7 @@ public sealed class Coach : IDisposable
     /// <exception cref="ArgumentException">Nothing can be learned from it.</exception>
     public Task<Mark> MarkAsync(Mark mark) => InTurnAsync(async () =>
     {
-        if (Mark.Checked(mark with { Id = NewId(), Time = DateTimeOffset.Now }) is not { } good) throw new ArgumentException("That is no answer to learn from.");
+        if (Mark.Checked(mark with { Id = NewId(), Time = DateTimeOffset.Now }) is not { } good) throw new ArgumentException("This answer can't be used for learning.");
         var marks = await MarksAsync(good.Assistant);
         // A whole chat is learned from, or kept aside, and that never changes: what one lesson has learned must not be the test of the next.
         good = good with { Aside = marks.Find(m => m.Chat == good.Chat)?.Aside ?? marks.Count(m => !m.Aside) >= Mark.LeastLearned / Mark.LeastAside * (marks.Count(m => m.Aside) + 1) };
@@ -95,13 +95,13 @@ public sealed class Coach : IDisposable
     /// <exception cref="ArgumentException">It cannot learn now. The message says why.</exception>
     public async Task StartAsync(string assistant, string? chosen, CancellationToken stop)
     {
-        var who = await FindAsync(assistant) ?? throw new ArgumentException("There is no such assistant.");
+        var who = await FindAsync(assistant) ?? throw new ArgumentException("This assistant doesn't exist.");
         var state = await _school.LookAsync();
-        if (state.UnderWay.Exists(u => u.What.For == who.Id && u.State.Error is null)) throw new ArgumentException($"{who.Name} is learning already.");
+        if (state.UnderWay.Exists(u => u.What.For == who.Id && u.State.Error is null)) throw new ArgumentException($"{who.Name} is already learning.");
         var marks = await MarksAsync(who.Id);
         var (learn, aside) = (marks.FindAll(m => !m.Aside), marks.FindAll(m => m.Aside));
         if (learn.Count < Mark.LeastLearned || aside.Count < Mark.LeastAside)
-            throw new ArgumentException($"It takes {Mark.LeastLearned} answers to learn from, and {Mark.LeastAside} from other chats to test it with. So far there are {learn.Count} and {aside.Count}.");
+            throw new ArgumentException($"You need at least {Mark.LeastLearned} answers for learning and {Mark.LeastAside} from other chats for testing. So far you have {learn.Count} and {aside.Count}.");
         if ((who.Model ?? chosen) is not { } answers) throw new ArgumentException($"Choose a model for {who.Name} first.");
         var (learner, from) = state.LearnerOf(who, answers);
         var before = state.Learned.FindAll(l => l.For == who.Id);

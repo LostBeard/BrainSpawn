@@ -44,7 +44,7 @@ public sealed class ModelsHost : IAsyncDisposable
         var standard = Path.Combine(_data.Path, "models");
         if (_data.Settings.ModelsFolder is not { Length: > 0 } chosen) return standard;
         if (Directory.Exists(chosen)) return chosen;
-        _problem = $"{chosen} is not there. Connect its drive and restart BrainSpawn, or choose another folder. Until then models are kept in {standard}.";
+        _problem = $"{chosen} isn't available. Connect the drive and restart BrainSpawn, or choose another folder. Until then, models are saved in {standard}.";
         _log(_problem);
         return standard;
     }
@@ -60,7 +60,7 @@ public sealed class ModelsHost : IAsyncDisposable
             try { (bytes, free) = (folder.EnumerateFiles().Sum(f => f.Length), new DriveInfo(folder.FullName).AvailableFreeSpace); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem ??= ex.Message; } // the drive was taken out while we run
             return new(folder.FullName, bytes, free, _move.IsCompleted ? null : (int)((Brain.Moving ?? 0) * 100), _problem,
-                new(Brain.OwnFolder, Brain.InOwnFolder, _ownProblem ?? (Brain.OwnFolder is { } own && !Directory.Exists(own) ? $"{own} is not there now. Its models can be used again as soon as it is." : null)));
+                new(Brain.OwnFolder, Brain.InOwnFolder, _ownProblem ?? (Brain.OwnFolder is { } own && !Directory.Exists(own) ? $"{own} isn't available right now. You can use its models again once it's back." : null)));
         }
     }
 

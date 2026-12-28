@@ -117,7 +117,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await pc.ShotAsync("hive-none-desktop");
             await BeginAsync(pc.Page, "The PC");
 
-            await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToContainTextAsync("With the hive this device can use the models of your PC.", Texts);
+            await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToContainTextAsync("With a hive, this device can use the models on your PC.", Texts);
             await phone.Page.Locator("#cannot-chat a").ClickAsync();
             await phone.Page.Locator("#begin").WaitForAsync();
             await phone.ShotAsync("hive-none-phone");
@@ -128,7 +128,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await pc.ShotAsync("hive-invite-desktop");
             await phone.Page.Locator("#link").FillAsync("https://example.com/");
             await phone.Page.Locator("#follow-go").ClickAsync();
-            await Assertions.Expect(phone.Page.Locator("#hive-problem")).ToContainTextAsync("This is no invitation.");
+            await Assertions.Expect(phone.Page.Locator("#hive-problem")).ToContainTextAsync("This isn't an invitation link.");
             await phone.Page.Locator("#link").FillAsync(link);
             await phone.Page.Locator("#follow-go").ClickAsync();
             await phone.Page.Locator("#join").WaitForAsync();
@@ -141,7 +141,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await HereAsync(pc.Page, "The phone");
             await HereAsync(phone.Page, "The PC");
             Assert.EndsWith("#/hive", phone.Page.Url);
-            await Assertions.Expect(phone.Page.Locator("#hive-said")).ToHaveTextAsync("This device belongs to the hive now.");
+            await Assertions.Expect(phone.Page.Locator("#hive-said")).ToHaveTextAsync("This device is now in the hive.");
             await Assertions.Expect(Device(phone.Page, "The PC")).ToContainTextAsync("Connected. 1 model");
             await Assertions.Expect(Device(pc.Page, "The phone")).ToContainTextAsync("Connected. It has no models yet");
             await pc.ShotAsync("hive-desktop");
@@ -149,7 +149,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
 
             await GoAsync(phone.Page, "#/"); // the only model it can use is chosen already
             await Assertions.Expect(phone.Page.Locator("#model option:checked")).ToHaveTextAsync("Story toy on The PC");
-            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("The model runs on The PC, a device of yours. What you write goes there and nowhere else.");
+            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("The model runs on The PC, one of your devices. What you write is only sent there.");
             await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToHaveCountAsync(0);
             await phone.ShotAsync("hive-chat-empty-phone");
             await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
@@ -174,7 +174,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await phone.Page.Locator("#composer").FillAsync("And a cat");
             await phone.Page.Locator("#composer").PressAsync("Enter");
             await Assertions.Expect(phone.Page.Locator("#activity")).ToContainTextAsync("Looking for The PC");
-            await Assertions.Expect(phone.Page.GetByText("The PC is not connected. Open BrainSpawn there, or choose another model.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            await Assertions.Expect(phone.Page.GetByText("The PC isn't connected. Open BrainSpawn there or choose another model.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
             await phone.ShotAsync("hive-gone-phone");
             await pc.OpenPageAsync();
             await phone.Page.Locator("#composer").FillAsync("And a fish");
@@ -219,7 +219,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await Assertions.Expect(rex).ToContainTextAsync("Story toy on The PC");
             await phone.ShotAsync("hive-assistants-phone");
             await rex.GetByRole(AriaRole.Button).ClickAsync();
-            await Assertions.Expect(phone.Page.Locator("#lives")).ToHaveTextAsync("Lives on The PC, a device of yours. It answers there, with its notes and tools.");
+            await Assertions.Expect(phone.Page.Locator("#lives")).ToHaveTextAsync("Lives on The PC, one of your devices. It answers from there, using its notes and tools.");
             await Assertions.Expect(phone.Page.Locator("#model option")).ToHaveTextAsync(["Story toy on The PC"]); // only that device can answer for it
             await Assertions.Expect(phone.Page.Locator("#assistant-button")).ToHaveCountAsync(0); // and only there it can be changed
             await phone.ShotAsync("hive-assistant-empty-phone");
@@ -351,7 +351,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await HereAsync(phone.Page, "The laptop");
             await GoAsync(phone.Page, "#/");
             await phone.Page.Locator("#model").SelectOptionAsync(new SelectOptionValue { Label = "Story toy, fastest device" }, new() { Timeout = 30_000 });
-            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("Each answer comes from the fastest of your devices that has this model. What you write goes there and nowhere else.");
+            await Assertions.Expect(phone.Page.Locator("#where")).ToHaveTextAsync("Each answer comes from your fastest device that has this model. What you write is only sent there.");
             await phone.ShotAsync("hive-fastest-empty-phone");
             await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
             await phone.Page.Locator("#composer").PressAsync("Enter");
@@ -419,15 +419,15 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await BeginAsync(pc.Page, "The PC");
             await AskToJoinAsync(pc, other, await InviteAsync(pc.Page), "The phone");
             await pc.Page.Locator("#different").ClickAsync();
-            await Assertions.Expect(pc.Page.Locator("#hive-said")).ToHaveTextAsync("The phone was not let in.");
-            await Assertions.Expect(other.Page.Locator("#hive-said")).ToHaveTextAsync("The other device has refused. Nothing has changed.");
+            await Assertions.Expect(pc.Page.Locator("#hive-said")).ToHaveTextAsync("The phone wasn't added.");
+            await Assertions.Expect(other.Page.Locator("#hive-said")).ToHaveTextAsync("The other device declined. Nothing was changed.");
             await other.ShotAsync("hive-refused-phone");
             await Assertions.Expect(Device(pc.Page, "The phone")).ToHaveCountAsync(0);
 
             await LetInAsync(pc, other, "The phone");
             await HereAsync(other.Page, "The PC");
             await other.Page.Locator("#lend").UncheckAsync();
-            await Assertions.Expect(Device(pc.Page, "The phone")).ToContainTextAsync("It lends no models at the moment");
+            await Assertions.Expect(Device(pc.Page, "The phone")).ToContainTextAsync("It isn't sharing any models right now");
             await pc.Page.GetByRole(AriaRole.Button, new() { Name = "Remove The phone from the hive" }).ClickAsync();
             await pc.ShotAsync("hive-remove-desktop");
             await pc.Page.Locator("#remove-agree").ClickAsync();

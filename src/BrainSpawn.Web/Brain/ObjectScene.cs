@@ -57,7 +57,7 @@ public sealed class ObjectScene : IDisposable
         var (three, loaders, rooms) = (parts[0], parts[1], parts[2]);
 
         using var answer = await _js.Fetch(address);
-        if (!answer.Ok) throw new IOException($"its file could not be read ({answer.Status}).");
+        if (!answer.Ok) throw new IOException($"couldn't read its file ({answer.Status}).");
         using var file = await answer.ArrayBuffer();
         using var loader = loaders.New("GLTFLoader");
         using var read = await loader.CallAsync<ArrayBuffer, string, SpawnJSObjectReference>("parseAsync", file, "");

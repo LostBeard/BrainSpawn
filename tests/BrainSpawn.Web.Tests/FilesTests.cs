@@ -184,7 +184,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
         Assert.Matches(@"\*Read .* of The ""long"" lease\.pdf, .*17", await File.ReadAllTextAsync(await download.PathAsync()));
 
         // Taken out, later questions do without it.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Take out The \"long\" lease.pdf" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove The \"long\" lease.pdf" }).ClickAsync();
         await Assertions.Expect(page.Locator("#files")).ToHaveCountAsync(0);
         await NothingKeptAsync(page);
         await AskAsync(page, "And the bread?");
@@ -312,13 +312,13 @@ public class FilesTests(Site site) : IClassFixture<Site>
             (Of("nothing.xlsx", Zip(("xl/workbook.xml", "<workbook/>"))), "It is empty."),
             (Of("table.xlsb", Zip(("xl/workbook.bin", "?"))), "Save it as XLSX"),
             (Of("things.zip", Zip(("a.txt", "a"))), "This is a ZIP file."),
-            (Of("photo.jpg", [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 74, 70, 73, 70, 0]), "This is none of them."),
+            (Of("photo.jpg", [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 74, 70, 73, 70, 0]), "This file type isn't supported."),
             (Of("empty.txt", ""), "It is empty."),
-            (Of("half.docx", Zip(("word/document.xml", "<w:t>Text</w:t>"))[..60]), "The file is damaged, or it has a password."),
+            (Of("half.docx", Zip(("word/document.xml", "<w:t>Text</w:t>"))[..60]), "The file is damaged or has a password."),
             (Of("old.doc", [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), "Save it as DOCX, XLSX or PDF"),
-            (Of("scan.pdf", await PdfAsync("<div style='width:200px;height:200px;background:teal'></div>")), "A scanned page is a picture"),
+            (Of("scan.pdf", await PdfAsync("<div style='width:200px;height:200px;background:teal'></div>")), "Scanned pages are pictures"),
             (Of("locked.pdf", locked), "It has a password."),
-            (Of("broken.pdf", "%PDF-1.7\nnothing of the kind"), "It is damaged, or no real PDF file."),
+            (Of("broken.pdf", "%PDF-1.7\nnothing of the kind"), "It's damaged or isn't a real PDF file."),
         ];
         await page.Locator("#add-files").SetInputFilesAsync([.. files.Select(f => f.File), Of("good.txt", "This one is good.")]);
         await Assertions.Expect(Chips(page)).ToHaveTextAsync(["good.txt"], new() { Timeout = 60_000 });
@@ -327,7 +327,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
         Assert.Equal(files.Length, said.Count);
         foreach (var ((file, says), text) in files.Zip(said))
         {
-            Assert.StartsWith(file.Name + " could not be added.", text);
+            Assert.StartsWith(file.Name + " couldn't be added.", text);
             Assert.Contains(says, text);
         }
         await page.Locator(".unread button").First.ClickAsync();

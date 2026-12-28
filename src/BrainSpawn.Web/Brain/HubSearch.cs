@@ -134,7 +134,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
         return (_stop = new()).Token;
     }
 
-    static string InWords(Exception ex) => ex is HttpRequestException { StatusCode: null } ? "Hugging Face cannot be reached. Is this device online?" : ex.Message;
+    static string InWords(Exception ex) => ex is HttpRequestException { StatusCode: null } ? "Can't reach Hugging Face. Is this device online?" : ex.Message;
 
     /// <summary>Models that turn text into numbers for a search, or paint, are GGUF files too. Who makes a file smaller often leaves out what it is for, and some of them have the kind of a chat model: then only the name says it.</summary>
     static bool Chats(HubRepo repo) => repo.Architecture is { } kind && !kind.Contains("bert", StringComparison.OrdinalIgnoreCase) && !ForSearches().IsMatch(repo.Id[(repo.Id.IndexOf('/') + 1)..])

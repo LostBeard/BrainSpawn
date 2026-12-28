@@ -81,7 +81,7 @@ public sealed partial class HiveTests
 
             // A picture.
             await page.EvaluateAsync("location.hash = '#/create'");
-            await Expect("#create-where").ToHaveTextAsync("The PC draws it. The picture is kept on this device.", new() { Timeout = slow });
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The picture is saved on this device.", new() { Timeout = slow });
             await page.Locator("#create-words").FillAsync("A quiet sea in the evening");
             await page.Locator("#create-start").ClickAsync();
             await Expect(".made[data-kind=picture] .note").ToHaveTextAsync(new Regex("^FLUX.2 klein, 512 x 512, seed 42, made by The PC, "), new() { Timeout = slow });
@@ -91,8 +91,8 @@ public sealed partial class HiveTests
 
             // A video that begins with it: the picture goes to the PC.
             await page.EvaluateAsync("location.hash = '#/library'");
-            await page.Locator(".made[data-kind=picture] [aria-label='Make a video that begins with it']").ClickAsync();
-            await Expect("#create-where").ToHaveTextAsync("The PC makes it. The video is kept on this device.");
+            await page.Locator(".made[data-kind=picture] [aria-label='Make a video starting with this picture']").ClickAsync();
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The video is saved on this device.");
             await page.Locator("#create-words").FillAsync("The sea gets rough");
             await page.Locator("#create-start").ClickAsync();
             await Expect(".made[data-kind=video] .note").ToHaveTextAsync(new Regex("^LTX-Video, .*made by The PC, "), new() { Timeout = slow });
@@ -104,7 +104,7 @@ public sealed partial class HiveTests
             // Ten minutes of sound.
             await page.EvaluateAsync("location.hash = '#/create'");
             await page.Locator("#make-speech").ClickAsync();
-            await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device.");
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device.");
             await page.Locator("#create-text").FillAsync(string.Join(' ', Enumerable.Repeat("The sea is quiet in the evening.", 40)));
             var (before, clock) = (await page.EvaluateAsync<long>(Heap), Stopwatch.StartNew());
             await page.Locator("#create-start").ClickAsync();

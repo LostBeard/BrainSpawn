@@ -29,10 +29,10 @@ public sealed class Coaching(DesktopClient desktop, Classroom room, BrainClient 
     /// <param name="until">The chat as it is shown, up to this answer.</param>
     public async Task MarkAsync(Assistant who, string chat, IReadOnlyList<ShownMessage> until)
     {
-        var told = until[^1].Message.Told ?? throw new InvalidOperationException("Nobody knows any more what it was told before this answer.");
+        var told = until[^1].Message.Told ?? throw new InvalidOperationException("What the model saw before this answer is no longer known.");
         List<ToolInfo> tools = told.Tools is { Count: > 0 } names ? [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))] : [];
-        if (told.Tools?.Contains(TableTool.Name) == true) throw new InvalidOperationException("It had a table of this chat to work with, and an exercise cannot have that yet.");
-        if (told.Tools?.Find(name => tools.TrueForAll(t => t.Name != name)) is { } gone) throw new InvalidOperationException($"It had the tool {gone} then, which is not here now.");
+        if (told.Tools?.Contains(TableTool.Name) == true) throw new InvalidOperationException("This answer used a table from the chat, and that isn't supported for learning yet.");
+        if (told.Tools?.Find(name => tools.TrueForAll(t => t.Name != name)) is { } gone) throw new InvalidOperationException($"This answer used the tool {gone}, which isn't available right now.");
         told = told with { First = Memories.Without(told.First, (await book.KnownAsync(who with { Shares = true })).Select(n => n.Text).ToHashSet()) }; // what was forgotten since is not to be learned. It may have shared then
         await desktop.MarkAsync(Make(who, chat, until, told, [.. tools.Select(Tools.Definition)]));
         await LoadAsync(who.Id);

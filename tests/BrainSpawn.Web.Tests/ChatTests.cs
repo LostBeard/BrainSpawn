@@ -98,12 +98,12 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#agree").ClickAsync();
         await app.Page.Locator("#stop").ClickAsync(); // while it downloads and loads
         var unanswered = app.Page.Locator("#unanswered");
-        await Assertions.Expect(unanswered).ToContainTextAsync("You stopped it before the first word.", new() { Timeout = 30_000 });
+        await Assertions.Expect(unanswered).ToContainTextAsync("You stopped it before it wrote anything.", new() { Timeout = 30_000 });
         await app.ShotAsync("chat-unanswered");
 
         await app.ReloadAsync();
         await app.Page.Locator(".chats a", new() { HasText = "Tell me about a dog" }).ClickAsync();
-        await Assertions.Expect(unanswered).ToContainTextAsync("This question was not answered.");
+        await Assertions.Expect(unanswered).ToContainTextAsync("This question wasn't answered.");
         await unanswered.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
         await Assertions.Expect(unanswered).ToHaveCountAsync(0);
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
@@ -177,13 +177,18 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(question.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
         await Assertions.Expect(answer.Locator(".prose")).ToHaveTextAsync(dog);
         await Assertions.Expect(answer.Locator(".versions")).ToHaveCountAsync(0);
-        await page.WaitForFunctionAsync("""
+        // It is shown before it is written. WaitForFunctionAsync does not wait for an async function, and beside the file lies the one the browser is still writing (.crswap).
+        for (var tries = 0; !await page.EvaluateAsync<bool>("""
             async () => {
                 const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats');
-                for await (const file of folder.values()) try { return JSON.parse(await (await file.getFile()).text()).last === 1; } catch { }
+                for await (const file of folder.values()) if (file.name.endsWith('.json')) try { return JSON.parse(await (await file.getFile()).text()).last === 1; } catch { }
                 return false;
             }
-            """); // it is shown before it is written
+            """); tries++)
+        {
+            Assert.True(tries < 150, "The version that is shown was not written.");
+            await Task.Delay(100);
+        }
 
         await app.ReloadAsync();
         await page.Locator(".chats a").ClickAsync();
@@ -250,7 +255,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#activity")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveCountAsync(0);
         await page.Locator("#stop").ClickAsync();
-        await Assertions.Expect(page.Locator("#unanswered")).ToContainTextAsync("You stopped it before the first word.", new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Locator("#unanswered")).ToContainTextAsync("You stopped it before it wrote anything.", new() { Timeout = 15_000 });
         await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveTextAsync(first);
         app.AssertClean();
     }
@@ -479,9 +484,9 @@ public class ChatTests(Site site) : IClassFixture<Site>
             return await page.Locator(".message.assistant .prose").InnerTextAsync();
         }
         await page.Locator("#chat-settings-button").ClickAsync();
-        await Assertions.Expect(page.Locator("#preset option:checked")).ToHaveTextAsync("The defaults");
+        await Assertions.Expect(page.Locator("#preset option:checked")).ToHaveTextAsync("Defaults");
         await page.Locator("#temperature").FillAsync("0");
-        await Assertions.Expect(page.Locator("#chat-settings")).ToContainTextAsync("always the likeliest (0)");
+        await Assertions.Expect(page.Locator("#chat-settings")).ToContainTextAsync("Creativity: none (0)");
         await app.ShotAsync("chat-settings");
         await AskAsync(app, "Tell me about a dog");
         await page.Locator("#agree").ClickAsync();
@@ -503,7 +508,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await page.Locator("#longest-answer").SelectOptionAsync("512"); // the toy's own limit is 120
         var longer = await AgainAsync();
         Assert.True(longer.Length > plain.Length * 2 && longer.StartsWith(plain[..^5], StringComparison.Ordinal), $"Not a longer version of the same answer: {plain} --- {longer}");
-        await page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "The defaults" });
+        await page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "Defaults" });
         await Assertions.Expect(page.Locator("#temperature")).ToHaveValueAsync("0.7");
         await Assertions.Expect(page.Locator("#longest-answer")).ToHaveValueAsync("0");
         Assert.NotEqual(plain, await AgainAsync());
@@ -524,7 +529,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#temperature").FillAsync("1");
         await app.Page.Locator("#chat-settings summary").ClickAsync();
         await app.ShotAsync("chat-settings-phone");
-        await app.Page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "The defaults" });
+        await app.Page.Locator("#preset").SelectOptionAsync(new SelectOptionValue { Label = "Defaults" });
         await app.Page.Locator("#chat-settings").GetByRole(AriaRole.Button, new() { Name = "Close the chat settings" }).ClickAsync();
         await Assertions.Expect(app.Page.Locator("#chat-settings")).ToHaveCountAsync(0);
         Assert.Null(await app.Page.EvaluateAsync<string?>("localStorage.getItem('brainspawn.chat.settings')"));
@@ -621,7 +626,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(questions, new() { Timeout = 15_000 });
         await Assertions.Expect(page.Locator(".bubble").Last).ToHaveTextAsync("And a bird");
         await Assertions.Expect(page.Locator(".message").Last.Locator(".prose")).ToBeVisibleAsync(Slow); // being written, or complete already
-        await Assertions.Expect(page.GetByText("Not asked yet")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByText("Not sent yet")).ToHaveCountAsync(0);
         app.AssertClean();
     }
 
@@ -712,7 +717,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.GiveRoomAsync(200_000_000);
         await app.Page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0");
         await AskAsync(app, "Hello");
-        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B needs 639 MB, and there is not that much left");
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("Qwen3 0.6B needs 639 MB, but there isn't enough space left");
         await Assertions.Expect(app.Page.Locator("#agree")).ToHaveCountAsync(0);
         await app.ShotAsync("chat-no-room");
         await app.Page.Locator("#model").SelectOptionAsync(Toy);
@@ -730,7 +735,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(app.Page.Locator("#agree")).ToBeVisibleAsync();
         await app.GiveRoomAsync(300_000);
         await app.Page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(app.Page.Locator("#chat-error")).ToContainTextAsync("Story toy needs 1 MB, and there is not that much left", new() { Timeout = 60_000 });
+        await Assertions.Expect(app.Page.Locator("#chat-error")).ToContainTextAsync("Story toy needs 1 MB, but there isn't enough space left", new() { Timeout = 60_000 });
         await app.ShotAsync("chat-disk-full");
         await app.GiveRoomAsync(500_000_000);
         await app.Page.Locator("#chat-error button").ClickAsync();

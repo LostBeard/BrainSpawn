@@ -146,7 +146,7 @@ public sealed class NativeBrain : IAsyncDisposable
                 if (_learned.ContainsKey(name)) _ = LearnedGone?.Invoke(name);
             },
             RefusePull = async (model, missing, stop) => new DriveInfo(_folder).AvailableFreeSpace is var free && free < missing + SpareRoom
-                ? $"There is not enough room on this disk: {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and {Gigabytes(free)} are left."
+                ? $"There isn't enough disk space. {model.Name} needs {Gigabytes(missing)} more, {Gigabytes(SpareRoom)} must stay free, and only {Gigabytes(free)} is available."
                 : ModelCatalogue.Known(model.Name) is null && missing >= model.ApproxSizeBytes ? await WhyNotAsync(model, stop) : null, // what is here in part was looked at before
         };
     }
@@ -182,7 +182,7 @@ public sealed class NativeBrain : IAsyncDisposable
             var works = ModelKinds.Of(header.Architecture, header.Tensors.Sum(t => t.Dimensions.Aggregate(1L, (all, d) => all * d)));
             return new(model, works is not Works.No && model.OtherFormat ? Works.Partly : works, ModelKinds.WhyNot(header, file.SizeBytes));
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException) { throw new IOException("Ollama cannot be reached. Is this device online?", ex); }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException) { throw new IOException("Can't reach Ollama. Is this device online?", ex); }
         catch (InvalidDataException ex) { throw new IOException(ex.Message, ex); }
     }
 
@@ -192,8 +192,8 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Remembers a model from Hugging Face or Ollama. It is not downloaded yet.</summary>
     public void Add(ModelInfo model)
     {
-        if (!model.IsFromHub && !model.IsFromOllama) throw new ArgumentException("This is not a model of Hugging Face or Ollama.");
-        if (ModelCatalogue.Known(model.Name) is not null) throw new ArgumentException("This model is on the list already.");
+        if (!model.IsFromHub && !model.IsFromOllama) throw new ArgumentException("This model isn't from Hugging Face or Ollama.");
+        if (ModelCatalogue.Known(model.Name) is not null) throw new ArgumentException("This model is already on the list.");
         _added.Put(model);
         _provider.Add(Option(model));
     }
@@ -205,7 +205,7 @@ public sealed class NativeBrain : IAsyncDisposable
         await _starting.WaitAsync(); // a move looks for downloads and begins under this lock
         try
         {
-            if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
+            if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that's finished.");
             _downloads.Start(model);
         }
         finally { _starting.Release(); }
@@ -263,7 +263,7 @@ public sealed class NativeBrain : IAsyncDisposable
             if (All().FirstOrDefault(d => Describe(d) == wanted) is { } chosen) return chosen;
             _log($"{wanted} is not there, so the best of the others is used");
         }
-        if (_device is not { Length: > 0 }) return All().FirstOrDefault() ?? throw new InvalidOperationException("This computer has nothing to run models on.");
+        if (_device is not { Length: > 0 }) return All().FirstOrDefault() ?? throw new InvalidOperationException("This computer doesn't have anything that can run models.");
         AcceleratorType? kind = _device.ToLowerInvariant() switch { "cuda" => AcceleratorType.Cuda, "opencl" => AcceleratorType.OpenCL, "cpu" => AcceleratorType.Velocity, _ => null };
         return Devices.Value.Devices.Where(d => d.AcceleratorType == kind).OrderBy(d => d.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ThenByDescending(d => d.MemorySize).FirstOrDefault()
             ?? throw new InvalidOperationException($"This computer has no {_device} device. It has: {string.Join(", ", Devices.Value.Devices.Select(Describe))}.");
@@ -362,7 +362,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Examples as a model will see them, and what of them it learns.</summary>
     public async Task<IReadOnlyList<AiTrainingPreview>> PreviewAsync(string name, IReadOnlyList<AiTrainingExample> examples, int longest, CancellationToken stop = default)
     {
-        if (Ours(name) is not { } model) throw new ArgumentException("There is no such model.");
+        if (Ours(name) is not { } model) throw new ArgumentException("This model doesn't exist.");
         await NeedAsync(model, stop);
         await using var file = await _provider.OpenAsync(model.Name, stop);
         return await AiTrainingEngine.PreviewAsync(file, examples, longest, stop);
@@ -375,7 +375,7 @@ public sealed class NativeBrain : IAsyncDisposable
     public async Task<AiTrainedAdapter> TeachAsync(AiTrainingRequest request, CancellationToken stop = default)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
-        if (Ours(request.Model) is not { } model) throw new ArgumentException("There is no such model.");
+        if (Ours(request.Model) is not { } model) throw new ArgumentException("This model doesn't exist.");
         await NeedAsync(model, both.Token);
         _learning = model.Name;
         try
@@ -388,7 +388,7 @@ public sealed class NativeBrain : IAsyncDisposable
                 catch (Exception ex) when (IsOutOfMemory(ex))
                 {
                     _log($"out of memory: {ex.Message}");
-                    throw new InsufficientMemoryException($"{Describe(Chip)} has too little memory to teach {model.Title} with examples this long. Close other programs that use the graphics chip, or choose shorter examples or a smaller model.", ex);
+                    throw new InsufficientMemoryException($"{Describe(Chip)} doesn't have enough memory to train {model.Title} with examples this long. Close other programs that use the graphics card, or use shorter examples or a smaller model.", ex);
                 }
                 return true;
             });
@@ -400,7 +400,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>What is asked for needs the chip, and that is taken.</summary>
     void MakeSureItIsFree()
     {
-        if (_learning is { } name) throw new BusyException($"{Find(name)?.Title ?? name} is learning on this device, and needs all of it. Try again when that is done, or stop it on the page \"Train\".");
+        if (_learning is { } name) throw new BusyException($"{Find(name)?.Title ?? name} is learning on this device and needs all of its power. Try again when that's done, or stop it on the page \"Train\".");
     }
 
     /// <summary>Whether the chip had no room left. The engine puts its own words around that, which name the step at which it happened.</summary>
@@ -476,7 +476,7 @@ public sealed class NativeBrain : IAsyncDisposable
         async Task<bool> HearAsync(Engine engine)
         {
             var (samples, rate) = await read(engine);
-            if (samples.Length == 0) throw new ArgumentException("There is no sound in this file.");
+            if (samples.Length == 0) throw new ArgumentException("This file contains no audio.");
             text = (await engine.Ears.TranscribeAsync(samples, rate, stop, language)).Text.Trim();
             return true;
         }
@@ -485,7 +485,7 @@ public sealed class NativeBrain : IAsyncDisposable
     async Task NeedAsync(ModelInfo model, CancellationToken stop)
     {
         foreach (var key in KeysOf(model))
-            if (!await _store.ExistsAsync(key, stop)) throw new IOException($"{model.Title} is not on this device yet.");
+            if (!await _store.ExistsAsync(key, stop)) throw new IOException($"{model.Title} isn't on this device yet.");
     }
 
     /// <summary>Says a text with <see cref="ModelCatalogue.ForSpeaking"/>, which has to be on the disk, part by part (<see cref="NaturalVoice.Parts"/>).</summary>
@@ -544,14 +544,14 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>
-    /// <exception cref="FileNotFoundException">There is no such model.</exception>
+    /// <exception cref="FileNotFoundException">This model doesn't exist.</exception>
     /// <exception cref="ArgumentException">The model cannot draw this. The message says why.</exception>
     public async Task<AiGeneratedImage> DrawAsync(AiImageRequest request, CancellationToken stop = default, Action<bool>? waits = null)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
-        var model = request.Model is { } name ? ModelCatalogue.Painters.FirstOrDefault(m => IsSame(m.Name, name)) ?? throw new FileNotFoundException($"The model '{name}' does not draw. Use {string.Join(" or ", ModelCatalogue.Painters.Select(m => m.Name))}.")
-            : await PainterAsync(request.References.Count, stop) ?? throw new IOException(request.References.Count > 0 ? "No model that changes pictures is on this device yet." : "No model that draws is on this device yet.");
+        var model = request.Model is { } name ? ModelCatalogue.Painters.FirstOrDefault(m => IsSame(m.Name, name)) ?? throw new FileNotFoundException($"The model '{name}' can't create pictures. Use {string.Join(" or ", ModelCatalogue.Painters.Select(m => m.Name))}.")
+            : await PainterAsync(request.References.Count, stop) ?? throw new IOException(request.References.Count > 0 ? "This device doesn't have a model that can edit pictures yet." : "This device doesn't have a model that can create pictures yet.");
         await NeedAsync(model, stop);
         AiGeneratedImage? made = null;
         await UseAsync(engine => InWordsAsync(InTurnAsync(true, stop, () => DrawAsync(engine), waits), null, model), chip: true);
@@ -617,8 +617,8 @@ public sealed class NativeBrain : IAsyncDisposable
         await _starting.WaitAsync(stop);
         try
         {
-            if (Moving is not null) throw new IOException("The models are being moved already.");
-            if (_downloads.Busy || Volatile.Read(ref _answering) > 0) throw new IOException("A model is answering or being downloaded right now. Try again when that is done.");
+            if (Moving is not null) throw new IOException("The models are already being moved.");
+            if (_downloads.Busy || Volatile.Read(ref _answering) > 0) throw new IOException("A model is currently answering or being downloaded. Try again when that's done.");
             if (_engine is { } old)
             {
                 _engine = null;
@@ -646,7 +646,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <summary>Answers one request of the Ollama, OpenAI or Anthropic protocol from our own window. A model that is not here is downloaded: the window has asked. False when there is no such route.</summary>
     public Task<bool> HandleAsync(string method, string path, JsonElement? body, IAiServerTransport answer) =>
-        WatchAsync("BrainSpawn", method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Window.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
+        WatchAsync(Activity.Own, method, path, body, answer, a => UseAsync(engine => InWordsAsync(ChatAsync(method, path, a, () => engine.Window.TryHandleAsync(method, path, body, a)), body), NeedsChip(method, path)));
 
     /// <summary>The same for another device of the hive. It uses only what is on the disk. A lent assistant answers with what it has learned, too: the hive's counter sees to it that nobody else does.</summary>
     public Task<bool> HandleDeviceAsync(string from, string method, string path, JsonElement? body, IAiServerTransport answer) =>
@@ -750,7 +750,7 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             _log($"out of memory: {ex.Message}");
             var name = body is { ValueKind: JsonValueKind.Object } request && request.TryGetProperty("model", out var model) ? model.ToString() : known?.Name ?? "The model";
-            throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} is too large for the memory of {Describe(Chip)}. Choose a smaller model, close other programs that use the graphics chip, or choose shorter chats in the settings.", ex);
+            throw new InsufficientMemoryException($"{Find(name)?.Title ?? name} needs more memory than {Describe(Chip)} has available. Choose a smaller model, close other programs that use the graphics card, or choose shorter chats in the settings.", ex);
         }
     }
 
@@ -764,7 +764,7 @@ public sealed class NativeBrain : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_closed.IsCancellationRequested, this);
-            if (Moving is { } share) throw new IOException($"The models are being moved to another folder ({share:P0} done). Try again when that is finished.");
+            if (Moving is { } share) throw new IOException($"The models are being moved to another folder ({share:P0} done). Try again when that's finished.");
             if (_engine is { } old && Volatile.Read(ref _answering) == 0 && (old.LongestChat != LongestChat || old.Chip != Chip))
             {
                 _engine = null;
@@ -841,14 +841,14 @@ public sealed class NativeBrain : IAsyncDisposable
     public async Task<bool> DeleteAsync(string name)
     {
         if (Ours(name) is not { } model) return false;
-        if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that is finished.");
+        if (Moving is not null) throw new IOException("The models are being moved to another folder. Try again when that's finished.");
         if (_learned.ContainsKey(model.Name))
         {
             if (LearnedGone is { } forget) await forget(model.Name);
             return true;
         }
-        if (IsSame(_learning ?? "", model.Name)) throw new IOException($"{model.Title} is learning. Stop that first.");
-        if (_learned.Values.FirstOrDefault(l => IsSame(l.From, model.Name)).Model is { } needs) throw new IOException($"\"{needs.Title}\" was made of {model.Title} and needs it. Delete that one first.");
+        if (IsSame(_learning ?? "", model.Name)) throw new IOException($"{model.Title} is currently learning. Stop that first.");
+        if (_learned.Values.FirstOrDefault(l => IsSame(l.From, model.Name)).Model is { } needs) throw new IOException($"\"{needs.Title}\" is based on {model.Title} and needs it. Delete that one first.");
         await _downloads.StopAsync(model.Name);
         if (_engine is { } running)
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()

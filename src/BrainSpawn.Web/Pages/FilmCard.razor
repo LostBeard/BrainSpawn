@@ -1,10 +1,10 @@
 @* For those who are here for the first time: what several computers can do together. It is on the website only, and nothing of it is loaded before the button is pressed. *@
-@if (_failed) { <p class="note" role="alert">This browser cannot show the film. <a href="@Address" download>Save it as a file</a></p> }
+@if (_failed) { <p class="note" role="alert">This browser can't play the video. <a href="@Address" download>Save it as a file</a></p> }
 else if (_shown)
 {
     <figure class="film">
         <video id="film" src="@Address" controls autoplay muted playsinline @onerror="() => _failed = true"></video>
-        <figcaption class="note">Two Windows PCs and three Macs. Each of the five assistants has its model on another one of them. The film is as it was, not sped up, and has no sound.</figcaption>
+        <figcaption class="note">Two Windows PCs and three Macs. Each of the five assistants runs on a different one. The video is in real time and has no sound.</figcaption>
     </figure>
 }
 else { <button type="button" class="button" id="show-film" @onclick="() => _shown = true">Watch five computers in one chat (2 minutes)</button> }

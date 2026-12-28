@@ -71,7 +71,7 @@ public sealed class ModelsFolderTests : IDisposable
         var file = Path.Combine(_place, "a file");
         File.WriteAllText(file, "");
         var unused = Enumerable.Range('A', 26).Select(c => $"{(char)c}:\\").Except(Directory.GetLogicalDrives()).First();
-        foreach (var (chosen, reason) in new[] { ("models", "whole path"), (file, "is a file"), (unused + "models", "is not there") })
+        foreach (var (chosen, reason) in new[] { ("models", "full path"), (file, "is a file"), (unused + "models", "isn't available") })
         {
             await rig.Models.MoveAsync(chosen);
             await MovedAsync(rig);
@@ -113,7 +113,7 @@ public sealed class ModelsFolderTests : IDisposable
         Assert.Empty(Directory.GetFiles(to));
         Assert.Equal(2, Directory.GetFiles(from).Length);
         var noRoom = await Assert.ThrowsAsync<IOException>(() => ModelsFolder.CopyAsync(from, to, long.MaxValue / 2, _ => { }, default));
-        Assert.Contains("not enough room", noRoom.Message);
+        Assert.Contains("isn't enough space", noRoom.Message);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class ModelsFolderTests : IDisposable
         foreach (var (method, path) in new[] { (HttpMethod.Post, "/brain/models/download?name="), (HttpMethod.Delete, "/brain/models?name=") })
         {
             using var refused = await window.SendAsync(new HttpRequestMessage(method, path + Toy) { Headers = { { "Origin", rig.Server.Address } } });
-            Assert.Equal((HttpStatusCode.Conflict, "The models are being moved to another folder. Try again when that is finished."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+            Assert.Equal((HttpStatusCode.Conflict, "The models are being moved to another folder. Try again when that's finished."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
         }
         goOn.SetResult();
         await move;

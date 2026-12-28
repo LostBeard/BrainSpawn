@@ -38,7 +38,7 @@ public sealed class School : IAsyncDisposable
 
     internal bool Knows(string model) => _brain.Known(model) is not null;
 
-    string FolderOf(string id) => Assistant.IsId(id) ? Path.Combine(_folder, id) : throw new ArgumentException("There is no such lesson.");
+    string FolderOf(string id) => Assistant.IsId(id) ? Path.Combine(_folder, id) : throw new ArgumentException("This training doesn't exist.");
 
     /// <summary>Offers the models that have learned before. Examples that no lesson was made of are thrown away.</summary>
     public async Task OpenAsync()
@@ -78,7 +78,7 @@ public sealed class School : IAsyncDisposable
         AiTrainingSet read;
         try { read = await AiTrainingData.ReadAsync(file, ct: stop); }
         catch (FormatException ex) { throw new ArgumentException(ex.Message, ex); }
-        if (read.Examples.Count == 0) throw new ArgumentException($"There is no example in it that can be used. {read.Problems.FirstOrDefault()}".Trim());
+        if (read.Examples.Count == 0) throw new ArgumentException($"It doesn't contain any usable examples. {read.Problems.FirstOrDefault()}".Trim());
         var id = Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(FolderOf(id));
         await using (var kept = File.Create(Path.Combine(FolderOf(id), ExamplesFile))) await AiTrainingData.WriteAsync(kept, read.Examples, stop);
@@ -87,7 +87,7 @@ public sealed class School : IAsyncDisposable
 
     async Task<IReadOnlyList<AiTrainingExample>> ExamplesOfAsync(string id, CancellationToken stop, string name = ExamplesFile)
     {
-        if (!File.Exists(Path.Combine(FolderOf(id), name))) throw new IOException("These examples are not here any more. Choose their file again.");
+        if (!File.Exists(Path.Combine(FolderOf(id), name))) throw new IOException("These examples are no longer available. Choose the file again.");
         await using var file = File.OpenRead(Path.Combine(FolderOf(id), name));
         return (await AiTrainingData.ReadAsync(file, ct: stop)).Examples;
     }
@@ -116,10 +116,10 @@ public sealed class School : IAsyncDisposable
 
     async Task<Lesson> ReadyAsync(Lesson wish)
     {
-        if (Lesson.Checked(wish) is not { } good) throw new ArgumentException("That is nothing a model can learn here.");
-        if (!(await _brain.LearnersAsync()).Contains(good.Model) || _brain.Known(good.Model) is not { } model) throw new ArgumentException($"{_brain.Known(good.Model)?.Title ?? good.Model} cannot learn on this device.");
-        if ((await _lessons.ListAsync()).Exists(l => l.Id == good.Id)) throw new ArgumentException("This lesson has been learned already.");
-        if (good.From is { } before && !File.Exists(Path.Combine(FolderOf(before), Weights))) throw new IOException("What it was to go on from is not here any more.");
+        if (Lesson.Checked(wish) is not { } good) throw new ArgumentException("A model can't learn this here.");
+        if (!(await _brain.LearnersAsync()).Contains(good.Model) || _brain.Known(good.Model) is not { } model) throw new ArgumentException($"{_brain.Known(good.Model)?.Title ?? good.Model} can't learn on this device.");
+        if ((await _lessons.ListAsync()).Exists(l => l.Id == good.Id)) throw new ArgumentException("This training is already finished.");
+        if (good.From is { } before && !File.Exists(Path.Combine(FolderOf(before), Weights))) throw new IOException("The version it was supposed to continue from is no longer available.");
         return good with { Title = good.Title.Trim(), Of = model, At = DateTimeOffset.Now, Name = null, Before = null, After = null, Others = null, Curve = null };
     }
 
@@ -150,7 +150,7 @@ public sealed class School : IAsyncDisposable
                     {
                         AiTrainingStage.Reading => "Reading the examples",
                         AiTrainingStage.Loading => "Loading the model",
-                        AiTrainingStage.Checking => p.Round == 0 ? "Checking how good it is before" : $"Checking how good it is after round {p.Round}",
+                        AiTrainingStage.Checking => p.Round == 0 ? "Testing it before training" : $"Testing it after round {p.Round}",
                         _ => $"Learning, round {p.Round} of {p.Rounds}",
                     });
                 },

@@ -4,10 +4,10 @@
 
 <section class="page-body" id="tools" data-looked="@(_servers is null ? "no" : "yes")">
     <div class="title-row"><h1>Tools</h1>@if (_form is null) { <button type="button" class="button primary" id="add-server" @onclick="() => _form = New">Add tools</button> }</div>
-    <p class="lead">Programs and services that speak MCP, the Model Context Protocol, can lend your assistants what they can do: read files, search, keep a calendar. An assistant has only the tools you tick for it.</p>
-    @if (_problem is not null) { <div class="card" role="alert"><strong>That did not work</strong><p class="note">@_problem</p></div> }
+    <p class="lead">Programs and services that support MCP (Model Context Protocol) can give your assistants new abilities, such as reading files, searching or managing a calendar. Each assistant can only use the tools you select for it.</p>
+    @if (_problem is not null) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@_problem</p></div> }
     @if (_form is { } form) { <ToolServerForm @key="@($"form {form.Id}")" Of="form" Taken="[.. (_servers ?? []).Select(s => s.Id)]" OnDone="DoneAsync" /> }
-    @if (_servers is { Count: 0 } && _form is null) { <div class="card"><strong>None yet</strong><p class="note">A clock and a calculator are always there. Many programs and services tell in their instructions how to add them to an MCP client: that is what BrainSpawn is.</p></div> }
+    @if (_servers is { Count: 0 } && _form is null) { <div class="card"><strong>None yet</strong><p class="note">A clock and a calculator are built in. To add more, follow the instructions a program or service gives for MCP clients. BrainSpawn is an MCP client.</p></div> }
     @foreach (var server in _servers ?? [])
     {
         var state = _states.GetValueOrDefault(server.Id);
@@ -41,14 +41,14 @@
             @if (_removing == server.Id)
             {
                 <div role="alertdialog" aria-label="@($"Remove {server.Name}?")">
-                    <p class="note">Remove @server.Name? Your assistants lose its tools, and its keys are deleted here.</p>
+                    <p class="note">Remove @server.Name? Your assistants will lose its tools, and its keys will be deleted from this device.</p>
                     <div class="actions"><button type="button" class="button" @onclick="() => _removing = null">Keep</button><button type="button" class="button primary" id="remove-agree" @onclick="() => TryAsync(() => RemoveAsync(server))">Remove</button></div>
                 </div>
             }
             else if (!_signingIn.ContainsKey(server.Id))
             {
                 <div class="actions">
-                    @if (server.On) { <button type="button" class="button" aria-label="@($"Look again at {server.Name}")" disabled="@(state is null)" @onclick="() => LookAsync(server, true)">Look again</button> }
+                    @if (server.On) { <button type="button" class="button" aria-label="@($"Refresh {server.Name}")" disabled="@(state is null)" @onclick="() => LookAsync(server, true)">Refresh</button> }
                     <button type="button" class="button" aria-label="@($"Change {server.Name}")" @onclick="() => _form = server">Change</button>
                     @if (server.Pass is not null) { <button type="button" class="button" aria-label="@($"Sign out of {server.Name}")" @onclick="() => TryAsync(() => SignOutAsync(server))">Sign out</button> }
                     <button type="button" class="button" aria-label="@($"Remove {server.Name}")" @onclick="() => _removing = server.Id">Remove</button>

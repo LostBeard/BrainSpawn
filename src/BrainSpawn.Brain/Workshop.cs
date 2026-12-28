@@ -94,7 +94,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
         var unfinished = PathOf(wish) + ".part";
         try
         {
-            var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is in no hive any more.");
+            var maker = wish.On is null ? _here : Elsewhere?.Invoke(wish.On) ?? throw new IOException("This device is no longer in a hive.");
             var sources = new List<Bytes>();
             foreach (var id in wish.Sources())
                 sources.Add(new((await _made.ListAsync()).Find(c => c.Id == id) is { FileName: not null } one && wish.Suits(one) && File.Exists(PathOf(one)) ? await File.ReadAllBytesAsync(PathOf(one), stop) : throw new IOException(wish.SourceIsGone)));

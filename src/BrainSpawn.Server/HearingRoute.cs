@@ -19,7 +19,7 @@ static class HearingRoute
             if (!context.Request.HasFormContentType) throw new ArgumentException("The request is no form: 'file' and 'model' are sent as multipart/form-data.");
             var form = await context.Request.ReadFormAsync(context.RequestAborted);
             string? Text(string name) => form.TryGetValue(name, out var value) && value.ToString().Trim() is { Length: > 0 } text ? text : null;
-            if (Text("model") is { } model && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' does not listen. Use {ModelCatalogue.ForListening.Name}.", StatusCodes.Status404NotFound); return; }
+            if (Text("model") is { } model && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' can't transcribe speech. Use {ModelCatalogue.ForListening.Name}.", StatusCodes.Status404NotFound); return; }
             if (form.Files.GetFile("file") is not { Length: > 0 } file) throw new ArgumentException("'file' is missing: the sound.");
             if ((Text("response_format") ?? "json") is not ("json" or "text") and var other) throw new ArgumentException($"There is no answer as '{other}', because the model does not say when a word was spoken. Ask for \"response_format\": \"json\" or \"text\".");
             var language = (Text("language") ?? "en").ToLowerInvariant();

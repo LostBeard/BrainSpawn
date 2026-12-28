@@ -7,16 +7,16 @@
 {
     <h2>Desktop</h2>
     <div class="card list">
-        <label class="switch"><span><strong>Start with Windows</strong><span class="note">Opens quietly in the tray when you sign in.</span></span><input type="checkbox" id="start-with-windows" checked="@state.StartWithWindows" @onchange="e => ChangeAsync(new(StartWithWindows: (bool)e.Value!))" /></label>
-        <label class="switch"><span><strong>Keep running when the window is closed</strong><span class="note">BrainSpawn stays in the tray. Quit it from the tray icon's menu.</span></span><input type="checkbox" id="close-to-tray" checked="@state.CloseToTray" @onchange="e => ChangeAsync(new(CloseToTray: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Start with Windows</strong><span class="note">Starts in the system tray when you sign in.</span></span><input type="checkbox" id="start-with-windows" checked="@state.StartWithWindows" @onchange="e => ChangeAsync(new(StartWithWindows: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Keep running when the window is closed</strong><span class="note">BrainSpawn keeps running in the system tray. To quit, right-click its icon there.</span></span><input type="checkbox" id="close-to-tray" checked="@state.CloseToTray" @onchange="e => ChangeAsync(new(CloseToTray: (bool)e.Value!))" /></label>
     </div>
 
     <h2>Models</h2>
     <div class="card list">
         <div class="switch">
             <span>
-                <strong>Runs on</strong><span class="note">The chip that runs the models. A change counts from the next answer.</span>
-                @if (state.Chip is { Chosen: { } missing } && missing != state.Chip.Now) { <span class="note" role="alert" id="chip-problem">@Named(missing) is not there now. Until it is back, models run on @Named(state.Chip.Now).</span> }
+                <strong>Runs on</strong><span class="note">The hardware that runs the models. Changes apply from the next answer.</span>
+                @if (state.Chip is { Chosen: { } missing } && missing != state.Chip.Now) { <span class="note" role="alert" id="chip-problem">@Named(missing) isn't available right now. Until it's back, models run on @Named(state.Chip.Now).</span> }
             </span>
             <select id="chip" class="select" aria-label="Runs on" @onchange="e => ChangeAsync(new(Chip: e.Value?.ToString()))">
                 <option value="@string.Empty" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Named(state.Chip.Now)}" : "Automatic")</option>
@@ -25,33 +25,33 @@
             </select>
         </div>
         <div class="switch">
-            <span><strong>Longest chat</strong><span class="note">How much of a chat a model sees. More takes more graphics memory; where it does not fit, a model gets what fits, and the Models page says how much. Claude Code fills about 12,000 tokens with its own instructions alone.</span></span>
+            <span><strong>Longest chat</strong><span class="note">How much of a chat a model can see. Longer chats use more graphics memory. If the full length doesn't fit, the model gets as much as possible, and the Models page shows how much that is. Claude Code's instructions alone take up about 12,000 tokens.</span></span>
             <select id="longest-chat" class="select" aria-label="Longest chat" @onchange="e => ChangeAsync(new(LongestChat: int.Parse(e.Value!.ToString()!)))">
                 <option value="0" selected="@(state.LongestChat == 0)">Automatic</option>
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
             </select>
         </div>
-        <label class="switch"><span><strong>Use models of other programs</strong><span class="note">The ones that Ollama, LM Studio and Hugging Face's tools have downloaded, from where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Use models of other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
         @if (state.Models.Own is { } own)
         {
             <div class="switch column" id="own-folder-row">
                 <span>
                     <strong>Your own model files</strong>
-                    <span class="note">A folder with GGUF files that you have already, with all folders in it. BrainSpawn uses them from where they are, and never changes or deletes them.@(own is { Folder: not null, Problem: null } ? own.Files switch { 0 => " There is no model file in this one.", 1 => " There is one in this folder.", _ => $" There are {own.Files:N0} in this folder." } : "")</span>
+                    <span class="note">A folder with GGUF files that you have already, with all folders in it. BrainSpawn uses them from where they are, and never changes or deletes them.@(own is { Folder: not null, Problem: null } ? own.Files switch { 0 => " There is no model file in this one.", 1 => " This folder contains one.", _ => $" This folder contains {own.Files:N0}." } : "")</span>
                     @if (own.Problem is { } wrong) { <span class="note" role="alert" id="own-problem">@wrong</span> }
                 </span>
                 <span class="field wide">
                     <input type="text" id="own-folder" aria-label="Folder with your own model files" placeholder="No folder chosen" spellcheck="false" autocomplete="off" value="@own.Folder" @onchange="e => ChangeAsync(new(OwnFolder: e.Value?.ToString() ?? string.Empty))" />
                     <button type="button" class="button" id="browse-own" @onclick="() => TryAsync(Desktop.BrowseForOwnAsync)">Browse</button>
-                    @if (own.Folder is not null) { <button type="button" class="button" id="no-own" title="Do not use the files of this folder any more" @onclick="() => ChangeAsync(new(OwnFolder: string.Empty))">Stop using</button> }
+                    @if (own.Folder is not null) { <button type="button" class="button" id="no-own" title="Stop using the files in this folder" @onclick="() => ChangeAsync(new(OwnFolder: string.Empty))">Stop using</button> }
                 </span>
             </div>
         }
         <div class="switch column" id="models-folder-row">
             <span>
                 <strong>Folder for downloads</strong>
-                @if (state.Models.Moving is { } percent) { <span class="note" role="status">Moving the models: @percent%. They can be used again when this is done.</span> }
-                else { <span class="note">@ModelInfo.InWords(state.Models.Bytes) of models, and @ModelInfo.InWords(state.Models.Free) free on this drive. In another folder, the ones you have are moved there.</span> }
+                @if (state.Models.Moving is { } percent) { <span class="note" role="status">Moving the models: @percent%. You can use them again when it's finished.</span> }
+                else { <span class="note">@ModelInfo.InWords(state.Models.Bytes) of models, @ModelInfo.InWords(state.Models.Free) free on this drive. If you choose another folder, your models are moved there.</span> }
                 @if (state.Models.Problem is { } trouble) { <span class="note" role="alert" id="models-problem">@trouble</span> }
             </span>
             <span class="field wide">
@@ -63,30 +63,30 @@
 
     <h2>Other programs</h2>
     <div class="card list">
-        <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs on this computer that work with Ollama, OpenAI or Claude. Websites are refused.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Let other programs use the models</strong><span class="note">For programs on this computer that work with Ollama, OpenAI or Claude. Websites are blocked.</span></span><input type="checkbox" id="api" checked="@state.Api.On" @onchange="e => ChangeAsync(new(Api: (bool)e.Value!))" /></label>
         @if (state.Api.On)
         {
             <div class="switch">
                 <span>
                     <strong id="api-status">@(state.Api.Address is { } address ? $"Ready at {address}" : "Not running")</strong>
                     @if ((_portError ?? state.Api.Problem) is { } problem) { <span class="note" role="alert" id="api-problem">@problem</span> }
-                    else { <span class="note">Programs made for Ollama find it by themselves on port 11434. For OpenAI's, the address ends in /v1. If a program insists on a key, type anything.</span> }
+                    else { <span class="note">Programs made for Ollama find it automatically on port 11434. For programs made for OpenAI, add /v1 to the address. If a program requires a key, enter any text.</span> }
                 </span>
                 <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
             </div>
             @if (Hive.State.In || state.Api.Hive)
             {
-                <label class="switch"><span><strong>Offer them the models of your hive, too</strong><span class="note">Only to programs on this computer. On their lists the names begin with hive/. What they write goes to the device that has the model, encrypted.</span></span><input type="checkbox" id="api-hive" checked="@state.Api.Hive" @onchange="e => ChangeAsync(new(ApiHive: (bool)e.Value!))" /></label>
+                <label class="switch"><span><strong>Include models from your hive</strong><span class="note">Only for programs on this computer. The names of these models start with hive/. What programs send goes to the device with the model, encrypted.</span></span><input type="checkbox" id="api-hive" checked="@state.Api.Hive" @onchange="e => ChangeAsync(new(ApiHive: (bool)e.Value!))" /></label>
             }
-            <label class="switch"><span><strong>Also for other devices in your network</strong><span class="note">Each needs a key. With it, a device can chat with your models, but not download or delete any. What it sends is not encrypted, so only in a network you trust.</span></span><input type="checkbox" id="api-network" checked="@state.Api.Network" @onchange="e => ChangeAsync(new(ApiNetwork: (bool)e.Value!))" /></label>
+            <label class="switch"><span><strong>Allow other devices on your network</strong><span class="note">Each device needs a key. With it, a device can use your models but can't download or delete any. The connection isn't encrypted, so only use this on a network you trust.</span></span><input type="checkbox" id="api-network" checked="@state.Api.Network" @onchange="e => ChangeAsync(new(ApiNetwork: (bool)e.Value!))" /></label>
             @if (state.Api.Network)
             {
                 @if (state.Api.Address is not null)
                 {
                     <div class="switch">
                         <span>
-                            <strong id="network-addresses">@(state.Api.Addresses.Count > 0 ? $"They find it at {string.Join(" or ", state.Api.Addresses)}" : "This computer is in no network")</strong>
-                            <span class="note">Windows may ask whether BrainSpawn may be reached. Allow it for private networks.</span>
+                            <strong id="network-addresses">@(state.Api.Addresses.Count > 0 ? $"Address: {string.Join(" or ", state.Api.Addresses)}" : "This computer isn't connected to a network")</strong>
+                            <span class="note">If Windows asks whether to allow BrainSpawn through the firewall, allow it for private networks.</span>
                         </span>
                     </div>
                 }
@@ -100,7 +100,7 @@
                 @if (_newKey is { } made)
                 {
                     <div class="switch column" id="new-key">
-                        <span><strong>The new key</strong><span class="note">Copy it now and give it to the device. It is not shown again.</span></span>
+                        <span><strong>The new key</strong><span class="note">Copy it now and enter it on the other device. You won't be able to see it again.</span></span>
                         <span class="field wide">
                             <input type="text" readonly aria-label="The new key" value="@made" />
                             <button type="button" class="button" id="copy-key" @onclick="() => CopyAsync(made)">@(_copied ? "Copied" : "Copy")</button>
@@ -111,9 +111,9 @@
                 else
                 {
                     <form class="switch column" @onsubmit="AddKeyAsync" @onsubmit:preventDefault>
-                        <span><strong>@(state.Api.Keys.Count == 0 ? "No device can get in yet" : "Another device")</strong><span class="note">Make a key for each, so that you can take one back without the others.</span></span>
+                        <span><strong>@(state.Api.Keys.Count == 0 ? "No devices have access yet" : "Another device")</strong><span class="note">Create a separate key for each device so you can revoke them individually.</span></span>
                         <span class="field wide">
-                            <input type="text" id="key-name" placeholder="Its name, for example Phone" aria-label="Name of the device" maxlength="40" autocomplete="off" @bind="_keyName" @bind:event="oninput" />
+                            <input type="text" id="key-name" placeholder="Name, for example Phone" aria-label="Name of the device" maxlength="40" autocomplete="off" @bind="_keyName" @bind:event="oninput" />
                             <button type="submit" class="button" id="make-key" disabled="@string.IsNullOrWhiteSpace(_keyName)">Make a key</button>
                         </span>
                     </form>
@@ -124,7 +124,7 @@
 
     <h2>Updates and uninstalling</h2>
     <div class="card list">
-        <label class="switch"><span><strong>Update automatically</strong><span class="note">Looks for a new version twice a day and downloads it. It is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Update automatically</strong><span class="note">Checks for a new version twice a day and downloads it. The update is installed when BrainSpawn restarts.</span></span><input type="checkbox" id="auto-update" checked="@state.AutoUpdate" @onchange="e => ChangeAsync(new(AutoUpdate: (bool)e.Value!))" /></label>
         <div class="switch">
             <span><strong id="update-status">@Status(state)</strong>@if (state.Update.Error is { } error) { <span class="note">@error</span> }<a id="whats-new" href="https://github.com/LostBeard/BrainSpawn/releases" target="_blank" rel="noopener">What is new</a></span>
             @if (state.Update.Status == "ready") { <button type="button" class="button primary" id="restart" @onclick="RestartAsync">Restart now</button> }
@@ -132,7 +132,7 @@
         </div>
         @if (state.Data is { } data && state.Models.Folder.StartsWith(data.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase) is var inside)
         {
-            <div class="switch"><span id="data-folder"><strong>Uninstalling</strong><span class="note">Windows removes BrainSpawn like any other app. Your chats@(inside ? ", models" : null) and everything you made stay in <code>@data</code>@if (!inside) { <text>, and the downloaded models in <code>@state.Models.Folder</code></text> }. Delete them yourself if you want them gone, too.</span></span></div>
+            <div class="switch"><span id="data-folder"><strong>Uninstalling</strong><span class="note">You can uninstall BrainSpawn like any other app. Your chats@(inside ? ", models" : null) and everything you made stay in <code>@data</code>@if (!inside) { <text>, and the downloaded models in <code>@state.Models.Folder</code></text> }. If you want to remove those too, delete them yourself.</span></span></div>
         }
     </div>
 }
@@ -152,13 +152,13 @@
 
     static string Status(DesktopState state) => state.Update.Status switch
     {
-        _ when !state.Installed => "This copy was not installed, so it cannot update itself",
-        "checking" => "Looking for a new version",
-        "current" => $"Version {state.Version} is the newest",
+        _ when !state.Installed => "This copy wasn't installed, so it can't update itself",
+        "checking" => "Checking for updates",
+        "current" => $"Version {state.Version} is up to date",
         "downloading" when state.Update.Percent == 0 => $"Getting version {state.Update.Version}. This can take a few minutes", // no number comes while a small update is put together
         "downloading" => $"Downloading version {state.Update.Version}: {state.Update.Percent}%",
         "ready" => $"Version {state.Update.Version} is ready to install",
-        "failed" => "Could not look for updates",
+        "failed" => "Couldn't check for updates",
         _ => $"Version {state.Version}",
     };
 
@@ -193,7 +193,7 @@
     async Task PortAsync(string? text)
     {
         var port = int.TryParse(text, out var number) && number is >= 1024 and <= 65535 ? number : 0;
-        _portError = port == 0 ? "A port is a number from 1024 to 65535." : null;
+        _portError = port == 0 ? "Enter a number from 1024 to 65535." : null;
         if (port != 0) await ChangeAsync(new(ApiPort: port));
     }
 
@@ -227,7 +227,7 @@
     async Task TryAsync(Func<Task> work)
     {
         try { await work(); _error = null; }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { _error = "BrainSpawn did not answer: " + ex.Message; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { _error = "BrainSpawn didn't respond: " + ex.Message; }
     }
 
     public void Dispose() => _stop.Cancel();

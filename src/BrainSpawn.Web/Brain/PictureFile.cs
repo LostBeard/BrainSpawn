@@ -15,7 +15,7 @@ public static class PictureFile
     {
         ImageBitmap picture;
         try { picture = await SpawnJSRuntime.Instance.WindowThis!.CreateImageBitmap(file); } // upright, as the camera has noted it
-        catch (JSException) { throw new IOException("This browser cannot read that picture. JPEG, PNG and WebP work everywhere."); }
+        catch (JSException) { throw new IOException("This browser can't open that picture. JPEG, PNG and WebP work in every browser."); }
         using (picture)
         {
             var scale = Math.Min(1, Math.Sqrt(Most / (picture.Width * (double)picture.Height)));

@@ -69,7 +69,7 @@ public sealed class LessonWindowTests(ITestOutputHelper output)
         await Expect("[data-example='4'] mark").ToHaveTextAsync(new Regex("Tom is the cook"));
         await Assertions.Expect(page.Locator("#seen-next")).ToBeDisabledAsync();
         await Expect("#lesson-title").ToHaveValueAsync("The ship");
-        await Expect("#lesson-how").ToContainTextAsync("With ten examples or more");
+        await Expect("#lesson-how").ToContainTextAsync("With ten or more examples");
         await page.Locator("#lesson-rounds").FillAsync("0");
         await Assertions.Expect(page.Locator("#lesson-start")).ToBeDisabledAsync();
         await page.Locator("#lesson-rounds").FillAsync("60");
@@ -127,17 +127,17 @@ public sealed class LessonWindowTests(ITestOutputHelper output)
         var more = "prompt,completion\n" + string.Concat(Table.ReplaceLineEndings("\n").Split('\n')[1..7].SelectMany(line => new[] { line, "Say it again. " + line }).Select(line => line + "\n"));
         await page.Locator("#examples-file").SetInputFilesAsync(new FilePayload { Name = "More.csv", MimeType = "text/csv", Buffer = System.Text.Encoding.UTF8.GetBytes(more) });
         await Expect("#examples-count").ToHaveTextAsync("12 examples", new() { Timeout = soon });
-        await Expect("#lesson-how").ToContainTextAsync("1 example of them is kept aside.");
+        await Expect("#lesson-how").ToContainTextAsync("1 example of them is set aside for testing.");
         await page.Locator("#learner").SelectOptionAsync(new SelectOptionValue { Label = "The ship, and it goes on from there" });
         await page.Locator("#lesson-rounds").FillAsync("12");
         await page.Locator("#lesson-start").ClickAsync();
         await Expect(".lesson[data-state=learned]").ToHaveCountAsync(2, new() { Timeout = slow });
         var second = page.Locator(".lesson >> nth=0"); // the newest first
         await Assertions.Expect(second.Locator("strong >> nth=0")).ToHaveTextAsync("More");
-        await Assertions.Expect(second.Locator(".outcome")).ToHaveTextAsync(new Regex("^(On the examples that were kept aside this time, the right answers now surprise it|It did not get better at the examples)"));
+        await Assertions.Expect(second.Locator(".outcome")).ToHaveTextAsync(new Regex("^(It does (\\d+%|slightly) better on the test examples used this time|It didn't get better at the test examples)"));
         await Assertions.Expect(second.Locator(".plot .dot")).ToHaveCountAsync(13); // before the first round, and after each
         await second.Locator(".plot").HoverAsync();
-        await Assertions.Expect(second.Locator(".tip")).ToContainTextAsync("kept aside");
+        await Assertions.Expect(second.Locator(".tip")).ToContainTextAsync("test");
         await ShotAsync("train-two-curves");
         output.WriteLine(await second.Locator(".outcome").InnerTextAsync());
         await second.Locator("[aria-label='Delete More']").ClickAsync();

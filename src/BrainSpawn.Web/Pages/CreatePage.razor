@@ -4,8 +4,8 @@
 
 <section class="page-body" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
     <h1>Create</h1>
-    <p class="lead">Pictures, videos and speech from your words, and 3D objects from your pictures, made on your own devices.</p>
-    @if (Brain.Missing is { } missing && !ModelCatalogue.Makers.SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This cannot run here</strong><p class="note">@missing</p></div> }
+    <p class="lead">Create pictures, videos and speech from text, and 3D objects from pictures, all on your own devices.</p>
+    @if (Brain.Missing is { } missing && !ModelCatalogue.Makers.SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This can't run here</strong><p class="note">@missing</p></div> }
     else
     {
         <div class="segments kinds" role="group" aria-label="What to make">
@@ -19,7 +19,7 @@
     <MakingList />
     @if (Library.Made is { Count: > 0 } made)
     {
-        <h2>Made last</h2>
+        <h2>Most recent</h2>
         <MadeList Of="made.Take(4)" />
         <p class="note">All of it is in the <a href="#/library">library</a>.</p>
     }

@@ -3,17 +3,17 @@
 @inject BrainClient Brain
 @inject HubSearch Search
 
-<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "Popular on Hugging Face, the most downloaded first")</h2>
-<div class="filters" id="wishes" role="group" aria-label="Show only models that">
+<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "Popular on Hugging Face, most downloaded first")</h2>
+<div class="filters" id="wishes" role="group" aria-label="Only show models that">
     @foreach (var wish in Search.Possible) { <button type="button" @key="wish" aria-pressed="@(Search.Wishes.Contains(wish) ? "true" : "false")" @onclick="() => Search.Toggle(wish)">@InWords(wish)</button> }
 </div>
 @if (Search.Busy) { <p class="note" role="status">Searching</p> }
 else if (Search.Error is { } error) { <p class="note" role="alert" id="search-error">@error</p> }
-else if (Search.Found.Count == 0) { <p class="note" role="status">Nothing was found@(Search.LeftOut > 0 ? " that can chat" : "").</p> }
+else if (Search.Found.Count == 0) { <p class="note" role="status">@(Search.LeftOut > 0 ? "No chat models found." : "No models found.")</p> }
 else
 {
     var wanted = Search.Wanted;
-    if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The one model found is not like that." : $"None of the {Search.Found.Count} models found is like that.") Press one of the buttons above again to see more.</p> }
+    if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The only model found doesn't match your filters." : $"None of the {Search.Found.Count} models found match your filters.") Turn off a filter above to see more.</p> }
     else { <p class="note" role="status" id="result-count">@(wanted.Count == 1 ? "1 model" : $"{wanted.Count} models")</p> }
     <div class="card list" id="results" hidden="@(wanted.Count == 0)">
         @foreach (var repo in wanted.Take(_most))
@@ -26,9 +26,9 @@ else
                     <span>
                         <strong>@repo.Id[(repo.Id.IndexOf('/') + 1)..]<span class="tag @(sign == Works.Checked ? "good" : sign == Works.No ? "bad" : "")" data-works="@sign">@InWords(sign)</span>@if (sign != Works.No && fit != Fitting.Unknown) { <span class="tag @(fit == Fitting.Well ? "good" : fit == Fitting.No ? "bad" : "")" data-fit="@fit" title="@(fit == Fitting.No ? ModelRow.Doubt : null)">@InWords(fit)</span> }</strong>
                         <span class="note">@Facts(repo)</span>
-                        @if (works == Works.Untried) { <span class="note">Nobody has confirmed right answers for this kind (@repo.Architecture) and size yet.</span> }
-                        @if (works == Works.Partly) { <span class="note">BrainSpawn does not know the format of its chats yet, so it answers worse than it could.</span> }
-                        @if (works == Works.No) { <span class="note">@(HubSearch.HasReadable(repo) ? $"BrainSpawn cannot run this kind ({repo.Architecture}) yet." : "Its files have formats that BrainSpawn cannot read yet.")</span> }
+                        @if (works == Works.Untried) { <span class="note">This type of model (@repo.Architecture) hasn't been tested in this size yet.</span> }
+                        @if (works == Works.Partly) { <span class="note">BrainSpawn doesn't fully support this model's chat format yet, so its answers may be worse than they should be.</span> }
+                        @if (works == Works.No) { <span class="note">@(HubSearch.HasReadable(repo) ? $"BrainSpawn can't run this type of model ({repo.Architecture}) yet." : "BrainSpawn can't read its file formats yet.")</span> }
                     </span>
                     <span class="actions">
                         @if (works == Works.No) { }
@@ -40,13 +40,13 @@ else
                 {
                     <div class="files">
                         @if (_error is not null) { <p class="note" role="alert">@_error</p> }
-                        else if (_files is not { } files) { <p class="note" role="status">Looking at its files</p> }
+                        else if (_files is not { } files) { <p class="note" role="status">Loading its files</p> }
                         else
                         {
                             var best = Search.Best(files.Models);
                             @foreach (var model in files.Models.OrderByDescending(m => m == best)) { <ModelRow @key="model.Name" Model="model" Short="true" Check="Search.WhyNotAsync" Tip="@(model == best && !Search.IsRefused(repo) ? "Good choice" : null)" /> }
-                            @if (files.Models.Count == 0) { <p class="note">None of its files can be read by BrainSpawn yet.</p> }
-                            else if (files.Unreadable > 0) { <p class="note">@files.Unreadable more @(files.Unreadable == 1 ? "file has a format" : "files have formats") that BrainSpawn cannot read yet.</p> }
+                            @if (files.Models.Count == 0) { <p class="note">BrainSpawn can't read any of its files yet.</p> }
+                            else if (files.Unreadable > 0) { <p class="note">@files.Unreadable more @(files.Unreadable == 1 ? "file has a format" : "files have formats") that BrainSpawn can't read yet.</p> }
                         }
                     </div>
                 }
@@ -54,7 +54,7 @@ else
         }
     </div>
     @if (wanted.Count > _most) { <button type="button" class="button" id="more-results" @onclick="() => _most += AtOnce">Show more</button> }
-    @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not@(wanted.Count > 0 ? " more" : "") cannot be run by BrainSpawn yet.</p> }
+    @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not@(wanted.Count > 0 ? " more" : "") can't run in BrainSpawn yet.</p> }
     @if (Search.LeftOut > 0) { <p class="note">@Search.LeftOut more @(Search.LeftOut == 1 ? "does" : "do") something else than chat.</p> }
 }
 
@@ -89,7 +89,7 @@ else
     }
 
     static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Small => "Under 2 GB", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
-    internal static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Works partly", _ => "Does not work yet" };
+    internal static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Partly works", _ => "Doesn't work yet" };
     static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "May not fit" };
 
     string Facts(HubRepo repo) => string.Join(" · ", new[]

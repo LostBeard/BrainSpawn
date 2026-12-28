@@ -51,7 +51,7 @@ public sealed class ObjectTests(ITestOutputHelper output)
         var asked = Creation.Shape(Photo, 7).ToShape((done, total, doing) => said.Add((done, total, doing)), new(8, 8, new byte[256]));
         Assert.Equal((7, "trellis2", 8), (asked.Seed, asked.Model, asked.Picture.Width));
         foreach (var stage in Enum.GetValues<AiMeshStage>()) asked.Progress!(stage);
-        Assert.Equal([(0, 6, "Finding it in the picture"), (1, 6, "Looking at it"), (2, 6, "Making the rough shape"), (3, 6, "Making the surface"), (4, 6, "Colouring it"), (5, 6, "Making the file")], said);
+        Assert.Equal([(0, 6, "Finding the object in the picture"), (1, 6, "Looking at it"), (2, 6, "Creating the rough shape"), (3, 6, "Making the surface"), (4, 6, "Coloring it"), (5, 6, "Making the file")], said);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class ObjectTests(ITestOutputHelper output)
         while ((failed = Assert.Single((await window.GetFromJsonAsync("/brain/made", BrainJson.Default.WorkshopState))!.Making)).State.Error is null) await Task.Delay(50);
         output.WriteLine(failed.State.Error);
         Assert.Contains("TRELLIS.2", failed.State.Error);
-        Assert.Contains("not on this device", failed.State.Error);
+        Assert.Contains("n't on this device", failed.State.Error);
         Assert.Empty(Directory.GetFiles(rig.Brain.Folder, "*", SearchOption.AllDirectories));
     }
 }

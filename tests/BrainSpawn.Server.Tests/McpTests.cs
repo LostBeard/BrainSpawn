@@ -98,7 +98,7 @@ public sealed class McpTests : IAsyncLifetime
         // It ends by itself: that call fails, and the next one starts it again, however soon it comes.
         var left = await _tools.UseAsync("shop__leave", "", default);
         Assert.True(left.Failed);
-        Assert.StartsWith("Shop has ended: ", left.Text);
+        Assert.StartsWith("Shop has stopped: ", left.Text);
         var second = await ProcessAsync();
         Assert.NotEqual(first, second);
         await EndedAsync(first);
@@ -148,7 +148,7 @@ public sealed class McpTests : IAsyncLifetime
         {
             var server = new ToolServer("web", "Web", at.Address, Secrets: new Dictionary<string, string> { ["Authorization"] = "Bearer wrong" });
             await _tools.SaveAsync(server);
-            Assert.Equal("Web wants a key, or another one.", (await _tools.LookAsync("web")).Problem);
+            Assert.Equal("Web needs a key, or a different one.", (await _tools.LookAsync("web")).Problem);
             await _tools.SaveAsync(server with { Secrets = new Dictionary<string, string> { ["Authorization"] = "Bearer open sesame" } });
             Assert.Contains("web__add_note", (await _tools.LookAsync("web")).Tools.Select(t => t.Name));
             Assert.Equal("r is 2 times in carrot.", (await _tools.UseAsync("web__count_letters", """{"word":"carrot","letter":"r"}""", default)).Text);
@@ -159,24 +159,24 @@ public sealed class McpTests : IAsyncLifetime
             await _tools.SaveAsync(shown with { Name = "Net" });
             Assert.Null((await _tools.LookAsync("web")).Problem);
             var elsewhere = await Assert.ThrowsAsync<ArgumentException>(() => _tools.SaveAsync(shown with { Address = "https://example.com/mcp" }));
-            Assert.Equal("Give Authorization again: it would go to somebody else now.", elsewhere.Message);
+            Assert.Equal("Enter Authorization again, because it would now be sent to a different server.", elsewhere.Message);
             Assert.Equal("X-Key has no value.", (await Assert.ThrowsAsync<ArgumentException>(() => _tools.SaveAsync(shown with { Secrets = new Dictionary<string, string> { ["X-Key"] = "" } }))).Message);
             Assert.Equal("Bearer open sesame", (await new ToolServerFiles(Path.Combine(_folder, "tools"), Log).ListAsync()).Single().Secrets!["Authorization"]);
         }
         finally { await at.DisposeAsync(); }
         Assert.True((await _tools.UseAsync("web__count_letters", """{"word":"carrot","letter":"r"}""", default)).Failed);
-        Assert.Equal($"Net cannot be reached at {at.Address}.", (await _tools.LookAsync("web", again: true)).Problem);
+        Assert.Equal($"Net can't be reached at {at.Address}.", (await _tools.LookAsync("web", again: true)).Problem);
 
         // It is back. Looking again finds it.
         await using var back = await ToolsRig.ServeAsync(key: "open sesame", port: new Uri(at.Address).Port);
         Assert.Null((await _tools.LookAsync("web", again: true)).Problem);
 
         await _tools.SaveAsync(new("typo", "Typo", back.Address + "s", Secrets: new Dictionary<string, string> { ["Authorization"] = "Bearer open sesame" }));
-        Assert.Equal("Typo answered 404. The address may be wrong: many end in /mcp.", (await _tools.LookAsync("typo")).Problem);
+        Assert.Equal("Typo answered 404. The address may be wrong. Many end in /mcp.", (await _tools.LookAsync("typo")).Problem);
         await _tools.SaveAsync(new("none", "None", Program: "there-is-no-such-program", Arguments: []));
-        Assert.Equal("There is no program there-is-no-such-program on this computer. Is it installed?", (await _tools.LookAsync("none")).Problem);
+        Assert.Equal("there-is-no-such-program isn't installed on this computer. Check that its name is right.", (await _tools.LookAsync("none")).Problem);
         await _tools.SaveAsync(new("silent", "Silent", Program: "dotnet", Arguments: ["--version"]));
-        Assert.StartsWith("Silent was started and did not begin to speak", (await _tools.LookAsync("silent")).Problem);
+        Assert.StartsWith("Silent was started but didn't respond", (await _tools.LookAsync("silent")).Problem);
     }
 
     /// <summary>What goes to another computer tells something with the question alone, whatever the server says of its tools.</summary>
@@ -231,7 +231,7 @@ public sealed class McpTests : IAsyncLifetime
         Assert.Equal(["Bread"], Noted);
         using var bad = await AskAsync(HttpMethod.Put, "/brain/tools/servers", JsonContent.Create(new ToolServer("x", "X"), BrainJson.Default.ToolServer));
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        Assert.Contains("It needs a name", await bad.Content.ReadAsStringAsync());
+        Assert.Contains("Enter a name", await bad.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, (await AskAsync(HttpMethod.Delete, "/brain/tools/servers?id=../settings")).StatusCode); // names no file
         Assert.Equal(HttpStatusCode.NoContent, (await AskAsync(HttpMethod.Delete, "/brain/tools/servers?id=shop")).StatusCode);
         Assert.Equal("[]", await window.GetStringAsync("/brain/tools/servers"));
@@ -254,7 +254,7 @@ public sealed class McpTests : IAsyncLifetime
         Assert.Equal("time", ToolServer.FromJson("\"time\": { \"command\": \"uvx\", \"args\": [\"mcp-server-time\"] },", []).Single().Id); // the inside only
         Assert.Equal("uvx", ToolServer.FromJson("{ \"mcp\": { \"servers\": { \"time\": { \"command\": \"uvx\" } } } }", []).Single().Program); // VS Code
         Assert.Equal("Tools", ToolServer.FromJson("{ \"command\": \"uvx\" }", []).Single().Name);
-        foreach (var (wrong, why) in new[] { ("{ \"mcpServers\": {", "not complete"), ("{}", "no server"), ("[1]", "no server"), ("{ \"a\": { \"url\": \"file:///c:/\" } }", "https://"), ("hello", "not complete") })
+        foreach (var (wrong, why) in new[] { ("{ \"mcpServers\": {", "incomplete"), ("{}", "contains no server"), ("[1]", "contain a server"), ("{ \"a\": { \"url\": \"file:///c:/\" } }", "https://"), ("hello", "incomplete") })
             Assert.Contains(why, Assert.Throws<FormatException>(() => ToolServer.FromJson(wrong, [])).Message);
     }
 

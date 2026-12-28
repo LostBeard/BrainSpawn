@@ -15,22 +15,22 @@ public class PresetTests(Site site) : IClassFixture<Site>
         Task ChooseAsync(string label) => preset.SelectOptionAsync(new SelectOptionValue { Label = label });
 
         await page.Locator("#chat-settings-button").ClickAsync();
-        await ShowsAsync("The defaults");
+        await ShowsAsync("Defaults");
         await Assertions.Expect(save).ToHaveCountAsync(0); // nothing to keep
         await page.Locator("#temperature").FillAsync("0.2");
         await instructions.FillAsync("Answer like a teacher.");
-        await ShowsAsync("Not saved");
+        await ShowsAsync("Unsaved changes");
         await Assertions.Expect(save).ToBeDisabledAsync();
         await name.FillAsync("  Teacher <b> ");
         await app.ShotAsync("preset-name");
         await save.ClickAsync();
         await ShowsAsync("Teacher <b>");
-        await ChooseAsync("The defaults");
+        await ChooseAsync("Defaults");
         await Assertions.Expect(instructions).ToHaveValueAsync("");
         await page.Locator("#temperature").FillAsync("1.4");
         await name.FillAsync("Bard");
         await save.ClickAsync();
-        await Assertions.Expect(preset.Locator("option")).ToHaveTextAsync(["The defaults", "Bard", "Teacher <b>"]);
+        await Assertions.Expect(preset.Locator("option")).ToHaveTextAsync(["Defaults", "Bard", "Teacher <b>"]);
 
         await app.ReloadAsync();
         await page.Locator("#chat-settings-button").ClickAsync();
@@ -42,7 +42,7 @@ public class PresetTests(Site site) : IClassFixture<Site>
 
         // Changed: the name is still there, to replace it.
         await instructions.FillAsync("Answer like a strict teacher.");
-        await ShowsAsync("Not saved");
+        await ShowsAsync("Unsaved changes");
         await Assertions.Expect(name).ToHaveValueAsync("Teacher <b>");
         await Assertions.Expect(save).ToHaveTextAsync("Replace");
         await save.ClickAsync();
@@ -51,9 +51,9 @@ public class PresetTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(instructions).ToHaveValueAsync("Answer like a strict teacher.");
 
         await page.Locator("#preset-delete").ClickAsync();
-        await ShowsAsync("Not saved"); // the settings stay as they are
+        await ShowsAsync("Unsaved changes"); // the settings stay as they are
         await Assertions.Expect(instructions).ToHaveValueAsync("Answer like a strict teacher.");
-        await Assertions.Expect(preset.Locator("option")).ToHaveTextAsync(["Not saved", "The defaults", "Bard"]);
+        await Assertions.Expect(preset.Locator("option")).ToHaveTextAsync(["Unsaved changes", "Defaults", "Bard"]);
         app.AssertClean();
     }
 
@@ -66,7 +66,7 @@ public class PresetTests(Site site) : IClassFixture<Site>
             await app.Page.EvaluateAsync("text => localStorage.setItem('brainspawn.chat.presets', text)", broken);
             await app.ReloadAsync();
             await app.Page.Locator("#chat-settings-button").ClickAsync();
-            await Assertions.Expect(app.Page.Locator("#preset option")).ToHaveTextAsync(broken.Contains("Wild") ? ["The defaults", "Wild"] : ["The defaults"]);
+            await Assertions.Expect(app.Page.Locator("#preset option")).ToHaveTextAsync(broken.Contains("Wild") ? ["Defaults", "Wild"] : ["Defaults"]);
         }
         await app.Page.Locator("#preset").SelectOptionAsync("Wild");
         await Assertions.Expect(app.Page.Locator("#temperature")).ToHaveValueAsync("1.5"); // as far as the slider goes

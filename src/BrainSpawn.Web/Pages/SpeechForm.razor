@@ -4,15 +4,15 @@
 @inject Reader Reader
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
-@if (Brain.Looked && Speaker is null && Brain.StateOf(Needed) is null) { <p class="note" id="create-not-here">Speech needs a graphics chip that can compute, and this device has none.</p> }
+@if (Brain.Looked && Speaker is null && Brain.StateOf(Needed) is null) { <p class="note" id="create-not-here">Creating speech requires a supported graphics card, and this device doesn't have one.</p> }
 else if (Brain.Looked && Speaker is null)
 {
-    <p>@(Person is { } person ? $"First, the model that speaks with the voice of {person.Voice} has to be on this device:" : "First, the voices have to be on this device:")</p>
+    <p>@(Person is { } person ? $"First, download the model that can speak in {person.Voice}'s voice:" : "First, download the voices:")</p>
     <div class="card list" id="create-needs"><ModelRow @key="Needed.Name" Model="Needed" Here /></div>
 }
 @if (_adding) { <VoiceCard OnDone="() => _adding = false" /> }
 <form class="card form" id="create-form" @onsubmit="StartAsync" @onsubmit:preventDefault>
-    <label>What should be said? In English.
+    <label>What should it say? (English only)
         <textarea id="create-text" rows="6" maxlength="@Creation.LongestPrompt" placeholder="Good morning, and welcome to the show." value="@Library.Text" @oninput="e => Library.Text = (string?)e.Value ?? string.Empty"></textarea>
     </label>
     <div class="labelled">Voice
@@ -44,7 +44,7 @@ else if (Brain.Looked && Speaker is null)
             </select>
         </label>
     }
-    @if (Brain.NameOf(Speaker?.On) is { } there) { <p class="note" id="create-where">@there makes it. The sound is kept on this device.@(Person is null ? "" : " The recording goes there for this, and is not kept there.")</p> }
+    @if (Brain.NameOf(Speaker?.On) is { } there) { <p class="note" id="create-where">Created on @there. The audio is saved on this device.@(Person is null ? "" : " The recording is sent there for this but isn't stored there.")</p> }
     <div class="actions"><button type="submit" class="button primary" id="create-start" disabled="@(Speaker is null || string.IsNullOrWhiteSpace(Library.Text))">Create</button></div>
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </form>
@@ -79,7 +79,7 @@ else if (Brain.Looked && Speaker is null)
         StateHasChanged();
         if (Person is not { } person || _recording?.Id == person.Id) return;
         try { _recording = (person.Id, await Library.AddressAsync(person)); }
-        catch (Exception ex) { _error = "The recording could not be opened: " + ex.Message; }
+        catch (Exception ex) { _error = "Couldn't open the recording: " + ex.Message; }
         StateHasChanged();
     });
 

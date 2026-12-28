@@ -131,7 +131,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         if (isNew) brain.Add(model);
         var why = await LookAsync() switch
         {
-            { Fits: false } => $"There is not enough room on the disk of that device: {model.Title} needs {model.Size}.",
+            { Fits: false } => $"There isn't enough disk space on that device: {model.Title} needs {model.Size}.",
             _ => null,
         };
         if (why is not null)
@@ -159,7 +159,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         {
             // As another program, it uses only what is on the disk. How far a model is loaded, only our own window is told otherwise.
             var known = method == "GET" ? await brain.HandleAsync(method, path, null, answer) : await brain.HandleDeviceAsync(from, method, path, AiWireFrameTransport.ParseBody(body), answer);
-            if (!known) await answer.WriteJsonAsync(404, new { error = "This is not for other devices." });
+            if (!known) await answer.WriteJsonAsync(404, new { error = "This isn't available to other devices." });
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; } // nobody waits for more
         catch (Exception ex) { await answer.ErrorAsync(ex); }

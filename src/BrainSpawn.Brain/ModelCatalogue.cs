@@ -146,42 +146,42 @@ public static class ModelCatalogue
     [
         new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("smollm2:360m-instruct-q8_0", "SmolLM2 360M", "Tiny and quick. Loses the thread in longer chats.", 386_404_992, "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", 40_960, LongestChat: 8192),
-        new("qwen2.5:1.5b-instruct-q4_k_m", "Qwen2.5 1.5B", "Good answers and longer chats in little memory. Now and then it forgets to use a tool.", 1_117_320_736, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768, KnowsTools: true),
+        new("qwen2.5:1.5b-instruct-q4_k_m", "Qwen2.5 1.5B", "Good answers and longer chats without using much memory. Sometimes forgets to use a tool.", 1_117_320_736, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768, KnowsTools: true),
         new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "The most capable here. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
         new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
-        new("tinystories:260k", "Story toy", "A 1 MB toy that only babbles children's stories. It shows whether chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
+        new("tinystories:260k", "Story toy", "A 1 MB toy that just makes up children's stories. Useful for checking that chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
 
     /// <summary>
     /// Not for chat: it turns texts into numbers that are close together when the texts mean something similar. Other programs search with it. Only the desktop app offers it, because
     /// nothing else can ask a page.
     /// </summary>
-    public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Other programs use it to search your texts by what they mean. In English.",
+    public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Lets other programs search your texts by meaning. English only.",
         AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens,
         MoreFiles: [AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile]);
 
     /// <summary>Not for chat either: it writes down what the user says.</summary>
-    public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "It writes down what you say, so that you can dictate a message.",
+    public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "Turns your speech into text so you can dictate messages.",
         AiSpeechEngine.WhisperTiny.ApproxSizeBytes, AiSpeechEngine.WhisperTiny.Repo, AiSpeechEngine.WhisperTiny.File, 0, MoreFiles: AiSpeechEngine.WhisperTiny.MoreFiles);
 
     /// <summary>And this one reads aloud, with 28 voices (<see cref="NaturalVoice.All"/>).</summary>
-    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and for sound files. In English.",
+    public static readonly ModelInfo ForSpeaking = new(AiVoiceEngine.Kokoro.Name, "Kokoro", "Natural voices for reading aloud and making audio files. English only.",
         AiVoiceEngine.Kokoro.ApproxSizeBytes, AiVoiceEngine.Kokoro.Repo, AiVoiceEngine.Kokoro.File, 0, MoreFiles: AiVoiceEngine.Kokoro.MoreFiles);
 
     /// <summary>It speaks with a person's own voice (<see cref="RecordedVoice"/>).</summary>
-    public static readonly ModelInfo ForOwnVoices = new(AiVoiceEngine.ZipVoice.Name, "ZipVoice", "Speaks with your own voice, after you have read a few words aloud. In English.",
+    public static readonly ModelInfo ForOwnVoices = new(AiVoiceEngine.ZipVoice.Name, "ZipVoice", "Speaks in your own voice after you record a few sentences. English only.",
         AiVoiceEngine.ZipVoice.ApproxSizeBytes, AiVoiceEngine.ZipVoice.Repo, AiVoiceEngine.ZipVoice.File, 0, MoreFiles: AiVoiceEngine.ZipVoice.MoreFiles)
     {
         Needs = AiVoiceEngine.ZipVoiceNeededBytes, FilesElsewhere = AiVoiceEngine.ZipVoice.FilesElsewhere,
-        Terms = new("Its licence (CC BY-NC) does not allow commercial use.", "https://huggingface.co/k2-fsa/ZipVoice"),
+        Terms = new("Its license (CC BY-NC) doesn't allow commercial use.", "https://huggingface.co/k2-fsa/ZipVoice"),
     };
 
     /// <summary>They draw pictures. The first one is the better one, and the second is for devices with less memory.</summary>
     public static readonly IReadOnlyList<ModelInfo> Painters =
     [
-        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Draws pictures from your words and changes yours, up to 1024 x 1024. Its licence (Apache 2.0) allows any use."),
-        Painter(AiImageEngine.SdTurbo, "SD-Turbo", "Draws pictures from your words, 512 x 512 at most. Its licence (Stability AI) does not allow commercial use."),
+        Painter(AiImageEngine.Flux2Klein, "FLUX.2 klein", "Creates pictures from your description and edits your own, up to 1024 x 1024. Its license (Apache 2.0) allows any use."),
+        Painter(AiImageEngine.SdTurbo, "SD-Turbo", "Creates pictures from your description, up to 512 x 512. Its license (Stability AI) doesn't allow commercial use."),
     ];
 
     static ModelInfo Painter(HubModelOption files, string title, string about)
@@ -191,22 +191,22 @@ public static class ModelCatalogue
     public static ImageModelOption? Painting(string? name) => AiImageEngine.Known.FirstOrDefault(m => m.Name == name);
 
     /// <summary>It makes videos.</summary>
-    public static readonly ModelInfo ForVideo = new(AiVideoEngine.LtxVideo.Name, "LTX-Video", "Makes videos of up to 5 seconds from your words, without sound. They can begin and end with a picture of yours.",
+    public static readonly ModelInfo ForVideo = new(AiVideoEngine.LtxVideo.Name, "LTX-Video", "Creates videos up to 5 seconds long from your description, without sound. They can start and end with your own pictures.",
         AiVideoEngine.LtxVideo.ApproxSizeBytes, AiVideoEngine.LtxVideo.Repo, AiVideoEngine.LtxVideo.File, 0, MoreFiles: AiVideoEngine.LtxVideo.MoreFiles)
     {
         Needs = Filming.NeededBytes,
-        Terms = new("Its licence (Lightricks) forbids everyone some uses, and companies with a revenue of 10 million dollars a year or more have to buy one for commercial use.", "https://models.spawndev.com/LostBeard/LTX-Video-2B-0.9.8-distilled-ILGPU/resolve/main/LICENSE.txt"),
+        Terms = new("Its license (Lightricks) prohibits some uses. Companies with annual revenue of $10 million or more must buy a license for commercial use.", "https://models.spawndev.com/LostBeard/LTX-Video-2B-0.9.8-distilled-ILGPU/resolve/main/LICENSE.txt"),
     };
 
     /// <summary>What <see cref="ForVideo"/> can make.</summary>
     public static VideoModelOption Filming => AiVideoEngine.Known[0];
 
     /// <summary>It makes 3D objects.</summary>
-    public static readonly ModelInfo ForObjects = new(AiMeshEngine.Trellis2.Name, "TRELLIS.2", "Makes a 3D object from a picture, for games, films and 3D programs. Built with DINOv3.",
+    public static readonly ModelInfo ForObjects = new(AiMeshEngine.Trellis2.Name, "TRELLIS.2", "Turns a picture into a 3D object for games, films and 3D software. Built with DINOv3.",
         AiMeshEngine.Trellis2.ApproxSizeBytes, AiMeshEngine.Trellis2.Repo, AiMeshEngine.Trellis2.File, 0, MoreFiles: AiMeshEngine.Trellis2.MoreFiles)
     {
         Needs = AiMeshEngine.Known[0].NeededBytes, FilesElsewhere = AiMeshEngine.Trellis2.FilesElsewhere,
-        Terms = new("The part that finds things in pictures (BRIA RMBG-1.4) may not be used commercially, and the part that looks at them has Meta's DINOv3 licence.",
+        Terms = new("The part that removes the background (BRIA RMBG-1.4) doesn't allow commercial use, and the part that analyzes the picture is under Meta's DINOv3 license.",
             "https://bria.ai/bria-huggingface-model-license-agreement/", "https://ai.meta.com/resources/models-and-libraries/dinov3-license"),
     };
 

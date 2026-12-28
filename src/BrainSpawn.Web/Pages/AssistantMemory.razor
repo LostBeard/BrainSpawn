@@ -10,18 +10,18 @@
         @if (_who is { } who)
         {
         <div class="title-row"><h1>What @who.Name remembers</h1><a class="button" href="@($"#/assistants/{who.Id}")">Change @who.Name</a></div>
-        <p class="lead">@who.Name is told this before every chat. It stays on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It takes no notes by itself.") @if (who.Shares) { <text>@(who.Learns ? " They go to" : " It is also told") <a id="to-shared" href="#/assistants/shared/memory">what your assistants share</a>@(who.Learns ? ", which it is told too." : ".")</text> }</p>
+        <p class="lead">@who.Name sees these notes at the start of every chat. They stay on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It doesn't take notes on its own.") @if (who.Shares) { <text>@(who.Learns ? " They're also added to" : " It can also see") <a id="to-shared" href="#/assistants/shared/memory">what your assistants share</a>@(who.Learns ? ", which it can see too." : ".")</text> }</p>
         }
         else
         {
         <h1>What your assistants share</h1>
-        <p class="lead" id="sharing">@(Sharing.Count > 0 ? $"{Listed(Sharing)} {(Sharing.Count > 1 ? "are" : "is")} told this before every chat, and what {(Sharing.Count > 1 ? "they note" : "it notes")} goes here." : "None of your assistants shares notes now, so nobody is told this. You can turn that on where you change an assistant.") It stays on this device.</p>
+        <p class="lead" id="sharing">@(Sharing.Count > 0 ? $"{Listed(Sharing)} {(Sharing.Count > 1 ? "see" : "sees")} these notes at the start of every chat, and {(Sharing.Count > 1 ? "their" : "its")} new notes are added here." : "None of your assistants share notes right now, so these aren't used. You can turn on sharing when you edit an assistant.") They stay on this device.</p>
         }
         <form class="search" @onsubmit="AddAsync" @onsubmit:preventDefault>
             <input id="memory-new" maxlength="@Memories.LongestNote" autocomplete="off" aria-label="Something to remember" placeholder="The user likes short answers." @bind="_new" @bind:event="oninput" />
             <button type="submit" class="button primary" id="memory-add" disabled="@string.IsNullOrWhiteSpace(_new)">Add</button>
         </form>
-        @if (_problem is not null) { <div class="card" role="alert" id="memory-problem"><strong>That did not work</strong><p class="note">@_problem</p></div> }
+        @if (_problem is not null) { <div class="card" role="alert" id="memory-problem"><strong>That didn't work</strong><p class="note">@_problem</p></div> }
         @if (Entries.Count > 0)
         {
             <div class="card list" id="memories">
@@ -38,9 +38,9 @@
                         }
                         else
                         {
-                            <span><span>@entry.Text</span><span class="note">@if (Chat.Saved.Find(c => c.Id == entry.Source) is { } from) { <text>From <button type="button" class="link" @onclick="() => Open(from)">@from.Title</button>, </text> } else { @(entry.Source.Length > 0 ? "From a chat that is gone, " : "Written by you, ") }@Day(entry)</span></span>
+                            <span><span>@entry.Text</span><span class="note">@if (Chat.Saved.Find(c => c.Id == entry.Source) is { } from) { <text>From <button type="button" class="link" @onclick="() => Open(from)">@from.Title</button>, </text> } else { @(entry.Source.Length > 0 ? "From a deleted chat, " : "Written by you, ") }@Day(entry)</span></span>
                             <span class="tools-row">
-                                <button type="button" class="icon-button" aria-label="@($"Always tell it: {entry.Text}")" title="Always tell it, also when there is too much to tell all" aria-pressed="@(entry.Pinned ? "true" : "false")" @onclick="() => TryAsync(() => Book.PinAsync(Place, entry.Id, !entry.Pinned))"><Icon Name="pin" /></button>
+                                <button type="button" class="icon-button" aria-label="@($"Always include: {entry.Text}")" title="Always include this note, even when there are too many to include them all" aria-pressed="@(entry.Pinned ? "true" : "false")" @onclick="() => TryAsync(() => Book.PinAsync(Place, entry.Id, !entry.Pinned))"><Icon Name="pin" /></button>
                                 @if (_who is { Shares: true }) { <button type="button" class="icon-button" aria-label="@($"Share: {entry.Text}")" title="Share it with your other assistants" @onclick="() => TryAsync(() => Book.ShareAsync(Id, entry.Id))"><Icon Name="share" /></button> }
                                 <button type="button" class="icon-button" aria-label="@($"Change: {entry.Text}")" title="Change" @onclick="() => (_editing, _edited) = (entry.Id, entry.Text)"><Icon Name="edit" /></button>
                                 <button type="button" class="icon-button" aria-label="@($"Forget: {entry.Text}")" title="Forget" @onclick="() => TryAsync(() => Book.ForgetAsync(Place, entry.Id))"><Icon Name="trash" /></button>
@@ -58,7 +58,7 @@
                 else
                 {
                     <button type="button" class="button primary" id="forget-agree" @onclick="ForgetAllAsync">Yes, forget everything</button>
-                    <button type="button" class="button" @onclick="() => _asking = false">Keep them</button>
+                    <button type="button" class="button" @onclick="() => _asking = false">Cancel</button>
                 }
             </div>
         }
@@ -66,7 +66,7 @@
     else if (Assistants.Loaded)
     {
         <h1>Not here</h1>
-        <p class="lead">There is no such assistant on this device.</p>
+        <p class="lead">This assistant isn't on this device.</p>
         <a class="button" href="#/assistants">All assistants</a>
     }
 </section>

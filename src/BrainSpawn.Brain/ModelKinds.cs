@@ -116,13 +116,13 @@ public static partial class ModelKinds
     private static partial Regex Mix();
 
     /// <summary>What keeps the engine from running a model, for the user. Null: nothing does.</summary>
-    public static string? InTheWay(GgufSupport support) => support.Runs ? null : $"BrainSpawn cannot run this model yet. What is in the way: {support.Missing[0]}.";
+    public static string? InTheWay(GgufSupport support) => support.Runs ? null : $"BrainSpawn can't run this model yet. Reason: {support.Missing[0]}.";
 
     /// <summary>What the complete header of a file says against a chat with it here, in a sentence for the user. Null: nothing.</summary>
-    public static string? WhyNot(GGUFModel header, long bytes) => IsForSearch(header.Architecture) ? "This model turns text or pictures into numbers, for a search. It cannot chat." : InTheWay(GgufSupport.Of(header, bytes));
+    public static string? WhyNot(GGUFModel header, long bytes) => IsForSearch(header.Architecture) ? "This model is for searching text or pictures. It can't chat." : InTheWay(GgufSupport.Of(header, bytes));
 
     /// <summary>For the user, when the header cannot be read at all.</summary>
-    public const string Damaged = "This file is damaged, or it is not a model.";
+    public const string Damaged = "This file is damaged or isn't a model.";
 
     /// <summary>These have nothing to say.</summary>
     public static bool IsForSearch(string architecture) => architecture.Contains("bert", StringComparison.OrdinalIgnoreCase) || architecture is "clip" or "t5encoder";

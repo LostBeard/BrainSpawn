@@ -35,11 +35,11 @@ public static class AnySound
             }
             if (Begins("OggS"u8)) return file.Length > MostPacked ? throw TooLong() : await OpusAsync(file, accelerator, stop);
         }
-        catch (Exception ex) when (ex is not (ArgumentException or OperationCanceledException or AcceleratorException) && !NativeBrain.IsOutOfMemory(ex)) { throw new ArgumentException("This sound file is damaged: " + ex.Message, ex); }
-        throw new ArgumentException("This kind of sound file cannot be read here. WAV, FLAC, MP3 and Ogg Opus can.");
+        catch (Exception ex) when (ex is not (ArgumentException or OperationCanceledException or AcceleratorException) && !NativeBrain.IsOutOfMemory(ex)) { throw new ArgumentException("This audio file is damaged: " + ex.Message, ex); }
+        throw new ArgumentException("This type of audio file isn't supported. Use WAV, FLAC, MP3 or Ogg Opus.");
 
         bool Begins(ReadOnlySpan<byte> with) => file.AsSpan().StartsWith(with);
-        static ArgumentException TooLong() => new("This sound is too long: 64 MB are the most. Send it in parts.");
+        static ArgumentException TooLong() => new("This audio is too long. The limit is 64 MB. Send it in parts.");
     }
 
     /// <summary>What <see cref="WriteAsync"/> can make, besides WAV: the name OpenAI has for it, and what a program that gets it is told.</summary>
@@ -57,7 +57,7 @@ public static class AnySound
             case "flac":
                 using (var flac = new FlacEncoderGpu(accelerator))
                     return await flac.EncodeAsync(Array.ConvertAll(sound, s => (int)MathF.Round(Math.Clamp(s, -1f, 1f) * short.MaxValue)), channels: 1, sampleRate: rate, bitsPerSample: 16, options: new() { Vendor = Program, Tags = [new("COMMENT", Wave.MadeByAiWords)] });
-            default: throw new ArgumentException($"There is no sound file of the kind '{kind}'.");
+            default: throw new ArgumentException($"'{kind}' isn't a supported audio format.");
         }
     }
 
@@ -65,9 +65,9 @@ public static class AnySound
     {
         const int Rate = 48_000; // what its times are counted in
         var packets = OggPacketReader.AssemblePackets(OggPageReader.EnumeratePages(file)).ToList();
-        if (packets.Count < 3 || packets[0].Data is not { Length: >= 19 } head || !head.AsSpan().StartsWith("OpusHead"u8)) throw new ArgumentException("This Ogg file has no Opus sound in it. WAV, FLAC, MP3 and Ogg Opus can be read.");
+        if (packets.Count < 3 || packets[0].Data is not { Length: >= 19 } head || !head.AsSpan().StartsWith("OpusHead"u8)) throw new ArgumentException("This Ogg file doesn't contain Opus audio. Use WAV, FLAC, MP3 or Ogg Opus.");
         var (channels, skip, serial) = ((int)head[9], head[10] | (head[11] << 8), packets[0].BitstreamSerial);
-        if (channels is < 1 or > 2) throw new ArgumentException("This sound has more than two channels.");
+        if (channels is < 1 or > 2) throw new ArgumentException("This audio has more than two channels.");
         using var opus = new OpusDecoderGpu(accelerator, Rate, channels);
         var parts = new List<float[]>();
         foreach (var packet in packets.Skip(2).Where(p => p.BitstreamSerial == serial))

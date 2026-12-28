@@ -1,8 +1,8 @@
 namespace BrainSpawn.Brain;
 
 /// <summary>The driver of a chip was reset, and this process cannot use the chip any more.</summary>
-public sealed class ChipLostException(string chip, Exception? cause = null) : Exception($"The driver of the graphics chip {chip} was reset, and BrainSpawn cannot use the chip any more. Restart BrainSpawn, "
-    + "and ask again. If it happens again with the same model, choose a smaller one or a shorter chat.", cause);
+public sealed class ChipLostException(string chip, Exception? cause = null) : Exception($"The graphics driver for {chip} was reset, so BrainSpawn can no longer use it. Restart BrainSpawn "
+    + "and try again. If it keeps happening with the same model, use a smaller model or a shorter chat.", cause);
 
 /// <summary>
 /// Notices when a chip is lost. Windows resets a graphics driver when one piece of work takes longer than 2 seconds, and other programs and driver updates can cause it too. From then on the chip refuses all

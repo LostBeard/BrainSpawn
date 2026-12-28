@@ -50,7 +50,7 @@ public sealed class AppServer : IAsyncDisposable
         for (var left = 5; ; left--)
         {
             var port = FreePort(data.Settings.ApiPort);
-            if (await TryStartAsync(port) is not { } server) { if (left == 0) throw new IOException("There is no free port for the window."); continue; }
+            if (await TryStartAsync(port) is not { } server) { if (left == 0) throw new IOException("No port is available for the window."); continue; }
             data.Change(s => s.AppPort = port);
             return server;
         }

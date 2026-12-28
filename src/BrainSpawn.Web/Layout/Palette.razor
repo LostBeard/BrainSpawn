@@ -97,7 +97,7 @@
         if (!Chat.Busy)
             foreach (var model in ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => Brain.StateOf(m) is { Complete: true }).Concat(Brain.Anywhere).Concat(Brain.OnOthers.Where(Brain.IsHere)).Where(m => m != Brain.Model))
                 yield return new($"Use {model.Title}", "models", () => GoAsync(AppNav.Chat, () => Brain.Choose(model)));
-        foreach (var (choice, name) in new[] { (ThemeChoice.Dark, "Dark colors"), (ThemeChoice.Light, "Light colors"), (ThemeChoice.System, "Colors like the system") })
+        foreach (var (choice, name) in new[] { (ThemeChoice.Dark, "Dark colors"), (ThemeChoice.Light, "Light colors"), (ThemeChoice.System, "Use system colors") })
             if (Theme.Choice != choice) yield return new(name, "sliders", () => { Theme.Set(choice); return Task.CompletedTask; });
         if (Chat.Saved.Find(c => c.Id == Chat.Id) is { } open) yield return new("Save this chat as a file", "save", () => { ChatFile.Save(JS, open); return Task.CompletedTask; });
         yield return new("Show or hide the sidebar", "panel", ToggleSidebar, Keys: Shortcuts.Shown("B"));

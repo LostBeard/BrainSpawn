@@ -66,15 +66,15 @@ public sealed class SignInTests : IAsyncLifetime
         await using var shop = await ServeAsync();
         await _tools.SaveAsync(new("shop", "Shop", shop.Address));
         var before = await _tools.LookAsync("shop");
-        Assert.Equal(("Shop wants you to sign in, or a key.", true, 0), (before.Problem, before.SignIn, before.Tools.Count));
-        Assert.Equal("Shop wants you to sign in, or a key.", await CountAsync());
+        Assert.Equal(("Shop needs you to sign in or enter a key.", true, 0), (before.Problem, before.SignIn, before.Tools.Count));
+        Assert.Equal("Shop needs you to sign in or enter a key.", await CountAsync());
         Assert.Empty(Seen); // nothing introduces itself there before the user wants it
 
         var page = new Uri((await _tools.SignInAsync("shop")).Address!);
         var asked = WayBack.Read(page.Query);
         Assert.Equal((new Uri(shop.Address).Authority, "S256", Home.ToString()), (page.Authority, asked["code_challenge_method"], asked["redirect_uri"]));
         Assert.True(asked["state"].Length >= 16);
-        Assert.Equal("Shop wants you to sign in, or a key.", (await _tools.LookAsync("shop")).Problem); // a chat does not wait for the user meanwhile
+        Assert.Equal("Shop needs you to sign in or enter a key.", (await _tools.LookAsync("shop")).Problem); // a chat does not wait for the user meanwhile
         var waiting = _tools.SignedInAsync("shop");
         foreach (var wrong in new[] { "", "?code=1", "?code=1&state=" + new string('x', asked["state"].Length), "?state=" + asked["state"] }) Assert.False(_back.Arrived(wrong), wrong);
         Assert.False(waiting.IsCompleted);
@@ -159,7 +159,7 @@ public sealed class SignInTests : IAsyncLifetime
         await using var shop = await ServeAsync();
         await _tools.SaveAsync(new("shop", "Shop", shop.Address));
         var no = await SignInAsync("shop", "refuse");
-        Assert.Equal(("127.0.0.1 says that you did not agree.", true), (no.Problem, no.SignIn));
+        Assert.Equal(("127.0.0.1 reports that you didn't agree.", true), (no.Problem, no.SignIn));
 
         // Begun twice: the first is over. Cancelled: so is the second.
         var first = new Uri((await _tools.SignInAsync("shop")).Address!);
@@ -167,15 +167,15 @@ public sealed class SignInTests : IAsyncLifetime
         for (var i = 0; i < 50 && _back.Arrived("?error=x&state=" + WayBack.Read(first.Query)["state"]); i++) Assert.Fail("Somebody still waits for the first.");
         var waiting = _tools.SignedInAsync("shop");
         await _tools.SignOutAsync("shop");
-        Assert.Equal("Nobody has signed in to Shop.", (await waiting).Problem);
+        Assert.Equal("You aren't signed in to Shop.", (await waiting).Problem);
         Assert.False(_back.Arrived((await PressAsync(second.AbsoluteUri, "agree")).Query));
         Assert.DoesNotContain("signed in", Seen);
 
         foreach (var (how, why) in new[]
         {
-            ("closed", "Desk does not let BrainSpawn sign in. If it gives you a key, put that in: \"Change\", then \"Headers it needs\"."),
-            ("none", "Desk does not let BrainSpawn sign in. If it gives you a key, put that in: \"Change\", then \"Headers it needs\"."),
-            ("script", "Desk does not let BrainSpawn sign in. If it gives you a key, put that in: \"Change\", then \"Headers it needs\"."), // the library does not even ask us
+            ("closed", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."),
+            ("none", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."),
+            ("script", "Desk doesn't let BrainSpawn sign in. If you have a key for it, add it under \"Change\", then \"Headers\"."), // the library does not even ask us
         })
         {
             await using var other = await ServeAsync(how);
@@ -187,7 +187,7 @@ public sealed class SignInTests : IAsyncLifetime
         // With a key of the user's there is no signing in, and without a way back neither.
         await _tools.SaveAsync(new("desk", "Desk", shop.Address, Secrets: new Dictionary<string, string> { ["authorization"] = "Bearer x" }));
         var state = await _tools.LookAsync("desk");
-        Assert.Equal(("Desk wants a key, or another one.", false), (state.Problem, state.SignIn));
+        Assert.Equal(("Desk needs a key, or a different one.", false), (state.Problem, state.SignIn));
         await Assert.ThrowsAsync<ArgumentException>(() => _tools.SignInAsync("desk"));
         await Assert.ThrowsAsync<ArgumentException>(() => _tools.SignInAsync("nobody"));
         await using var none = Open(null);
@@ -213,7 +213,7 @@ public sealed class SignInTests : IAsyncLifetime
         Assert.Equal(rig.Server.Address, home.GetLeftPart(UriPartial.Authority));
         var waiting = AskAsync(HttpMethod.Post, "/brain/tools/servers/signedin?id=shop");
 
-        Assert.Contains("Nobody waits for this", await _browser.GetStringAsync(rig.Server.Address + "/signed-in?code=1&state=<script>"));
+        Assert.Contains("This sign-in has expired", await _browser.GetStringAsync(rig.Server.Address + "/signed-in?code=1&state=<script>"));
         var answer = await _browser.GetAsync(home);
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Contains("default-src 'none'", answer.Headers.GetValues("Content-Security-Policy").Single());

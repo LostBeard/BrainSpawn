@@ -105,7 +105,7 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
         var page = app.Page;
         var all = await page.EvaluateAsync<string[]>("speechSynthesis.getVoices().map(v => v.name)");
         await page.EvaluateAsync("location.hash = '#/settings'");
-        await Assertions.Expect(page.Locator("#voice option")).ToHaveCountAsync(all.Length + 1); // and "What suits your language"
+        await Assertions.Expect(page.Locator("#voice option")).ToHaveCountAsync(all.Length + 1); // and "Match my language"
         await page.EvaluateAsync("sessionStorage.elsewhere = 'yes'");
         await app.ReloadAsync();
         await Assertions.Expect(page.Locator("#voice option")).ToHaveCountAsync(all.Length);

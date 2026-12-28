@@ -110,7 +110,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         var id = here.Sees(phone)!.Id;
         await (owner ? here.Hive.MakeOwnerAsync(id) : here.Hive.RemoveAsync(id));
         Assert.True(came);
-        Assert.Equal(owner ? "The phone can add and remove devices now, too." : "The phone does not belong to the hive any more.", here.Hive.State.Said);
+        Assert.Equal(owner ? "The phone can now add and remove devices too." : "The phone is no longer in the hive.", here.Hive.State.Said);
         foreach (var device in new[] { pc, laptop, tablet })
             await device.UntilAsync(_ => device.Sees(tablet) is { Owner: true } && (owner ? device.Sees(phone) is { Owner: true } : device.Sees(phone) is null), "both changes");
     }
@@ -282,7 +282,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
 
         // A picture has no voice, whatever the wish says.
         var picture = await workshop.KeepAsync(PngEncoder.EncodeRgba(new byte[4 * 16 * 16], 16, 16), "a.png");
-        Assert.Equal("The recording of this voice is not in the library any more.", (await HaveMadeAsync(workshop, wish with { Id = Guid.NewGuid().ToString("N"), From = picture.Id })).Error);
+        Assert.Equal("The recording of this voice is no longer in the library.", (await HaveMadeAsync(workshop, wish with { Id = Guid.NewGuid().ToString("N"), From = picture.Id })).Error);
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Creation Wish(string words) => Creation.Draw(words, "flux2-klein", 512, 512) with { On = there };
         async Task<string?> WhyAsync(Creation wish) { var (_, error, said) = await HaveMadeAsync(workshop, wish); output.WriteLine($"{wish.Prompt}: {error} ({string.Join(", ", said)})"); return error; }
 
-        Assert.Equal("The other device has sent more than it had said.", await WhyAsync(Wish(Greedy)));
+        Assert.Equal("The other device sent more data than expected.", await WhyAsync(Wish(Greedy)));
         Assert.Equal("There is no paper left.", await WhyAsync(Wish(Sorry)));
         Assert.Equal("The pen is broken.", await WhyAsync(Wish(Broken)));
         Assert.Equal("That model is no longer on the other device.", await WhyAsync(Creation.Draw("A fox", "sd-turbo", 512, 512) with { On = there }));
@@ -329,7 +329,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
 
         await pc.Hive.LendAsync(false);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false, Makes: null }, "the PC's no");
-        Assert.Equal("That device makes nothing for others at the moment.", await WhyAsync(Wish(Short)));
+        Assert.Equal("That device isn't creating anything for others right now.", await WhyAsync(Wish(Short)));
         await pc.Hive.LendAsync(true);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Makes: not null }, "the PC's yes");
 
@@ -340,7 +340,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.True(await stopped.WaitAsync(Long));
         string? why = null;
         for (var i = 0; i < 400 && why is null; i++, await Task.Delay(100)) why = (await workshop.LookAsync()).Making.Find(m => m.What.Id == endless.Id)!.State.Error;
-        Assert.Equal("The PC has gone, so it was not finished.", why);
+        Assert.Equal("The PC disconnected, so it wasn't finished.", why);
         Assert.Equal(2, (await workshop.LookAsync()).Made.Count); // the short ones
         Assert.Equal(2, Directory.GetFiles(workshop.Folder).Length); // and no half of another one
     }
@@ -421,7 +421,7 @@ public sealed partial class HiveTests(ITestOutputHelper output)
 
         await Expect("#create-painter").ToHaveCountAsync(1, new() { Timeout = slow });
         Assert.Equal(["FLUX.2 klein on The PC"], await page.Locator("#create-painter option").AllInnerTextsAsync());
-        await Expect("#create-where").ToHaveTextAsync("The PC draws it. The picture is kept on this device.");
+        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The picture is saved on this device.");
         await Expect("#create-needs").ToHaveCountAsync(0); // nothing has to be downloaded for it
         await page.Locator("#create-words").FillAsync("A quiet sea in the evening");
         await page.Locator("#create-start").ClickAsync();
@@ -430,14 +430,14 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         go.Release();
         await Expect(".made[data-kind=picture] .note").ToHaveTextAsync(new Regex("^FLUX.2 klein, 512 x 512, seed 1234, made by The PC, "), new() { Timeout = slow });
         await Expect(".made[data-kind=picture] img").ToHaveJSPropertyAsync("naturalWidth", 512, new() { Timeout = slow });
-        await page.Locator(".made[data-kind=picture] [aria-label='Use the words again']").ClickAsync();
+        await page.Locator(".made[data-kind=picture] [aria-label='Reuse the description']").ClickAsync();
         Assert.Equal("flux2-klein@" + laptop.Sees(pc)!.Id[..8], await page.Locator("#create-painter").InputValueAsync());
 
         await page.EvaluateAsync("location.hash = '#/library'");
-        await page.Locator(".made[data-kind=picture] [aria-label='Make a video that begins with it']").ClickAsync();
+        await page.Locator(".made[data-kind=picture] [aria-label='Make a video starting with this picture']").ClickAsync();
         await Expect("#create-from .source").ToHaveCountAsync(1);
         await Expect("#create-size").ToHaveValueAsync("576x576"); // as square as the picture
-        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The video is kept on this device.");
+        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The video is saved on this device.");
         await page.Locator("#create-size").SelectOptionAsync("704x480");
         await page.Locator("#create-seconds").SelectOptionAsync("1");
         await page.Locator("#create-words").FillAsync("The sea gets rough");
@@ -454,27 +454,27 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await Expect("#library .made[data-kind=video] video").ToHaveJSPropertyAsync("videoWidth", 256);
         await ShotAsync("library-video-window");
         await page.EvaluateAsync("location.hash = '#/create'");
-        await page.Locator(".made[data-kind=video] [aria-label='Use the words again']").ClickAsync();
+        await page.Locator(".made[data-kind=video] [aria-label='Reuse the description']").ClickAsync();
         await Expect("#create-words").ToHaveValueAsync("The sea gets rough");
         await page.WaitForFunctionAsync("(form => form.top >= 0 && form.top < innerHeight / 2)(document.querySelector('#create-form').getBoundingClientRect())"); // and the form is in sight
         Assert.Equal(("704x480", "1"), (await page.Locator("#create-size").InputValueAsync(), await page.Locator("#create-seconds").InputValueAsync()));
         await Expect("#create-from .source").ToHaveCountAsync(1);
 
         await page.EvaluateAsync("location.hash = '#/library'");
-        await page.Locator(".made[data-kind=picture] [aria-label='Make a 3D object of it']").ClickAsync();
-        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The object is kept on this device.");
+        await page.Locator(".made[data-kind=picture] [aria-label='Turn it into a 3D object']").ClickAsync();
+        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The object is saved on this device.");
         await Expect("#create-from .source").ToHaveCountAsync(1); // one of the two that were chosen
         await page.Locator("#create-start").ClickAsync();
         go.Release();
         await Expect(".made[data-kind=object] .note").ToHaveTextAsync(new Regex("^TRELLIS.2, seed 5, made by The PC, "), new() { Timeout = slow });
-        await page.Locator(".made[data-kind=object] [aria-label='Look at it from all sides']").ClickAsync();
+        await page.Locator(".made[data-kind=object] [aria-label='View from all sides']").ClickAsync();
         await Expect(".turning").ToHaveAttributeAsync("data-state", "shown", new() { Timeout = slow });
         await Expect(".turning").ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
         await ShotAsync("create-object-elsewhere-window");
         await page.Locator("[aria-label='Close the 3D object']").ClickAsync();
 
         await page.Locator("#make-speech").ClickAsync();
-        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device.");
+        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device.");
         await Expect("#create-speaker").ToHaveCountAsync(0); // there is nothing to choose
         await Expect("#create-listen").ToHaveCountAsync(0); // the voice is not here
         await page.Locator("#create-text").FillAsync("Good evening.");
@@ -487,9 +487,9 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         var recording = await OwnVoiceTests.PutAsync(workshop.Folder, "Anna");
         await page.EvaluateAsync("location.hash = '#/library'");
         await Expect(".made[data-kind=recording] .note").ToHaveTextAsync(new Regex("^The voice of Anna, 0:08, "), new() { Timeout = slow });
-        await page.Locator(".made[data-kind=recording] [aria-label='Speak with this voice']").ClickAsync();
+        await page.Locator(".made[data-kind=recording] [aria-label='Use this voice']").ClickAsync();
         await Expect("#create-voice").ToHaveValueAsync(recording.Id);
-        await Expect("#create-where").ToHaveTextAsync("The PC makes it. The sound is kept on this device. The recording goes there for this, and is not kept there.");
+        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device. The recording is sent there for this but isn't stored there.");
         await Expect("#create-recording").ToHaveJSPropertyAsync("duration", 8);
         await page.Locator("#create-text").FillAsync("Good night, everyone.");
         await ShotAsync("create-own-voice-window");
@@ -643,21 +643,21 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await pc.StopAsync();
         await laptop.UntilAsync(_ => laptop.Sees(pc) is { Here: false }, "that the PC is away");
         await AskAsync("And now say goodbye.");
-        await Assertions.Expect(page.Locator("#go-on")).ToHaveTextAsync("Go on without Ann", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("#go-on")).ToHaveTextAsync("Continue without Ann", new() { Timeout = 30_000 });
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "group-goes-on-without.png") });
         await page.Locator("#go-on").ClickAsync();
         await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo", "Ben", "Cleo"], new() { Timeout = 30_000 });
         await Assertions.Expect(error).ToHaveCountAsync(0);
-        await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them talk on");
+        await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them keep talking");
 
         // It stays away: nobody has to say that again in each round. Asked by name it is asked all the same.
-        await Assertions.Expect(page.Locator("#left-out")).ToHaveTextAsync("Ann is left out until The PC is back.");
+        await Assertions.Expect(page.Locator("#left-out")).ToHaveTextAsync("Ann will sit out until The PC is back.");
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "group-left-out.png") });
         await AskAsync("One more word.");
         await Assertions.Expect(names).ToContainTextAsync(["Ann", "Ben", "Cleo", "Ben", "Cleo", "Ben", "Cleo"], new() { Timeout = 30_000 });
         await Assertions.Expect(error).ToHaveCountAsync(0);
         await AskAsync("Ann, are you there?");
-        await Assertions.Expect(error).ToContainTextAsync("The PC is not connected", new() { Timeout = 30_000 });
+        await Assertions.Expect(error).ToContainTextAsync("The PC isn't connected", new() { Timeout = 30_000 });
     }
 
     /// <summary>The PC has a model that draws, and the laptop has none.</summary>
@@ -682,6 +682,6 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Equal(own!.Bytes, made!.Bytes);
         Assert.Equal(await File.ReadAllBytesAsync((await there.FileOfAsync(own.Id))!.Value.Path), await File.ReadAllBytesAsync((await here.FileOfAsync(made.Id))!.Value.Path));
         Assert.Single((await there.LookAsync()).Made); // the PC has kept only its own
-        Assert.Equal("SD-Turbo is not on this device yet.", (await HaveMadeAsync(here, wish with { Id = Guid.NewGuid().ToString("N") })).Error);
+        Assert.Equal("SD-Turbo isn't on this device yet.", (await HaveMadeAsync(here, wish with { Id = Guid.NewGuid().ToString("N") })).Error);
     }
 }

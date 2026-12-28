@@ -17,9 +17,9 @@ else if (Argument == "group")
 {
     <section class="page-body" id="new-group">
         <h1>New group chat</h1>
-        <p class="lead">Each of them answers, one after the other, and hears what the others say. Begin a message with a name to ask only that one.</p>
+        <p class="lead">They take turns answering, and each one sees what the others say. Start a message with a name to ask only that assistant.</p>
         @if (Assistants.All.Count > 1) { <div class="card"><GroupForm OnDone="BeginGroup" OnCancel="() => Nav.Go(AppNav.Assistants)" /></div> }
-        else if (Assistants.Loaded) { <div class="card" id="too-few"><strong>A group chat takes two assistants</strong><p class="note">@(Assistants.All.Count == 0 ? "You have none yet." : "You have one so far.") <a href="#/assistants">Make some first</a></p></div> }
+        else if (Assistants.Loaded) { <div class="card" id="too-few"><strong>A group chat needs at least two assistants</strong><p class="note">@(Assistants.All.Count == 0 ? "You have none yet." : "You have one so far.") <a href="#/assistants">Create some first</a></p></div> }
     </section>
 }
 else if (Argument.Length > 0)
@@ -30,8 +30,8 @@ else
 {
     <section class="page-body" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
         <div class="title-row"><h1>Assistants</h1><div class="actions">@if (_unreadable || Book.Of(Memories.Shared).Count > 0 || Assistants.All.Any(a => a.Shares)) { <a class="button" id="shared-memory" href="#/assistants/shared/memory">Shared memory</a> }@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
-        <p class="lead">Someone for each task: with a name, instructions and a model of its own. Like your chats, they stay on this device, unless you lend them to <a href="#/hive">your hive</a>.</p>
-        @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>They could not be read</strong><p class="note">@problem</p></div> }
+        <p class="lead">Create an assistant for each task, with its own name, instructions and model. Like your chats, assistants stay on this device unless you share them with <a href="#/hive">your hive</a>.</p>
+        @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>Couldn't load your assistants</strong><p class="note">@problem</p></div> }
         <div class="people">
             @foreach (var one in Assistants.All)
             {
@@ -50,7 +50,7 @@ else
         @if (Assistants.Others.Count > 0)
         {
             <h2>On your other devices</h2>
-            <p class="note">They answer there, with what they know and can do there.</p>
+            <p class="note">They answer from there, using their own notes and tools.</p>
             <div class="people" id="lent">
                 @foreach (var one in Assistants.Others)
                 {
@@ -64,7 +64,7 @@ else
                 }
             </div>
         }
-        <h2>To begin with</h2>
+        <h2>Ideas to get you started</h2>
         <div class="people" id="ideas">
             @foreach (var idea in Idea.All) { <a class="idea" @key="idea.Key" href="@($"#/assistants/new/{idea.Key}")"><strong>@idea.Name</strong><span class="note">@idea.About</span></a> }
         </div>

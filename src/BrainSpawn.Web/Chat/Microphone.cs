@@ -38,7 +38,7 @@ public sealed class Microphone(SpawnJSRuntime js) : IDisposable
         using var navigator = js.Get<Navigator>("navigator");
         using var devices = navigator.MediaDevices;
         _stream = await devices!.GetUserMedia(new MediaStreamConstraints { Audio = new MediaTrackConstraints { ChannelCount = 1, NoiseSuppression = true, EchoCancellation = !faithful, AutoGainControl = true } })
-            ?? throw new InvalidOperationException("The browser gave no microphone.");
+            ?? throw new InvalidOperationException("The browser didn't provide a microphone.");
         if (_over) { Release(); throw new OperationCanceledException(); }
         _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _recorder = faithful ? new MediaRecorder(_stream, new MediaRecorderOptions { AudioBitsPerSecond = 128_000 }) : new MediaRecorder(_stream);
@@ -113,8 +113,8 @@ public sealed class Microphone(SpawnJSRuntime js) : IDisposable
 
     /// <summary>What went wrong, for the user.</summary>
     public static string InWords(string problem) =>
-        problem.Contains("NotAllowed", StringComparison.Ordinal) || problem.Contains("ermission", StringComparison.Ordinal) ? "The microphone is blocked. Allow it for this page in the browser, or in the privacy settings of the device, and try again."
+        problem.Contains("NotAllowed", StringComparison.Ordinal) || problem.Contains("ermission", StringComparison.Ordinal) ? "The microphone is blocked. Allow it for this page in your browser or in your device's privacy settings, then try again."
         : problem.Contains("NotFound", StringComparison.Ordinal) || problem.Contains("device not found", StringComparison.Ordinal) ? "This device has no microphone."
-        : problem.Contains("NotReadable", StringComparison.Ordinal) ? "The microphone does not answer. Another program may be using it."
+        : problem.Contains("NotReadable", StringComparison.Ordinal) ? "The microphone isn't responding. Another program may be using it."
         : problem;
 }

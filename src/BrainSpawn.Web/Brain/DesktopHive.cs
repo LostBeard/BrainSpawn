@@ -72,21 +72,21 @@ public sealed class DesktopHive : IHive, IDisposable
     public async Task<string?> ChooseAsync(string model, IReadOnlyCollection<string> without, CancellationToken stop)
     {
         using var response = await _http.PostAsJsonAsync("brain/hive/choose?model=" + Uri.EscapeDataString(model), [.. without], BrainJson.Default.ListString, stop);
-        if (!response.IsSuccessStatusCode) throw new IOException($"The app answered {(int)response.StatusCode}.");
+        if (!response.IsSuccessStatusCode) throw new IOException($"The app returned an error ({(int)response.StatusCode}).");
         return await response.Content.ReadFromJsonAsync(HiveJson.Default.String, stop);
     }
 
     async Task WishAsync(string what, HiveWish wish)
     {
         using var response = await _http.PostAsJsonAsync("brain/hive/" + what, wish, HiveJson.Default.HiveWish);
-        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync() is { Length: > 0 } sentence ? sentence : $"The app answered {(int)response.StatusCode}.");
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync() is { Length: > 0 } sentence ? sentence : $"The app returned an error ({(int)response.StatusCode}).");
     }
 
     public async Task AskAsync(string device, string method, string path, string? body, Action<string> onLine, CancellationToken stop)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"brain/hive/ask?device={Uri.EscapeDataString(device)}&method={method}&path={Uri.EscapeDataString(path)}") { Content = new StringContent(body ?? "", Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
-        if (!response.IsSuccessStatusCode) throw new IOException($"The app answered {(int)response.StatusCode}.");
+        if (!response.IsSuccessStatusCode) throw new IOException($"The app returned an error ({(int)response.StatusCode}).");
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         while (await reader.ReadLineAsync(stop) is { } line) onLine(line);
     }

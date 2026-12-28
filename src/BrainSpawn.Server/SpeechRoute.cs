@@ -21,16 +21,16 @@ static class SpeechRoute
             using var json = await JsonDocument.ParseAsync(context.Request.Body, default, context.RequestAborted);
             body = json.RootElement.Clone();
         }
-        catch (JsonException) { await RefuseAsync("The request is no JSON."); return; }
-        if (body.ValueKind != JsonValueKind.Object) { await RefuseAsync("The request is no JSON object."); return; }
+        catch (JsonException) { await RefuseAsync("The request isn't valid JSON."); return; }
+        if (body.ValueKind != JsonValueKind.Object) { await RefuseAsync("The request isn't a JSON object."); return; }
 
         string? Text(string name) => body.TryGetProperty(name, out var value) ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Null ? null : "" : null;
         var (model, text, wanted, format) = (Text("model"), Text("input"), Text("voice"), Text("response_format") ?? "mp3");
-        if (model is not null && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' does not speak. Use {ModelCatalogue.ForSpeaking.Name}.", StatusCodes.Status404NotFound); return; }
+        if (model is not null && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' can't create speech. Use {ModelCatalogue.ForSpeaking.Name}.", StatusCodes.Status404NotFound); return; }
         if (string.IsNullOrWhiteSpace(text)) { await RefuseAsync("'input' is missing: the text to say."); return; }
         if ((wanted is null ? NaturalVoice.Default : NaturalVoice.Find(wanted)) is not { } voice) { await RefuseAsync($"There is no voice '{wanted}'. There are {string.Join(", ", NaturalVoice.All.Select(v => v.Id.Split(':')[1]))}."); return; }
         if (format is not ("wav" or "pcm") && !AnySound.Kinds.ContainsKey(format)) { await RefuseAsync($"The sound cannot be made as '{format}'. Ask for \"response_format\": \"mp3\", \"opus\", \"flac\", \"wav\" or \"pcm\"."); return; }
-        if (body.TryGetProperty("speed", out var speed) && !(speed.ValueKind == JsonValueKind.Number && speed.GetDouble() == 1)) { await RefuseAsync("Another speed than 1 is not possible yet."); return; }
+        if (body.TryGetProperty("speed", out var speed) && !(speed.ValueKind == JsonValueKind.Number && speed.GetDouble() == 1)) { await RefuseAsync("Speeds other than 1 aren't supported yet."); return; }
 
         try
         {

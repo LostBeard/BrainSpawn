@@ -107,14 +107,14 @@ public sealed class Dictation(SpawnJSRuntime js, BrainClient brain, ChatSession 
         {
             var microphone = _microphone!;
             using var recording = await microphone.StopAsync();
-            if (microphone.HeardNothing) throw new InvalidOperationException("Nothing was heard. Is the right microphone chosen, and is it turned on?");
+            if (microphone.HeardNothing) throw new InvalidOperationException("Couldn't hear anything. Is the right microphone selected and turned on?");
             using var samples = await SoundFile.ReadAsync(recording, Rate); // of our own: they are handed over to the worker
             while (chat.Busy && run == _run) await Task.Delay(200); // an answer that is being written comes first
             if (run != _run) return;
             var text = await brain.HearAsync(samples, Language);
             if (run != _run) return;
             if (text.Any(char.IsLetterOrDigit)) Said?.Invoke(text);
-            else Error = "No words were understood.";
+            else Error = "Couldn't understand any words.";
         }
         catch (Exception ex) when (run == _run) { Error = Microphone.InWords(ex.Message); }
         catch (Exception) { } // nobody waits for it any more

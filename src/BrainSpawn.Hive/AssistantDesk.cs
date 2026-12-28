@@ -80,7 +80,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
     /// <exception cref="IOException">With a sentence.</exception>
     public async Task AnswerAsync(string from, AssistantQuestion question, DeviceOffer offer, Func<ToolWish, Task<bool>> mayIt, Action<AssistantLine> write, CancellationToken stop)
     {
-        if (question.Messages is not { Count: > 0 } said || said.Any(m => m is not { Role: "user" or "assistant", Text: not null })) throw new IOException("This is no chat."); // its instructions come from here only
+        if (question.Messages is not { Count: > 0 } said || said.Any(m => m is not { Role: "user" or "assistant", Text: not null })) throw new IOException("This isn't a chat."); // its instructions come from here only
         if (offer.Models.Count == 0 || (await assistants.ListAsync()).Find(a => a.Id == question.Assistant) is not { } who) throw new IOException("That assistant is no longer on the other device.");
         Interlocked.Exchange(ref _asked, new()).Cancel(); // notes can wait
         var model = ModelFor(who, offer, question.Model);
@@ -129,7 +129,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         }, stop);
         stop.ThrowIfCancellationRequested();
         if (wrong is not null) throw new IOException(wrong.Message, wrong);
-        return answer.Reason ?? throw new IOException("The answer broke off.");
+        return answer.Reason ?? throw new IOException("The answer was cut off.");
     }
 
     // ------------------------------------------------------------------ notes

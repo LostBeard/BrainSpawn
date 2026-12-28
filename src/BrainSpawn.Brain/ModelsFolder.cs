@@ -13,7 +13,7 @@ public static class ModelsFolder
     public static string Prepare(string chosen)
     {
         chosen = chosen.Trim().Trim('"');
-        if (!Path.IsPathFullyQualified(chosen)) throw new IOException("Type the whole path of a folder, with its drive.");
+        if (!Path.IsPathFullyQualified(chosen)) throw new IOException("Enter the full path of a folder, including the drive.");
         try
         {
             var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen));
@@ -23,9 +23,9 @@ public static class ModelsFolder
             using (new FileStream(Path.Combine(folder, $".{Guid.NewGuid():N}"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { } // may we write here?
             return folder;
         }
-        catch (DirectoryNotFoundException) { throw new IOException($"{Path.GetPathRoot(chosen)} is not there."); }
-        catch (UnauthorizedAccessException) { throw new IOException($"BrainSpawn may not write to {chosen}."); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} is not the name of a folder."); }
+        catch (DirectoryNotFoundException) { throw new IOException($"Drive {Path.GetPathRoot(chosen)} isn't available."); }
+        catch (UnauthorizedAccessException) { throw new IOException($"BrainSpawn doesn't have permission to write to {chosen}."); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} isn't a valid folder name."); }
     }
 
     /// <summary>A folder with model files of the user's own. It is only read. Throws an <see cref="IOException"/> with a sentence for the user when it cannot be used.</summary>
@@ -33,14 +33,14 @@ public static class ModelsFolder
     public static string Own(string chosen, string downloads)
     {
         chosen = chosen.Trim().Trim('"');
-        if (!Path.IsPathFullyQualified(chosen)) throw new IOException("Type the whole path of a folder, with its drive.");
+        if (!Path.IsPathFullyQualified(chosen)) throw new IOException("Enter the full path of a folder, including the drive.");
         string folder;
         try { folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} is not the name of a folder."); }
-        if (File.Exists(folder)) throw new IOException($"{folder} is a file. Choose the folder it is in.");
-        if (!Directory.Exists(folder)) throw new IOException($"{folder} is not there.");
-        if (string.Equals(folder, Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose the folder with the model files. To look through all of this drive takes too long.");
-        if (string.Equals(folder, Path.TrimEndingDirectorySeparator(downloads), StringComparison.OrdinalIgnoreCase)) throw new IOException("BrainSpawn keeps its own models there. It uses them already.");
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { throw new IOException($"{chosen} isn't a valid folder name."); }
+        if (File.Exists(folder)) throw new IOException($"{folder} is a file. Choose the folder that contains it.");
+        if (!Directory.Exists(folder)) throw new IOException($"{folder} doesn't exist.");
+        if (string.Equals(folder, Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose the folder that contains the model files. Searching the whole drive would take too long.");
+        if (string.Equals(folder, Path.TrimEndingDirectorySeparator(downloads), StringComparison.OrdinalIgnoreCase)) throw new IOException("BrainSpawn already uses this folder for its own models.");
         return folder;
     }
 
@@ -53,7 +53,7 @@ public static class ModelsFolder
         var files = new DirectoryInfo(from).GetFiles();
         var (all, done) = (files.Sum(f => f.Length), 0L);
         if (new DriveInfo(to).AvailableFreeSpace is var free && free < all + spare)
-            throw new IOException(FormattableString.Invariant($"There is not enough room: the models have {all / 1e9:0.0} GB, {spare / 1e9:0.0} GB must stay free, and {free / 1e9:0.0} GB are left there."));
+            throw new IOException(FormattableString.Invariant($"There isn't enough space. The models take up {all / 1e9:0.0} GB, {spare / 1e9:0.0} GB must stay free, and only {free / 1e9:0.0} GB is available."));
         var copied = new List<string>();
         try
         {
@@ -77,7 +77,7 @@ public static class ModelsFolder
                 File.SetLastWriteTimeUtc(target, file.LastWriteTimeUtc);
             }
             foreach (var file in files)
-                if (new FileInfo(Path.Combine(to, file.Name)) is not { Exists: true } copy || copy.Length != file.Length) throw new IOException($"{file.Name} did not arrive whole.");
+                if (new FileInfo(Path.Combine(to, file.Name)) is not { Exists: true } copy || copy.Length != file.Length) throw new IOException($"{file.Name} wasn't copied completely.");
         }
         catch
         {

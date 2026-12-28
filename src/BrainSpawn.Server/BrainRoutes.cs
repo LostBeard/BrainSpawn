@@ -29,7 +29,7 @@ static class BrainRoutes
         // Ollama's registry does not answer web pages, so the app asks for them.
         app.MapGet("/brain/models/ollama", async (string name, CancellationToken stop) =>
         {
-            try { return await brain.AtOllamaAsync(name, stop) is { } found ? Results.Json(found, BrainJson.Default.OllamaFind) : Results.Text($"Ollama has no model called \"{name}\", or it is not open to everyone.", statusCode: StatusCodes.Status404NotFound); }
+            try { return await brain.AtOllamaAsync(name, stop) is { } found ? Results.Json(found, BrainJson.Default.OllamaFind) : Results.Text($"Ollama has no model called \"{name}\", or the model isn't public.", statusCode: StatusCodes.Status404NotFound); }
             catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
         });
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
@@ -40,7 +40,7 @@ static class BrainRoutes
             using var sound = new MemoryStream();
             await context.Request.Body.CopyToAsync(sound, context.RequestAborted);
             var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(sound.GetBuffer().AsSpan(0, (int)sound.Length)).ToArray();
-            if (samples.Length == 0 || rate is <= 0) return Results.Text("There is no sound in this request.", statusCode: StatusCodes.Status400BadRequest);
+            if (samples.Length == 0 || rate is <= 0) return Results.Text("This request contains no audio.", statusCode: StatusCodes.Status400BadRequest);
             try { return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted)); }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
@@ -68,7 +68,7 @@ static class BrainRoutes
             }
         });
         app.MapGet("/brain/activity", async () => Results.Json(await brain.ActivityAsync(), BrainJson.Default.ActivityState));
-        app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it is done.", statusCode: StatusCodes.Status409Conflict));
+        app.MapDelete("/brain/activity/loaded", async () => await brain.FreeAsync() ? Results.NoContent() : Results.Text("A model is answering. Try again when it's done.", statusCode: StatusCodes.Status409Conflict));
         app.Map("/brain/ai/{**path}", (HttpContext context, string path) => AnswerAsync(context, "/" + path, brain.HandleAsync));
     }
 
@@ -187,7 +187,7 @@ static class BrainRoutes
         back.Address = address;
         app.MapGet(address.AbsolutePath, (HttpContext context) =>
         {
-            var (title, text) = back.Arrived(context.Request.QueryString.Value ?? "") ? ("You can close this page", "BrainSpawn goes on by itself.") : ("Nobody waits for this any more", "It may have taken too long. Sign in once more in BrainSpawn, under Tools.");
+            var (title, text) = back.Arrived(context.Request.QueryString.Value ?? "") ? ("You can close this page", "BrainSpawn will continue automatically.") : ("This sign-in has expired", "It may have taken too long. Sign in again in BrainSpawn, under Tools.");
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'";
             return Results.Content($"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>BrainSpawn</title>"
@@ -199,7 +199,7 @@ static class BrainRoutes
     {
         try { return await work(); }
         catch (ArgumentException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
-        catch (JsonException) { return Results.Text("The file with these notes is damaged. It was left as it is.", statusCode: StatusCodes.Status409Conflict); }
+        catch (JsonException) { return Results.Text("The file with these notes is damaged. It wasn't changed.", statusCode: StatusCodes.Status409Conflict); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InsufficientMemoryException) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
     }
 

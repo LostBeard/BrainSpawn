@@ -77,7 +77,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
 
     async Task<string?> StartAsync(int port, bool network)
     {
-        if (port == data.Settings.AppPort) return $"BrainSpawn's own window uses port {port}. Choose another port here.";
+        if (port == data.Settings.AppPort) return $"BrainSpawn's own window uses port {port}. Choose a different port here.";
         // Asked first: Windows lets two programs share a port when one of them listens on every address and the other on this one alone.
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
         try
@@ -88,7 +88,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
             return null;
         }
         catch (IOException) { return await WhoseAsync(port); }
-        catch (Exception ex) { return $"Port {port} cannot be used: {ex.Message}"; }
+        catch (Exception ex) { return $"Port {port} can't be used: {ex.Message}"; }
     }
 
     async Task<string> WhoseAsync(int port)
@@ -97,8 +97,8 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         try { ollama = (await Http.GetStringAsync($"http://127.0.0.1:{port}/")).Trim() == "Ollama is running"; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { log($"whoever uses port {port} did not answer: {ex.Message}"); } // some other program, which speaks something else
         return ollama
-            ? $"Ollama is running and uses port {port}. Quit Ollama to have BrainSpawn answer there, or choose another port here."
-            : $"Another program uses port {port}. Choose another port here.";
+            ? $"Ollama is running and uses port {port}. Quit Ollama to use this port for BrainSpawn, or choose a different port here."
+            : $"Another program is using port {port}. Choose a different port here.";
     }
 
     async Task WatchAsync()

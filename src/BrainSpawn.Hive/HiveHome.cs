@@ -178,7 +178,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await _turn.WaitAsync();
         try
         {
-            if (_record is not null) throw new IOException("This device is in a hive already.");
+            if (_record is not null) throw new IOException("This device is already in a hive.");
             var mine = await KeyAsync();
             var (id, now) = (await SwarmKey.HiveIdAsync(crypto, mine.PublicKey), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             // A number that is higher than that of any list this device may have signed for an earlier hive, which has the same id.
@@ -200,7 +200,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         if (!SwarmRegistry.FromWire(record.Registry).HasRole(mine.PublicKey, SwarmRole.Worker)) // the browser has thrown the key away, or a new system has an old folder
         {
             await records.WriteAsync(null);
-            Change("This device has lost its key for the hive. Remove it there, and invite it again.", wrong: true);
+            Change("This device lost its key for the hive. Remove it from the hive on another device, then invite it again.", wrong: true);
             return;
         }
         Change(change: () => (_record, _entered) = (record, Environment.TickCount64));
@@ -268,7 +268,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         await StopInvitingAsync();
         await _turn.WaitAsync();
-        try { await ForgetAsync("This device has left the hive."); }
+        try { await ForgetAsync("This device left the hive."); }
         finally { _turn.Release(); }
     }
 
@@ -306,7 +306,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         if (!list.CanIntroduceDevices(mine.PublicKey))
         {
             var first = list.Current?.Members.FirstOrDefault(m => m.DevicePublicKey.AsSpan().SequenceEqual(list.PinnedRoot))?.Label ?? "Another device";
-            throw new IOException($"{first} has the first place in the hive now, and this device has heard nothing from it since. As soon as the two are connected, this one can let new devices in again.");
+            throw new IOException($"{first} is now the main device in the hive, but this device hasn't connected to it since. Once they connect, you can add new devices from here again.");
         }
         var began = list.Current!;
         var host = new PairingHost(crypto, mine, list);
@@ -337,11 +337,11 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
         static string Sentence(PairingOutcome outcome, string name) => outcome switch
         {
-            PairingOutcome.Enrolled => $"{name} belongs to the hive now.",
-            PairingOutcome.Declined => $"{name} was not let in.",
-            PairingOutcome.Timeout or PairingOutcome.TokenExpired => "The invitation has run out. Nothing has changed.",
-            PairingOutcome.ChannelClosed or PairingOutcome.PeerRejected => $"{name} has gone. Nothing has changed.",
-            _ => $"That did not work ({outcome}). Nothing has changed.",
+            PairingOutcome.Enrolled => $"{name} is now in the hive.",
+            PairingOutcome.Declined => $"{name} wasn't added.",
+            PairingOutcome.Timeout or PairingOutcome.TokenExpired => "The invitation has expired. Nothing was changed.",
+            PairingOutcome.ChannelClosed or PairingOutcome.PeerRejected => $"{name} disconnected. Nothing was changed.",
+            _ => $"That didn't work ({outcome}). Nothing was changed.",
         };
     }
 
@@ -364,8 +364,8 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
 
     public async Task JoinAsync(string link, string name)
     {
-        var invite = Invitation.Read(link) ?? throw new IOException("This is no invitation. Copy the whole link that the other device shows.");
-        if (_record is not null) throw new IOException("This device is in a hive already. It has to leave that one first.");
+        var invite = Invitation.Read(link) ?? throw new IOException("This isn't an invitation link. Copy the whole link from the other device.");
+        if (_record is not null) throw new IOException("This device is already in a hive. Leave that one first.");
         if (_joining is not null) return;
         var stop = _joining = new CancellationTokenSource();
         var mine = await KeyAsync();
@@ -389,20 +389,20 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                         await EnterAsync(record);
                     }
                     finally { _turn.Release(); }
-                    (said, wrong) = ("This device belongs to the hive now.", false);
+                    (said, wrong) = ("This device is now in the hive.", false);
                 }
                 else said = result.Outcome switch
                 {
-                    PairingOutcome.TokenExpired => "The invitation has run out. Ask for a new one.",
-                    PairingOutcome.TokenUsed or PairingOutcome.BadTokenProof => "This invitation was used before. Ask for a new one.",
-                    PairingOutcome.Timeout => "The other device was not found, or nobody has compared the code there. Is the invitation still on its screen?",
-                    PairingOutcome.PeerRejected or PairingOutcome.Declined => "The other device has refused. Nothing has changed.",
-                    PairingOutcome.ChannelClosed => "The other device has gone. Nothing has changed.",
-                    _ => $"That did not work ({result.Outcome}). Nothing has changed.",
+                    PairingOutcome.TokenExpired => "The invitation has expired. Create a new one.",
+                    PairingOutcome.TokenUsed or PairingOutcome.BadTokenProof => "This invitation has already been used. Create a new one.",
+                    PairingOutcome.Timeout => "Couldn't find the other device, or the number wasn't confirmed there. Is the invitation still on its screen?",
+                    PairingOutcome.PeerRejected or PairingOutcome.Declined => "The other device declined. Nothing was changed.",
+                    PairingOutcome.ChannelClosed => "The other device disconnected. Nothing was changed.",
+                    _ => $"That didn't work ({result.Outcome}). Nothing was changed.",
                 };
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { wrong = false; }
-            catch (Exception ex) { log($"hive: joining failed: {ex}"); said = "That did not work: " + ex.Message; }
+            catch (Exception ex) { log($"hive: joining failed: {ex}"); said = "That didn't work: " + ex.Message; }
             _joining = null;
             Change(said, wrong, () => _join = null);
         }
@@ -417,18 +417,18 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     public Task RemoveAsync(string id) => SignOnTopAsync(async (member, record, list, mine) =>
     {
         if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } gone) return;
-        if (IsMe(gone.DevicePublicKey)) throw new IOException("This is the device itself. It can leave the hive.");
+        if (IsMe(gone.DevicePublicKey)) throw new IOException("You can't remove the device you're using. Use Leave the hive instead.");
         if (Id(member.PinnedRoot) == id) await TakeOverAsync(member, record, mine, list); // whoever began the hive may always sign, also when it is not on the list any more: a stolen device could let itself in again
         await NoteAsync(new(await SignAsync(member, mine, record, list, [.. list.Members.Where(m => m != gone)], [.. list.Owners.Where(o => Id(o.OwnerPublicKey) != id)]), Removed: id));
         await KeepAsync(r => r with { Offers = r.Offers?.Where(o => o.Key != id).ToDictionary() });
-        Change($"{gone.Label} does not belong to the hive any more.");
+        Change($"{gone.Label} is no longer in the hive.");
     });
 
     public Task MakeOwnerAsync(string id) => SignOnTopAsync(async (member, record, list, mine) =>
     {
         if (list.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id) is not { } chosen || list.IsActiveOwner(chosen.DevicePublicKey)) return;
         await NoteAsync(new(await SignAsync(member, mine, record, list, list.Members, [.. list.Owners, Promoted(chosen)]), MadeOwner: id));
-        Change($"{chosen.Label} can add and remove devices now, too.");
+        Change($"{chosen.Label} can now add and remove devices too.");
     });
 
     /// <summary>Changes the list of devices. Another owner's list can come while the new one is being signed. Nobody has done anything wrong then: the change is made on top of that one.</summary>
@@ -458,15 +458,15 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         try
         {
             if (_member is not { Conflict: { } conflict } member) return;
-            if (new[] { conflict.Accepted, conflict.Rival }.FirstOrDefault(r => Id(r.NewRoot) == id) is not { } chosen) throw new IOException("That device is not one of the two.");
+            if (new[] { conflict.Accepted, conflict.Rival }.FirstOrDefault(r => Id(r.NewRoot) == id) is not { } chosen) throw new IOException("That device isn't one of the two.");
             var name = Claims(member.Registry)!.Find(c => c.Id == id)!.Name ?? "The other device";
             try { await member.ResolveConflictAsync(chosen); }
-            catch (InvalidOperationException ex) { throw new IOException($"This cannot be settled here. Leave the hive with this device, and invite it again. ({ex.Message})", ex); }
+            catch (InvalidOperationException ex) { throw new IOException($"This can't be resolved here. Leave the hive on this device, then invite it again. ({ex.Message})", ex); }
             await KeepAsync(r => r with { Trust = member.ExportTrustState() }); // the library saves it a moment later, and not at all if the app is closed before: the user would be asked again
             // The list falls back to the one before the two parted when it is the other one that counts. What was changed here since then is made again on top of that one's.
             if (member.Registry?.Seq is { } common) await KeepAsync(r => (r.Changes ?? []).Exists(c => c.List > common) ? r with { Lost = [.. r.Lost ?? [], .. r.Changes!.Where(c => c.List > common)], Changes = r.Changes!.Where(c => c.List <= common).ToList() } : r);
             log($"hive: the user has chosen {name} for the first place");
-            Change(said = IsMe(chosen.NewRoot) ? "This device has the first place in the hive now." : $"{name} has the first place in the hive now.");
+            Change(said = IsMe(chosen.NewRoot) ? "This device is now the main device in the hive." : $"{name} is now the main device in the hive.");
         }
         finally { _turn.Release(); }
         if (_record?.Lost is not null && _member is { } now) await ChangeAgainAsync(now, said);
@@ -506,7 +506,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         try
         {
             var common = fork.LastCommonSeq;
-            if (common is null && _record?.Changes is { Count: > 0 }) Change("Two devices have changed the hive while they were apart, and what was changed here may be lost. Look through the list of devices.", wrong: true);
+            if (common is null && _record?.Changes is { Count: > 0 }) Change("Two devices changed the hive while they were disconnected from each other, so changes made here may be lost. Please check the list of devices.", wrong: true);
             await KeepAsync(r => r with { Lost = [.. r.Lost ?? [], .. (r.Changes ?? []).Where(c => c.List > common)], Changes = common is null ? r.Changes : r.Changes?.Where(c => c.List <= common).ToList() }); // first of all: this is told only once
         }
         finally { _turn.Release(); }
@@ -526,7 +526,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 if (!Owns(list))
                 {
                     await KeepAsync(r => r with { Lost = null });
-                    if (lost.Count > 0) Change("Another owner has changed the hive meanwhile, and this device is no owner any more. What was changed here does not count.", wrong: true);
+                    if (lost.Count > 0) Change("Another owner changed the hive in the meantime, and this device is no longer an owner. The changes made here weren't applied.", wrong: true);
                     return;
                 }
                 var (members, owners, names) = (list.Members.ToList(), list.Owners.ToList(), new List<string>());
@@ -542,7 +542,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                     else if (change.Added is { } added && !list.IsRevoked(added.DevicePublicKey) && !members.Exists(m => m.DevicePublicKey.AsSpan().SequenceEqual(added.DevicePublicKey)))
                     {
                         members.Add(added);
-                        names.Add($"{added.Label} was let in");
+                        names.Add($"{added.Label} was added");
                     }
                     else if (members.Find(m => Id(m.DevicePublicKey) == change.MadeOwner) is { } chosen && !owners.Exists(o => o.OwnerPublicKey.AsSpan().SequenceEqual(chosen.DevicePublicKey)))
                     {
@@ -573,10 +573,10 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     static async Task<ulong> SignAsync(HiveMember member, SwarmKey mine, HiveRecord record, SwarmRegistry list, IReadOnlyList<SwarmMember> members, IReadOnlyList<SwarmOwner> owners)
     {
         var next = await SwarmRegistry.CreateSignedAsync(mine, record.HiveId, list.Seq + 1, members, owners, list.Revocations);
-        if (!Same(member.Registry, list)) throw new OlderListException("The list of devices has changed meanwhile."); // of two lists with one number only one counts, and it can be this one: what the other owner has changed would be gone
+        if (!Same(member.Registry, list)) throw new OlderListException("The list of devices changed in the meantime."); // of two lists with one number only one counts, and it can be this one: what the other owner has changed would be gone
         var decision = await member.AcceptRegistryAsync(next.ToWire());
-        if (decision == RegistryDecision.NotNewer) throw new OlderListException("The list of devices has changed meanwhile.");
-        return decision == RegistryDecision.Accepted ? next.Seq : throw new IOException($"The list of devices could not be changed ({decision}).");
+        if (decision == RegistryDecision.NotNewer) throw new OlderListException("The list of devices changed in the meantime.");
+        return decision == RegistryDecision.Accepted ? next.Seq : throw new IOException($"Couldn't change the list of devices ({decision}).");
     }
 
     /// <summary>This device takes the place of the one that began the hive. What that one signs from now on counts no more.</summary>
@@ -584,7 +584,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         var known = await new HiveMembership(mine, record.Root, record.HiveId, list.ToWire(), record.Tracker) { TrustState = member.ExportTrustState() }.VerifierAsync(crypto);
         var takeover = await RootRotation.CreateTakeoverAsync(mine, record.HiveId, member.PinnedRoot, known.RootRotationSeq + 1, list.Seq);
-        if (await member.AcceptRootRotationAsync(takeover.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"This device could not take the place of the first one ({decision}).");
+        if (await member.AcceptRootRotationAsync(takeover.ToWire()) is var decision and not RegistryDecision.Accepted) throw new IOException($"This device couldn't become the main device ({decision}).");
         log("hive: this device has taken the place of the one that began it");
     }
 
@@ -592,9 +592,9 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         lock (_lock)
         {
-            if (_member is not { } member || _record is not { } record) throw new IOException("This device is in no hive.");
+            if (_member is not { } member || _record is not { } record) throw new IOException("This device isn't in a hive.");
             if (!Owns(member.Registry)) throw new IOException("Only an owner of the hive can do that.");
-            if (member.Conflict is not null) throw new IOException("Two devices have taken the first place in the hive. Choose one of them first.");
+            if (member.Conflict is not null) throw new IOException("Two devices are both acting as the main device of the hive. Choose one of them first.");
             return (member, record);
         }
     }
@@ -762,7 +762,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         catch (HiveChannelClosedException ex)
         {
             log($"hive: {NameOf(device)} went away during {path}: {ex.Message}");
-            throw new IOException($"{NameOf(device)} has gone, so the answer broke off.");
+            throw new IOException($"{NameOf(device)} disconnected, so the answer was cut off.");
         }
     }
 
@@ -774,7 +774,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             var version = _version;
             lock (_lock) if (_near.GetValueOrDefault(device) is { } one) return one;
             var left = _entered + FindingTakes - Environment.TickCount64;
-            if (left <= 0 || _record is null) throw new IOException($"{NameOf(device)} is not connected. Open BrainSpawn there, or choose another model.");
+            if (left <= 0 || _record is null) throw new IOException($"{NameOf(device)} isn't connected. Open BrainSpawn there or choose another model.");
             await AfterAsync(version, TimeSpan.FromMilliseconds(left), stop);
             stop.ThrowIfCancellationRequested();
         }
@@ -790,11 +790,11 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
         {
-            if (sources.Any(s => s.Length > Creation.LargestSource)) throw new IOException("What it is to be made from is too large to be sent to another device.");
+            if (sources.Any(s => s.Length > Creation.LargestSource)) throw new IOException("The source files are too large to send to another device.");
             report(0, wish.Work, "Looking for the other device");
             var one = await home.FindAsync(device, stop);
             var name = home.NameOf(device);
-            if (one.Files is not { } files) throw new IOException($"{name} cannot send files to this device.");
+            if (one.Files is not { } files) throw new IOException($"{name} can't send files to this device.");
             var job = Guid.NewGuid();
             using var over = CancellationTokenSource.CreateLinkedTokenSource(stop);
             using var coming = files.Expect(job, 0, wish.LargestFile, write, failed: () =>
@@ -818,7 +818,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                     for (var i = 0; i < sources.Count; i++) await files.SendAsync(job, i + 1, sources[i], over.Token);
                 await asking;
                 over.Token.ThrowIfCancellationRequested();
-                if (end is not { Made: { } made }) throw new IOException(end?.Error ?? $"{name} has stopped it.");
+                if (end is not { Made: { } made }) throw new IOException(end?.Error ?? $"{name} stopped it.");
                 await coming.WholeAsync(made.Bytes, over.Token); // the lines are quicker than the file
                 return new(made, end.Start);
             }
@@ -826,7 +826,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             catch (Exception ex) when (ex is HiveChannelClosedException or GoneException)
             {
                 log($"hive: {name} went away while it made something: {ex.Message}");
-                throw new IOException($"{name} has gone, so it was not finished.");
+                throw new IOException($"{name} disconnected, so it wasn't finished.");
             }
         }
     }

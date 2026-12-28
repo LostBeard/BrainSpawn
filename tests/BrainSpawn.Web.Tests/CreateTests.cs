@@ -74,7 +74,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.Equal(name, download.SuggestedFilename);
         Assert.Equal(file, await File.ReadAllBytesAsync(await download.PathAsync()));
 
-        await cards.First.GetByLabel("Use the words again").ClickAsync();
+        await cards.First.GetByLabel("Reuse the description").ClickAsync();
         await Assertions.Expect(page.Locator("#create-text")).ToHaveValueAsync(Bread);
         await Assertions.Expect(page.Locator("#create-voice")).ToHaveValueAsync(Emma);
         await app.ShotAsync($"create{(phone ? "-phone" : "")}");
@@ -140,7 +140,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.Equal($"A red fox {ids[1][..6]}.png", download.SuggestedFilename);
         Assert.Equal([0x89, 0x50, 0x4E, 0x47], (await File.ReadAllBytesAsync(await download.PathAsync()))[..4]);
 
-        await cards.Last.GetByLabel("Use the words again").ClickAsync();
+        await cards.Last.GetByLabel("Reuse the description").ClickAsync();
         await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync(Fox);
         await Assertions.Expect(page.Locator("#create-size")).ToHaveValueAsync("512x768");
         await app.ShotAsync($"create-picture{(phone ? "-phone" : "")}");
@@ -178,7 +178,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#create-needs [data-model='flux2-klein']")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("#create-size")).ToHaveValueAsync("1024x768"); // like it
         await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "notes.jpg", MimeType = "image/jpeg", Buffer = "no picture at all"u8.ToArray() });
-        await Assertions.Expect(page.Locator("#create-form [role=alert]")).ToContainTextAsync("cannot read that picture");
+        await Assertions.Expect(page.Locator("#create-form [role=alert]")).ToContainTextAsync("can't open that picture");
         await Assertions.Expect(sources).ToHaveCountAsync(1);
         await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "A red door.jpg", MimeType = "image/jpeg", Buffer = await PhotoAsync("#a03020") });
         await Assertions.Expect(sources).ToHaveCountAsync(2);
@@ -193,7 +193,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(cards).ToHaveCountAsync(2); // left out there, but still here
         await Assertions.Expect(cards.Last).ToContainTextAsync("The old boat");
         await Assertions.Expect(cards.Last.Locator(".made-foot .note")).ToContainTextAsync("Yours, 1182 x 886");
-        await Assertions.Expect(cards.Last.GetByLabel("Use the words again")).ToHaveCountAsync(0);
+        await Assertions.Expect(cards.Last.GetByLabel("Reuse the description")).ToHaveCountAsync(0);
         await page.WaitForFunctionAsync("[...document.querySelectorAll('.made img')].filter(i => i.naturalWidth === 1182).length === 2");
         await app.ShotAsync($"library-yours{(phone ? "-phone" : "")}");
         Assert.True(await page.EvaluateAsync<bool>("[...document.querySelectorAll('.made-foot .note')].every(n => n.getBoundingClientRect().width >= 170)"), "What is said about a picture is squeezed beside its buttons.");
@@ -245,19 +245,19 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await app.ReloadAsync();
         var card = page.Locator(".made[data-kind=recording]");
         await Assertions.Expect(card.Locator(".made-foot .note")).ToContainTextAsync("The voice of Anna, 0:02, ");
-        await Assertions.Expect(card.GetByLabel("Use the words again")).ToHaveCountAsync(0);
+        await Assertions.Expect(card.GetByLabel("Reuse the description")).ToHaveCountAsync(0);
         await page.GetByRole(AriaRole.Button, new() { Name = "Voices" }).ClickAsync();
         await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(1);
         await app.ShotAsync("library-voice" + end);
 
-        await card.GetByLabel("Speak with this voice").ClickAsync();
+        await card.GetByLabel("Use this voice").ClickAsync();
         await Assertions.Expect(page.Locator("#create-voice")).ToHaveValueAsync(id);
         await Assertions.Expect(page.Locator("#create-voice optgroup[label=Recorded] option")).ToHaveTextAsync("Anna");
         await Assertions.Expect(page.Locator("#create-recording")).ToHaveJSPropertyAsync("duration", 2);
         var needs = page.Locator("#create-needs .switch");
         await Assertions.Expect(needs).ToHaveAttributeAsync("data-model", "zipvoice-distill");
         await Assertions.Expect(needs).ToContainTextAsync("184 MB");
-        await Assertions.Expect(needs).ToContainTextAsync("does not allow commercial use");
+        await Assertions.Expect(needs).ToContainTextAsync("doesn't allow commercial use");
         await page.Locator("#create-text").FillAsync("Good evening.");
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         await app.ShotAsync("create-voice" + end);
@@ -295,8 +295,8 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await page.Locator("#make-video").ClickAsync();
         var row = page.Locator("#create-needs .switch");
         await Assertions.Expect(row).ToContainTextAsync("10.0 GB");
-        await Assertions.Expect(row).ToContainTextAsync("companies with a revenue of 10 million dollars a year or more have to buy one for commercial use");
-        await Assertions.Expect(row.GetByText("read the licence")).ToHaveAttributeAsync("href", new Regex("^https://.+LICENSE.txt$"));
+        await Assertions.Expect(row).ToContainTextAsync("Companies with annual revenue of $10 million or more must buy a license for commercial use");
+        await Assertions.Expect(row.GetByText("its license")).ToHaveAttributeAsync("href", new Regex("^https://.+LICENSE.txt$"));
         await Assertions.Expect(page.Locator("#create-words")).ToHaveValueAsync("A red fox walks through the snow."); // the same words for either
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         Assert.Equal(("4", "704x480"), (await page.Locator("#create-seconds").InputValueAsync(), await page.Locator("#create-size").InputValueAsync()));
@@ -344,11 +344,11 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(first.Locator(".made-foot .note")).ToContainTextAsync("TRELLIS.2, seed 7, ");
         await Assertions.Expect(first.Locator(".look img")).ToHaveCountAsync(1); // the picture it was made from
         await Assertions.Expect(second.Locator(".look img")).ToHaveCountAsync(0); // which this one has lost
-        await Assertions.Expect(second.GetByLabel("Make another one from its picture")).ToHaveCountAsync(0);
+        await Assertions.Expect(second.GetByLabel("Make another from the same picture")).ToHaveCountAsync(0);
         Assert.False(await page.EvaluateAsync<bool>("performance.getEntriesByType('resource').some(r => r.name.includes('three.module'))"), "three.js is loaded before anybody needs it.");
         await app.ShotAsync($"library-objects{(phone ? "-phone" : "")}");
 
-        await first.GetByLabel("Look at it from all sides").ClickAsync();
+        await first.GetByLabel("View from all sides").ClickAsync();
         var view = first.Locator(".turning");
         await Assertions.Expect(view).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 30_000 });
         await Assertions.Expect(view).ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
@@ -380,7 +380,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await view.GetByLabel("Farther away").ClickAsync();
         Assert.NotEqual(near, await StillAsync());
 
-        await second.GetByLabel("Look at it from all sides").ClickAsync();
+        await second.GetByLabel("View from all sides").ClickAsync();
         await Assertions.Expect(second.Locator(".turning")).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 30_000 });
         await Assertions.Expect(page.Locator("canvas")).ToHaveCountAsync(1);
         await second.GetByLabel("Close the 3D object").ClickAsync();
@@ -390,14 +390,14 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.Equal($"A beach ball {ids[1][..6]}.glb", download.SuggestedFilename);
         Assert.Equal(globe, await File.ReadAllBytesAsync(await download.PathAsync()));
 
-        await first.GetByLabel("Make another one from its picture").ClickAsync();
+        await first.GetByLabel("Make another from the same picture").ClickAsync();
         await Assertions.Expect(page.Locator("#make-object")).ToHaveAttributeAsync("aria-pressed", "true");
         await Assertions.Expect(page.Locator("#create-from .source img")).ToHaveAttributeAsync("alt", "A beach ball");
         await Assertions.Expect(page.Locator("#create-bring")).ToHaveCountAsync(0); // one is enough
         await app.ShotAsync($"create-object{(phone ? "-phone" : "")}");
 
         await page.EvaluateAsync("location.hash = '#/library'");
-        await first.GetByLabel("Look at it from all sides").ClickAsync();
+        await first.GetByLabel("View from all sides").ClickAsync();
         await first.GetByLabel("Delete").ClickAsync();
         await Assertions.Expect(page.Locator(".made")).ToHaveCountAsync(2);
         Assert.DoesNotContain(ids[1][..6], await FilesAsync(page));
@@ -455,9 +455,9 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await page.Locator("#make-object").ClickAsync();
         var row = page.Locator("#create-needs .switch");
         await Assertions.Expect(row).ToContainTextAsync("11.2 GB");
-        await Assertions.Expect(row).ToContainTextAsync("may not be used commercially");
-        await Assertions.Expect(row.GetByText("read the licence")).ToHaveAttributeAsync("href", new Regex("^https://bria.ai/"));
-        await Assertions.Expect(row.GetByText("the other one")).ToHaveAttributeAsync("href", new Regex("^https://ai.meta.com/.*dinov3"));
+        await Assertions.Expect(row).ToContainTextAsync("doesn't allow commercial use");
+        await Assertions.Expect(row.GetByText("its license")).ToHaveAttributeAsync("href", new Regex("^https://bria.ai/"));
+        await Assertions.Expect(row.GetByText("the second license")).ToHaveAttributeAsync("href", new Regex("^https://ai.meta.com/.*dinov3"));
         await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
         await app.ShotAsync($"create-object-needs{(phone ? "-phone" : "")}");
         app.AssertClean();
@@ -497,9 +497,9 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         {
             await page.EvaluateAsync("location.hash = '#/create'");
             if (i == 1) await page.Locator("#create-bring").SetInputFilesAsync(new FilePayload { Name = "A mushroom.png", MimeType = "image/png", Buffer = mushroom });
-            else await page.Locator("[data-kind=object]").GetByLabel("Make another one from its picture").ClickAsync();
+            else await page.Locator("[data-kind=object]").GetByLabel("Make another from the same picture").ClickAsync();
             await Assertions.Expect(page.Locator("#create-from .source")).ToHaveCountAsync(1);
-            await page.GetByText("The same object again").ClickAsync();
+            await page.GetByText("Make the same object again").ClickAsync();
             await page.Locator("#create-seed").FillAsync("7");
             clock.Restart();
             await page.Locator("#create-start").ClickAsync();
@@ -516,7 +516,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         }
         var cards = page.Locator(".made[data-kind=object]");
         await app.ShotAsync("library-mushrooms");
-        await cards.First.GetByLabel("Look at it from all sides").ClickAsync();
+        await cards.First.GetByLabel("View from all sides").ClickAsync();
         var view = cards.First.Locator(".turning");
         await Assertions.Expect(view).ToHaveAttributeAsync("data-state", "shown", new() { Timeout = 60_000 });
         output.WriteLine($"{await view.GetAttributeAsync("data-triangles")} triangles; {await cards.First.Locator(".made-foot .note").InnerTextAsync()}");
@@ -596,7 +596,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             await page.Locator("#create-words").FillAsync(i switch { 6 => "A red ball lies on the sand of a beach under a blue sky. It begins to roll to the right, slowly at first and then faster, turning over the sand as it goes. At the end it has left the picture on the right side, and only the sand and the sky are there.", 3 or 5 => "A red ball rolls over the sand of a beach, from left to right. The camera stands still.", 4 => "The fox walks on through the snow, with quick steps. The camera stands still.", _ => "A red fox walks slowly through fresh snow at the edge of a forest. Soft morning light, and the camera follows it." });
             await page.Locator("#create-seconds").SelectOptionAsync(i < 3 ? "2" : "1");
             await page.Locator("#create-size").SelectOptionAsync("704x480");
-            await page.GetByText("The same video again").ClickAsync();
+            await page.GetByText("Make the same video again").ClickAsync();
             await page.Locator("#create-seed").FillAsync("7");
             clock.Restart();
             await page.Locator("#create-start").ClickAsync();
@@ -771,7 +771,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.Equal("", string.Join(' ', await page.Locator("#create-needs [role=alert]").AllInnerTextsAsync())); // it says why it cannot be downloaded
         output.WriteLine($"{painter}: here after {clock.Elapsed.TotalSeconds:0} s");
         await page.Locator("#create-words").FillAsync("A photo of a red fox in the snow, in the light of early morning.");
-        await page.GetByText("The same picture again").ClickAsync();
+        await page.GetByText("Make the same picture again").ClickAsync();
         await page.Locator("#create-seed").FillAsync("7");
         clock.Restart();
         await page.Locator("#create-start").ClickAsync();
@@ -792,7 +792,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             // The same fox somewhere else: the picture goes in with the words.
             await page.Locator(".made").First.GetByLabel("Change this picture").ClickAsync();
             await page.Locator("#create-words").FillAsync("The same fox sits on green grass in summer, with yellow flowers around it.");
-            await page.GetByText("The same picture again").ClickAsync();
+            await page.GetByText("Make the same picture again").ClickAsync();
             await page.Locator("#create-seed").FillAsync("7");
             clock.Restart();
             await page.Locator("#create-start").ClickAsync();
@@ -818,7 +818,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             await page.WaitForFunctionAsync("document.querySelector('#create-from img')?.naturalWidth === 333");
             await page.Locator("#create-size").SelectOptionAsync("512x512");
             await page.Locator("#create-words").FillAsync("The red ball lies on a sandy beach, with the sea behind it.");
-            await page.GetByText("The same picture again").ClickAsync();
+            await page.GetByText("Make the same picture again").ClickAsync();
             await page.Locator("#create-seed").FillAsync("7");
             clock.Restart();
             await page.Locator("#create-start").ClickAsync();

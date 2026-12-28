@@ -98,11 +98,11 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     {
         using var response = await _js.Fetch($"{_js.AppBaseUri}{path}?name={Uri.EscapeDataString(name)}", new FetchOptions { Method = "POST", Body = file });
         var text = await response.Text();
-        return response.Ok ? JsonSerializer.Deserialize(text, type)! : throw new IOException(text is { Length: > 0 } ? text : $"The app answered {response.Status}.");
+        return response.Ok ? JsonSerializer.Deserialize(text, type)! : throw new IOException(text is { Length: > 0 } ? text : $"The app returned an error ({response.Status}).");
     }
     Task<string> IWorkshop.AddressAsync(Creation made) => Task.FromResult("brain/made/file?id=" + Uri.EscapeDataString(made.Id));
 
-    // Models learn in the desktop app, from files of the user's.
+    // Training works in the desktop app, from files of the user's.
     public Task<SchoolState> LessonsAsync() => ReadAsync(_http.GetAsync("brain/lessons"), BrainJson.Default.SchoolState);
 
     /// <summary>Reads examples, and keeps them for a lesson. The error says what is wrong with the file.</summary>
@@ -145,8 +145,8 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> asked, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
     {
         using var response = await asked;
-        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"The desktop app answered {(int)response.StatusCode}.");
-        return await response.Content.ReadFromJsonAsync(type) ?? throw new HttpRequestException("The desktop app answered nothing.");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"The desktop app returned an error ({(int)response.StatusCode}).");
+        return await response.Content.ReadFromJsonAsync(type) ?? throw new HttpRequestException("The desktop app didn't respond.");
     }
 
     static async Task DoneAsync(Task<HttpResponseMessage> asked)

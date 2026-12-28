@@ -46,7 +46,7 @@ public class StorageTests(Site site) : IClassFixture<Site>
         await GoAsync(page, "#/");
         await page.Locator("#composer").FillAsync("Hello");
         await page.Locator("#send").ClickAsync();
-        await Assertions.Expect(page.Locator("#consent")).ToContainTextAsync("This browser gives websites no room for large files.", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("#consent")).ToContainTextAsync("This browser doesn't let websites save large files.", new() { Timeout = 30_000 });
         await app.ShotAsync("storage-none-" + kind);
 
         await app.ReloadAsync();

@@ -13,8 +13,8 @@
     @if (_delete)
     {
         <div role="alertdialog" aria-label="@($"Delete {Of.Title}?")">
-            <p class="note">Delete what it has learned? The examples it was made of go with it. @Before stays.</p>
-            <div class="actions"><button type="button" class="button" @onclick="() => _delete = false">Keep it</button><button type="button" class="button primary" @onclick="() => DoAsync(() => Room.DeleteAsync(Of.Id))">Delete</button></div>
+            <p class="note">Delete this trained version? Its examples will be deleted too. @Before will be kept.</p>
+            <div class="actions"><button type="button" class="button" @onclick="() => _delete = false">Cancel</button><button type="button" class="button primary" @onclick="() => DoAsync(() => Room.DeleteAsync(Of.Id))">Delete</button></div>
         </div>
     }
     else
@@ -39,23 +39,23 @@
     ModelInfo? Base => Brain.Find(Of.Model);
     string Before => Of.Of?.Title ?? Of.Model;
 
-    /// <summary>It may have been ended early.</summary>
+    /// <summary>It may have been stopped early.</summary>
     int Rounds => Of.Curve is { Count: > 0 } curve ? Math.Max(1, (int)Math.Ceiling(curve.Max(p => p.Round))) : Of.Rounds;
 
-    string Made => $"{Before}, {Of.At.ToLocalTime():MMMM d}, {(Of.Examples == 1 ? "one example" : $"{Of.Examples:N0} examples")}{(Of.LeftOut > 0 ? $" ({Of.LeftOut:N0} of them could not be used)" : "")}, {(Rounds == 1 ? "one round" : $"{Rounds} rounds")} in {Time(Of.Seconds)}. {ModelInfo.InWords(Of.Bytes)}";
+    string Made => $"{Before}, {Of.At.ToLocalTime():MMMM d}, {(Of.Examples == 1 ? "one example" : $"{Of.Examples:N0} examples")}{(Of.LeftOut > 0 ? $" ({Of.LeftOut:N0} of them couldn't be used)" : "")}, {(Rounds == 1 ? "one round" : $"{Rounds} rounds")} in {Time(Of.Seconds)}. {ModelInfo.InWords(Of.Bytes)}";
 
     static string Time(double seconds) => seconds switch { < 90 => $"{Math.Max(1, seconds):0} s", < 5400 => $"{seconds / 60:0} min", _ => $"{seconds / 3600:0.0} h" };
 
     string Verdict => (Of.Before, Of.After, Of.Best) switch
     {
-        (null, _, _) => "There were too few examples to keep any aside, so try it: ask it something that is not among them.",
-        (_, _, 0) => $"It did not get better at {Kept}, so this answers like the model it was made of. More examples may help, or shorter steps.",
-        ({ } before, { } after, var best) => $"On {Kept}, the right answers now surprise it {(after < before * .995 ? $"{(before - after) / before * 100:0}% less" : "hardly less")} than before ({LossCurve.Loss(before)}, then {LossCurve.Loss(after)}).{(best < Rounds ? $" After round {best} it only learned by heart, so that round is what was kept." : "")}",
+        (null, _, _) => "There were too few examples to set any aside for testing. Try it yourself by asking something that wasn't in the examples.",
+        (_, _, 0) => $"It didn't get better at {Kept}, so it answers like the original model. More examples or smaller steps may help.",
+        ({ } before, { } after, var best) => $"It does {(after < before * .995 ? $"{(before - after) / before * 100:0}%" : "slightly")} better on {Kept} ({LossCurve.Loss(before)} before, {LossCurve.Loss(after)} now; lower is better).{(best < Rounds ? $" After round {best} it was only memorizing, so the version from that round was kept." : "")}",
         _ => "",
     };
 
     /// <summary>In a lesson that goes on from another one it may have seen them there.</summary>
-    string Kept => Of.From is null ? "examples it had never seen" : "the examples that were kept aside this time";
+    string Kept => Of.From is null ? "examples it hadn't seen before" : "the test examples used this time";
 
     void Talk()
     {

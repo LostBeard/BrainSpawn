@@ -12,9 +12,9 @@
             @if (download is { Error: null })
             {
                 <progress max="1000" value="@(download.Total > 0 ? download.Done * 1000 / download.Total : 0)" aria-label="@($"Download of {Dictation.Needed.Title}")"></progress>
-                <p class="note" role="status">@(download.Waiting ? "Waits for the one before it" : $"{download.Done / 1e6:N0} of {download.Total / 1e6:N0} MB{BrainClient.Left(download.SecondsLeft)}")</p>
+                <p class="note" role="status">@(download.Waiting ? "Waiting for the previous one" : $"{download.Done / 1e6:N0} of {download.Total / 1e6:N0} MB{BrainClient.Left(download.SecondsLeft)}")</p>
             }
-            else { <p class="note">It writes down what you say. That happens on this device: your voice is sent nowhere. The model comes from models.spawndev.com or Hugging Face, once. On a mobile connection this may cost you.</p> }
+            else { <p class="note">Turns your speech into text on this device. Your voice isn't sent anywhere. The model is downloaded once from models.spawndev.com or Hugging Face. If you're using mobile data, this may cost you money.</p> }
             @if ((Dictation.Error ?? download?.Error) is { } problem) { <p class="note" role="alert">@problem</p> }
         </div>
         <div class="actions">
@@ -26,7 +26,7 @@
 else if (Dictation.Ready || Dictation.Error is not null)
 {
     <div class="card row" id="dictation-card" role="@(Dictation.Ready ? "status" : "alert")">
-        <div><strong>@(Dictation.Ready ? "Ready to listen" : "Dictation")</strong><p class="note">@(Dictation.Error ?? "Press the microphone and speak. Press the check mark when you are done.")</p></div>
+        <div><strong>@(Dictation.Ready ? "Ready to listen" : "Dictation")</strong><p class="note">@(Dictation.Error ?? "Press the microphone and speak. Press the check mark when you're done.")</p></div>
         <button type="button" class="button" id="dictation-close" @onclick="Dictation.Close">Close</button>
     </div>
 }

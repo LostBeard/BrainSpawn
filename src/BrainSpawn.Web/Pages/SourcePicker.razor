@@ -7,7 +7,7 @@
     <div class="sources">
         @foreach (var source in Library.Sources)
         {
-            <span class="source" @key="source.Id">@if (_addresses.TryGetValue(source.Id, out var address)) { <img src="@address" alt="@source.Prompt" /> }<button type="button" class="icon-button" aria-label="@($"Leave out: {source.Prompt}")" title="Leave it out" @onclick="() => LeaveOut(source)"><Icon Name="cross" /></button></span>
+            <span class="source" @key="source.Id">@if (_addresses.TryGetValue(source.Id, out var address)) { <img src="@address" alt="@source.Prompt" /> }<button type="button" class="icon-button" aria-label="@($"Leave out: {source.Prompt}")" title="Remove" @onclick="() => LeaveOut(source)"><Icon Name="cross" /></button></span>
         }
         @if (Library.From.Count < Most)
         {

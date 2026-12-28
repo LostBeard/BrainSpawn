@@ -113,9 +113,9 @@ public sealed class OwnVoiceTests(ITestOutputHelper output)
             using var response = await window.PostAsync("/brain/made/voice?name=Anna", new ByteArrayContent(file));
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
-        Assert.Equal((HttpStatusCode.Conflict, "Whisper tiny is not on this device yet."), await SendAsync(FileOf(Tone)));
+        Assert.Equal((HttpStatusCode.Conflict, "Whisper tiny isn't on this device yet."), await SendAsync(FileOf(Tone)));
         var (status, why) = await SendAsync(FileOf(Tone[..NaturalVoice.Rate]));
-        Assert.Equal((HttpStatusCode.BadRequest, "The recording is too short. Read the whole text aloud."), (status, why));
+        Assert.Equal((HttpStatusCode.BadRequest, "The recording is too short. Please read the whole text aloud."), (status, why));
         (status, why) = await SendAsync("no sound"u8.ToArray());
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.StartsWith("That is no sound", why);
@@ -178,7 +178,7 @@ public sealed class OwnVoiceTests(ITestOutputHelper output)
             workshop.Start(late);
             Making failed;
             while ((failed = Assert.Single((await workshop.LookAsync()).Making)).State.Error is null) await Task.Delay(20);
-            Assert.Equal("The recording of this voice is not in the library any more.", failed.State.Error);
+            Assert.Equal("The recording of this voice is no longer in the library.", failed.State.Error);
             Assert.Contains((await workshop.LookAsync()).Made, m => m.Id == made.Id); // what was made stays
         }
         finally { Directory.Delete(folder, recursive: true); }

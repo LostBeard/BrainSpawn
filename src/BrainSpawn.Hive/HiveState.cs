@@ -9,7 +9,7 @@ namespace BrainSpawn.Hive;
 /// <param name="Owner">It may add and remove devices.</param>
 /// <param name="Lends">The others may use its models.</param>
 /// <param name="LendsAssistants">And talk with its assistants.</param>
-/// <param name="TakesModels">And have it download models.</param>
+/// <param name="TakesModels">Let other devices download models here.</param>
 /// <param name="Elsewhere">Another tab of this browser has the hive open. Only one can.</param>
 /// <param name="Said">The last thing that happened, in a sentence, until something else is done.</param>
 /// <param name="Wrong">It was not what the user wanted.</param>
@@ -20,7 +20,7 @@ public sealed record HiveState(bool In, bool Owner, bool Lends, List<HiveDevice>
     bool LendsAssistants = false, bool TakesModels = false, List<HiveClaim>? Claims = null);
 
 /// <summary>A device that says it has the first place now.</summary>
-/// <param name="Name">As the hive knows it. Null: it does not belong to the hive any more.</param>
+/// <param name="Name">As the hive knows it. Null: it is no longer in the hive.</param>
 /// <param name="Code">What the user compares: every device shows the same letters for it.</param>
 /// <param name="Me">It is this device.</param>
 public sealed record HiveClaim(string Id, string? Name, string Code, bool Me);

@@ -36,7 +36,7 @@ public sealed class HearingTests(ITestOutputHelper output)
         await using var rig = await ServerRig.StartAsync(Device);
         using var window = await rig.WindowAsync();
         var (status, text) = await HearAsync(window, "?rate=24000&language=en", MemoryMarshal.AsBytes(Bread().AsSpan()).ToArray());
-        Assert.Equal((HttpStatusCode.Conflict, "Whisper tiny is not on this device yet."), (status, text));
+        Assert.Equal((HttpStatusCode.Conflict, "Whisper tiny isn't on this device yet."), (status, text));
         Assert.Equal(HttpStatusCode.BadRequest, (await HearAsync(window, "?rate=24000", [])).Status);
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.DataPath, "*", SearchOption.AllDirectories), f => f.Contains("whisper"));
     }
@@ -139,8 +139,8 @@ public sealed class HearingTests(ITestOutputHelper output)
         static async Task<(HttpStatusCode, string)> ToldAsync(HttpResponseMessage response) =>
             (response.StatusCode, JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("error").GetProperty("message").GetString()!);
         var bread = WaveOf(Bread(), 24_000, 1, 16);
-        Assert.Equal((HttpStatusCode.NotFound, "Whisper tiny is not on this device yet. Download it in BrainSpawn: the microphone in a chat asks for it."), await AskAsync(bread, ("model", "whisper-1")));
-        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' does not listen. Use whisper-tiny."), await AskAsync(bread, ("model", "gpt-5")));
+        Assert.Equal((HttpStatusCode.NotFound, "Whisper tiny isn't on this device yet. Download it in BrainSpawn: the microphone in a chat asks for it."), await AskAsync(bread, ("model", "whisper-1")));
+        Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' can't transcribe speech. Use whisper-tiny."), await AskAsync(bread, ("model", "gpt-5")));
         Assert.Equal((HttpStatusCode.BadRequest, "'file' is missing: the sound."), await AskAsync(null, ("model", "whisper-1")));
         Assert.Contains("There is no answer as 'srt'", (await AskAsync(bread, ("response_format", "srt"))).Item2);
         Assert.Contains("short code", (await AskAsync(bread, ("language", "English"))).Item2);

@@ -90,7 +90,7 @@ public sealed class LessonTests(ITestOutputHelper output)
         await using var rig = await ServerRig.StartAsync(Device);
         using var window = await WindowAsync(rig);
         Assert.Empty((await LookAsync(window)).Learners); // none is here
-        foreach (var (text, why) in new[] { ("", "The file is empty."), ("Dear diary", "no column for the question"), ("prompt,completion\nHello,\n", "There is no example in it that can be used. Line 2: an answer in it is empty.") })
+        foreach (var (text, why) in new[] { ("", "The file is empty."), ("Dear diary", "no column for the question"), ("prompt,completion\nHello,\n", "It doesn't contain any usable examples. Line 2: an answer in it is empty.") })
         {
             using var refused = await window.PostAsync("/brain/lessons/examples?name=x.csv", new StringContent(text));
             Assert.Equal((HttpStatusCode.BadRequest, true), (refused.StatusCode, (await refused.Content.ReadAsStringAsync()).Contains(why)));
@@ -99,12 +99,12 @@ public sealed class LessonTests(ITestOutputHelper output)
         Assert.Equal(("my examples.jsonl", "JSON Lines", 1, 1, true), (brought.File, brought.Format, brought.Count, brought.LeftOut, brought.Problems.Single().StartsWith("Line 2: it has no answer", StringComparison.Ordinal)));
         async Task<(HttpStatusCode, string)> TryAsync(Lesson lesson) { using var answer = await window.PostAsJsonAsync("/brain/lessons", lesson, BrainJson.Default.Lesson); return (answer.StatusCode, await answer.Content.ReadAsStringAsync()); }
         var wish = new Lesson(brought.Id, "Me", Toy, DateTimeOffset.Now);
-        Assert.Equal((HttpStatusCode.BadRequest, "Story toy cannot learn on this device."), await TryAsync(wish));
+        Assert.Equal((HttpStatusCode.BadRequest, "Story toy can't learn on this device."), await TryAsync(wish));
         await GetToyAsync(rig);
         Assert.Equal([Toy], (await LookAsync(window)).Learners);
-        Assert.Equal((HttpStatusCode.BadRequest, "Qwen3 0.6B cannot learn on this device."), await TryAsync(wish with { Model = "qwen3:0.6b-q8_0" }));
-        Assert.Equal((HttpStatusCode.Conflict, "These examples are not here any more. Choose their file again."), await TryAsync(wish with { Id = Guid.NewGuid().ToString("N") }));
-        Assert.Equal((HttpStatusCode.Conflict, "What it was to go on from is not here any more."), await TryAsync(wish with { From = Guid.NewGuid().ToString("N") }));
+        Assert.Equal((HttpStatusCode.BadRequest, "Qwen3 0.6B can't learn on this device."), await TryAsync(wish with { Model = "qwen3:0.6b-q8_0" }));
+        Assert.Equal((HttpStatusCode.Conflict, "These examples are no longer available. Choose the file again."), await TryAsync(wish with { Id = Guid.NewGuid().ToString("N") }));
+        Assert.Equal((HttpStatusCode.Conflict, "The version it was supposed to continue from is no longer available."), await TryAsync(wish with { From = Guid.NewGuid().ToString("N") }));
         Assert.Equal(HttpStatusCode.BadRequest, (await TryAsync(wish with { Id = "../../x" })).Item1);
         using var delete = await window.DeleteAsync("/brain/lessons?id=..%2F..%2Fx");
         Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
@@ -181,7 +181,7 @@ public sealed class LessonTests(ITestOutputHelper output)
         }
 
         // Its base cannot go before it. After a new start of the app it is there again.
-        using (var refused = await window.DeleteAsync("/brain/models?name=" + Uri.EscapeDataString(Toy))) Assert.Equal((HttpStatusCode.Conflict, "\"The ship's boy\" was made of Story toy and needs it. Delete that one first."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        using (var refused = await window.DeleteAsync("/brain/models?name=" + Uri.EscapeDataString(Toy))) Assert.Equal((HttpStatusCode.Conflict, "\"The ship's boy\" is based on Story toy and needs it. Delete that one first."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
         await using (var brain = new NativeBrain(rig.Brain.Folder, line => output.WriteLine(line), Device, () => [], null))
         await using (var school = new School(brain, Path.Combine(rig.DataPath, "lessons"), line => output.WriteLine(line)))
         {

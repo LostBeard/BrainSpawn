@@ -58,7 +58,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
             await Assertions.Expect(Notes(page).First).ToHaveTextAsync(note);
             await Assertions.Expect(page.Locator("#memory-new")).ToHaveValueAsync("");
         }
-        await page.GetByRole(AriaRole.Button, new() { Name = "Always tell it: The user likes tea." }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Always include: The user likes tea." }).ClickAsync();
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea.", "The user is called Zoë.", "The user has <b>two</b> cats."]);
         await page.GetByRole(AriaRole.Button, new() { Name = "Change: The user has <b>two</b> cats." }).ClickAsync();
         await app.ShotAsync("memory-change");
@@ -161,7 +161,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await page.EvaluateAsync("location.hash = '#/assistants'");
         await app.ShotAsync("memory-shared-link");
         await page.Locator("#shared-memory").ClickAsync();
-        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Ada and Dot are told this before every chat");
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Ada and Dot see these notes at the start of every chat");
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user said: My cat is blue"]);
         await Assertions.Expect(page.Locator("[data-memory] .link")).ToHaveCountAsync(1);
         await app.ShotAsync("memory-shared");
@@ -209,14 +209,14 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         }
         await SetAsync(true);
         await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Dot" }).ClickAsync();
-        await Assertions.Expect(page.Locator("#memory .lead")).ToHaveTextAsync("Dot is told this before every chat. It stays on this device. New notes come from what you write in your chats, never from the answers. They go to what your assistants share, which it is told too.");
+        await Assertions.Expect(page.Locator("#memory .lead")).ToHaveTextAsync("Dot sees these notes at the start of every chat. They stay on this device. New notes come from what you write in your chats, never from the answers. They're also added to what your assistants share, which it can see too.");
         await app.ShotAsync("memory-to-share" + (phone ? "-phone" : ""));
         Assert.True(await page.EvaluateAsync<bool>("document.querySelector('main').scrollWidth <= innerWidth"), "The page scrolls sideways.");
         await share.ClickAsync();
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user is called Zoë."]);
         await page.Locator("#to-shared").ClickAsync();
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea."]);
-        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Dot is told this before every chat");
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("Dot sees these notes at the start of every chat");
         await page.Locator("#memory-new").FillAsync("The user has two cats.");
         await page.Locator("#memory-new").PressAsync("Enter");
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user has two cats.", "The user likes tea."]);
@@ -227,7 +227,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await app.ReloadAsync();
         await page.EvaluateAsync("location.hash = '#/assistants'");
         await page.Locator("#shared-memory").ClickAsync();
-        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("None of your assistants shares notes now");
+        await Assertions.Expect(page.Locator("#sharing")).ToContainTextAsync("None of your assistants share notes right now");
         await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user has two cats.", "The user likes tea."]);
         await page.Locator("#forget-all").ClickAsync();
         await page.Locator("#forget-agree").ClickAsync();

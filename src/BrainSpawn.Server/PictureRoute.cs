@@ -28,7 +28,7 @@ static class PictureRoute
             {
                 using var json = await JsonDocument.ParseAsync(context.Request.Body, default, context.RequestAborted);
                 body = json.RootElement.Clone();
-                if (body.ValueKind != JsonValueKind.Object) { await RefuseAsync("The request is no JSON object."); return; }
+                if (body.ValueKind != JsonValueKind.Object) { await RefuseAsync("The request isn't a JSON object."); return; }
                 if (changes) given = PicturesIn(body);
             }
             // Counted before any is decoded: a small file can hold a very large picture.
@@ -36,8 +36,8 @@ static class PictureRoute
             if ((asked ?? ModelCatalogue.Painters.Select(m => ModelCatalogue.Painting(m.Name)!).MaxBy(m => m.MaxReferences)!).TooMany(given.Count) is { } many) { await RefuseAsync(many); return; }
             pictures = [.. given.Select(read => read())];
         }
-        catch (JsonException) { await RefuseAsync("The request is no JSON."); return; }
-        catch (InvalidDataException) { await RefuseAsync("The form cannot be read."); return; }
+        catch (JsonException) { await RefuseAsync("The request isn't valid JSON."); return; }
+        catch (InvalidDataException) { await RefuseAsync("The form can't be read."); return; }
         catch (ArgumentException ex) { await RefuseAsync(ex.Message); return; }
         if (changes && pictures.Count == 0) { await RefuseAsync("'images' is missing: the pictures to change."); return; }
         if (changes && body.TryGetProperty("mask", out _)) { await RefuseAsync("'mask' is not supported. Say in the prompt what should change."); return; }
@@ -110,7 +110,7 @@ static class PictureRoute
             var text = picture.GetString()!;
             if (text.StartsWith("http", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Pictures are not fetched from an address. Send them as data URLs.");
             try { return AiImageInput.FromPng(Convert.FromBase64String(text.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? text[(text.IndexOf(',') + 1)..] : text)); }
-            catch (FormatException) { throw new ArgumentException("A picture is no valid base64."); }
+            catch (FormatException) { throw new ArgumentException("A picture isn't valid base64."); }
         }
     }
 }

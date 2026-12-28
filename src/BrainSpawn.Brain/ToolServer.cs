@@ -89,15 +89,15 @@ public sealed record ToolServer(string Id, string Name, string? Address = null, 
         if (text.StartsWith('"')) text = "{" + text.TrimEnd(',') + "}"; // the inside only, copied out of a longer file
         JsonDocument read;
         try { read = JsonDocument.Parse(text, new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
-        catch (JsonException) { throw new FormatException("That is not complete. Copy it from the first { to the last }."); }
+        catch (JsonException) { throw new FormatException("That's incomplete. Copy everything from the first { to the last }."); }
         using (read)
         {
             var (root, found, ids) = (read.RootElement, new List<ToolServer>(), taken.ToList());
             foreach (var around in (string[])["mcp", "mcpServers", "servers"]) if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(around, out var inside) && inside.ValueKind == JsonValueKind.Object) root = inside;
-            if (root.ValueKind != JsonValueKind.Object) throw new FormatException("There is no server in it.");
+            if (root.ValueKind != JsonValueKind.Object) throw new FormatException("It doesn't contain a server.");
             if (IsServer(root)) Add("Tools", root);
             else foreach (var one in root.EnumerateObject()) if (one.Value.ValueKind == JsonValueKind.Object && IsServer(one.Value)) Add(one.Name, one.Value);
-            return found.Count > 0 ? found : throw new FormatException("There is no server in it: none has a \"command\" or a \"url\".");
+            return found.Count > 0 ? found : throw new FormatException("It contains no server with a \"command\" or a \"url\".");
 
             void Add(string name, JsonElement from)
             {

@@ -3,8 +3,8 @@
 
 <main class="signed-in" id="signed-in" data-brought="@(_brought switch { null => "", true => "yes", false => "no" })">
     @if (_brought is null) { <p role="status">One moment</p> }
-    else if (_brought == true) { <h1>You can close this tab</h1><p>BrainSpawn goes on in the tab you came from.</p> }
-    else { <h1>Nobody waits for this any more</h1><p>The tab with BrainSpawn was closed, or it took too long. <a href="@JS.AppBaseUri#/tools">Open BrainSpawn</a> and sign in once more.</p> }
+    else if (_brought == true) { <h1>You can close this tab</h1><p>BrainSpawn will continue in the tab you came from.</p> }
+    else { <h1>This sign-in has expired</h1><p>The BrainSpawn tab was closed, or it took too long. <a href="@JS.AppBaseUri#/tools">Open BrainSpawn</a> and sign in again.</p> }
 </main>
 
 @code {

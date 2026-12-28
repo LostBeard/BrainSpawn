@@ -9,14 +9,14 @@
 
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
     <div class="transcript" id="transcript" aria-live="polite">
-        @if (Brain.Blocked is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat cannot run here</strong><p class="note">@missing</p><p class="note">With <a href="#/hive">the hive</a> this device can use the models of your PC.</p></div> }
-        @if (Brain.Slow && Chat.Messages.Count == 0) { <div class="card" id="slow-here" role="status"><strong>This is too slow for a real chat</strong><p class="note">The model runs on the processor, not on a graphics chip. Even the first word of an answer can take several minutes. With <a href="#/hive">the hive</a>, a device of yours that has a graphics chip can answer instead.</p></div> }
+        @if (Brain.Blocked is { } missing) { <div class="card" id="cannot-chat" role="alert"><strong>Chat can't run here</strong><p class="note">@missing</p><p class="note">With <a href="#/hive">a hive</a>, this device can use the models on your PC.</p></div> }
+        @if (Brain.Slow && Chat.Messages.Count == 0) { <div class="card" id="slow-here" role="status"><strong>This is too slow for a real chat</strong><p class="note">The model is running on the processor instead of a graphics card. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, another of your devices that has a graphics card can answer instead.</p></div> }
         @if (Chat.Messages.Count == 0 && Chat.Group is { } fresh)
         {
             <div class="welcome" id="group-welcome">
                 <div class="stack">@foreach (var one in Chat.Members) { <Avatar @key="one.Id" Of="one" Large="@true" /> }</div>
                 <h1>@string.Join(", ", Chat.Members.Select(m => m.Name))</h1>
-                <p class="note">@(fresh.About.Length > 0 ? fresh.About : "They answer one after the other, and each hears what the others say.")</p>
+                <p class="note">@(fresh.About.Length > 0 ? fresh.About : "They take turns answering, and each one sees what the others say.")</p>
             </div>
         }
         else if (Chat.Messages.Count == 0 && Chat.With is { } with)
@@ -24,16 +24,16 @@
             <div class="welcome">
                 <Avatar Of="with" Large="@true" />
                 <h1>@with.Name</h1>
-                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on the fastest of your devices." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, a device of yours." : "Runs on this device. What you write stays here.")</p> }
-                @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, a device of yours. It answers there, with its notes and tools.</p> }
+                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on your fastest device." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, one of your devices." : "Runs on this device. What you write stays here.")</p> }
+                @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, one of your devices. It answers from there, using its notes and tools.</p> }
             </div>
         }
         else if (Chat.Messages.Count == 0)
         {
             <div class="welcome">
                 <img src="favicon.svg" alt="" width="56" height="56" />
-                <h1>What is on your mind?</h1>
-                <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from the fastest of your devices that has this model. What you write goes there and nowhere else." : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, a device of yours. What you write goes there and nowhere else." : "The model runs on this device. What you write stays here.")</p>
+                <h1>What's on your mind?</h1>
+                <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from your fastest device that has this model. What you write is only sent there." : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, one of your devices. What you write is only sent there." : "The model runs on this device. What you write stays here.")</p>
                 @if (!Desktop.Available && Chat.Saved.Count == 0) { <FilmCard /> }
             </div>
         }
@@ -98,21 +98,21 @@
                         @if (message.Told is { } told && !Chat.Busy && Learner is { } learner)
                         {
                             var mark = Coach.Find(learner.Id, Chat.Id, index);
-                            @if (!told.Cut) { <button type="button" class="icon-button good-button" aria-label="Good answer" aria-pressed="@(mark is null ? "false" : "true")" title="@(mark is null ? $"Good: {learner.Name} is to learn it" : $"{learner.Name} is not to learn it")" disabled="@_marking" @onclick="() => MarkAsync(learner, shown, mark)"><Icon Name="good" /></button> }
-                            <button type="button" class="icon-button better-button" aria-label="Write it better" title="@($"Write what {learner.Name} should have said")" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button>
+                            @if (!told.Cut) { <button type="button" class="icon-button good-button" aria-label="Good answer" aria-pressed="@(mark is null ? "false" : "true")" title="@(mark is null ? $"Good: {learner.Name} should learn from this" : $"{learner.Name} shouldn't learn from this")" disabled="@_marking" @onclick="() => MarkAsync(learner, shown, mark)"><Icon Name="good" /></button> }
+                            <button type="button" class="icon-button better-button" aria-label="Write a better answer" title="@($"Write what {learner.Name} should have said")" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button>
                             @if (mark is not null) { <a class="note marked-link" href="@($"#/assistants/{learner.Id}/learning")" title="@($"What {learner.Name} learns")">Marked</a> }
                         }
                         <span class="note">@message.Note</span>
                     </div>
-                    @if (_unmarked is { } trouble && trouble.Index == index) { <p class="note" role="alert">It could not be marked. @trouble.Why</p> }
-                    @if (Reader.Failed is { } unread && ReferenceEquals(unread.Of, message)) { <p class="note" role="alert">It could not be read aloud. @unread.Why</p> }
+                    @if (_unmarked is { } trouble && trouble.Index == index) { <p class="note" role="alert">Couldn't mark the answer. @trouble.Why</p> }
+                    @if (Reader.Failed is { } unread && ReferenceEquals(unread.Of, message)) { <p class="note" role="alert">Couldn't read the answer aloud. @unread.Why</p> }
                 }
             </article>
             @if (index == summed)
             {
                 <details class="thought gist" id="gist" @key="@("gist")">
-                    <summary>The model reads from here on</summary>
-                    <p class="note">This chat is longer than what it can read at once. From the messages above it gets only these sentences. A model that reads more gets all of them again.</p>
+                    <summary>The model sees the chat from here on</summary>
+                    <p class="note">This chat is too long for the model to read all at once. From the messages above, it only gets these sentences. A model that can handle longer chats would get everything.</p>
                     <div class="prose">@message.Gist</div>
                 </details>
             }
@@ -144,7 +144,7 @@
         }
         @if (Chat.Error is { } error)
         {
-            <div class="card row" role="alert" id="chat-error"><div><strong>That did not work</strong><p class="note">@error</p></div>@if (_lost) { <button type="button" class="button primary" id="restart-app" disabled="@_restarting" @onclick="RestartAsync">@(_restarting ? "Restarting" : "Restart BrainSpawn")</button> } else { @Retry }</div>
+            <div class="card row" role="alert" id="chat-error"><div><strong>That didn't work</strong><p class="note">@error</p></div>@if (_lost) { <button type="button" class="button primary" id="restart-app" disabled="@_restarting" @onclick="RestartAsync">@(_restarting ? "Restarting" : "Restart BrainSpawn")</button> } else { @Retry }</div>
         }
         else if (Chat.Unanswered is { } reason)
         {
@@ -152,7 +152,7 @@
         }
         else if (!Chat.Busy && Chat.Group is not null && Chat.Messages.Count > 0)
         {
-            <div><button type="button" class="button" id="talk-on" title="Everyone speaks once more, without you" @onclick="TalkOnAsync">@(Chat.Speaker is { } waits ? $"Go on with {waits.Name}" : "Let them talk on")</button></div>
+            <div><button type="button" class="button" id="talk-on" title="Everyone takes another turn without you" @onclick="TalkOnAsync">@(Chat.Speaker is { } waits ? $"Go on with {waits.Name}" : "Let them keep talking")</button></div>
         }
     </div>
 
@@ -164,7 +164,7 @@
                 {
                     <div>
                         <strong id="consent-title">Download @_wanted!.Title (@_wanted.Size)?</strong>
-                        <p class="note">It comes from models.spawndev.com or Hugging Face, once, and is kept on this device. On a mobile connection this may cost you.</p>
+                        <p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p>
                     </div>
                 }
                 else { <div><strong id="consent-title">Not enough room</strong><p class="note">@_short</p></div> }
@@ -190,12 +190,12 @@
         @if (Chat.Waiting.Count > 0)
         {
             <div class="card" id="waiting">
-                <strong>@(Chat.Busy ? "Asked after this answer" : "Not asked yet")</strong>
+                <strong>@(Chat.Busy ? "Will be sent after this answer" : "Not sent yet")</strong>
                 <ol>
                     @for (var i = 0; i < Chat.Waiting.Count; i++)
                     {
                         var place = i;
-                        <li><span>@Chat.Waiting[i]</span><button type="button" class="icon-button" aria-label="@($"Do not ask: {Chat.Waiting[i]}")" title="Do not ask" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
+                        <li><span>@Chat.Waiting[i]</span><button type="button" class="icon-button" aria-label="@($"Don't send: {Chat.Waiting[i]}")" title="Don't send" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
                     }
                 </ol>
                 @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
@@ -203,11 +203,11 @@
         }
         @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
-        @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title has not learned to use tools. @able.Name answers without them.</p> }
-        @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): not here just now.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
+        @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title can't use tools. @able.Name answers without them.</p> }
+        @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): currently unavailable.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
-            @if (Chat.LeftOut is { Count: > 0 } gone) { <p class="note" id="left-out">@string.Join(" ", gone.Select(one => $"{one.Name} is left out until {Brain.Place(Chat.ModelOf(one))?.Name ?? "the other device"} is back."))</p> }
+            @if (Chat.LeftOut is { Count: > 0 } gone) { <p class="note" id="left-out">@string.Join(" ", gone.Select(one => $"{one.Name} will sit out until {Brain.Place(Chat.ModelOf(one))?.Name ?? "the other device"} is back."))</p> }
             <div class="ask-one" id="ask-one"><span class="note">Ask only</span>
                 @foreach (var one in Chat.Members) { <button type="button" class="chip" @key="one.Id" aria-label="@($"Ask only {one.Name}")" @onclick="() => AskOnly(one)"><Avatar Of="one" />@one.Name</button> }
             </div>
@@ -228,16 +228,16 @@
                 </label>
                 @if (Brain.Model.Thinks && !Brain.Finding && Chat.Group is null)
                 {
-                    <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model reasons before it answers. That takes longer, and helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
+                    <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model thinks before it answers. This takes longer but helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
                 }
                 <label class="icon-button" id="add-file" for="@FilesBar.Input" title="Add a file to ask about: PDF, Word, slides or text"><Icon Name="clip" /></label>
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
-                @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Ask after this answer" title="Ask after this answer"><Icon Name="send" /></button> }
+                @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Send after this answer" title="Send after this answer"><Icon Name="send" /></button> }
                 @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(_reading || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
-        <p class="note fine">Small models make things up. Check what matters.@if (_offerWindowsApp) { <text> BrainSpawn is also a <a id="windows-app" href="@Installer">Windows app</a>, not signed yet: choose More info, then Run anyway.</text> }</p>
+        <p class="note fine">Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
     </div>
 </section>
 
@@ -297,7 +297,7 @@
     Task RetryAsync() => WhenAgreedAsync(Chat.RetryAsync);
 
     /// <summary>In a group the others need not wait for a device that is gone.</summary>
-    RenderFragment Retry => @<div class="actions">@if (Chat.Group is not null && Chat.Speaker is { } missing) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.GoOnAsync)">Go on without @missing.Name</button> }<button type="button" class="button" @onclick="RetryAsync">Try again</button></div>;
+    RenderFragment Retry => @<div class="actions">@if (Chat.Group is not null && Chat.Speaker is { } missing) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.GoOnAsync)">Continue without @missing.Name</button> }<button type="button" class="button" @onclick="RetryAsync">Try again</button></div>;
 
     string? _looked; // the error after which the desktop app was asked for its chip
     bool _lost, _restarting;

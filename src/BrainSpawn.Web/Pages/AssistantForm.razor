@@ -15,9 +15,9 @@
         <form class="card form" id="assistant-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="beside">
                 <Avatar Of="now" Large="@true" />
-                <label>Name<input id="assistant-name" maxlength="@Assistant.LongestName" autocomplete="off" placeholder="What you call it" value="@now.Name" @oninput="e => _now = now with { Name = Text(e) }" /></label>
+                <label>Name<input id="assistant-name" maxlength="@Assistant.LongestName" autocomplete="off" placeholder="Name" value="@now.Name" @oninput="e => _now = now with { Name = Text(e) }" /></label>
             </div>
-            <label>What it is for<input id="assistant-about" maxlength="@Assistant.LongestAbout" autocomplete="off" placeholder="For you alone. The model does not read it." value="@now.About" @oninput="e => _now = now with { About = Text(e) }" /></label>
+            <label>What it is for<input id="assistant-about" maxlength="@Assistant.LongestAbout" autocomplete="off" placeholder="Only for you. The model doesn't see this." value="@now.About" @oninput="e => _now = now with { About = Text(e) }" /></label>
             <fieldset class="colors">
                 <legend>Color</legend>
                 @for (var i = 0; i < Assistant.Colors; i++)
@@ -26,23 +26,23 @@
                     <label @key="color"><input type="radio" name="color" value="@color" checked="@(now.Color == color)" @onchange="() => _now = now with { Color = color }" /><Avatar Of="now with { Color = color }" /><span class="visually-hidden">Color @(color + 1)</span></label>
                 }
             </fieldset>
-            <ChoicesFields Value="now.Choices" ValueChanged="Choose" Rows="6" Hint="Who it is, what it should do, and what it should leave. For example: You are a patient cook. Suggest simple meals with what the user has at home." />
+            <ChoicesFields Value="now.Choices" ValueChanged="Choose" Rows="6" Hint="Describe who it is, what it should do and what it should avoid. For example: You are a patient cook. Suggest simple meals using what the user has at home." />
             <label>Model
                 <select class="select" id="assistant-model" @onchange="e => _now = now with { Model = Text(e) is { Length: > 0 } name ? name : null }">
-                    <option value="@string.Empty" selected="@(now.Model is null)">The one chosen for chats</option>
+                    <option value="@string.Empty" selected="@(now.Model is null)">Same as in chats</option>
                     @if (now.Model is { } gone && Brain.Looked && Brain.Find(gone) is null) { <option value="@gone" selected="@true">@gone (not on this device)</option> }
                     <ModelOptions Chosen="@now.Model" Own="@_saved?.Model" />
                 </select>
             </label>
-            <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, with a model that can</label>
-            <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Take notes of what I say about myself, for later chats</label>
-            <label class="tick"><input type="checkbox" id="assistant-shares" checked="@now.Shares" @onchange="e => _now = now with { Shares = e.Value is true }" /><span>Share notes with my other assistants<span class="note">It is told what those have noted that share too, and they are told what it notes from now on.@if (_saved is { Shares: false }) { <text> What it knows already stays its own, until you share it on <a href="@($"#/assistants/{_saved.Id}/memory")">its page</a>.</text> }</span></span></label>
+            <label class="tick"><input type="checkbox" id="assistant-think" checked="@now.Choices.Think" @onchange="e => Choose(now.Choices with { Think = e.Value is true })" />Think first, if the model supports it</label>
+            <label class="tick"><input type="checkbox" id="assistant-learns" checked="@now.Learns" @onchange="e => _now = now with { Learns = e.Value is true }" />Remember what I say about myself for later chats</label>
+            <label class="tick"><input type="checkbox" id="assistant-shares" checked="@now.Shares" @onchange="e => _now = now with { Shares = e.Value is true }" /><span>Share notes with my other assistants<span class="note">It can see notes from other assistants that share theirs, and they can see its new notes.@if (_saved is { Shares: false }) { <text> Its existing notes stay private until you share them on <a href="@($"#/assistants/{_saved.Id}/memory")">its page</a>.</text> }</span></span></label>
             @if (Coach.Available)
             {
-                <label class="tick"><input type="checkbox" id="assistant-coached" checked="@now.Coached" @onchange="e => _now = now with { Coached = e.Value is true }" /><span>Learn from the answers I mark<span class="note">Under its answers there are two buttons then: one says that it was good, the other lets you write it better. After ten or more marks its model can learn them, on this computer.@if (!IsNew) { <text> <a href="@($"#/assistants/{now.Id}/learning")">What it learns</a></text> }</span></span></label>
+                <label class="tick"><input type="checkbox" id="assistant-coached" checked="@now.Coached" @onchange="e => _now = now with { Coached = e.Value is true }" /><span>Learn from the answers I mark<span class="note">This adds two buttons under its answers: one to mark a good answer, and one to write a better one. After ten or more, its model can learn from them on this computer.@if (!IsNew) { <text> <a href="@($"#/assistants/{now.Id}/learning")">What it learns</a></text> }</span></span></label>
             }
             <div class="labelled">Voice
-                <VoiceChoice Id="assistant-voice" Value="@now.Voice" ValueChanged="v => _now = _now! with { Voice = v }" Otherwise="The one chosen in the settings" />
+                <VoiceChoice Id="assistant-voice" Value="@now.Voice" ValueChanged="v => _now = _now! with { Voice = v }" Otherwise="Same as in the settings" />
             </div>
             <label class="tick"><input type="checkbox" id="assistant-reads" checked="@now.ReadsAloud" @onchange="e => _now = now with { ReadsAloud = e.Value is true }" />Read its answers aloud</label>
             <fieldset class="ticks" id="assistant-tools">
@@ -52,28 +52,28 @@
                 {
                     var state = _states.GetValueOrDefault(server.Id);
                     <details class="tool-group" @key="@($"server {server.Id}")" data-server="@server.Name">
-                        <summary>@server.Name: @(state is null ? "looking" : state.Problem is null ? $"{state.Tools.Count(t => Has(t.Name))} of {state.Tools.Count}" : "not here now")</summary>
+                        <summary>@server.Name: @(state is null ? "looking" : state.Problem is null ? $"{state.Tools.Count(t => Has(t.Name))} of {state.Tools.Count}" : "unavailable")</summary>
                         @if (state?.Problem is { } trouble) { <p class="note" role="alert">@trouble</p> }
                         @foreach (var tool in state?.Tools ?? []) { @Tick(tool) }
                     </details>
                 }
                 @foreach (var missing in Missing)
                 {
-                    <label class="tick" @key="@($"missing {missing}")"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Not here now</span></span></label>
+                    <label class="tick" @key="@($"missing {missing}")"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Unavailable</span></span></label>
                 }
-                <p class="note">More come from programs and services: see <a href="#/tools">Tools</a>.</p>
-                @if (Ticked.Sum(t => Tools.Definition(t).Length) > MuchToRead) { <p class="note" id="much-to-read">That is much to read for a model on this device before it answers. Tick only what is needed.</p> }
+                <p class="note">You can add more on the <a href="#/tools">Tools</a> page.</p>
+                @if (Ticked.Sum(t => Tools.Definition(t).Length) > MuchToRead) { <p class="note" id="much-to-read">That's a lot for a model on this device to read before it answers. Only select the tools you need.</p> }
                 @if (now.Tools is { Count: > 0 })
                 {
-                    <label>Before it uses one
+                    <label>Before it uses a tool
                         <select class="select" id="assistant-permission" @onchange="e => _now = now with { Permission = Enum.Parse<ToolPermission>(Text(e)) }">
-                            <option value="AskWhenRisky" selected="@(now.Permission == ToolPermission.AskWhenRisky)">Ask me when it could change something or tell somebody</option>
-                            <option value="AlwaysAsk" selected="@(now.Permission == ToolPermission.AlwaysAsk)">Always ask me</option>
-                            <option value="NeverAsk" selected="@(now.Permission == ToolPermission.NeverAsk)">Do not ask me</option>
+                            <option value="AskWhenRisky" selected="@(now.Permission == ToolPermission.AskWhenRisky)">Ask before changing something or sending data</option>
+                            <option value="AlwaysAsk" selected="@(now.Permission == ToolPermission.AlwaysAsk)">Always ask</option>
+                            <option value="NeverAsk" selected="@(now.Permission == ToolPermission.NeverAsk)">Never ask</option>
                         </select>
                     </label>
-                    @if (now.Permission == ToolPermission.NeverAsk && Ticked.Any(t => t.Risky)) { <p class="note" role="alert" id="never-asked">Models make mistakes, and can be talked into things by what they read. It will then also do what cannot be undone, or tell others what you wrote, without asking you.</p> }
-                    @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title has not learned to use tools. Choose another model for this assistant, Qwen3 for example.</p> }
+                    @if (now.Permission == ToolPermission.NeverAsk && Ticked.Any(t => t.Risky)) { <p class="note" role="alert" id="never-asked">Models make mistakes, and text they read can trick them. Without asking you, this assistant could do things that can't be undone or share what you wrote.</p> }
+                    @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title can't use tools. Choose a different model for this assistant, such as Qwen3.</p> }
                 }
             </fieldset>
             @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
@@ -97,7 +97,7 @@
     else if (Assistants.Loaded)
     {
         <h1>Not here</h1>
-        <p class="lead">There is no such assistant on this device.</p>
+        <p class="lead">This assistant isn't on this device.</p>
         <a class="button" href="#/assistants">All assistants</a>
     }
 </section>
@@ -187,7 +187,7 @@
             await work();
             Nav.Go(AppNav.Assistants);
         }
-        catch (Exception ex) { _problem = "That did not work: " + ex.Message; }
+        catch (Exception ex) { _problem = "That didn't work: " + ex.Message; }
         finally { _busy = false; }
     }
 

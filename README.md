@@ -117,7 +117,7 @@ Not every type of model works yet. Llama and Qwen models (2, 2.5 and 3) run on t
 
 ### Other devices on your network
 
-To let a phone or another computer use your models, turn on *Settings, Also for other devices in your network*. The settings show the address to use. Each device needs its own key, which you create there and can
+To let a phone or another computer use your models, turn on *Settings, Allow other devices on your network*. The settings show the address to use. Each device needs its own key, which you create there and can
 revoke at any time. Enter it wherever the program asks for an API key (`Authorization: Bearer` or `x-api-key`). Programs without a place for a key can't connect.
 
 A device with a key can use your models, but can't download or delete any. The connection isn't encrypted, so only turn this on in a network you trust.

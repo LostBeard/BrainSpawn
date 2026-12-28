@@ -52,7 +52,7 @@ public sealed class WorkshopTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.Accepted, await StatusAsync(window.PostAsJsonAsync("/brain/made", wish, BrainJson.Default.Creation)));
         Making failed;
         while ((failed = Assert.Single((await LookAsync()).Making)).State.Error is null) await Task.Delay(50);
-        Assert.Equal((wish.Id, "Kokoro is not on this device yet."), (failed.What.Id, failed.State.Error));
+        Assert.Equal((wish.Id, "Kokoro isn't on this device yet."), (failed.What.Id, failed.State.Error));
         Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(window.DeleteAsync("/brain/made/work?id=" + wish.Id)));
         Assert.Empty((await LookAsync()).Making);
         Assert.Empty(Directory.EnumerateFiles(rig.Workshop.Folder)); // nothing half made is left

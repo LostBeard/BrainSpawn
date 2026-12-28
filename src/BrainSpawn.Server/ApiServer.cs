@@ -128,12 +128,12 @@ public sealed class ApiServer : IAsyncDisposable
         if (nameOf?.Invoke(key) is not { } name)
         {
             headers.WWWAuthenticate = "Bearer";
-            await RefuseAsync(context, path, StatusCodes.Status401Unauthorized, "authentication_error", "This device needs a key. Make one in BrainSpawn, on the computer with the models: Settings, Other programs.");
+            await RefuseAsync(context, path, StatusCodes.Status401Unauthorized, "authentication_error", "This device needs a key. Create one in BrainSpawn on the computer that has the models, under Settings, Other programs.");
             return null;
         }
         if (Changes.Contains(path))
         {
-            await RefuseAsync(context, path, StatusCodes.Status403Forbidden, "permission_error", "A key lets a device use the models, not download or delete them. Do that in BrainSpawn itself.");
+            await RefuseAsync(context, path, StatusCodes.Status403Forbidden, "permission_error", "With a key, a device can use the models but not download or delete them. Do that in BrainSpawn itself.");
             return null;
         }
         if (Routes.Contains(path)) return name;

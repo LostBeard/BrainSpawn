@@ -76,7 +76,7 @@ public sealed class GroupTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(order).ToHaveTextAsync("Ben and who else?");
         await Assertions.Expect(begin).ToBeDisabledAsync();
         await members.Filter(new() { HasText = "Ada" }).ClickAsync();
-        await Assertions.Expect(order).ToHaveTextAsync("They speak in this order: Ben, Ada.");
+        await Assertions.Expect(order).ToHaveTextAsync("They answer in this order: Ben, Ada.");
         await page.Locator("#group-about").FillAsync("A trip to the sea");
         await app.ShotAsync("group-new" + look);
         await begin.ClickAsync();
@@ -87,7 +87,7 @@ public sealed class GroupTests(Site site) : IClassFixture<Site>
         await AskAsync(page, "Tell me about a dog");
         await page.Locator("#agree").ClickAsync(); // they share a model, so one question
         await SpokeAsync(page, "Ben", "Ada");
-        await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them talk on");
+        await Assertions.Expect(page.Locator("#talk-on")).ToHaveTextAsync("Let them keep talking");
         await app.ShotAsync("group-chat" + look);
         if (OperatingSystem.IsWindows()) // each with its own voice, and nobody is interrupted
         {

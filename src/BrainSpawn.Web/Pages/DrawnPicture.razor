@@ -2,7 +2,7 @@
 @inject Library Library
 
 @if (_picture is { } picture && _address is not null) { <a class="drawn" href="#/library" title="Show the library"><img src="@_address" alt="@picture.Prompt" width="@picture.Width" height="@picture.Height" @onload="() => Shown.InvokeAsync()" /></a> }
-else if (Library.Made is not null && _picture is null) { <p class="note drawn-elsewhere">The picture is not in the library of this device.</p> }
+else if (Library.Made is not null && _picture is null) { <p class="note drawn-elsewhere">This picture isn't in this device's library.</p> }
 
 @code {
     /// <summary>A picture that a tool has drawn, where the answer is read.</summary>
