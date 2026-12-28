@@ -28,7 +28,7 @@
         else
         {
             @if (CanChoose) { <button type="button" class="icon-button" aria-label="@($"Settings for {Model.Title}")" title="Settings" aria-expanded="@(_open ? "true" : "false")" data-settings @onclick="() => _open = !_open"><Icon Name="sliders" /></button> }
-            @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@Chat.Busy" @onclick="() => DoAsync(() => Brain.DeleteAsync(Model))"><Icon Name="trash" /></button> }
+            @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@(Chat.Busy || _deleting)" @onclick="() => State.Bytes >= WorthAsking ? Task.FromResult(_asking = true) : DeleteAsync()"><Icon Name="trash" /></button> }
             @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Doesn't work yet</span> }
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
@@ -38,11 +38,26 @@
         }
     </span>
 </div>
+@if (_asking && State is { Bytes: > 0 } large)
+{
+    <div class="model-choices" role="group" aria-label="@($"Delete {Model.Title}?")" data-delete="@Model.Name">
+        <div class="choices-foot">
+            <span class="note">Delete this model? You would have to download @ModelInfo.InWords(large.Bytes) again to use it.</span>
+            <span class="actions">
+                <button type="button" class="button" @onclick="() => _asking = false">Cancel</button>
+                <button type="button" class="button primary" data-agree disabled="@(Chat.Busy || _deleting)" @onclick="DeleteAsync">@(_deleting ? "Deleting" : "Delete")</button>
+            </span>
+        </div>
+    </div>
+}
 @if (_open && CanChoose) { <ModelChoices Model="Model" /> }
 
 @code {
     string? _error;
-    bool _checking, _refused, _open;
+    bool _checking, _refused, _open, _asking, _deleting;
+
+    /// <summary>From this size on, a wrong click costs more than a question.</summary>
+    const long WorthAsking = 1_000_000_000;
 
     [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
 
@@ -119,6 +134,13 @@
             finally { _checking = false; }
         }
         await (Here ? Brain.DownloadAsync(Model) : Brain.DownloadThereAsync(Model));
+    }
+
+    async Task DeleteAsync()
+    {
+        _deleting = true;
+        try { await DoAsync(() => Brain.DeleteAsync(Model)); }
+        finally { _asking = _deleting = false; }
     }
 
     async Task DoAsync(Func<Task> work)

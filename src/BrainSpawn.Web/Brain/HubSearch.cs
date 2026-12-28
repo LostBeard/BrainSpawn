@@ -28,14 +28,56 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     /// <summary>What the user wants to see of it. Only what works here, unless they want to see the rest, too.</summary>
     public HashSet<Wish> Wishes { get; } = [Wish.Works];
 
-    /// <summary>"Fits" where the memory is known, and "Small" where it is not, as in a browser.</summary>
-    public enum Wish { Works, Fits, Small, Thinks, Tools }
+    /// <summary>"Fits" only where the memory is known, which it is not in a browser.</summary>
+    public enum Wish { Works, Fits, Thinks, Tools }
 
-    /// <summary>Under 2 GB as the page writes it: from here on it says "2.0 GB".</summary>
-    public const long Small = 1_950_000_000;
+    /// <summary>What comes first.</summary>
+    public enum Order { Downloads, Likes, Updated, Small, Large, Name }
+
+    public Order Sort { get; private set; }
+
+    /// <summary>How much memory a model may need, in GB: from, and less than. Null: any.</summary>
+    public (int From, int To)? Memory { get; private set; }
+
+    /// <summary>Whose models. Null: anybody's.</summary>
+    public string? Maker { get; private set; }
+
+    /// <summary>As <see cref="ModelKinds.FamilyOf"/> calls it. Null: any.</summary>
+    public string? Family { get; private set; }
+
+    /// <summary>In tokens: the least that a chat may be long. 0: any.</summary>
+    public int Chat { get; private set; }
+
+    public static readonly IReadOnlyList<(int From, int To)> Memories = [(0, 2), (2, 4), (4, 8), (8, 16), (16, int.MaxValue)];
+    public static readonly IReadOnlyList<int> Chats32K = [32_768, 131_072, 262_144];
+
+    /// <summary>Something else than what is there at the start is chosen.</summary>
+    public bool Narrowed => Memory is not null || Maker is not null || Family is not null || Chat > 0;
+
+    public void SortBy(Order order) => Set(() => Sort = order);
+    public void NeedOnly((int, int)? memory) => Set(() => Memory = memory);
+    public void OnlyBy(string? maker) => Set(() => Maker = maker);
+    public void OnlyOf(string? family) => Set(() => Family = family);
+    public void ChatAtLeast(int tokens) => Set(() => Chat = tokens);
+    public void ShowAll() => Set(() => (Memory, Maker, Family, Chat) = (null, null, null, 0));
+
+    void Set(Action change)
+    {
+        change();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Those who have made what was found, with how many models, the busiest first. The chosen one is always among them.</summary>
+    public IReadOnlyList<(string Name, int Count)> Makers => Counted(MakerOf, Maker);
+    public IReadOnlyList<(string Name, int Count)> Families => Counted(r => ModelKinds.FamilyOf(r.Architecture), Family);
+
+    IReadOnlyList<(string, int)> Counted(Func<HubRepo, string> by, string? chosen) => [.. Shown(maker: by != MakerOf, family: by == MakerOf).GroupBy(by).Select(g => (Name: g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+        .Select((g, i) => (g, i)).Where(x => x.i < 40 || x.g.Name == chosen).Select(x => x.g)];
+
+    static string MakerOf(HubRepo repo) => repo.Id[..Math.Max(0, repo.Id.IndexOf('/'))];
 
     /// <summary>What can be wished for on the device that is looked at.</summary>
-    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w switch { Wish.Fits => brain.MemoryThere > 0, Wish.Small => brain.UnknownThere, _ => true });
+    public IEnumerable<Wish> Possible => Enum.GetValues<Wish>().Where(w => w != Wish.Fits || brain.MemoryThere > 0);
 
     public void Toggle(Wish wish)
     {
@@ -44,14 +86,29 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     }
 
     /// <summary>Those of <see cref="Found"/> that are wanted.</summary>
-    public IReadOnlyList<HubRepo> Wanted => [.. Found.Where(r => Possible.Where(Wishes.Contains).All(w => w switch
+    public IReadOnlyList<HubRepo> Wanted => [.. Sort switch
+    {
+        Order.Likes => Shown().OrderByDescending(r => r.Likes),
+        Order.Updated => Shown().OrderByDescending(r => r.Updated),
+        Order.Small => Shown().OrderBy(r => r.Parameters <= 0).ThenBy(r => r.Parameters), // those that do not say it come last
+        Order.Large => Shown().OrderByDescending(r => r.Parameters),
+        Order.Name => Shown().OrderBy(r => r.Id[(r.Id.IndexOf('/') + 1)..], StringComparer.OrdinalIgnoreCase),
+        _ => Shown().OrderByDescending(r => r.Downloads),
+    }];
+
+    /// <summary>With all that is chosen, or without the choice of a maker or a family: so that another one can be chosen.</summary>
+    IEnumerable<HubRepo> Shown(bool maker = true, bool family = true) => Found.Where(r => (!maker || Maker is null || MakerOf(r) == Maker) && (!family || Family is null || ModelKinds.FamilyOf(r.Architecture) == Family) && r.ContextLength >= Chat
+        && (Memory is not (var from, var to) || NeedOf(r).Bytes is > 0 and var need && Rounded(need) is var gigabytes && gigabytes >= from && gigabytes < to)
+        && Possible.Where(Wishes.Contains).All(w => w switch
     {
         Wish.Works => WorksHere(r) != Works.No,
         Wish.Fits => FitOf(r) is Fitting.Well or Fitting.Tight,
-        Wish.Small => r.Parameters > 0 && ModelKinds.NeedsOf(r).Usual < Small,
         Wish.Thinks => r.Thinks,
         _ => r.Tools,
-    }))];
+    }));
+
+    /// <summary>As the page writes it: 1.96 GB are "2.0 GB" there.</summary>
+    static double Rounded(long bytes) => Math.Round(bytes / 1e9, 1);
 
     public static Works WorksHere(HubRepo repo) => ModelKinds.Of(repo);
 
@@ -65,13 +122,15 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     public string? PaceOf(HubRepo repo) => brain.Shown is not null || WorksHere(repo) == Works.No || FitOf(repo) == Fitting.No || !Pace.ReadsAll(repo.Id + " " + repo.Architecture) ? null : brain.PaceOf(ModelKinds.SizeOf(repo));
 
     /// <summary>"about 2 GB of memory", or "at least 1.7 GB of memory" where only a smaller file than the usual one fits.</summary>
-    public string? NeedsOf(HubRepo repo)
+    public string? NeedsOf(HubRepo repo) => WorksHere(repo) == Works.No ? null : NeedOf(repo).InWords;
+
+    (long Bytes, string? InWords) NeedOf(HubRepo repo)
     {
-        if (repo.Parameters <= 0 || WorksHere(repo) == Works.No) return null;
+        if (repo.Parameters <= 0) return default;
         var (usual, least) = ModelKinds.NeedsOf(repo);
         var room = brain.MemoryThere;
-        if ((room > 0 ? usual > room : brain.UnknownThere && usual >= Small) && ModelKinds.PartOf(repo) is > 0 and var part && part < usual) return $"at least {ModelInfo.InWords(part)} of graphics memory and a lot of regular memory";
-        return (room > 0 && usual > room && least <= room ? $"at least {ModelInfo.InWords(least)}" : $"about {ModelInfo.InWords(usual)}") + " of memory";
+        if ((room > 0 ? usual > room : brain.UnknownThere && usual >= 1_950_000_000) && ModelKinds.PartOf(repo) is > 0 and var part && part < usual) return (part, $"at least {ModelInfo.InWords(part)} of graphics memory and a lot of regular memory");
+        return room > 0 && usual > room && least <= room ? (least, $"at least {ModelInfo.InWords(least)} of memory") : (usual, $"about {ModelInfo.InWords(usual)} of memory");
     }
 
     /// <summary>The searched words when they can be a model's name at Ollama, and whether they can hardly be anything else: "llama3.2:1b", "ollama run llama3.2", or the address of its page. Null: they cannot.</summary>
@@ -92,7 +151,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
 
     public Task SearchAsync()
     {
-        if (!string.IsNullOrWhiteSpace(Words)) return FindAsync(Words.Trim(), 60);
+        if (!string.IsNullOrWhiteSpace(Words)) return FindAsync(Words.Trim(), 100);
         Close();
         return Task.CompletedTask;
     }
@@ -107,7 +166,7 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     async Task FindAsync(string words, int most, IReadOnlyList<string>? more = null)
     {
         var stop = Again();
-        (Searched, Busy, Error, Found, LeftOut) = (words, true, null, [], 0);
+        (Searched, Busy, Error, Found, LeftOut, Maker, Family) = (words, true, null, [], 0, null, null); // whoever made the last ones may have none of these
         Changed?.Invoke();
         try
         {

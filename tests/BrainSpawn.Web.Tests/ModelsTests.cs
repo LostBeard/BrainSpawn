@@ -149,7 +149,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.Page.Locator("#browse").ClickAsync();
         var results = app.Page.Locator("#results");
         await Assertions.Expect(results).ToBeVisibleAsync(new() { Timeout = 20_000 });
-        await Assertions.Expect(app.Page.Locator("#results-title")).ToHaveTextAsync("Popular on Hugging Face, most downloaded first");
+        await Assertions.Expect(app.Page.Locator("#results-title")).ToHaveTextAsync("Popular on Hugging Face");
         var (all, not) = (results.Locator("[data-repo]"), results.Locator("[data-works=No]"));
         ILocator Wish(string name) => app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
         await Assertions.Expect(Wish("Works here")).ToHaveAttributeAsync("aria-pressed", "true");
@@ -177,9 +177,9 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(results.Locator("[data-repo]:not(:has-text('can think first'))")).ToHaveCountAsync(0);
         Assert.InRange(await CountAsync(), 1, here - 1);
         await Wish("Can think first").ClickAsync();
-        await Wish("Under 2 GB").ClickAsync(); // instead of "Fits", because a browser does not tell what fits
+        await app.Page.Locator("#only-memory").SelectOptionAsync(new SelectOptionValue { Label = "Under 2 GB" }); // instead of "Fits", because a browser does not tell what fits
         Assert.InRange(await CountAsync(), 20, here - 1);
-        Assert.DoesNotContain(await all.AllInnerTextsAsync(), text => !Regex.IsMatch(text, @"needs about (1\.\d GB|\d+ [MK]B) of memory"));
+        Assert.DoesNotContain(await all.AllInnerTextsAsync(), text => !Regex.IsMatch(text, @"needs (about (1\.\d GB|\d+ [MK]B) of memory|at least (1\.\d GB|\d+ MB) of graphics memory and a lot of regular memory)")); // of a mixture of experts, the part on the graphics card counts
         await app.ShotAsync($"models-browse-small-{kind}");
         Assert.Equal(0, await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));
         await app.Page.Locator("#search-close").ClickAsync();
@@ -236,9 +236,77 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(large).ToContainTextAsync("32 billion parameters");
         await Assertions.Expect(large).ToContainTextAsync("needs about 20.2 GB of memory");
         await Assertions.Expect(large.Locator("[data-fit]")).ToHaveCountAsync(0); // nobody knows how much there is
-        await app.Page.Locator("#wishes").GetByRole(AriaRole.Button, new() { Name = "Under 2 GB", Exact = true }).ClickAsync();
+        await app.Page.Locator("#only-memory").SelectOptionAsync(new SelectOptionValue { Label = "Under 2 GB" });
         await Assertions.Expect(app.Page.Locator("[data-repo]")).ToHaveCountAsync(1);
         await Assertions.Expect(small).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
+    /// <summary>TJ, 2026-12-28: there are too many models to do without filters and sorting.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_was_found_can_be_sorted_and_filtered(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "models", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 390 : 1280, phone ? 780 : 860, phone);
+        object Repo(string id, string kind, long parameters, int context, int downloads, int likes, string day) => new { id, downloads, likes, gated = false, pipeline_tag = "text-generation", lastModified = day + "T10:00:00.000Z",
+            siblings = new[] { new { rfilename = "a-Q4_K_M.gguf" } }, gguf = new { architecture = kind, context_length = context, total = parameters, chat_template = "<|im_start|>" } };
+        var body = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            Repo("ada/Beta-1B-GGUF", "llama", 1_000_000_000, 8192, 500, 3, "2026-05-01"), Repo("ada/Delta-9B-GGUF", "qwen3", 9_000_000_000, 262_144, 400, 90, "2026-12-01"),
+            Repo("bob/alpha-3B-GGUF", "llama", 3_000_000_000, 131_072, 300, 40, "2026-12-20"), Repo("bob/Gamma-30B-GGUF", "qwen3", 30_000_000_000, 40_960, 200, 7, "2025-01-31"),
+        });
+        await app.Page.RouteAsync("https://huggingface.co/api/models?*", route => route.FulfillAsync(new() { ContentType = "application/json", Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" }, Body = body }));
+        var results = await SearchAsync(app, "anything");
+        async Task AreAsync(params string[] names) => await Assertions.Expect(results.Locator("[data-repo] > .switch strong")).ToHaveTextAsync(names.Select(n => new Regex("^" + n)).ToArray());
+        async Task ChooseAsync(string what, string label) => await app.Page.Locator("#" + what).SelectOptionAsync(new SelectOptionValue { Label = label });
+
+        await AreAsync("Beta", "Delta", "alpha", "Gamma"); // the most downloaded first
+        await ChooseAsync("sort", "Most liked");
+        await AreAsync("Delta", "alpha", "Gamma", "Beta");
+        await Assertions.Expect(results).ToContainTextAsync("90 likes");
+        await ChooseAsync("sort", "Recently updated");
+        await AreAsync("alpha", "Delta", "Beta", "Gamma");
+        await Assertions.Expect(results).ToContainTextAsync("updated Dec 20, 2026");
+        await app.ShotAsync($"models-sorted-{(phone ? "phone" : "desktop")}");
+        await ChooseAsync("sort", "Smallest first");
+        await AreAsync("Beta", "alpha", "Delta", "Gamma");
+        await ChooseAsync("sort", "Largest first");
+        await AreAsync("Gamma", "Delta", "alpha", "Beta");
+        await ChooseAsync("sort", "Name");
+        await AreAsync("alpha", "Beta", "Delta", "Gamma");
+
+        await Assertions.Expect(app.Page.Locator("#show-all")).ToHaveCountAsync(0);
+        await ChooseAsync("only-maker", "ada (2)");
+        await AreAsync("Beta", "Delta");
+        Assert.Equal(["Any", "Llama and similar (1)", "Qwen3 (1)"], await app.Page.Locator("#only-family option").AllInnerTextsAsync()); // only what this maker has
+        await ChooseAsync("only-family", "Qwen3 (1)");
+        await AreAsync("Delta");
+        await app.Page.Locator("#show-all").ClickAsync();
+        await AreAsync("alpha", "Beta", "Delta", "Gamma"); // sorted as before
+        await Assertions.Expect(app.Page.Locator("#only-maker")).ToHaveValueAsync("*");
+        await ChooseAsync("only-maker", "bob (2)");
+        await AreAsync("alpha", "Gamma");
+        await ChooseAsync("only-maker", "Anyone");
+        await AreAsync("alpha", "Beta", "Delta", "Gamma");
+        await ChooseAsync("only-family", "Llama and similar (2)");
+        await AreAsync("alpha", "Beta");
+        await ChooseAsync("only-family", "Any");
+        await AreAsync("alpha", "Beta", "Delta", "Gamma");
+        await Assertions.Expect(app.Page.Locator("#show-all")).ToHaveCountAsync(0);
+        await ChooseAsync("only-chat", "98,000 words or more");
+        await AreAsync("alpha", "Delta");
+        await ChooseAsync("only-memory", "2 to 4 GB");
+        await AreAsync("alpha");
+        await ChooseAsync("only-memory", "16 GB or more");
+        await Assertions.Expect(app.Page.Locator("#none-wanted")).ToContainTextAsync("None of the 4 models found match your filters.");
+        await ChooseAsync("only-chat", "Any");
+        await AreAsync("Gamma");
+        await ChooseAsync("only-memory", "Any");
+        await AreAsync("alpha", "Beta", "Delta", "Gamma");
+        await ChooseAsync("only-memory", "16 GB or more");
+        await app.ShotAsync($"models-filtered-{(phone ? "phone" : "desktop")}");
+        Assert.Equal(0, await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));
         app.AssertClean();
     }
 

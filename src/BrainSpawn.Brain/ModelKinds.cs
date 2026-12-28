@@ -93,14 +93,33 @@ public static partial class ModelKinds
     [GeneratedRegex(@"(?<![A-Za-z0-9.])([0-9]{1,4}(?:\.[0-9]{1,3})?)([BbMm])(?![A-Za-z0-9])")]
     private static partial Regex Said();
 
+    /// <summary>What people call the models of a kind. Many makers use the kind "llama" for models of their own.</summary>
+    public static string FamilyOf(string? architecture) => architecture switch
+    {
+        null or "" => "Unknown",
+        "qwen4exp" => "Qwen 4", "qwen35" or "qwen35moe" => "Qwen3.5 to 3.8", "qwen3" or "qwen3moe" => "Qwen3", "qwen3vl" or "qwen3vlmoe" => "Qwen3-VL", "qwen3next" => "Qwen3-Next", "qwen2" or "qwen2moe" => "Qwen2 and 2.5", "qwen2vl" => "Qwen2-VL",
+        "llama" => "Llama and similar", "gpt-oss" => "gpt-oss", "smollm3" => "SmolLM3", "dory2" => "Dory 2.0", "k2-horizon" => "K2-Horizon", "seed_oss" => "Seed-OSS", "muse-glimmer" => "Muse Glimmer",
+        _ when architecture.StartsWith("gemma", StringComparison.Ordinal) => architecture.Length > 5 && char.IsDigit(architecture[5]) ? $"Gemma {architecture[5..]}" : "Gemma",
+        _ when architecture.StartsWith("inkling2", StringComparison.Ordinal) => "Inkling 2",
+        _ when architecture.StartsWith("deepseek", StringComparison.Ordinal) => "DeepSeek",
+        _ when architecture.StartsWith("granite", StringComparison.Ordinal) => "Granite",
+        _ when architecture.StartsWith("nemotron", StringComparison.Ordinal) => "Nemotron",
+        _ when architecture.StartsWith("mistral", StringComparison.Ordinal) => "Mistral",
+        _ when architecture.StartsWith("minicpm", StringComparison.Ordinal) => "MiniCPM",
+        _ when architecture.StartsWith("phi", StringComparison.Ordinal) => "Phi",
+        _ when architecture.StartsWith("glm", StringComparison.Ordinal) || architecture == "chatglm" => "GLM",
+        _ when architecture.StartsWith("lfm", StringComparison.Ordinal) => "LFM",
+        _ => architecture,
+    };
+
     /// <summary>
-    /// Whether a file only helps another one: it guesses words ahead (mtp, dflash, draft), sees pictures (mmproj), or says what mattered when a file was made smaller (imatrix). One in three of 196 popular repositories
+    /// Whether a file only helps another one: it guesses words ahead (mtp, dflash, dspark, draft), sees pictures (mmproj), or says what mattered when a file was made smaller (imatrix). One in three of 196 popular repositories
     /// has some beside the model (2026-12-28), often the smallest files there. Only the name says so before the download. "Qwen3.5-9B-MTP-Q4_K_M" is a whole model.
     /// </summary>
     /// <param name="file">Its name, with or without folders.</param>
     public static bool IsHelper(string file) => Helper().IsMatch(file[(file.LastIndexOf('/') + 1)..]);
 
-    [GeneratedRegex(@"^(mtp|draft|imatrix)[-_.]|(^|[-_.])(mmproj|dflash\d*)[-_.]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(mtp|draft|dspark|imatrix)[-_.]|(^|[-_.])(mmproj|dflash\d*)[-_.]", RegexOptions.IgnoreCase)]
     private static partial Regex Helper();
 
     /// <summary>Whether the engine reads what a file of this name holds. The library is asked, because newer versions read more.</summary>

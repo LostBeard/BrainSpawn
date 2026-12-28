@@ -292,6 +292,9 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .search input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--fg); font: inherit; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .filters button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
+.sieve { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; gap: 10px; margin: 0 0 16px; }
+.sieve label { display: grid; gap: 4px; min-width: 0; color: var(--fg-2); font-size: 13px; }
+.sieve .select { width: 100%; min-width: 0; min-height: 38px; font-size: 14px; }
 .filters button[aria-pressed=true] { background: var(--active); color: var(--fg); font-weight: 550; }
 .tag.good { color: var(--good); border-color: currentColor; } .tag.bad { color: var(--bad); border-color: currentColor; }
 .result + .result { border-top: 1px solid var(--line); }

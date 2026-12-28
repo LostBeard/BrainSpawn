@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BrainSpawn.Brain;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
@@ -8,7 +7,6 @@ namespace BrainSpawn.Server.Tests;
 /// <summary>The settings of one model, on the Models page of the app's window.</summary>
 public sealed class ChoicesWindowTests(ITestOutputHelper output)
 {
-    static readonly string? Device = Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } name ? name : null;
     const string Toy = "tinystories:260k";
     const string Large = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
 
@@ -16,7 +14,7 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
     [WindowFact]
     public async Task What_is_chosen_on_the_Models_page_is_what_the_model_runs_with()
     {
-        await using var app = await WindowAsync(null);
+        await using var app = await ToyWindow.OpenAsync(output, "models");
         var page = app.Page;
         var row = page.Locator($"#models [data-model='{Toy}']");
         await row.Locator("[data-settings]").ClickAsync(new() { Timeout = 60_000 });
@@ -56,7 +54,7 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
     [WindowFact]
     public async Task A_mixture_of_experts_has_a_setting_for_them_and_says_when_it_runs_from_the_file()
     {
-        await using var app = await WindowAsync(state => state with
+        await using var app = await ToyWindow.OpenAsync(output, "models", instead: state => state with
         {
             Memory = 10_950_000_000,
             Models = [.. state.Models.Where(m => m.Name != Large).Select(m => m with { TooLarge = false }), new ModelState(Large, 36_616_810_784, true, true, Chat: 262_144) { Choice = new(262_144, 0, 4_000_000_000), Run = new(262_144, 16, true, 3_900_000_000, true) }],
@@ -80,82 +78,41 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         app.AssertClean();
     }
 
+    /// <summary>One wrong click would cost 36 GB of download.</summary>
+    [WindowFact]
+    public async Task A_large_model_is_deleted_only_after_a_question()
+    {
+        var there = true;
+        await using var app = await ToyWindow.OpenAsync(output, "models", instead: state => state with { Models = [.. state.Models.Where(m => m.Name != Large), .. there ? new[] { new ModelState(Large, 36_616_810_784, true, true) } : []] });
+        var page = app.Page;
+        var asked = new List<string>();
+        await page.RouteAsync(url => url.Contains("/brain/models") && url.Contains("Qwen4"), async route =>
+        {
+            lock (asked) asked.Add(route.Request.Method);
+            there = false;
+            await route.FulfillAsync(new() { Status = 204 });
+        });
+        var row = page.Locator($"#models [data-model='{Large}']");
+        var bin = row.GetByRole(AriaRole.Button, new() { NameRegex = new("^Delete") });
+        var question = page.Locator($"[data-delete='{Large}']");
+        await bin.ClickAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(question).ToContainTextAsync("You would have to download 36.6 GB again to use it.");
+        await row.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("delete-asks");
+        await question.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Assertions.Expect(question).ToHaveCountAsync(0);
+        lock (asked) Assert.Empty(asked);
+        await bin.ClickAsync();
+        await question.Locator("[data-agree]").ClickAsync();
+        await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no");
+        await Assertions.Expect(question).ToHaveCountAsync(0);
+        lock (asked) Assert.Equal(["DELETE"], asked);
+        app.AssertClean();
+    }
+
     static async Task UntilAsync(Func<bool> so)
     {
         for (var i = 0; i < 200 && !so(); i++) await Task.Delay(50);
         Assert.True(so());
-    }
-
-    /// <summary>The Models page in a window, with the toy downloaded.</summary>
-    async Task<Window> WindowAsync(Func<BrainState, BrainState>? instead)
-    {
-        var rig = await ServerRig.StartAsync(Device);
-        Assert.True(await rig.Brain.DownloadAsync(Toy));
-        for (var i = 0; !(await rig.Brain.StateAsync()).Models.Single(m => m.Name == Toy).Complete; i++)
-        {
-            Assert.True(i < 1200, "The toy was not downloaded within a minute.");
-            await Task.Delay(50);
-        }
-        var people = new AssistantsHost(rig.DataPath, line => { });
-        var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, new ServerRig.Desktop(), brain: rig.Brain, assistants: people, workshop: rig.Workshop, school: rig.School);
-        var playwright = await Playwright.CreateAsync();
-        var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
-        var page = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = 1280, Height = 860 } })).NewPageAsync();
-        var window = new Window(rig, people, server, playwright, browser, page, output);
-        if (instead is not null)
-            await page.RouteAsync("**/brain/models", async route =>
-            {
-                if (route.Request.Method != "GET") { await route.ContinueAsync(); return; }
-                var answer = await route.FetchAsync();
-                var state = JsonSerializer.Deserialize(await answer.TextAsync(), BrainJson.Default.BrainState)!;
-                await route.FulfillAsync(new() { Response = answer, Body = JsonSerializer.Serialize(instead(state), BrainJson.Default.BrainState) });
-            });
-        await page.GotoAsync(server.WindowAddress);
-        await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
-        await page.EvaluateAsync("location.hash = '#/models'");
-        return window;
-    }
-
-    sealed class Window : IAsyncDisposable
-    {
-        readonly ServerRig _rig;
-        readonly AssistantsHost _people;
-        readonly AppServer _server;
-        readonly IPlaywright _playwright;
-        readonly IBrowser _browser;
-        readonly List<string> _wrong = [];
-
-        public Window(ServerRig rig, AssistantsHost people, AppServer server, IPlaywright playwright, IBrowser browser, IPage page, ITestOutputHelper output)
-        {
-            (_rig, _people, _server, _playwright, _browser, Page) = (rig, people, server, playwright, browser, page);
-            page.PageError += (_, e) => { lock (_wrong) _wrong.Add(e); };
-            page.Response += (_, r) => { if (r.Status >= 400 && !r.Url.Contains("/brain/hive")) lock (_wrong) _wrong.Add($"{r.Status} {r.Url}"); }; // this server is in no hive
-            page.Console += (_, m) =>
-            {
-                if (m.Type == "error" && !m.Text.Contains("Failed to load resource")) lock (_wrong) _wrong.Add(m.Text);
-                try { output.WriteLine($"{m.Type}: {m.Text}"); } catch (InvalidOperationException) { } // the test is over
-            };
-        }
-
-        public IPage Page { get; }
-
-        /// <summary>As it is written in the settings on the disk.</summary>
-        public ModelChoice? Chosen(string model) => new DataFolder(_rig.Data.Path).Settings.Models.GetValueOrDefault(model);
-
-        public void AssertClean() { lock (_wrong) Assert.Empty(_wrong); }
-
-        public async Task ShotAsync(string name)
-        {
-            if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await Page.ScreenshotAsync(new() { Path = Path.Combine(Directory.CreateDirectory(folder).FullName, name + ".png") });
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _browser.DisposeAsync();
-            _playwright.Dispose();
-            await _server.DisposeAsync();
-            await _people.DisposeAsync();
-            await _rig.DisposeAsync();
-        }
     }
 }

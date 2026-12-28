@@ -3,9 +3,41 @@
 @inject BrainClient Brain
 @inject HubSearch Search
 
-<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "Popular on Hugging Face, most downloaded first")</h2>
+<h2 id="results-title">@(Search.Searched is { Length: > 0 } words ? $"Results for \"{words}\"" : "Popular on Hugging Face")</h2>
 <div class="filters" id="wishes" role="group" aria-label="Only show models that">
     @foreach (var wish in Search.Possible) { <button type="button" @key="wish" aria-pressed="@(Search.Wishes.Contains(wish) ? "true" : "false")" @onclick="() => Search.Toggle(wish)">@InWords(wish)</button> }
+</div>
+<div class="sieve" id="sieve">
+    <label><span>Sort by</span>
+        <select class="select" id="sort" @onchange="e => Search.SortBy(Enum.Parse<HubSearch.Order>(Said(e)))">
+            @foreach (var order in Enum.GetValues<HubSearch.Order>()) { <option @key="order" value="@order" selected="@(Search.Sort == order)">@InWords(order)</option> }
+        </select>
+    </label>
+    <label><span>Memory needed</span>
+        <select class="select" id="only-memory" @onchange="e => Search.NeedOnly(Said(e) is not Any and var which ? HubSearch.Memories[int.Parse(which)] : null)">
+            <option value="@Any" selected="@(Search.Memory is null)">Any</option>
+            @foreach (var (memory, i) in HubSearch.Memories.Select((m, i) => (m, i))) { <option @key="i" value="@i" selected="@(Search.Memory == memory)">@(memory.From == 0 ? $"Under {memory.To} GB" : memory.To == int.MaxValue ? $"{memory.From} GB or more" : $"{memory.From} to {memory.To} GB")</option> }
+        </select>
+    </label>
+    <label><span>Family</span>
+        <select class="select" id="only-family" @onchange="e => Search.OnlyOf(Said(e) is not Any and var family ? family : null)">
+            <option value="@Any" selected="@(Search.Family is null)">Any</option>
+            @foreach (var (name, count) in Search.Families) { <option @key="name" value="@name" selected="@(Search.Family == name)">@name (@count)</option> }
+        </select>
+    </label>
+    <label><span>Made by</span>
+        <select class="select" id="only-maker" @onchange="e => Search.OnlyBy(Said(e) is not Any and var maker ? maker : null)">
+            <option value="@Any" selected="@(Search.Maker is null)">Anyone</option>
+            @foreach (var (name, count) in Search.Makers) { <option @key="name" value="@name" selected="@(Search.Maker == name)">@name (@count)</option> }
+        </select>
+    </label>
+    <label><span>Longest chat</span>
+        <select class="select" id="only-chat" @onchange="e => Search.ChatAtLeast(int.Parse(Said(e)))">
+            <option value="0" selected="@(Search.Chat == 0)">Any</option>
+            @foreach (var tokens in HubSearch.Chats32K) { <option @key="tokens" value="@tokens" selected="@(Search.Chat == tokens)">@ModelInfo.Words(tokens) words or more</option> }
+        </select>
+    </label>
+    @if (Search.Narrowed) { <button type="button" class="button" id="show-all" @onclick="Search.ShowAll">Clear filters</button> }
 </div>
 @if (Search.Busy) { <p class="note" role="status">Searching</p> }
 else if (Search.Error is { } error) { <p class="note" role="alert" id="search-error">@error</p> }
@@ -13,7 +45,7 @@ else if (Search.Found.Count == 0) { <p class="note" role="status">@(Search.LeftO
 else
 {
     var wanted = Search.Wanted;
-    if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The only model found doesn't match your filters." : $"None of the {Search.Found.Count} models found match your filters.") Turn off a filter above to see more.</p> }
+    if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The only model found doesn't match your filters." : $"None of the {Search.Found.Count} models found match your filters.") Change or clear a filter above to see more.</p> }
     else { <p class="note" role="status" id="result-count">@(wanted.Count == 1 ? "1 model" : $"{wanted.Count} models")</p> }
     <div class="card list" id="results" hidden="@(wanted.Count == 0)">
         @foreach (var repo in wanted.Take(_most))
@@ -92,7 +124,10 @@ else
         catch (Exception ex) { if (_open == repo.Id) _error = ex.Message; }
     }
 
-    static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Small => "Under 2 GB", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
+    static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
+    static string InWords(HubSearch.Order order) => order switch { HubSearch.Order.Likes => "Most liked", HubSearch.Order.Updated => "Recently updated", HubSearch.Order.Small => "Smallest first", HubSearch.Order.Large => "Largest first", HubSearch.Order.Name => "Name", _ => "Most downloaded" };
+    const string Any = "*"; // an empty value would arrive as "True": Razor takes it for an attribute that is only switched on
+    static string Said(ChangeEventArgs e) => e.Value?.ToString() ?? "";
     internal static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Partly works", _ => "Doesn't work yet" };
     static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "May not fit" };
 
@@ -106,5 +141,7 @@ else
         repo.Thinks ? "can think first" : null,
         repo.Tools ? "can use tools" : null,
         $"{repo.Downloads:N0} downloads a month",
+        Search.Sort == HubSearch.Order.Likes ? $"{repo.Likes:N0} likes" : null,
+        Search.Sort == HubSearch.Order.Updated && repo.Updated is { } day ? $"updated {day:MMM d, yyyy}" : null,
     }.OfType<string>());
 }

@@ -6,15 +6,33 @@ public class LookTests(Site site) : IClassFixture<Site>
 {
     static readonly string[] Routes = ["", "assistants", "models", "create", "train", "library", "hive", "device", "settings"];
 
+    /// <summary>Texts, buttons and fields that lie on each other, in the page and in the sidebar.</summary>
+    const string Overlap = """
+        () => {
+            const all = [...document.querySelectorAll('main *, .sidebar *')].filter(e => (e.matches('button, a, input, select, textarea') || [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(e).position !== 'absolute');
+            const boxes = all.map(e => ({ e, r: e.getBoundingClientRect() })).filter(b => b.r.width > 2 && b.r.height > 2), found = [];
+            const fixed = e => { for (; e; e = e.parentElement) if (/fixed|sticky|absolute/.test(getComputedStyle(e).position)) return e; return null; };
+            for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+                const [a, b] = [boxes[i], boxes[j]];
+                if (a.e.contains(b.e) || b.e.contains(a.e) || fixed(a.e) !== fixed(b.e)) continue;
+                const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+                if (w > 3 && h > 3) found.push(`"${(a.e.innerText || a.e.id || a.e.tagName).trim().slice(0, 40)}" and "${(b.e.innerText || b.e.id || b.e.tagName).trim().slice(0, 40)}" overlap by ${Math.round(w)} x ${Math.round(h)}`);
+            }
+            return found.slice(0, 8);
+        }
+        """;
+
     [Theory]
-    [InlineData(ColorScheme.Dark, false)]
-    [InlineData(ColorScheme.Light, false)]
-    [InlineData(ColorScheme.Dark, true)]
-    [InlineData(ColorScheme.Light, true)]
-    public async Task Every_page_opens_from_the_menu_fits_and_is_readable(ColorScheme scheme, bool phone)
+    [InlineData(ColorScheme.Dark, "desktop", 1280, 860)]
+    [InlineData(ColorScheme.Light, "desktop", 1280, 860)]
+    [InlineData(ColorScheme.Dark, "small", 1010, 650)] // the window in which TJ saw things overlap (2026-12-27)
+    [InlineData(ColorScheme.Dark, "phone", 390, 780)]
+    [InlineData(ColorScheme.Light, "phone", 390, 780)]
+    public async Task Every_page_opens_from_the_menu_fits_and_is_readable(ColorScheme scheme, string size, int width, int height)
     {
-        var label = $"{(phone ? "phone" : "desktop")}-{scheme.ToString().ToLowerInvariant()}";
-        await using var app = await AppRig.OpenAsync(site, scheme: scheme, width: phone ? 390 : 1280, height: phone ? 780 : 860, phone: phone);
+        var phone = size == "phone";
+        var label = $"{size}-{scheme.ToString().ToLowerInvariant()}";
+        await using var app = await AppRig.OpenAsync(site, scheme: scheme, width: width, height: height, phone: phone);
         var wrong = new List<string>();
         foreach (var route in Routes)
         {
@@ -32,6 +50,7 @@ public class LookTests(Site site) : IClassFixture<Site>
             if (overflow > 0) wrong.Add($"{route}: {overflow}px too wide");
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>("[...document.querySelectorAll('.card > .note + .actions')].filter(a => a.getBoundingClientRect().top - a.previousElementSibling.getBoundingClientRect().bottom < 8).map(a => a.innerText.trim())")).Select(b => $"{route}: the button '{b}' touches the text above it"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Contrast.Script)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
+            wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Overlap)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
             await app.ShotAsync($"{label}-{(route == "" ? "home" : route)}");
         }
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));

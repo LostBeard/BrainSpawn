@@ -149,9 +149,24 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task DeleteAsync(ModelInfo model)
     {
         await Downloads.StopAsync(model.Name);
-        foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file));
+        await LetGoAsync(model);
+        try { foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file)); }
+        catch (IOException ex) when (ex.Message.EndsWith("cannot be deleted now.", StringComparison.Ordinal))
+        {
+            Console.WriteLine($"[models] {ex.Message}");
+            throw new IOException($"{model.Title} is still in use, maybe in another tab. Close the other tabs with BrainSpawn, then try again.", ex);
+        }
         if (Added.Any(m => m.Name == model.Name)) Added = [.. Added.Where(m => m.Name != model.Name)];
         ModelsChanged?.Invoke();
+    }
+
+    /// <summary>Frees the graphics memory of a chat model, after the answer it is busy with. A model with experts reads them from its files as long as it is loaded, and files in use cannot be deleted.</summary>
+    async Task LetGoAsync(ModelInfo model)
+    {
+        if (ModelCatalogue.NotForChat.Contains(model) || !(await device.LookAsync()).CanCompute) return;
+        await IntroduceAsync(model);
+        using var turn = await Turns.EnterAsync(false, default);
+        await worker.SendAsync("POST", "/api/generate", JsonSerializer.Serialize(new UnloadJson(model.Name, 0), WorkerJson.Default.UnloadJson), Check);
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
@@ -208,8 +223,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
 sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description);
 sealed record PullJson(string Model);
+sealed record UnloadJson(string Model, [property: System.Text.Json.Serialization.JsonPropertyName("keep_alive")] int KeepAlive);
 
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(HubModelJson))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(PullJson))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(UnloadJson))]
 sealed partial class WorkerJson : System.Text.Json.Serialization.JsonSerializerContext;

@@ -551,15 +551,25 @@ public class DesktopTests
         await Assertions.Expect(fails.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
         await Assertions.Expect(fails).Not.ToContainTextAsync("Remembers about the last");
         await Assertions.Expect(fails).Not.ToContainTextAsync("BrainSpawn uses");
-        await Assertions.Expect(runs.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Use"]); // it is not ours to delete
+        var use = runs.GetByRole(AriaRole.Button, new() { Name = "Use", Exact = true });
+        await Assertions.Expect(use).ToBeVisibleAsync();
+        await Assertions.Expect(runs.GetByRole(AriaRole.Button, new() { NameRegex = new("^Delete") })).ToHaveCountAsync(0); // it is not ours to delete
+        await runs.Locator("[data-settings]").ClickAsync(); // and it has settings like any other
+        var choices = page.Locator("[data-choices='Stories for children, Q8_0']");
+        await choices.Locator("[data-choice=kv]").SelectOptionAsync("32");
+        await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();
+        await Assertions.Expect(choices.GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
         await fails.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-own-models");
-        await runs.GetByRole(AriaRole.Button).ClickAsync();
+        await use.ClickAsync();
         await page.EvaluateAsync("location.hash = '#/'");
         await Assertions.Expect(page.Locator("#model option", new() { HasText = "a-new-kind" })).ToHaveCountAsync(0);
         await page.Locator("#composer").FillAsync("Tell me about a dog");
         await page.Locator("#composer").PressAsync("Enter");
         await Assertions.Expect(page.Locator(".message.assistant").Last).ToContainTextAsync("Stories for children", new() { Timeout = 60_000 }); // the note below a finished answer says who gave it
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await runs.Locator("[data-settings]").ClickAsync();
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("32-bit chat memory");
 
         await page.EvaluateAsync("location.hash = '#/settings'");
         await page.Locator("#no-own").ClickAsync();

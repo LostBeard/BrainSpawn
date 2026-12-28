@@ -680,13 +680,16 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         var here = model.On is null && !model.IsAnywhere;
         if (here) _ = library.LookAsync();
+        var quiet = Stopwatch.StartNew(); // since the engine last said what it is doing
         while (!over.IsCancellationRequested && !started())
         {
             var progress = await brain.ProgressAsync(model);
             if (progress is null && here && doing() == "Reading" && library.InTheWay is { } other) progress = (other, -1); // a drawing that was stopped ends only after its step
 
             if (over.IsCancellationRequested || _stop != stop || started()) return;
-            Activity = progress ?? (doing(), -1);
+            if (progress is not null) quiet.Restart();
+            // A large model takes its parts from the disk while it reads its first question. Without a sign of life that looks stuck.
+            Activity = progress ?? (quiet.Elapsed.TotalSeconds >= 5 ? $"{doing()}, {quiet.Elapsed.TotalSeconds:0} s so far" : doing(), -1);
             Changed?.Invoke();
             try { await Task.Delay(400, over); } catch (OperationCanceledException) { }
         }
