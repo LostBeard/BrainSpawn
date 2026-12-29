@@ -23,6 +23,10 @@ public interface IEngine
     /// <param name="goOn">The last message is an answer that broke off on another device: the model goes on with it.</param>
     Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false);
 
+    /// <summary>Loads a chat model that is here, and lets it read what the first question will begin with, so that the first answer does not wait for that. A question that comes meanwhile goes first.</summary>
+    /// <param name="system">Exactly as the question will have it, like <paramref name="tools"/> and <paramref name="think"/>.</param>
+    Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think) => Task.CompletedTask;
+
     /// <summary>Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>, which has to be here.</summary>
     /// <param name="sound">One channel, <see cref="Chat.Dictation.Rate"/> samples a second. It is handed over: nothing is left in it afterwards.</param>
     /// <param name="language">What is spoken, as Whisper's short code.</param>

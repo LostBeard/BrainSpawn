@@ -82,6 +82,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return answer.Reason ?? (stop.IsCancellationRequested ? "stop" : throw new HttpRequestException("The answer was cut off."));
     }
 
+    public async Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think)
+    {
+        await IntroduceAsync(model);
+        using var turn = await Turns.EnterAsync(false, default); // not beside a drawing, which needs the memory for itself
+        var (_, failed) = await worker.WarmAsync(["chat"], model.Name, system, tools, think);
+        if (failed.Length > 0) throw new IOException(failed[0].Error);
+    }
+
     /// <summary>What this page and the other devices of the hive have asked.</summary>
     public WorkLog Work { get; } = new();
 

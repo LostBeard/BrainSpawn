@@ -216,7 +216,7 @@
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <FilesBar OnReading="now => _reading = now" />
-            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @onkeydown="OnKeyAsync"></textarea>
+            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
                 else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Edit {who.Name}")" title="@($"Edit {who.Name}")"><Icon Name="sliders" /></a> }
@@ -247,6 +247,8 @@
     SpawnDev.SpawnJS.JSObjects.Document? _document;
     int? _copied, _editing; // places in the chat's list of messages
     string _text = "", _edited = "";
+
+    void Begun() { if (_text.Length > 0) _ = Chat.WarmUpAsync(); }
     Func<Task>? _then; // what goes on once the user has agreed to a download
     ModelInfo? _wanted; // of what
     string? _short; // what is missing on the disk

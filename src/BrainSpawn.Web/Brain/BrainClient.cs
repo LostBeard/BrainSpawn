@@ -267,6 +267,18 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         }
     }
 
+    /// <summary>Gets a model ready before the first question is sent. Only one that is here: nothing is downloaded, and other devices are left alone.</summary>
+    /// <returns>False when there is nothing to do.</returns>
+    public async Task<bool> WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think)
+    {
+        await LookAsync();
+        if (Missing is not null || model.On is not null || model.IsAnywhere) return false;
+        if (StateOf(model) is null) await OnDeviceAsync(); // the page has just been opened
+        if (StateOf(model) is not { Complete: true, WhyNot: null }) return false;
+        await engine.WarmAsync(model, system, tools, think);
+        return true;
+    }
+
     /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
     public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null) =>
         model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false);

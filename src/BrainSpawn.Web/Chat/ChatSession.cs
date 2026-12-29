@@ -438,16 +438,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             // The engine has nothing of this chat yet, so going through the others with this assistant first costs only its own time. What was said there is known here then.
             if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, who, one.Token);
             _engineHas = chat;
-            List<ToolInfo> given = [];
+            var (given, tables) = await GivenAsync(who, model, chat);
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
-            {
-                given = [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))]; // the first time, their servers are started or asked now
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
-            }
-            var tables = model.KnowsTools ? await shelf.TablesAsync(chat.Files) : [];
-            if (TableTool.For(tables) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
             var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
-            async Task<string> FirstAsync() => (who?.Told() ?? settings.Choices.Instructions) + (who is null ? "" : await RememberedAsync(who, chat)) + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
+            async Task<string> FirstAsync() => Beginning(who, who is null ? "" : await RememberedAsync(who, chat), given);
             var first = "";
             await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
             Measure(Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model));
@@ -584,6 +579,43 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     }
 
     /// <summary>What it knows of the user, except from this chat: that is in the chat itself, unless its beginning is left out.</summary>
+    /// <summary>What an assistant, or the model alone, is told before a chat.</summary>
+    string Beginning(Assistant? who, string remembered, List<ToolInfo> given) => (who?.Told() ?? settings.Choices.Instructions) + remembered + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
+
+    /// <summary>The tools for an answer, and the tables one of them works with.</summary>
+    async Task<(List<ToolInfo> Given, List<Table> Tables)> GivenAsync(Assistant? who, ModelInfo model, OpenChat chat)
+    {
+        List<ToolInfo> given = [];
+        if (who?.Tools is { Count: > 0 } names && model.KnowsTools) given = [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))]; // the first time, their servers are started or asked now
+        List<Table> tables = model.KnowsTools ? [.. await shelf.TablesAsync(chat.Files)] : [];
+        if (TableTool.For(tables) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
+        return (given, tables);
+    }
+
+    (OpenChat Chat, string Model, bool Think)? _warmed;
+
+    /// <summary>The user has begun to write in a new chat: the model is loaded meanwhile. It is only a help, so when it fails, the question will say what is wrong.</summary>
+    public async Task WarmUpAsync()
+    {
+        var chat = _chat;
+        if (Busy || Noting || chat.Tree.All.Count > 0 || chat.Group is not null) return;
+        var (who, model) = (MembersOf(chat.Assistant, null).FirstOrDefault(), brain.Model);
+        var choices = (who?.Choices ?? settings.Choices) with { Think = Think };
+        var wish = (chat, model.Name, choices.Thinks(model));
+        if (who?.On is not null || _warmed == wish) return;
+        _warmed = wish;
+        try
+        {
+            var (given, _) = await GivenAsync(who, model, chat);
+            if (Busy || chat != _chat) return;
+            var system = Beginning(who, "", given).Trim(); // what it remembers depends on the question
+            var clock = Stopwatch.StartNew();
+            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model)))
+                Console.WriteLine($"[chat] {model.Name} was made ready while the user wrote, in {clock.Elapsed.TotalSeconds:0.0} s");
+        }
+        catch (Exception ex) { Console.WriteLine($"[chat] {model.Name} was not loaded ahead: {ex.Message}"); }
+    }
+
     async Task<string> RememberedAsync(Assistant who, OpenChat chat)
     {
         try { return Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != chat.Id || chat.Tree.Shown.Any(m => m.Message.Gist is not null))], chat.Tree.Shown.Last(m => m.Message.Role == "user").Message.Text) is { Length: > 0 } told ? "\n\n" + told : ""; }

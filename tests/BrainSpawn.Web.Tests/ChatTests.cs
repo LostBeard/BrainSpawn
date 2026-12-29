@@ -743,6 +743,54 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>The first answer does not wait for the loading when the model is loaded while the user still writes. One that is not here is not downloaded for that.</summary>
+    [Fact]
+    public async Task A_model_that_is_here_is_loaded_with_the_first_letter()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        List<string> said = [], asked = [];
+        app.Page.Console += (_, m) => { if (m.Text.StartsWith("[chat]")) lock (said) said.Add(m.Text); };
+        app.Page.Request += (_, r) => { if (r.Url.Contains(".gguf")) lock (asked) asked.Add(r.Url); };
+        var box = app.Page.Locator("#composer");
+        await box.PressSequentiallyAsync("Hel");
+        await app.Page.WaitForTimeoutAsync(1500);
+        lock (said) Assert.Empty(said);
+        lock (asked) Assert.Empty(asked); // it is not here, and nobody has agreed to a download
+
+        await box.PressAsync("Enter");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        lock (said) Assert.Empty(said);
+        await app.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
+
+        await box.PressSequentiallyAsync("Tell me about a dog", new() { Delay = 20 });
+        for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 0) break; await app.Page.WaitForTimeoutAsync(100); }
+        await app.Page.WaitForTimeoutAsync(500);
+        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready while the user wrote", Assert.Single(said)); // once, not for each letter
+        await box.PressAsync("Enter");
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await box.PressSequentiallyAsync("And a cat");
+        await app.Page.WaitForTimeoutAsync(1000);
+        lock (said) Assert.Single(said); // the chat is under way, and what the engine knows of it stays
+        app.AssertClean();
+    }
+
+    /// <summary>Whoever is quick sends the question while the model is being loaded.</summary>
+    [Fact]
+    public async Task A_question_that_comes_while_the_model_is_made_ready_is_answered()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        await AskAsync(app, "Hello");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await app.ReloadAsync();
+        await AskAsync(app, "Tell me about a dog"); // fills in the text and presses Enter at once
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        Assert.NotEmpty((await app.Page.Locator(".message:not(.user)").Last.InnerTextAsync()).Trim());
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {
