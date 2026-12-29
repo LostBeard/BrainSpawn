@@ -418,7 +418,7 @@ public class DesktopTests
         var theirs = offer.Locator($"[data-model='{Name}']");
         await Assertions.Expect(theirs.GetByRole(AriaRole.Button, new() { NameRegex = new("Delete") })).ToHaveCountAsync(0);
         await theirs.GetByRole(AriaRole.Button, new() { Name = "Use" }).ClickAsync();
-        await Assertions.Expect(theirs).ToContainTextAsync("In use");
+        await Assertions.Expect(theirs).ToContainTextAsync("Selected");
 
         await page.EvaluateAsync("location.hash = '#/'");
         await page.ReloadAsync(); // the choice is kept, although the page knows such a model only after asking the desktop

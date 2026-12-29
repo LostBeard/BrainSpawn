@@ -313,7 +313,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
             await Assertions.Expect(toy).ToContainTextAsync("on The PC");
             await Assertions.Expect(toy.GetByRole(AriaRole.Button, new() { Name = "Delete" })).ToHaveCountAsync(0); // that is for the user of the PC
-            await Assertions.Expect(toy).ToContainTextAsync("In use"); // by itself: the phone cannot run any, and the hive has no other
+            await Assertions.Expect(toy).ToContainTextAsync("Selected"); // by itself: the phone cannot run any, and the hive has no other
             await toy.ScrollIntoViewIfNeededAsync();
             await phone.ShotAsync("hive-model-on-pc-phone");
             await GoAsync(phone.Page, "#/");

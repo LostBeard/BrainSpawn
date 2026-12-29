@@ -1,12 +1,9 @@
-Qwen 4 and Gemma 4 are on the recommended list, every model has its own settings, and the model search can be sorted and filtered.
+BrainSpawn makes better use of large screens, and phones come back to the hive within seconds.
 
-- **Qwen 4 and Gemma 4, one click away.** The *Models* page now recommends Qwen 4 35B-A3B in two versions and Gemma 4 E4B, in the desktop app and in the browser. Qwen 4 is a large download (27.7 or 36.6 GB) and needs a lot of regular memory. In the browser it works but is still slow, so use the desktop app for it if you can. A faster version for the browser is on its way.
-- **Settings for each model.** The new button beside a downloaded model lets you choose how long its chats can get, how precise its chat memory (KV cache) is, how much graphics memory its experts may use, and whether it predicts several words at once. Everything is on automatic until you change it. In the desktop app only, for now.
-- **Sort and filter the model search.** Sort by downloads, likes, last update, size or name. Show only models that need a certain amount of memory, belong to a family such as Qwen3 or Gemma, come from a certain maker, or can handle long chats.
-- **Choose a version.** The button that shows the different sizes (quantizations) of a model now says what it does.
-- **No more guessing in the browser.** BrainSpawn no longer assumes how much graphics memory your browser can use. It tells you what a model needs and lets you try it.
-- **Fixed:** after changing the chat length, a very large model such as Qwen 4 sometimes wrote much more slowly until BrainSpawn was restarted.
-- **Deleting large models:** in the browser, BrainSpawn now unloads a model before it deletes it. It also asks first if the model is 1 GB or larger.
+- **More room on larger screens.** The *Models*, *Create*, *Library*, *Assistants*, *Settings* and *Hive* pages now use the whole window. In the model search, the versions of a model open beside the list. On phones and in small windows, everything looks the same as before.
+- **Phones come back to the hive.** After a phone was locked or another app was in front, it was often missing from the hive for minutes. Now it is usually back within a few seconds.
+- **Fixed:** if you had added Qwen 4 yourself before version 0.3.8, it was listed twice, and one of the two entries could not be deleted.
+- **Clearer texts:** the first answer after loading a model says why it takes longer, and the model you chose is now marked *Selected*.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 

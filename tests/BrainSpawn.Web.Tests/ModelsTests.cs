@@ -39,7 +39,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await file.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
         await Assertions.Expect(file).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
         await file.GetByRole(AriaRole.Button, new() { Name = "Use" }).ClickAsync();
-        await Assertions.Expect(file).ToContainTextAsync("In use");
+        await Assertions.Expect(file).ToContainTextAsync("Selected");
 
         await app.Page.Locator("#search-close").ClickAsync();
         var added = app.Page.Locator($"#added-models [data-model='{Name}']");

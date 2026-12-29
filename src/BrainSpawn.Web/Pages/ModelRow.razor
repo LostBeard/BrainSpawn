@@ -33,7 +33,7 @@
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
-            else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">In use</span> }
+            else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">Selected</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
         }
     </span>

@@ -80,7 +80,7 @@
                 <div class="switch" @key="model.Name" data-model="@model.Name">
                     <span><strong>@model.Title</strong><span class="note">@Holders(model). The hive picks the fastest device for each answer</span></span>
                     <span class="actions">
-                        @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
+                        @if (Brain.Model.Name == model.Name) { <span class="tag">Selected</span> }
                         else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
                     </span>
                 </div>
@@ -90,7 +90,7 @@
                 <div class="switch" @key="model.Name" data-model="@model.Name">
                     <span><strong>@model.Title</strong><span class="note">@model.Size@(Brain.IsHere(model) ? "" : ". That device isn't connected")</span></span>
                     <span class="actions">
-                        @if (Brain.Model.Name == model.Name) { <span class="tag">In use</span> }
+                        @if (Brain.Model.Name == model.Name) { <span class="tag">Selected</span> }
                         else { <button type="button" class="button" @onclick="() => Brain.Choose(model)">Use</button> }
                     </span>
                 </div>
