@@ -883,6 +883,35 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    /// <summary>Whoever goes on with a chat of yesterday does not wait for the loading either. Lore measured 11.5 s to the first word there on 2026-12-29, and 0.8 s in a new chat.</summary>
+    [Fact]
+    public async Task An_old_chat_is_made_ready_with_the_first_letter_too()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        List<string> said = [];
+        app.Page.Console += (_, m) => { if (m.Text.StartsWith("[chat]")) lock (said) said.Add(m.Text); };
+        var box = app.Page.Locator("#composer");
+        await box.FillAsync("Tell me about a dog");
+        await box.PressAsync("Enter");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await app.ReloadAsync();
+        await app.Page.Locator(".sidebar .chats a").First.ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".message.assistant")).ToHaveCountAsync(1);
+        await app.Page.WaitForTimeoutAsync(1500);
+        lock (said) Assert.Empty(said); // who only reads has nothing loaded
+
+        await box.PressSequentiallyAsync("And a cat");
+        for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 0) break; await app.Page.WaitForTimeoutAsync(100); }
+        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready before the question", Assert.Single(said));
+        await box.PressAsync("Enter");
+        await Assertions.Expect(app.Page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(2, new() { Timeout = Slow.Timeout });
+        await box.PressSequentiallyAsync("And a bird");
+        await app.Page.WaitForTimeoutAsync(1500);
+        lock (said) Assert.Single(said); // now the engine knows this chat
+        app.AssertClean();
+    }
+
     /// <summary>The first answer does not wait for the loading when the model is loaded while the user still writes. One that is not here is not downloaded for that.</summary>
     [Fact]
     public async Task A_model_that_is_here_is_loaded_with_the_first_letter()

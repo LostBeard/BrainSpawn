@@ -765,7 +765,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     (OpenChat Chat, string Model, bool Done)? _ready;
 
     /// <summary>Whether the chosen model has been made ready before the first question: false while it is being loaded, null when there is nothing to say. A large one takes a minute or two, and whoever waits wants to know.</summary>
-    public bool? Ready => _ready is { } r && r.Chat == _chat && r.Model == brain.Model.Name && !Busy && _chat.Tree.All.Count == 0 ? r.Done : null;
+    public bool? Ready => _ready is { } r && r.Chat == _chat && r.Model == brain.Model.Name && !Busy && (_chat.Tree.All.Count == 0 || _engineHas is null) ? r.Done : null;
 
     async void TellIfItTakesLongAsync((OpenChat, string, bool) wish, Task over)
     {
@@ -781,11 +781,12 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>Whether a model is loaded before the first question is sent. Only a measurement turns it off.</summary>
     public bool WarmsUp { get; set; } = true;
 
-    /// <summary>The user is about to write in a new chat, or has chosen a model for it: the model is loaded meanwhile. Whoever only opens the page has nothing loaded. It is only a help, so when it fails, the question will say what is wrong.</summary>
+    /// <summary>The user is about to write, or has chosen a model: it is loaded meanwhile. In a chat with messages only while nothing has been asked, because after that the engine knows a chat and would forget it. Whoever only opens the page has nothing loaded. It is only a help, so when it fails, the question will say what is wrong.</summary>
     public async Task WarmUpAsync()
     {
         var chat = _chat;
-        if (!WarmsUp || Busy || Noting || chat.Tree.All.Count > 0 || chat.Group is not null || chat.Attached.Count > 0 && brain.LacksEyes(brain.Model)) return; // without what it sees with, it would be loaded twice
+        var said = chat.Tree.All.Count;
+        if (!WarmsUp || Busy || Noting || said > 0 && _engineHas is not null || chat.Group is not null || chat.Attached.Count > 0 && brain.LacksEyes(brain.Model)) return; // without what it sees with, it would be loaded twice
         var (who, model) = (MembersOf(chat.Assistant, null).FirstOrDefault(), brain.Model);
         var choices = (who?.Choices ?? settings.Choices) with { Think = Think };
         var wish = (chat, model.Name, choices.Thinks(model));
@@ -800,7 +801,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (Busy || chat != _chat) return;
             var system = Beginning(who, "", given).Trim(); // what it remembers depends on the question
             var clock = Stopwatch.StartNew();
-            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model), () => TellIfItTakesLongAsync(wish, over.Task)) && over.TrySetResult(true) && chat.Tree.All.Count == 0) // else the question came first
+            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model), () => TellIfItTakesLongAsync(wish, over.Task)) && over.TrySetResult(true) && chat.Tree.All.Count == said) // else the question came first
                 Console.WriteLine($"[chat] {model.Name} was made ready before the question, in {clock.Elapsed.TotalSeconds:0.0} s");
         }
         catch (Exception ex)
