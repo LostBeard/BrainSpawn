@@ -95,8 +95,9 @@ public sealed class SeeingTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator("#waiting li span")).ToHaveTextAsync(Which + " (with a picture)");
         await Assertions.Expect(page.Locator("#attached")).ToHaveCountAsync(0);
         await app.ShotAsync("see-waiting");
+        await Assertions.Expect(page.Locator(".message.assistant.writing .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("\\w+ \\w+"), new() { Timeout = 120_000 });
         await page.Locator("#stop").ClickAsync();
-        if (await page.Locator("#go-on").IsVisibleAsync()) await page.Locator("#go-on").ClickAsync();
+        await page.Locator("#go-on").ClickAsync(new() { Timeout = 60_000 }); // who stops an answer does not want the next one at once
         Assert.Contains("yellow", await AnswerAsync(4), StringComparison.OrdinalIgnoreCase);
 
         // Each chat has its own copies, and they go with it.

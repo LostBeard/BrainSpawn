@@ -120,7 +120,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task IntroduceAsync(ModelInfo model)
     {
         if (ModelCatalogue.Known(model.Name) is not null) return;
-        await worker.SendAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About), WorkerJson.Default.HubModelJson), Check);
+        await worker.SendAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About, model.Eyes, model.EyesBytes), WorkerJson.Default.HubModelJson), Check);
     }
 
     static void Check(AiWireFrame frame)
@@ -247,7 +247,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     }
 }
 
-sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description);
+sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description, string? VisionFile, long VisionBytes);
 sealed record PullJson(string Model);
 sealed record UnloadJson(string Model, [property: System.Text.Json.Serialization.JsonPropertyName("keep_alive")] int KeepAlive);
 
