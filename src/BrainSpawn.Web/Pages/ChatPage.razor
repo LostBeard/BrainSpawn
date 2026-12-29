@@ -537,7 +537,7 @@
     /// <summary>Whose words they are.</summary>
     Assistant? Teller(ChatMessage message) => Chat.With ?? Chat.Members.FirstOrDefault(m => m.Id == message.By);
 
-    /// <summary>Text arrives many times a second. Drawing it at most 15 times a second leaves the time to the model.</summary>
+    /// <summary>Text arrives many times a second. Drawing it at most 15 times a second leaves the time to the model, and to the user. A long answer takes longer to draw, so it is drawn less often: the page rests four times as long as it has worked.</summary>
     async void OnChanged()
     {
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
@@ -547,10 +547,15 @@
         _ = LookAtChipAsync();
         if (_drawing) return;
         _drawing = true;
-        await Task.Delay(65);
+        await Task.Delay(_rest);
         _drawing = false;
-        if (_document is not null) StateHasChanged();
+        if (_document is null) return;
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
+        StateHasChanged();
+        _rest = Math.Clamp((int)(4 * System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds), 65, 1000);
     }
+
+    int _rest = 65; // milliseconds until it is drawn again
 
     string? _rolledIn;
     double _rolled; // how far down the page itself has scrolled
