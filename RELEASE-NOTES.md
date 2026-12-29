@@ -1,9 +1,6 @@
-BrainSpawn makes better use of large screens, and phones come back to the hive within seconds.
+This is a security update for the desktop app. Please install it.
 
-- **More room on larger screens.** The *Models*, *Create*, *Library*, *Assistants*, *Settings* and *Hive* pages now use the whole window. In the model search, the versions of a model open beside the list. On phones and in small windows, everything looks the same as before.
-- **Phones come back to the hive.** After a phone was locked or another app was in front, it was often missing from the hive for minutes. Now it is usually back within a few seconds.
-- **Fixed:** if you had added Qwen 4 yourself before version 0.3.8, it was listed twice, and one of the two entries could not be deleted.
-- **Clearer texts:** the first answer after loading a model says why it takes longer, and the model you chose is now marked *Selected*.
+- **Security:** fixes a fault that could close the desktop app while it was connected to other devices, and that someone else could trigger over the network. Earlier versions of the desktop app have it. The website is not affected.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 

@@ -764,10 +764,12 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.ReloadAsync();
         await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
 
+        await app.Page.WaitForTimeoutAsync(2000);
+        lock (said) Assert.Empty(said); // whoever only opens the page has nothing loaded
         await box.PressSequentiallyAsync("Tell me about a dog", new() { Delay = 20 });
         for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 0) break; await app.Page.WaitForTimeoutAsync(100); }
         await app.Page.WaitForTimeoutAsync(500);
-        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready while the user wrote", Assert.Single(said)); // once, not for each letter
+        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready before the question", Assert.Single(said)); // once, not for each letter
         await box.PressAsync("Enter");
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
         await box.PressSequentiallyAsync("And a cat");
@@ -779,6 +781,16 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await box.PressSequentiallyAsync("A bird");
         await app.Page.WaitForTimeoutAsync(3000);
         lock (said) Assert.Single(said);
+
+        // Choosing it is a sign, too. One that is only passed on the way is not loaded.
+        await app.Page.EvaluateAsync("location.href = location.pathname");
+        await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
+        var other = await app.Page.Locator("#model option:not(:checked)").First.GetAttributeAsync("value");
+        await app.Page.Locator("#model").SelectOptionAsync(other!);
+        await app.Page.Locator("#model").SelectOptionAsync(Toy);
+        for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 1) break; await app.Page.WaitForTimeoutAsync(100); }
+        await app.Page.WaitForTimeoutAsync(500);
+        lock (said) { Assert.Equal(2, said.Count); Assert.StartsWith($"[chat] {Toy} was made ready", said[1]); }
         app.AssertClean();
     }
 

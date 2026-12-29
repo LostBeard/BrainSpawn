@@ -147,10 +147,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Changed?.Invoke();
     }
 
-    public void New() => Show(new());
+    public void New() { Show(new()); WarmUpFirst(); }
 
     /// <summary>A new chat with an assistant.</summary>
-    public void Begin(Assistant with) => Show(new(assistant: with.Id));
+    public void Begin(Assistant with) { Show(new(assistant: with.Id)); WarmUpFirst(); }
+
+    /// <summary>A new chat is a sign that somebody will ask something. But once there has been a chat, its model is loaded, and the engine still knows that chat: whoever goes back to it should not wait.</summary>
+    void WarmUpFirst() { if (_engineHas is null) _ = WarmUpAsync(); }
 
     /// <summary>A new chat with several.</summary>
     public void Begin(ChatGroup group) => Show(new(group: group));
@@ -597,7 +600,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>Whether a model is loaded before the first question is sent. Only a measurement turns it off.</summary>
     public bool WarmsUp { get; set; } = true;
 
-    /// <summary>The user has begun to write in a new chat: the model is loaded meanwhile. It is only a help, so when it fails, the question will say what is wrong.</summary>
+    /// <summary>The user is about to write in a new chat, or has chosen a model for it: the model is loaded meanwhile. Whoever only opens the page has nothing loaded. It is only a help, so when it fails, the question will say what is wrong.</summary>
     public async Task WarmUpAsync()
     {
         var chat = _chat;
@@ -607,14 +610,16 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         var wish = (chat, model.Name, choices.Thinks(model));
         if (who?.On is not null || _warmed == wish) return;
         _warmed = wish;
+        await Task.Delay(400); // with the arrow keys, somebody passes several models on the way to theirs
+        if (chat != _chat || model != brain.Model) { if (_warmed == wish) _warmed = null; return; }
         try
         {
             var (given, _) = await GivenAsync(who, model, chat);
             if (Busy || chat != _chat) return;
             var system = Beginning(who, "", given).Trim(); // what it remembers depends on the question
             var clock = Stopwatch.StartNew();
-            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model)))
-                Console.WriteLine($"[chat] {model.Name} was made ready while the user wrote, in {clock.Elapsed.TotalSeconds:0.0} s");
+            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model)) && chat.Tree.All.Count == 0) // else the question came first
+                Console.WriteLine($"[chat] {model.Name} was made ready before the question, in {clock.Elapsed.TotalSeconds:0.0} s");
         }
         catch (Exception ex) { Console.WriteLine($"[chat] {model.Name} was not loaded ahead: {ex.Message}"); }
     }

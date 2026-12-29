@@ -71,6 +71,8 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false)
     {
+        // The engine would answer without a file as well, straight from the network. With a full disk nothing would be kept then, and nobody would know.
+        if (!Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).Complete) await FetchAsync(model, delegate { }, stop);
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         Exception? wrong = null;
         await ServeAsync(model, "/api/chat", OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn), frame =>

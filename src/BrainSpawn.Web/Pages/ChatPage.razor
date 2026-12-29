@@ -216,7 +216,7 @@
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <FilesBar OnReading="now => _reading = now" />
-            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onkeydown="OnKeyAsync"></textarea>
+            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
                 else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Edit {who.Name}")" title="@($"Edit {who.Name}")"><Icon Name="sliders" /></a> }
@@ -424,7 +424,9 @@
     void ChooseModel(string name)
     {
         _then = null;
-        if (Brain.Find(name) is { } model) Brain.Choose(model);
+        if (Brain.Find(name) is not { } model) return;
+        Brain.Choose(model);
+        _ = Chat.WarmUpAsync();
     }
 
     async Task CopyAsync(ShownMessage shown)
