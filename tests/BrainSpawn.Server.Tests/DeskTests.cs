@@ -27,6 +27,37 @@ public sealed class DeskTests : IDisposable
         }
     }
 
+    /// <summary>A picture goes to the model as it came: the file, or the id of one that it was sent before. Anything else is refused before the model is asked.</summary>
+    [Fact]
+    public async Task Pictures_from_another_device_reach_the_model()
+    {
+        var (people, model) = (new AssistantFiles(_data.CreateSubdirectory("people").FullName, _ => { }), new Script("red"));
+        var iris = new Assistant(Guid.NewGuid().ToString("N"), "Iris", "", new());
+        await people.SaveAsync(iris);
+        var desk = new AssistantDesk(people, new MemoryBook(new MemoryFiles(_data.CreateSubdirectory("notes").FullName)), new OwnTools(TimeProvider.System), model, _ => { });
+        var offer = new DeviceOffer("A chip", true, [ModelCatalogue.Default]);
+        Assert.True(Assert.Single(await desk.OfferAsync(offer)).TakesPictures);
+        var (file, id) = (Convert.ToBase64String([137, 80, 78, 71, 1, 2, 3]), "sha256:" + new string('a', 64));
+        Task AskAsync(params string[] pictures) => desk.AnswerAsync("A phone", new(iris.Id, "a chat", [new("user", "And this?", Pictures: [.. pictures])]), offer, _ => Task.FromResult(false), _ => { }, default);
+
+        await AskAsync(id, file);
+        using var asked = System.Text.Json.JsonDocument.Parse(Assert.Single(model.Asked));
+        Assert.Equal([id, file], asked.RootElement.GetProperty("messages").EnumerateArray().Last().GetProperty("images").EnumerateArray().Select(p => p.GetString()));
+        foreach (var wrong in new[] { "sha256:12", "not a picture!" })
+            Assert.Equal("One of the pictures didn't arrive in one piece.", (await Assert.ThrowsAsync<IOException>(() => AskAsync(wrong))).Message);
+        Assert.Single(model.Asked);
+    }
+
+    /// <summary>What an older version sends and offers still means the same.</summary>
+    [Fact]
+    public void An_older_device_takes_no_pictures()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize("""{"assistant":"a","chat":"c","messages":[{"role":"user","text":"Hello"}]}""", DeskJson.Default.AssistantQuestion)!;
+        Assert.Null(Assert.Single(old.Messages).Told().Pictures);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<LentAssistant>("""{"id":"a","name":"Ada","about":"","color":0,"model":"m"}""", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.TakesPictures);
+        Assert.DoesNotContain("pictures", System.Text.Json.JsonSerializer.Serialize(old, DeskJson.Default.AssistantQuestion));
+    }
+
     /// <summary>A file says "I" and "my" as well. That is not about the user.</summary>
     [Fact]
     public async Task Notes_are_taken_from_the_users_own_words_and_not_from_a_file()

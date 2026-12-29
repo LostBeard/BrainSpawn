@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using BrainSpawn.Hive;
 using BrainSpawn.TestTools;
+using BrainSpawn.Web.Tests;
 using Microsoft.Playwright;
 using SpawnDev.SpawnJS.Cryptography;
 using SpawnDev.Swarm.Identity;
@@ -53,6 +54,7 @@ public sealed class HiveWindowTests
         var list = Path.Combine(folder, "list.txt");
         await assistants.Tools.SaveAsync(new("shop", "Shop", Program: ToolsRig.Program, Arguments: [], Secrets: new Dictionary<string, string> { ["NOTES"] = list }));
         await assistants.Assistants.SaveAsync(new(Guid.NewGuid().ToString("N"), "Rex", "Knows what is missing", new("Answer in one short sentence.", Temperature: 0), "qwen3:0.6b-q8_0", Color: 3, Tools: ["shop__add_note"]));
+        await assistants.Assistants.SaveAsync(new(Guid.NewGuid().ToString("N"), "Iris", "Looks at pictures", new("Answer in one word.", Temperature: 0), "hf.co/unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M", Color: 4));
         var hive = HiveHost.Create(data, models.Brain, Write, hub.Address, assistants);
         var server = await AppServer.StartAsync(web, data, new ServerRig.Desktop(), brain: models.Brain, hive: hive, assistants: assistants);
         using var playwright = await Playwright.CreateAsync();
@@ -131,6 +133,29 @@ public sealed class HiveWindowTests
             Assert.Contains("milk", File.ReadAllText(list), StringComparison.OrdinalIgnoreCase);
             await Assertions.Expect(phone.Locator(".message.assistant")).ToContainTextAsync("Add a note (Shop)");
             await ShotAsync(phone, "hive-real-assistant-phone");
+
+            // One that cannot see says so before anything is sent. One that can is shown the phone's pictures, and the second time the first one goes as its id only.
+            await phone.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(phone, "red"));
+            await phone.Locator("#composer").FillAsync("What is this?");
+            await Assertions.Expect(phone.Locator("#cannot-see strong")).ToHaveTextAsync("Rex can't see pictures");
+            await Assertions.Expect(phone.Locator("#send")).ToBeDisabledAsync();
+            await ShotAsync(phone, "hive-real-blind-phone");
+            await phone.EvaluateAsync("location.hash = '#/assistants'");
+            await phone.Locator("#lent [data-assistant=Iris] button").ClickAsync();
+            foreach (var (color, count) in new[] { ("red", 1), ("blue", 2) })
+            {
+                await phone.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(phone, color));
+                await Assertions.Expect(phone.Locator("#attached img")).ToHaveCountAsync(1);
+                await phone.Locator("#composer").FillAsync("What color is the circle in this picture? Answer with one word.");
+                var looking = Stopwatch.StartNew();
+                await phone.Locator("#composer").PressAsync("Enter");
+                await Assertions.Expect(phone.Locator(".message.assistant:not(.writing) .prose")).ToHaveCountAsync(count, new() { Timeout = 180_000 });
+                await Assertions.Expect(phone.Locator("#again")).ToBeVisibleAsync(Slow);
+                await Assertions.Expect(phone.Locator(".message.assistant .prose").Last).ToContainTextAsync(new Regex(color, RegexOptions.IgnoreCase));
+                lock (said) said.Add($"Iris: {color} after {looking.Elapsed.TotalSeconds:0.0} s");
+            }
+            await Assertions.Expect(phone.Locator("#unseen, #chat-error")).ToHaveCountAsync(0);
+            await ShotAsync(phone, "hive-real-seen-phone");
             Assert.DoesNotContain(said, line => line.Contains(": error: "));
 
             // The page always waits for news of the hive. The app does not wait for that when it ends.

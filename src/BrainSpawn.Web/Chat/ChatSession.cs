@@ -66,6 +66,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public Assistant? Speaker => Group is null ? null : Members.FirstOrDefault(m => m.Id == _chat.Turns.FirstOrDefault());
     /// <summary>The model one of them answers with. In a group each keeps its own.</summary>
     public ModelInfo ModelOf(Assistant? who) => _chat.Group is null ? brain.Model : brain.Find(who?.Model) ?? brain.Chosen;
+    /// <summary>Whether it is shown the pictures of the chat. One that lives on another device answers there, with a model of that device.</summary>
+    public bool Sees(Assistant who) => SeesWith(who, ModelOf(who));
+    bool SeesWith(Assistant who, ModelInfo model) => who.On is null ? brain.Sees(model) : who.TakesPictures && (model.On == who.On ? model : brain.Find(who.Model)) is { } there && brain.Sees(there);
     /// <summary>Every model that this chat needs.</summary>
     public IReadOnlyList<ModelInfo> Models => Group is null ? [brain.Model] : [.. Members.Select(ModelOf).DistinctBy(m => m.Name)];
     /// <summary>The models that this question needs: of a group, only those whom it asks.</summary>
@@ -218,7 +221,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     }
 
     /// <summary>Why no picture can be shown in this chat, whatever the model. Null: it can.</summary>
-    public string? NoPictures => With is { On: not null } ? "Assistants on other devices can't be shown pictures yet." : null;
+    public string? NoPictures => With is { On: not null, TakesPictures: false } who ? $"{who.Name} can't be shown pictures yet. That needs a newer version of BrainSpawn on {who.Place}." : null;
 
     /// <summary>The next question shows this picture.</summary>
     /// <param name="chat">As with <see cref="AddAsync"/>.</param>
@@ -476,12 +479,18 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         // An assistant of another device: all of it is done there. What it asks the user comes here.
         async Task ThereAsync()
         {
-            Saw(!chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 }));
+            var shows = chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 });
+            var sees = SeesWith(who!, model);
+            Saw(!shows || sees);
+            shows &= sees;
             const int Theirs = 600; // what it is told of itself there, about. How much was read says it more exactly for the next question
             await FitAsync(() => Task.FromResult(Theirs), model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             Measure(Theirs, model.On == who.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             var (gist, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
-            await brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, [.. since.SelectMany(m => m.Whole().Select(w => new Said(w.Role, w.Content, m.Read is { Count: > 0 } ? m.Text : null)))], choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
+            var own = since.SelectMany(m => m.Whole().Select(_ => m.Read is { Count: > 0 } ? m.Text : null)).ToList();
+            await AskSeeingAsync([.. since.SelectMany(m => m.Whole(shows))], async told => { await AskThemAsync([.. told.Select((w, i) => new Said(w.Role, w.Content, own[i], Said.Of(w.Pictures)))]); return end; });
+
+            Task AskThemAsync(List<Said> said) => brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, said, choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
             {
                 if (line.Thought is { } thinking) OnThought(thinking);
                 if (line.Text is { } piece) OnText(piece);
@@ -490,7 +499,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 if (line.Lost is { } lost) Show(() => (Lost, LostBy) = (lost, who.Name));
                 if (line.Wish is { } wish) _ = AllowAsync(wish);
                 if (line.Reason is { } reason) (end, speed) = (reason, line.Speed);
-                if (line.Read is { } read) Weigh([.. since.SelectMany(m => m.Whole()).Prepend(new("system", gist ?? ""))], null, read);
+                if (line.Read is { } read) Weigh([.. since.SelectMany(m => m.Whole(shows)).Prepend(new("system", gist ?? ""))], null, read);
             }, one.Token);
 
             async Task AllowAsync(ToolWish wish)

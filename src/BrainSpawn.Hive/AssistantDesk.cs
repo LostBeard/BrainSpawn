@@ -9,11 +9,25 @@ namespace BrainSpawn.Hive;
 /// <summary>An assistant as the other devices see it. What it is told, what it has noted and what its tools are stays where it lives.</summary>
 /// <param name="Model">The model it answers with there.</param>
 /// <param name="Thinks">It reasons first, unless the user turns that off.</param>
-public sealed record LentAssistant(string Id, string Name, string About, int Color, string Model, bool Thinks = false);
+/// <param name="TakesPictures">Pictures can be sent with a question. An older version does not say so: it would leave them out and answer all the same.</param>
+public sealed record LentAssistant(string Id, string Name, string About, int Color, string Model, bool Thinks = false, bool TakesPictures = false);
 
 /// <param name="Role">"user" or "assistant".</param>
 /// <param name="Own">What the user has written, when the text has more than that, as from a file. Notes are taken only from this.</param>
-public sealed record Said(string Role, string Text, string? Own = null);
+/// <param name="Pictures">What it shows: each one's file in base64, or its id when that device was sent it before.</param>
+public sealed record Said(string Role, string Text, string? Own = null, List<string>? Pictures = null)
+{
+    /// <summary>As the model gets it.</summary>
+    /// <exception cref="IOException">With a sentence.</exception>
+    public AiChatMessage Told()
+    {
+        try { return new(Role, Text) { Pictures = Pictures is { Count: > 0 } shown ? [.. shown.Select(p => p.StartsWith("sha256:", StringComparison.Ordinal) ? AiChatPicture.FromId(p) : AiChatPicture.FromFile(Convert.FromBase64String(p)))] : null }; }
+        catch (Exception ex) when (ex is FormatException or ArgumentException) { throw new IOException("One of the pictures didn't arrive in one piece.", ex); }
+    }
+
+    /// <summary>The same way back, for sending.</summary>
+    public static List<string>? Of(IReadOnlyList<AiChatPicture>? pictures) => pictures is { Count: > 0 } ? [.. pictures.Select(p => p.File is { } file ? Convert.ToBase64String(file) : p.Id)] : null;
+}
 
 /// <summary>What another device wants of an assistant here.</summary>
 /// <param name="Chat">The id of the chat. What was noted from it is in it, so the assistant is not told that again.</param>
@@ -65,7 +79,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
     public async Task<List<LentAssistant>> OfferAsync(DeviceOffer offer)
     {
         if (offer.Models.Count == 0) return [];
-        try { return [.. (await assistants.ListAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).Select(a => new LentAssistant(a.Id, a.Name, a.About, a.Color, ModelFor(a, offer).Name, a.Choices.Think))]; }
+        try { return [.. (await assistants.ListAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).Select(a => new LentAssistant(a.Id, a.Name, a.About, a.Color, ModelFor(a, offer).Name, a.Choices.Think, TakesPictures: true))]; }
         catch (Exception ex) { log($"hive: the assistants could not be read: {ex.Message}"); return []; }
     }
 
@@ -98,7 +112,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
         if (given.Count > 0) first += "\n\n" + Tools.Rule;
         if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);
-        List<AiChatMessage> messages = [new("system", first), .. said.Select(m => new AiChatMessage(m.Role, m.Text))];
+        List<AiChatMessage> messages = [new("system", first), .. said.Select(m => m.Told())];
         var (text, agreed, speed, read) = (new StringBuilder(), (question.Agreed ?? []).ToHashSet(), (double?)null, 0);
         var end = await Turn.RunAsync(messages, given,
             (offered, onCall) => AskModelAsync(from, model, messages, choices.For(model), choices.Thinks(model) ? thought => write(new(Thought: thought)) : null,

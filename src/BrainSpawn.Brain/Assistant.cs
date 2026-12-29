@@ -42,13 +42,16 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
     /// <summary>What that device is called.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? Place { get; init; }
 
+    /// <summary>Whether that device takes pictures for it. See LentAssistant.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool TakesPictures { get; init; }
+
     /// <summary>Its id there. Here it has one of its own, because two devices may have the same assistant.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string IdThere => On is null ? Id : Id[..Id.LastIndexOf('@')];
 
     /// <summary>One that lives on another device.</summary>
     /// <param name="model">What its model is called there.</param>
-    public static Assistant There(string device, string place, string id, string name, string about, int color, string model, bool thinks) =>
-        new($"{id}@{device[..8]}", Short(name, LongestName), Short(about, LongestAbout), new(Think: thinks), $"{model}@{device[..8]}", Math.Clamp(color, 0, Colors - 1)) { On = device, Place = place };
+    public static Assistant There(string device, string place, string id, string name, string about, int color, string model, bool thinks, bool takesPictures = false) =>
+        new($"{id}@{device[..8]}", Short(name, LongestName), Short(about, LongestAbout), new(Think: thinks), $"{model}@{device[..8]}", Math.Clamp(color, 0, Colors - 1)) { On = device, TakesPictures = takesPictures, Place = place };
 
     /// <summary>Nothing else may become the name of a file.</summary>
     public static bool IsId(string? id) => id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower);

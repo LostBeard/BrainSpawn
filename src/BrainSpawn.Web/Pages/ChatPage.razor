@@ -224,12 +224,13 @@
         else if (Blind)
         {
             <div class="card" id="cannot-see" role="status">
-                <strong>@Brain.Model.Title can't see pictures</strong>
+                <strong>@(Chat.With is { On: not null } theirs ? theirs.Name : Brain.Model.Title) can't see pictures</strong>
                 @if (Seeing is { Count: > 0 } seers)
                 {
                     <p class="note">These models can:</p>
                     <div class="actions">@foreach (var one in seers) { <button type="button" class="button" @key="one.Name" data-use="@one.Name" @onclick="() => ChooseModel(one.Name)">@one.Title</button> }</div>
                 }
+                else if (Chat.With is { On: not null } blind) { <p class="note">Download a model that can on @blind.Place, or ask one of your own assistants.</p> }
                 else
                 {
                     <p class="note">@Small.Title can, and it's small enough for most devices. Qwen 4 and Gemma 4 can too, and they know more: see <a href="#/models">Models</a>.</p>
@@ -292,10 +293,10 @@
     bool _eyes; // only the part that sees is missing
 
     /// <summary>The question that is being written shows a picture, and the chosen model, or nobody of a group that it asks, could see it.</summary>
-    bool Blind => Chat.Attached.Count > 0 && Chat.NoPictures is null && !Brain.Finding && (Chat.Group is null ? !CanSee(Brain.Model) : !Asked.Any(m => CanSee(m)));
+    bool Blind => Chat.Attached.Count > 0 && Chat.NoPictures is null && !Brain.Finding && (Chat.Group is not null ? !Asked.Any(CanSee) : Chat.With is { On: not null } lent ? !CanSee(lent) : !CanSee(Brain.Model));
 
-    /// <summary>One that lives on another device is asked there, and pictures do not go with that yet.</summary>
-    bool CanSee(Assistant who) => who.On is null && CanSee(Chat.ModelOf(who));
+    /// <summary>One that lives on another device answers with a model of that device, and nothing is downloaded there for it.</summary>
+    bool CanSee(Assistant who) => who.On is null ? CanSee(Chat.ModelOf(who)) : Chat.Sees(who);
 
     /// <summary>Those of a group whom the question that is being written asks.</summary>
     IReadOnlyList<Assistant> Asked => GroupTalk.Asked(_text, Chat.Members);
@@ -306,8 +307,8 @@
     /// <summary>It sees, or will after a download.</summary>
     bool CanSee(ModelInfo model) => Brain.Sees(model) || model is { On: null, Eyes: not null } && Brain.StateOf(model) is not { Complete: true, Owner: not null };
 
-    /// <summary>Those that are ready, on this device or another one.</summary>
-    IReadOnlyList<ModelInfo> Seeing => Brain.Seeing;
+    /// <summary>Those that are ready, on this device or another one. An assistant of another device uses that one's.</summary>
+    IReadOnlyList<ModelInfo> Seeing => Chat.With?.On is { } there ? [.. Brain.Seeing.Where(m => m.On == there)] : Brain.Seeing;
     static readonly ModelInfo Small = ModelCatalogue.All.Where(m => m.Eyes is not null).MinBy(m => m.Download)!; // nobody has one yet
     string? _chat;
     bool _settings, _offerWindowsApp, _drawing, _busy, _marking, _reading;

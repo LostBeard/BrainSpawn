@@ -68,7 +68,7 @@ public sealed class AssistantList(IAssistantStore store, IHive hive)
 
     void OnHive()
     {
-        List<Assistant> now = [.. hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Assistants ?? []).Select(a => Assistant.There(d.Id, d.Name, a.Id, a.Name, a.About, a.Color, a.Model, a.Thinks)))];
+        List<Assistant> now = [.. hive.State.Devices.Where(d => !d.Me).SelectMany(d => (d.Offer?.Assistants ?? []).Select(a => Assistant.There(d.Id, d.Name, a.Id, a.Name, a.About, a.Color, a.Model, a.Thinks, a.TakesPictures)))];
         if (now.SequenceEqual(Others)) return;
         Others = now;
         Changed?.Invoke();
