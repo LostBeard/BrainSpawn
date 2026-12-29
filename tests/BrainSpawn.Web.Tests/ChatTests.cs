@@ -455,6 +455,48 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    /// <summary>How full a chat is. The engine's own count corrects what the page has estimated, and a reload does not lose that.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_chat_says_how_full_it_is(bool phone)
+    {
+        await using var app = await OpenWithToyAsync(site, phone ? ColorScheme.Light : ColorScheme.Dark, phone);
+        var (page, fill) = (app.Page, app.Page.Locator("#fill"));
+        await Assertions.Expect(fill).ToHaveCountAsync(0);
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await folder.getFileHandle('fill.json', { create: true })).createWritable();
+                await file.write(JSON.stringify({ id: 'fill', title: 'Fill', updated: '2026-12-20T10:00:00Z', messages: [{ role: 'user', text: 'Tell me about a dog' }, { role: 'assistant', text: 'The dog ran to the big tree and saw a red ball. '.repeat(45).trim() }] }));
+                await file.close();
+            }
+            """);
+        await app.ReloadAsync();
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(fill).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^This chat is \d+% full$"));
+        var guessed = await PercentAsync();
+        Assert.InRange(guessed, 25, 60);
+        await fill.ClickAsync();
+        await Assertions.Expect(page.Locator("#fill-card")).ToContainTextAsync($"This chat is about {guessed}% full");
+        await Assertions.Expect(page.Locator("#fill-card a")).ToHaveCountAsync(0); // the toy can't read more
+        await app.ShotAsync($"chat-fill-{(phone ? "phone" : "desktop")}");
+
+        await AskAsync(app, "And a cat");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+        var counted = await PercentAsync();
+        Assert.NotEqual(guessed, counted);
+        output.WriteLine($"guessed {guessed} %, after the next answer {counted} %");
+        await app.ReloadAsync();
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(fill).ToHaveTextAsync($"This chat is {counted}% full");
+        await Assertions.Expect(page.Locator("#fill-card")).ToHaveCountAsync(0);
+        app.AssertClean();
+
+        async Task<int> PercentAsync() => int.Parse(System.Text.RegularExpressions.Regex.Match(await fill.InnerTextAsync(), @"\d+").Value);
+    }
+
     [Fact]
     public async Task The_sidebar_marks_the_open_chat_and_nothing_else()
     {

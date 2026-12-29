@@ -209,6 +209,18 @@
                 @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync, Chat.ModelsFor(Chat.Waiting[0].Text))">Go on</button> }
             </div>
         }
+        @if (_showFill && Chat.Filled is { } full)
+        {
+            <div class="card" id="fill-card">
+                <strong>This chat is about @(full.Percent)% full</strong>
+                <progress max="100" value="@full.Percent" aria-label="How full this chat is"></progress>
+                <p class="note">@full.Model.Title can read about @ModelInfo.Words(full.Reads) words at once, including its answer. @(full.Shortened ? "This chat was too long for that, so the model gets its oldest part shortened to a few sentences." : "When the chat gets too long, its oldest part is shortened to a few sentences for the model.") You still see every message.</p>
+                <div class="actions">
+                    <button type="button" class="button" @onclick="() => _showFill = false">Close</button>
+                    @if (full.Model.On is null && full.Reads < full.Model.LongestChat) { <a class="button" href="#/models">Allow longer chats</a> }
+                </div>
+            </div>
+        }
         @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title can't use tools. @able.Name answers without them.</p> }
@@ -275,7 +287,7 @@
                 @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(WillSend || Blind || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
-        <p class="note fine">Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
+        <p class="note fine">@if (Chat.Filled is { Percent: >= 25 } fill) { <button type="button" class="link" id="fill" aria-expanded="@(_showFill ? "true" : "false")" @onclick="() => _showFill = !_showFill">This chat is @(fill.Percent)% full</button><text>. </text> }Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
     </div>
 </section>
 
@@ -311,7 +323,7 @@
     IReadOnlyList<ModelInfo> Seeing => Chat.With?.On is { } there ? [.. Brain.Seeing.Where(m => m.On == there)] : Brain.Seeing;
     static readonly ModelInfo Small = ModelCatalogue.All.Where(m => m.Eyes is not null).MinBy(m => m.Download)!; // nobody has one yet
     string? _chat;
-    bool _settings, _offerWindowsApp, _drawing, _busy, _marking, _reading;
+    bool _showFill, _settings, _offerWindowsApp, _drawing, _busy, _marking, _reading;
     (int Index, string Why)? _unmarked;
     string? _marksOf; // the assistant whose marks were read
 
@@ -543,6 +555,7 @@
         if (_chat != Chat.Id || (Chat.Busy && !_busy)) Reader.Stop(); // who asks the next question has heard enough
         _busy = Chat.Busy;
         if (_chat != Chat.Id) (_chat, _editing, _copied, _then, _unmarked, _settings) = (Chat.Id, null, null, null, null, _settings && Chat.Members.Count == 0); // another chat
+        if (_filledOf != Chat.Id) (_filledOf, _showFill) = (Chat.Id, false);
         LookForMarks();
         _ = LookAtChipAsync();
         if (_drawing) return;
@@ -555,6 +568,7 @@
         _rest = Math.Clamp((int)(4 * System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds), 65, 1000);
     }
 
+    string? _filledOf; // the chat whose room was looked at
     int _rest = 65; // milliseconds until it is drawn again
 
     string? _rolledIn;

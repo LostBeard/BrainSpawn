@@ -50,7 +50,9 @@ public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = fal
 /// <param name="Group">Those it is with, when there are several. Then there is no <paramref name="Assistant"/>.</param>
 /// <param name="Files">What each question is looked up in.</param>
 /// <param name="WaitingPictures">What each of those that wait shows. Null: none shows anything.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null)
+/// <param name="Weight">How many tokens the engine has counted for each one we did.</param>
+/// <param name="First">In tokens, as we count them: what the model was told before the chat, with its tools.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0)
 {
     /// <summary>All that were shown in it, and those that wait to be.</summary>
     [JsonIgnore] public IEnumerable<ChatPicture> Pictures => Messages.SelectMany(m => m.Pictures ?? []).Concat((WaitingPictures ?? []).SelectMany(p => p ?? []));

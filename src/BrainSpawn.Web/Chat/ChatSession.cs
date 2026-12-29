@@ -41,7 +41,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         public Dictionary<string, HashSet<string>> Agreed { get; } = []; // the tools each of them may use for the rest of this chat
         public int Read { get; set; } = saved?.Read ?? 0; // how many of its messages were gone through for notes
         public List<AddedFile> Files { get; } = [.. saved?.Files ?? []];
-        public double Weight { get; set; } = 1; // how many tokens the engine has counted for each one we did
+        public double Weight { get; set; } = saved?.Weight is > 0 and var weight ? weight : 1; // how many tokens the engine has counted for each one we did
+        public int First { get; set; } = saved?.First ?? 0; // what the model was told before the chat, with its tools, as we count
     }
 
     OpenChat _chat = new();
@@ -122,6 +123,23 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     // Earlier messages can be shortened, the last one cannot: of what is too long the engine reads only the end. It leaves the answer at least an eighth.
     static bool IsTooLong(int tokens, OpenChat chat, int context) => tokens * chat.Weight > context - context / 8;
     static string TooLongFor(ModelInfo model, int context) => $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(context)} words at once. If it is, the beginning gets cut off. Try sending it in parts{(context < model.LongestChat ? ", or choose a longer chat in this model's settings on the Models page" : "")}.";
+
+    /// <summary>How much of what the model can read at once this chat takes. Null: there is no chat yet, or nobody knows how much that is. In a group it is the one who can read least.</summary>
+    public ChatFill? Filled
+    {
+        get
+        {
+            if (Messages.Count == 0 || With is { On: not null } || Models.Where(brain.KnowsWhatItReads).MinBy(brain.ReadsAtOnce) is not { } model) return null;
+            var now = (Messages, model, brain.ReadsAtOnce(model), _chat.Weight, _chat.First);
+            if (_filled is var (of, fill) && of == now) return fill; // the page asks each time it is drawn
+            var (before, since) = Messages.Select(m => m.Message).ToList().InShort();
+            var used = (_chat.First + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size(brain.PixelsFor(model)))) * _chat.Weight;
+            var room = now.Item3 - Math.Min((With?.Choices ?? settings.Choices).For(model).MaxOutputTokens, now.Item3 / 4); // as in Gist.Cut: the rest is for the answer
+            _filled = (now, fill = new(model, now.Item3, (int)Math.Clamp(used * 100 / Math.Max(1, room), 0, 100), before is not null));
+            return fill;
+        }
+    }
+    ((IReadOnlyList<ShownMessage>, ModelInfo, int, double, int) Of, ChatFill Fill)? _filled;
 
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
@@ -569,7 +587,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             async Task<string> FirstAsync() => Beginning(who, who is null ? "" : await RememberedAsync(who, chat), given);
             var first = "";
             await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
-            Measure(Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model));
+            chat.First = Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
+            Measure(chat.First, brain.ReadsAtOnce(model));
             if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             Times.Mark("length");
             var options = choices.For(model);
@@ -888,7 +907,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (_deleted.Contains(open.Id)) return;
         var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null);
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null, open.Weight, open.First);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();
@@ -901,3 +920,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         catch (Exception ex) { Error = "Couldn't save this chat on this device: " + ex.Message; Changed?.Invoke(); }
     }
 }
+
+/// <summary>How full a chat is for its model.</summary>
+/// <param name="Reads">What the model can read at once, its answer included, in tokens.</param>
+/// <param name="Percent">Of the room there is beside an answer. At 100 the beginning is shortened.</param>
+/// <param name="Shortened">The model gets the beginning in a few sentences already.</param>
+public sealed record ChatFill(ModelInfo Model, int Reads, int Percent, bool Shortened);

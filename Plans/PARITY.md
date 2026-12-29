@@ -4,7 +4,7 @@ Unsloth's side: its public documentation and release notes up to v0.1.943-beta (
 branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 
 **Engine today:** `yes` = in a released library. `part` = works with the stated limit. `no` = has to be written. **When** is the milestone in [PLAN-BrainSpawn.md](PLAN-BrainSpawn.md);
-`-` = not planned.
+`open` = it will come, without a milestone yet. Nothing is left out: "There is nothing Unsloth can do that we cannot do" (TJ, 2026-12-29).
 
 ## Run and chat
 
@@ -16,7 +16,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Faster with drafts: MTP, small draft models | MTP for Qwen 4: yes; small draft models (Gemma 4): no, an idea to be measured | later |
 | *(ours)* The model is loaded while the user writes the first message | yes (`warm`) | M1 |
 | Other very large MoE models (DeepSeek V4.1 and up), offload to SSD | no; Qwen4's expert cache is the groundwork | later |
-| Safetensors and MLX language models | part: Qwen3 safetensors only; MLX no | - |
+| Safetensors and MLX language models | part: Qwen3 safetensors only; MLX no | open |
 | Thinking shown and switchable, effort levels | yes: "Think first" beside the model, on every API route too; the models here know no levels | M1 |
 | Formulas in answers (LaTeX) | yes, drawn by the browser (MathML); what is not known is shown as it is written | M1 |
 | Automatic sampling defaults per model, presets | part: the model's own parameters on the Ollama routes; instructions, choice of words and length in the chat settings, kept under names as presets | M1 |
@@ -25,10 +25,10 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Repair of malformed tool calls | part: several call formats parsed | M2 |
 | Compare models side by side | yes | M5 |
 | Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
-| A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | no; a message that is too long is said to be before it is sent | M6 |
+| A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | meter: yes (`warm`), from a quarter full on, corrected by the engine's own count; compacting happens by itself, without a button or a threshold | M6 |
 | Temporary chats that are not kept | no | M6 |
-| Follow-up questions with choices | no | - |
-| Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | - |
+| Follow-up questions with choices | no | open |
+| Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
 | Chats taken over from other apps | no | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
 | Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |
@@ -52,8 +52,8 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes (text only, without times) | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
-| Limits of tokens for each day, week or month | no | - |
-| A firewall for what chats and tools can reach | no; tools only do what the user has ticked | - |
+| Limits of tokens for each day, week or month | no | open |
+| A firewall for what chats and tools can reach | no; tools only do what the user has ticked | open |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
 | One command to start Claude Code, Claude Desktop or Codex on a local model | no; the README says what to enter there | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
@@ -63,7 +63,8 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Assistants with templates and preferred models | yes: name, color, instructions, model and choice of words of their own; five ideas to begin with | M2 |
-| Characters with voice and speaking style, group chats | voices yes: those of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats yes: in turns, one asked by name, on among themselves a round at a time | M2 |
+| Assistants with voices, group chats | yes: voices of the device and 28 natural ones (Kokoro, English), one for each assistant, which can read its answers by itself; group chats in turns, one asked by name, on among themselves a round at a time | M2 |
+| Characters: a page of their own, with a picture, a description and greetings; cards from other programs (PNG, JSON, CHARX); a lorebook (facts that come in when their words do); who the user is in the story; reply order; views as a stage or a visual novel | part: an assistant can be told to be a character, with a model and a voice of its own, and several can talk in a group; everything else in this row: no | M6 |
 | Memory, personal and per project | yes, per assistant: notes of what the user writes about themselves, a page to see, change, pin and forget them; those that you let share have one memory together | M2 |
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth): yes, where a server takes new clients by itself; pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
@@ -71,7 +72,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Skills | no | M6 |
 | Web search, deep research | no | M6 |
 | Code execution in a sandbox | no | M6 |
-| Browser use, computer use | no | - |
+| Browser use, computer use | no | open |
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
 | Scheduled tasks | no | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
@@ -85,10 +86,11 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Video with live preview, queue, going on from the last picture | videos of 1 to 5 seconds from words and from pictures (first, or first and last), one after the other: yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
 | Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as MP3, Opus, FLAC, WAV or PCM; AAC: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
 | Transcribe a file, with the names of the speakers, up to 4 hours | part: for other programs (`/v1/audio/transcriptions`); on a page of the app: no | M6 |
-| Stories and podcasts with a voice for each character; change a voice, edit words, clean a recording | no | - |
-| Music, sounds, stem separation | no | - |
+| Stories and podcasts with a voice for each character; change a voice, edit words, clean a recording | no | open |
+| Music from a description, with words to be sung, with a length, or by changing a song one has | not in the app; the engine has ACE-Step 1.5 (from a description and lyrics), which SpawnDev.AI and a page have to bring here | M6 |
+| Sounds, stem separation | no | open |
 | Gallery / library, queue | yes, for pictures, videos, 3D objects and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
-| Translate page | no | - |
+| Translate: a page with both texts side by side, for texts, documents, pictures (the translation is drawn over them), sound and subtitles | no; a model can be asked in a chat | M6 |
 | *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | an object from a picture: yes, with TRELLIS.2, on the Create page, to turn and to save as GLB; from words by drawing the picture first; the engine also has SkinTokens (rigging) and Kimodo (animation) | M4 |
 
 ## Train
@@ -96,9 +98,9 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | LoRA on GGUF language models | yes, in the desktop app: Llama's family and Qwen3 have been seen to learn; the web app: open, the engine reads the model from a file on a disk only | M5 |
-| QLoRA, full fine-tuning, GRPO, QAT | no | - |
-| Vision, audio, embedding, diffusion training | no | - |
-| Data recipes (documents to datasets) | no; files (CSV, JSON, JSON Lines as OpenAI, ShareGPT and Alpaca write them) and the user's own chats: yes | later |
+| QLoRA, full fine-tuning, GRPO, QAT | no | open |
+| Vision, audio, embedding, diffusion training | no | open |
+| Data recipes: make training data out of documents, tables and data sets, in steps put together on a page, with texts written and scored by a model, checks, a test run, and a full run that ends on the Train page | no; files (CSV, JSON, JSON Lines as OpenAI, ShareGPT and Alpaca write them) and the user's own chats can be learned from: yes | M6 |
 | Token preview before training | yes, with the part that is learned marked | M5 |
 | Live loss charts, stop and save, resume, history | yes: also on examples kept aside, and the best round is kept; a new lesson goes on from an earlier one; one that was cut off by the end of the app starts anew | M5 |
 | Export: PEFT / merged safetensors / GGUF | PEFT: yes; the others: no | M5 |
@@ -114,7 +116,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Backup and restore of chats, files, library and settings | no; a chat can be saved as a Markdown file | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
-| Several user accounts | no | - |
+| Several user accounts | no | open |
 | *(ours)* **Runs whole in a browser, nothing installed** | yes | M0 |
 | *(ours)* **Devices pool their GPUs** | yes: the hive finds the fastest device for each answer; pictures, videos, 3D objects and speech can be made by another device of the hive, asked from the desktop app or the web app | M3, done; M4 |
 | *(ours)* Tray icon, start with Windows | yes | M0 |
