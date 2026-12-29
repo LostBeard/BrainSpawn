@@ -569,6 +569,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <inheritdoc cref="IEngine.TakesChoices"/>
     public bool TakesChoices => engine.TakesChoices;
 
+    /// <inheritdoc cref="IEngine.HasLengthForAll"/>
+    public bool HasLengthForAll => engine.HasLengthForAll;
+
     /// <inheritdoc cref="IEngine.ChooseAsync"/>
     public async Task ChooseForAsync(ModelInfo model, ModelChoice choice)
     {

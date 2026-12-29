@@ -13,7 +13,7 @@ namespace BrainSpawn.Web.Brain;
 /// <summary>Models on WebGPU, in a worker of this page: one for all tabs where the browser allows that, so the page stays responsive.</summary>
 public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, DeviceFit device, LocalStore store) : IEngine
 {
-    const string AddedKey = "brainspawn.models.added";
+    const string AddedKey = "brainspawn.models.added", ChoicesKey = "brainspawn.models.choices";
     const long SpareRoom = 100_000_000; // for chats, and because a browser clears everything when it runs out
 
     JobQueue<ModelInfo>? _downloads;
@@ -40,6 +40,59 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         set => store.Set(AddedKey, JsonSerializer.Serialize(value, BrainJson.Default.ListModelInfo));
     }
 
+    /// <summary>What was chosen for single models, by name. Always as it is saved, because another tab may have changed it.</summary>
+    Dictionary<string, ModelChoice> Choices
+    {
+        get
+        {
+            try { if (store.Get(ChoicesKey) is { } saved) return JsonSerializer.Deserialize(saved, WorkerJson.Default.DictionaryStringModelChoice) ?? []; }
+            catch (JsonException ex) { Console.WriteLine($"[models] the settings of the models could not be read: {ex.Message}"); }
+            return [];
+        }
+    }
+
+    public bool TakesChoices => true;
+
+    public Task ChooseAsync(ModelInfo model, ModelChoice choice)
+    {
+        if (choice.Problem() is { } wrong) throw new IOException(wrong);
+        var all = Choices;
+        if (choice == ModelChoice.Automatic) all.Remove(model.Name); else all[model.Name] = choice;
+        store.Set(ChoicesKey, JsonSerializer.Serialize(all, WorkerJson.Default.DictionaryStringModelChoice));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Tells the worker how the model is to be loaded. The same again costs nothing, and after a restart it knows nothing any more: so before each question.</summary>
+    async Task SettleAsync(ModelInfo model)
+    {
+        var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
+        await worker.SendAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
+            choice.ExpertBytes > 0 ? choice.ExpertBytes : null, choice.Drafts), WorkerJson.Default.HowJson), Check);
+        lock (_used) _used.Add(model.Name);
+    }
+
+    /// <summary>The models that this page has had loaded. Only of those it asks what they run with: the question alone would start the worker's engine.</summary>
+    readonly HashSet<string> _used = [];
+
+    /// <summary>What a loaded model really runs with. Null: it is not in memory, or the worker does not say.</summary>
+    async Task<ModelRun?> RunOfAsync(string name)
+    {
+        lock (_used) if (!_used.Contains(name)) return null;
+        ModelRun? run = null;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3)); // a page is waiting
+        try
+        {
+            await worker.SendAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(name), null, frame =>
+            {
+                if (frame.T == "error" || frame.Status >= 400 || frame.Data is not { Length: > 0 } data) return;
+                if (JsonSerializer.Deserialize(data, WorkerJson.Default.RunsJson)?.Running is { } now)
+                    run = new(now.ContextLength, now.KvPrecision switch { "F32" => 32, null => 0, _ => 16 }, now.Drafts, now.ExpertMemoryBytes ?? 0, false); // in a browser experts always come from the file: no news for anybody
+            }, limit.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or JsonException or IOException or HttpRequestException) { Console.WriteLine($"[models] what {name} runs with is unknown: {ex.Message}"); }
+        return run;
+    }
+
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
@@ -52,11 +105,16 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
-        var states = new Dictionary<string, ModelState>();
+        var (states, choices) = (new Dictionary<string, ModelState>(), Choices);
         foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download) { Sees = here.Complete && SeesHere(m, files) };
+            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) 
+            {
+                var (choice, run) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : null);
+                states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Chat: choice is { Chat: > 0 } ? Math.Min(choice.Chat, m.LongestChat) : run?.Chat ?? 0, Other: added ? m : null, Download: download)
+                    { Sees = here.Complete && SeesHere(m, files), Choice = choice, Run = run };
+            }
         }
         return states;
     }
@@ -89,6 +147,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         await IntroduceAsync(model);
         using var turn = await Turns.EnterAsync(false, default); // not beside a drawing, which needs the memory for itself
+        await SettleAsync(model);
         var (_, failed) = await worker.WarmAsync(["chat"], model.Name, system, tools, think);
         if (failed.Length > 0) throw new IOException(failed[0].Error);
     }
@@ -108,6 +167,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         var measured = new OllamaWords.Answer(null, _ => { }, usage => Work.Measured(model.Name, usage), null);
         var began = false;
         Times.Mark("turn");
+        await SettleAsync(model);
         await worker.SendAsync("POST", path, body, frame =>
         {
             if (!began) { began = true; Times.Mark("engine began to answer"); }
@@ -249,10 +309,16 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
 sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description, string? VisionFile, long VisionBytes);
 sealed record PullJson(string Model);
+sealed record HowJson(string Name, int? ContextLength, string? KvPrecision, long? ExpertCacheBytes, bool? Drafts);
+sealed record RunsJson(RunningJson? Running);
+sealed record RunningJson(int ContextLength, string? KvPrecision, bool Drafts, long? ExpertMemoryBytes);
 sealed record UnloadJson(string Model, [property: System.Text.Json.Serialization.JsonPropertyName("keep_alive")] int KeepAlive);
 
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(HubModelJson))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(PullJson))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(HowJson))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(RunsJson))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string, ModelChoice>))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(UnloadJson))]
 sealed partial class WorkerJson : System.Text.Json.Serialization.JsonSerializerContext;

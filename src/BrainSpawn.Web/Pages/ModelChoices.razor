@@ -4,7 +4,7 @@
     <div class="switch">
         <span><strong>Longest chat</strong><span class="note">How much of a chat this model can see. Longer chats use more graphics memory and can make it slower.</span></span>
         <select class="select" data-choice="chat" aria-label="Longest chat of this model" disabled="@_busy" @onchange="e => ChooseAsync(Now with { Chat = Number(e) })">
-            <option value="0" selected="@(Now.Chat == 0)">As in Settings</option>
+            <option value="0" selected="@(Now.Chat == 0)">@(Brain.HasLengthForAll ? "As in Settings" : "Automatic")</option>
             @foreach (var length in Lengths) { <option @key="length" value="@length" selected="@(Now.Chat == length)">@length.ToString("N0") tokens</option> }
         </select>
     </div>
@@ -50,7 +50,7 @@
     ModelState? State => Brain.StateOf(Model);
     ModelChoice Now => State?.Choice ?? ModelChoice.Automatic;
     IEnumerable<int> Lengths => ModelCatalogue.ChatLengths.Where(l => l < Model.LongestChat).Append(Model.LongestChat).Append(Now.Chat).Where(l => l > 0).Distinct().Order();
-    IEnumerable<long> Sizes => new long[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48 }.Where(s => s * 1_000_000_000 < Brain.Memory).Append(Now.ExpertBytes / 1_000_000_000).Where(s => s > 0).Distinct().Order();
+    IEnumerable<long> Sizes => new long[] { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48 }.Where(s => Brain.Memory == 0 || s * 1_000_000_000 < Brain.Memory).Append(Now.ExpertBytes / 1_000_000_000).Where(s => s > 0).Distinct().Order();
 
     /// <summary>What it runs with now, which may not be what was chosen: not every model has everything.</summary>
     string InWords

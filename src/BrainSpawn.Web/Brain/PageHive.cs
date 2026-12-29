@@ -140,7 +140,7 @@ sealed class PageLender(WorkerEngine engine, AiWorkerClient worker, DeviceFit de
         if (await engine.LookAsync() is { Missing: not null }) return new(null, true, []);
         var here = await engine.OnDeviceAsync();
         return new(null, true, [.. ModelCatalogue.All.Concat(here.Values.Select(s => s.Other).OfType<ModelInfo>()).Where(m => here.GetValueOrDefault(m.Name) is { Complete: true })
-            .Select(m => m with { LongestChat = Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })],
+            .Select(m => m with { LongestChat = here[m.Name].Chat is > 0 and var chat ? chat : Math.Min(m.LongestChat, ModelCatalogue.ShortestChat) })],
             Takes: true, Coming: [.. here.Values.Where(s => s.Download is not null).Select(s => (s.Other ?? ModelCatalogue.Known(s.Name)) is { } model ? new ComingModel(model, s.Download!) : null).OfType<ComingModel>()],
             Makes: [.. ModelCatalogue.Makers.Where(m => here.GetValueOrDefault(m.Name) is { Complete: true }).Select(m => m.Name)],
             Seeing: here.Values.Where(s => s is { Complete: true, Sees: true }).Select(s => s.Name).ToList() is { Count: > 0 } seeing ? seeing : null);

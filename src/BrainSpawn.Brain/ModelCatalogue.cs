@@ -292,7 +292,7 @@ public static class ModelCatalogue
 
     public static readonly IReadOnlyList<ModelInfo> NotForChat = [.. Makers, ForListening, ForSearch];
 
-    /// <summary>In tokens: how much of a chat a model sees in a browser, its answer included, and the least it gets in the desktop app.</summary>
+    /// <summary>In tokens: how much of a chat a model sees in a browser when nothing is chosen for it, its answer included, and the least it gets in the desktop app.</summary>
     public const int ShortestChat = 4096;
 
     /// <summary>In tokens: how much a model may think before it answers, on top of the answer's own length.</summary>

@@ -56,6 +56,9 @@ public interface IEngine
     /// <summary>Whether single models can have settings of their own here.</summary>
     bool TakesChoices => false;
 
+    /// <summary>Whether the settings have a length of chat for all models, which counts where nothing is chosen for a single one.</summary>
+    bool HasLengthForAll => false;
+
     /// <summary>What the user has chosen for this model. It counts from its next answer.</summary>
     Task ChooseAsync(ModelInfo model, ModelChoice choice) => throw new NotSupportedException();
 }

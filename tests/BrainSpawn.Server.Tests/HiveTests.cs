@@ -85,9 +85,16 @@ public sealed partial class HiveTests
 
         public async Task StopAsync()
         {
-            await Hive.DisposeAsync();
-            await People.DisposeAsync();
-            await Models.DisposeAsync();
+            await StepAsync("the hive is closed", Hive.DisposeAsync().AsTask());
+            await StepAsync("the rest is closed", Task.Run(async () => { await People.DisposeAsync(); await Models.DisposeAsync(); }));
+        }
+
+        /// <summary>For what has no limit of its own: its time is in the log, so that a slow run says where it was slow.</summary>
+        public async Task StepAsync(string what, Task work)
+        {
+            var began = Environment.TickCount64;
+            try { await work; }
+            finally { lock (Log) Log.Add($"{DateTime.Now:mm:ss.fff} test: {what}, after {Environment.TickCount64 - began} ms"); }
         }
 
         public async Task<HiveState> UntilAsync(Func<HiveState, bool> so, string what)
@@ -173,7 +180,7 @@ public sealed partial class HiveTests
     {
         var beginning = host.Hive.State.In ? Task.CompletedTask : host.Hive.BeginAsync(host.Name);
         await host.UntilAsync(s => s.In, "a hive");
-        await host.Hive.InviteAsync(); // as soon as the page offers it
+        await host.StepAsync("there is an invitation", host.Hive.InviteAsync()); // as soon as the page offers it
         await beginning;
         await guest.Hive.JoinAsync(host.Hive.State.Invite!.Link, guest.Name);
         var there = await host.UntilAsync(s => s.Invite?.Code is not null, "a device that wants to join");
@@ -570,7 +577,7 @@ public sealed partial class HiveTests
         await using var phone = new Device("The phone", hub);
         await LetInAsync(pc, laptop);
         await Assert.ThrowsAsync<IOException>(() => laptop.Hive.MakeOwnerAsync(laptop.Hive.State.Devices.Find(d => d.Me)!.Id)); // nobody can promote themselves
-        await pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id);
+        await pc.StepAsync("the laptop is made an owner", pc.Hive.MakeOwnerAsync(pc.Sees(laptop)!.Id));
         await laptop.UntilAsync(s => s.Owner, "being an owner");
         Assert.Equal(["The PC", "The laptop"], pc.Hive.State.Devices.Where(d => d.Owner).Select(d => d.Name).Order(StringComparer.Ordinal));
 
@@ -579,7 +586,7 @@ public sealed partial class HiveTests
         await tablet.UntilAsync(_ => tablet.Sees(pc) is { Here: true, Owner: true }, "the PC");
 
         await pc.StopAsync(); // lost
-        await laptop.Hive.RemoveAsync(laptop.Sees(pc)!.Id);
+        await laptop.StepAsync("the PC is removed", laptop.Hive.RemoveAsync(laptop.Sees(pc)!.Id));
         await tablet.UntilAsync(s => s.Devices.Count == 2, "the list without the PC");
         await LetInAsync(laptop, phone);
         await tablet.UntilAsync(_ => tablet.Sees(phone) is { Here: true }, "the phone");
@@ -590,7 +597,7 @@ public sealed partial class HiveTests
         pc.Start(); // found by somebody else
         await pc.UntilRemovedAsync();
         foreach (var device in new[] { laptop, tablet, phone }) Assert.Null(device.Sees(pc));
-        output.WriteLine(Logs(pc, laptop, tablet, phone)); // it once took 136 s instead of 10 to 25 (2026-12-29)
+        output.WriteLine(Pulse.Said + "\n" + Logs(pc, laptop, tablet, phone)); // it once took 136 s instead of 10 to 25 (2026-12-29)
     }
 
     /// <summary>It knows neither that there is a second owner nor what that one has signed, and the first owner is not there to tell it.</summary>

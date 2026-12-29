@@ -78,6 +78,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     public Task DeleteAsync(ModelInfo model) => TellAsync(_http.DeleteAsync("brain/models?name=" + Uri.EscapeDataString(model.Name)));
 
     public bool TakesChoices => true;
+    public bool HasLengthForAll => true;
     public Task ChooseAsync(ModelInfo model, ModelChoice choice) => TellAsync(_http.PostAsJsonAsync("brain/models/choice?name=" + Uri.EscapeDataString(model.Name), choice, BrainJson.Default.ModelChoice));
 
     static async Task TellAsync(Task<HttpResponseMessage> request)
