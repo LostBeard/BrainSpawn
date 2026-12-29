@@ -36,6 +36,41 @@ public sealed partial class HiveTests
         public static string Said { get { lock (Gaps) return "Nothing ran here until: " + (Gaps.Count == 0 ? "(it always ran)" : string.Join(", ", Gaps.TakeLast(20))); } }
     }
 
+    /// <summary>
+    /// Whether work waits for a thread of .NET's shared pool although the processor has time: then somebody holds the pool's threads and only waits, and everything here is slow (asked for by Seven, 2026-12-29).
+    /// It is written down by a thread of its own, once a second.
+    /// </summary>
+    static class Pool
+    {
+        static readonly List<string> Seen = [];
+        static readonly Thread Watching = Start();
+
+        static Thread Start()
+        {
+            var watching = new Thread(() =>
+            {
+                for (var last = Times(); ;)
+                {
+                    Thread.Sleep(1000);
+                    var now = Times();
+                    var busy = now.All > last.All ? 100 - 100 * (now.Idle - last.Idle) / (now.All - last.All) : -1;
+                    last = now;
+                    if (ThreadPool.PendingWorkItemCount is > 0 and var waiting) lock (Seen) Seen.Add($"{DateTime.Now:mm:ss} {waiting} waiting, {ThreadPool.ThreadCount} threads, processor {(busy < 0 ? "?" : busy)} %");
+                }
+            }) { IsBackground = true, Name = "Watches the pool" };
+            watching.Start();
+            return watching;
+        }
+
+        static (long Idle, long All) Times() => OperatingSystem.IsWindows() && GetSystemTimes(out var idle, out var kernel, out var user) ? (idle, kernel + user) : default; // the kernel's time has the idle time in it
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+        /// <summary>From the first use on.</summary>
+        public static string Said { get { lock (Seen) return $"Work waited for a thread in {Seen.Count} seconds ({(Watching.IsAlive ? "watched" : "NOT WATCHED")}):\n" + string.Join('\n', Seen.TakeLast(200)); } }
+    }
+
     sealed class Device : IAsyncDisposable
     {
         readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
@@ -64,7 +99,7 @@ public sealed partial class HiveTests
                 Directory.CreateDirectory(Path.Combine(_folder, "data"));
                 File.WriteAllText(Path.Combine(_folder, "data", "settings.json"), JsonSerializer.Serialize(new { modelsFolder = ModelsFactAttribute.Folder }));
             }
-            _ = Pulse.Ran; // from now on
+            _ = (Pulse.Ran, Pool.Said); // from now on
             (Name, _hub, Data) = (name, hub.Address, new DataFolder(Path.Combine(_folder, "data")));
             Start();
             if (toy) Models.Brain.DownloadAsync(Toy).Wait();
@@ -597,7 +632,7 @@ public sealed partial class HiveTests
         pc.Start(); // found by somebody else
         await pc.UntilRemovedAsync();
         foreach (var device in new[] { laptop, tablet, phone }) Assert.Null(device.Sees(pc));
-        output.WriteLine(Pulse.Said + "\n" + Logs(pc, laptop, tablet, phone)); // it once took 136 s instead of 10 to 25 (2026-12-29)
+        output.WriteLine(Pulse.Said + "\n" + Pool.Said + "\n" + Logs(pc, laptop, tablet, phone)); // it once took 136 s instead of 10 to 25 (2026-12-29)
     }
 
     /// <summary>It knows neither that there is a second owner nor what that one has signed, and the first owner is not there to tell it.</summary>
