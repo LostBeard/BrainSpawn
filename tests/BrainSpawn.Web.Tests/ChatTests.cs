@@ -773,6 +773,12 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await box.PressSequentiallyAsync("And a cat");
         await app.Page.WaitForTimeoutAsync(1000);
         lock (said) Assert.Single(said); // the chat is under way, and what the engine knows of it stays
+
+        await app.Page.EvaluateAsync("location.href = location.pathname + '?warm=off'"); // for measurements
+        await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
+        await box.PressSequentiallyAsync("A bird");
+        await app.Page.WaitForTimeoutAsync(3000);
+        lock (said) Assert.Single(said);
         app.AssertClean();
     }
 

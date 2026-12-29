@@ -71,17 +71,22 @@ static WayBack WayBackHere(IServiceProvider services)
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
 var app = builder.Build();
-if (JS.IsWindow && OwnWorkerWanted())
+if (JS.IsWindow && Asked("worker=dedicated"))
 {
     app.Services.GetRequiredService<AiWorkerClient>().PreferSharedWorker = false;
     Console.WriteLine("[brainspawn] ?worker=dedicated: this tab has an engine of its own");
 }
+if (JS.IsWindow && Asked("warm=off"))
+{
+    app.Services.GetRequiredService<ChatSession>().WarmsUp = false;
+    Console.WriteLine("[brainspawn] ?warm=off: a model is loaded with the first question, not before");
+}
 await app.RunAsync();
 
-// For measurements only: ?worker=dedicated in the address. Every tab then loads a model of its own, so it is not a setting.
-bool OwnWorkerWanted()
+// For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own) and ?warm=off in the address.
+bool Asked(string what)
 {
     using var window = JS.Get<SpawnDev.SpawnJS.JSObjects.Window>("window");
     using var location = window.Location;
-    return location.Search is { } query && query.TrimStart('?').Split('&').Contains("worker=dedicated");
+    return location.Search is { } query && query.TrimStart('?').Split('&').Contains(what);
 }
