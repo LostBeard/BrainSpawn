@@ -43,6 +43,15 @@ public class PictureTests(Site site, Xunit.Abstractions.ITestOutputHelper output
         }
         await Assertions.Expect(page.Locator("#cannot-see")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#send")).ToBeEnabledAsync();
+
+        // One click for a model that can. It is downloaded after a question, as always.
+        await app.GiveRoomAsync(4_000_000_000);
+        await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "red"));
+        await page.Locator("#cannot-see [data-use]").ClickAsync();
+        await Assertions.Expect(page.Locator("#cannot-see")).ToHaveCountAsync(0);
+        await page.Locator("#send").ClickAsync();
+        await Assertions.Expect(page.Locator("#consent-title")).ToContainTextAsync("738 MB");
+        await app.ShotAsync("pictures-get" + (phone ? "-phone" : ""));
         app.AssertClean();
     }
 

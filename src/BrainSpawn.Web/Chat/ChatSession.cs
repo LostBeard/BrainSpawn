@@ -687,7 +687,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public async Task WarmUpAsync()
     {
         var chat = _chat;
-        if (!WarmsUp || Busy || Noting || chat.Tree.All.Count > 0 || chat.Group is not null) return;
+        if (!WarmsUp || Busy || Noting || chat.Tree.All.Count > 0 || chat.Group is not null || chat.Attached.Count > 0 && brain.LacksEyes(brain.Model)) return; // without what it sees with, it would be loaded twice
         var (who, model) = (MembersOf(chat.Assistant, null).FirstOrDefault(), brain.Model);
         var choices = (who?.Choices ?? settings.Choices) with { Think = Think };
         var wish = (chat, model.Name, choices.Thinks(model));

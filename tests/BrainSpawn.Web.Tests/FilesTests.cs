@@ -96,14 +96,14 @@ public class FilesTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 90_000 });
 
         await page.EvaluateAsync("void hold()");
-        await page.Locator("#add-files").SetInputFilesAsync(Of("bad.docx", "This is no Word file."));
+        await page.Locator("#add-files").SetInputFilesAsync(Of("things.zip", Zip(("a.txt", "a"))));
         await Assertions.Expect(page.Locator("#reading-file")).ToBeVisibleAsync();
         await page.Locator("#composer").FillAsync("What does it say?");
         await page.Locator("#send").ClickAsync();
         await Assertions.Expect(page.Locator("#send-soon")).ToHaveTextAsync("Sending as soon as it's ready");
         await app.ShotAsync("files-send-soon");
         await page.EvaluateAsync("goOn()");
-        await Assertions.Expect(page.Locator(".unread")).ToContainTextAsync("bad.docx couldn't be added.");
+        await Assertions.Expect(page.Locator(".unread")).ToContainTextAsync("things.zip couldn't be added.");
         await Task.Delay(500);
         await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(2);
         await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("What does it say?");

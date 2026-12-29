@@ -120,7 +120,7 @@ public sealed class SeeingTests(ITestOutputHelper output)
         {
             var answers = page.Locator(".message.assistant:not(.writing) .prose");
             await Assertions.Expect(answers.Or(page.Locator("#chat-error"))).ToHaveCountAsync(count, new() { Timeout = 300_000 });
-            Assert.Equal(0, await page.Locator("#chat-error").CountAsync());
+            Assert.Equal("", string.Join(' ', await page.Locator("#chat-error").AllInnerTextsAsync()));
             await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 60_000 });
             var text = await answers.Last.InnerTextAsync();
             output.WriteLine($"{count}: {text} ({await page.Locator(".message.assistant .under .note").Last.InnerTextAsync()})");
