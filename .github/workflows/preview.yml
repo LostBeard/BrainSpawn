@@ -1,0 +1,63 @@
+# Puts a branch at https://brain.spawndev.com/next/, beside the page of master, which stays as it is. For trying it on real phones and other
+# computers: a hive needs a secure address. The next push to master takes it away again.
+name: Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The branch to try
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-refs/heads/master
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          path: next
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install the WebAssembly build tools
+        run: dotnet workload install wasm-tools
+      - name: Publish the branch
+        run: |
+          mv next ../next   # out of the reach of master's Directory.Build.props and nuget.config
+          cd ../next && dotnet publish src/BrainSpawn.Web -c Release --nologo -o "$RUNNER_TEMP/next"
+          sed -i 's|<base href="/" />|<base href="/next/" /><meta name="robots" content="noindex" />|' "$RUNNER_TEMP/next/wwwroot/index.html"
+          grep -q '<base href="/next/" />' "$RUNNER_TEMP/next/wwwroot/index.html"
+      - name: Publish master
+        run: |
+          dotnet publish src/BrainSpawn.Web -c Release --nologo -o artifacts/web
+          mkdir artifacts/web/wwwroot/film
+          cp docs/media/five-computers-one-chat.webm artifacts/web/wwwroot/film/
+          mv "$RUNNER_TEMP/next/wwwroot" artifacts/web/wwwroot/next
+          touch artifacts/web/wwwroot/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts/web/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}next/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
