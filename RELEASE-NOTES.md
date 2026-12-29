@@ -6,7 +6,7 @@ Qwen 4 and Gemma 4 are on the recommended list, every model has its own settings
 - **Choose a version.** The button that shows the different sizes (quantizations) of a model now says what it does.
 - **No more guessing in the browser.** BrainSpawn no longer assumes how much graphics memory your browser can use. It tells you what a model needs and lets you try it.
 - **Fixed:** after changing the chat length, a very large model such as Qwen 4 sometimes wrote much more slowly until BrainSpawn was restarted.
-- **Fixed:** in the browser, a large model couldn't be deleted while it was loaded. BrainSpawn also asks before it deletes a model of 1 GB or more.
+- **Deleting large models:** in the browser, BrainSpawn now unloads a model before it deletes it. It also asks first if the model is 1 GB or larger.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
