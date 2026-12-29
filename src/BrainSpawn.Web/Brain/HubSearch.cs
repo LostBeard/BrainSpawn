@@ -216,23 +216,20 @@ public sealed partial class HubSearch(HttpClient http, BrainClient brain)
     readonly Dictionary<string, IReadOnlyList<ModelInfo>> _weighed = [];
 
     /// <summary>
-    /// The same models with what they really need: the first kilobytes do not tell which parts of a newer kind have to be on the chip. For that the whole header of one file is read, which takes a few seconds. When
+    /// The same models with what they really need: the first kilobytes do not tell which parts of a newer kind have to be on the chip. For that the whole header of one file is read, or of a few, which takes some seconds. When
     /// that does not work, they stay as they are.
     /// </summary>
     public async Task<IReadOnlyList<ModelInfo>> WeighAsync(HubRepo repo, IReadOnlyList<ModelInfo> files)
     {
-        var open = files.Where(m => m is { Least: 0, IsFromHub: true }).OrderByDescending(m => m.File.Contains("Q4_K_M", StringComparison.OrdinalIgnoreCase));
-        if (ModelKinds.IsMeasured(repo.Architecture) || open.FirstOrDefault() is not { } one) return files;
+        if (ModelKinds.IsMeasured(repo.Architecture) || files.All(m => m.Least > 0)) return files;
         if (_weighed.TryGetValue(repo.Id, out var known)) return known;
-        if (files.FirstOrDefault(m => m.Least > 0) is { } ours) return [.. files.Select(m => m.Least == 0 ? m.Like(ours) : m)]; // one of them is on our list, with its figures
         try
         {
-            var looked = one.Weighed(await FarHeader.ReadAsync(http, one.Repo, one.File));
-            return _weighed[repo.Id] = looked.Least == 0 ? files : [.. files.Select(m => m == one ? looked : m.Least == 0 ? m.Like(looked) : m)];
+            return _weighed[repo.Id] = await ModelWeights.OfAsync(files, async one => one.Weighed(await FarHeader.ReadAsync(http, one.Repo, one.File)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Console.WriteLine($"[models] what {one.Name} needs could not be read: {ex.Message}");
+            Console.WriteLine($"[models] what the files of {repo.Id} need could not be read: {ex.Message}");
             return files;
         }
     }

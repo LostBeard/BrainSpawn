@@ -160,8 +160,20 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
         catch (Exception ex) when (ex is not OutOfMemoryException) { return this; } // the engine cannot build it, and says so elsewhere
     }
 
-    /// <summary>With the figures of another file of the same model, as far as its own size goes: the chat costs the same.</summary>
-    public ModelInfo Like(ModelInfo looked) => this with { CachePerToken = looked.CachePerToken, Least = (long)((double)looked.Least * Bytes / looked.Bytes), Outside = (long)((double)looked.Outside * Bytes / looked.Bytes) };
+    /// <summary>The part of its file that is in neither memory.</summary>
+    internal long Apart => Outside > 0 ? Math.Max(0, Bytes - Least - Outside) : 0;
+
+    /// <summary>
+    /// With the figures of another file of the same model, as far as its own size goes: the chat costs the same. What is in neither memory is taken to be as large in both. Scaled with the rest, it made a file of
+    /// 43 GB seem to need less than one of 37 GB (found by Lore, 2026-12-29). See <see cref="ModelWeights"/>.
+    /// </summary>
+    public ModelInfo Like(ModelInfo looked)
+    {
+        var apart = Math.Min(looked.Apart, Math.Min(Bytes, looked.Bytes) / 2);
+        var larger = (double)(Bytes - apart) / (looked.Bytes - apart);
+        // Of a mixture, what has to be on the chip grows more slowly than the experts, because room to work in is a part of it. From the headers of 48 files of Qwen4 35B-A3B and Qwen3 30B-A3B.
+        return this with { CachePerToken = looked.CachePerToken, Least = (long)(looked.Least * (looked.Outside > 0 ? Math.Pow(larger, 0.6) : larger)), Outside = (long)(looked.Outside * larger) };
+    }
 
     /// <summary>What tells a file from the others of its repository, for people: "Q4_K_M", or its file's name or path where another file has that, too.</summary>
     /// <param name="name">hf.co/owner/repo:Q4_K_M. Behind the first colon there can be another one.</param>
