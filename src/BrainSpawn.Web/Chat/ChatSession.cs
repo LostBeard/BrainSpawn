@@ -407,6 +407,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         var doing = "Reading";
         var at = model; // with its device, once that is known
         Told? told = null;
+        var seen = false; // there is something to read
         using var one = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); // ends this answer, and the others still get their turn
         string Own() => group is null ? text.ToString().Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
         (Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, null, ("Starting", -1), []);
@@ -426,12 +427,15 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             Times.End("first word");
             if (text.Length == 0 && thought.Length > 0) seconds = Math.Max(1, (int)Math.Round(clock.Elapsed.TotalSeconds));
             text.Append(piece);
-            Show(() => (Writing, ThoughtFor, Activity) = (group is null ? text.ToString() : Own(), seconds, null));
+            var own = group is null ? text.ToString() : Own();
+            seen = seen || Markdown.Shows(own);
+            Show(() => (Writing, ThoughtFor, Activity) = (seen ? own : "", seconds, seen ? null : ("Writing", -1)));
             if (group is not null && GroupTalk.SpeaksForOthers(text.ToString(), members)) one.Cancel(); // from here on it writes the others' answers
         }
         void Took(ToolStep step)
         {
             text.Clear();
+            seen = false;
             steps.Add(step);
             doing = "Reading";
             Show(() => (Steps, Writing, Activity) = ([.. steps], "", ("Reading", -1)));

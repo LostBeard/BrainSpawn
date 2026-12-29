@@ -32,6 +32,15 @@ public static partial class Markdown
         return new MarkupString(document.ToHtml(Pipeline));
     }
 
+    /// <summary>Whether there is anything to see of it yet. An answer often begins with the mark of a heading or of bold text, and the word comes later.</summary>
+    public static bool Shows(string text) => Markdig.Markdown.Parse(text, Pipeline).Descendants().Any(piece => piece switch
+    {
+        LiteralInline literal => literal.Content.ToString().Any(c => !char.IsWhiteSpace(c) && !"#*_~`>|-+=$\\".Contains(c)),
+        CodeInline or FormulaInline or AutolinkInline => true,
+        CodeBlock code => code.Lines.Count > 0 && code.Lines.ToString().Trim().Length > 0,
+        _ => false,
+    });
+
     const int LongestPart = 220;
 
     /// <summary>What is read aloud of it, a few sentences at a time. Code, formulas and addresses are left out: letter by letter they tell nobody anything.</summary>

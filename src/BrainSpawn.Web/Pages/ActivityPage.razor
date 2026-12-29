@@ -3,7 +3,7 @@
 @inject DesktopClient Desktop
 @inject BrainClient Brain
 
-<section class="page-body">
+<section class="page-body wide">
     <h1>Activity</h1>
     @if (!Desktop.Available) { <p class="lead">The desktop app shows here what its models are doing.</p> }
     else if (_state is not { } state) { <p class="lead" role="status">@(_error ?? "Looking")</p> }
@@ -11,6 +11,7 @@
     {
         <p class="lead">Shows what the models on this computer are doing and for which program. Questions and answers aren't recorded, and the list is cleared when you restart.</p>
         @if (_error is not null) { <p class="card" role="alert">@_error</p> }
+        <div class="halves"><div>
         <h2>In memory</h2>
         <div class="card list" id="loaded">
             @if (state.Loaded.Count == 0)
@@ -33,6 +34,7 @@
                 }
             }
         </div>
+        </div><div>
         <h2>Requests</h2>
         @if (state.Requests.Count == 0) { <p class="note">No requests since BrainSpawn started.</p> }
         else
@@ -50,6 +52,7 @@
                 }
             </div>
         }
+        </div></div>
     }
 </section>
 

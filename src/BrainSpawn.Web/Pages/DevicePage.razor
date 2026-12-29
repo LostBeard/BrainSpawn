@@ -2,7 +2,7 @@
 @inject DeviceCheck Check
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
-<section class="page-body">
+<section class="page-body wide">
     <h1>Device check</h1>
     <p class="lead">Runs a few tests to see what this device can do. Nothing is sent anywhere. It's up to you whether to share the report.</p>
 
@@ -15,6 +15,7 @@
         <br />
     }
 
+    <div class="halves"><div>
     <div class="actions">
         @if (Check.Unfinished && Check.Interrupted is not null)
         {
@@ -37,6 +38,7 @@
         </div>
     }
 
+    </div><div>
     <ol class="steps">
         @foreach (var step in Check.Steps.Where(s => s.Id != DeviceCheck.GpuMemory || s.State != StepState.Waiting))
         {
@@ -71,6 +73,7 @@
             <pre id="report">@Check.Report()</pre>
         </details>
     }
+    </div></div>
 </section>
 
 @code {

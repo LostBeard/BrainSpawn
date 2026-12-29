@@ -7,7 +7,7 @@
 @inject ChatStore Chats
 @inject Classroom Room
 
-<section class="page-body" id="train" data-looked="@(!Room.CanTeach || Room.State is not null ? "yes" : "no")">
+<section class="page-body wide" id="train" data-looked="@(!Room.CanTeach || Room.State is not null ? "yes" : "no")">
     <h1>Train</h1>
     <p class="lead">Train a model on your own examples to teach it how you answer, what you know or how it should sound. What it learns is saved separately, so the original model isn't changed.</p>
     @if (!Room.CanTeach)
@@ -21,6 +21,7 @@
     @if ((_error ?? Room.Problem) is { } problem) { <div class="card" role="alert" id="train-problem"><strong>That didn't work</strong><p class="note">@problem</p></div> }
     @if (Room.State is { } state)
     {
+        <div class="halves"><div>
         @if (state.UnderWay.Count > 0)
         {
             <h2>Learning now</h2>
@@ -38,14 +39,6 @@
                     <label class="bring"><input type="file" id="examples-file" accept=".csv,.tsv,.json,.jsonl,.ndjson,.txt" disabled="@_busy" @ref="_file" @onchange="ChooseFileAsync" /><span class="button primary">@(_busy ? "Reading" : "Choose a file")</span></label>
                     <button type="button" class="button" id="examples-chats" disabled="@_busy" @onclick="() => DoAsync(TakeChatsAsync)">Use my chats</button>
                 </div>
-                <details>
-                    <summary>What the file should look like</summary>
-                    <p class="note">A table with one column for questions and one for answers, saved from any spreadsheet program:</p>
-                    <pre>question,answer
-Where do we meet?,"At the old bridge, at eight."</pre>
-                    <p class="note">Or one example per line, including whole conversations, in the format used by OpenAI, ShareGPT or Alpaca:</p>
-                    <pre>{"messages":[{"role":"user","content":"Where do we meet?"},{"role":"assistant","content":"At the old bridge, at eight."}]}</pre>
-                </details>
             }
             else
             {
@@ -127,11 +120,24 @@ Where do we meet?,"At the old bridge, at eight."</pre>
                 }
             }
         </div>
+        </div><div>
         @if (Learned.Count > 0)
         {
             <h2>Learned</h2>
             @foreach (var lesson in Learned) { <LessonCard @key="lesson.Id" Of="lesson" /> }
         }
+        @if (Room.Examples is null)
+        {
+            <h2>What the file should look like</h2>
+            <div class="card" id="examples-look">
+                <p class="note">A table with one column for questions and one for answers, saved from any spreadsheet program:</p>
+                <pre>question,answer
+Where do we meet?,"At the old bridge, at eight."</pre>
+                <p class="note">Or one example per line, including whole conversations, in the format used by OpenAI, ShareGPT or Alpaca:</p>
+                <pre>{"messages":[{"role":"user","content":"Where do we meet?"},{"role":"assistant","content":"At the old bridge, at eight."}]}</pre>
+            </div>
+        }
+        </div></div>
     }
 </section>
 
