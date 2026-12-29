@@ -263,6 +263,44 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>TJ, 2026-12-28: larger screens are to be used, and phones are to work as well as before.</summary>
+    [Theory]
+    [InlineData(1920, 1000)]
+    [InlineData(1280, 800)]
+    [InlineData(1010, 651)]
+    [InlineData(390, 780)]
+    public async Task The_versions_of_a_model_are_beside_the_list_where_there_is_room(int width, int height)
+    {
+        await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Dark, width, height, width < 500);
+        await app.Page.Locator("#models").WaitForAsync();
+        await app.ShotAsync($"wide-models-{width}");
+        var rows = await app.Page.Locator("#models > .switch").EvaluateAllAsync<double[]>("all => all.map(e => e.getBoundingClientRect().left)");
+        Assert.Equal(width >= 1200 ? 2 : 1, rows.Distinct().Count());
+
+        var repos = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(1, 12).Select(i => new { id = $"someone/Model-{i}B-Instruct-GGUF", downloads = 1000 - i, likes = i, gated = false, pipeline_tag = "text-generation", gguf = new { architecture = "qwen3", context_length = 40960, total = i * 1_000_000_000L, chat_template = "<|im_start|>" } }));
+        var files = System.Text.Json.JsonSerializer.Serialize(new[] { "Q2_K", "Q3_K_M", "Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0" }.Select((q, i) => new { type = "file", path = $"model-{q}.gguf", size = 1_000_000_000L + i * 300_000_000L }));
+        var free = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" };
+        await app.Page.RouteAsync("https://huggingface.co/**", route => route.AbortAsync());
+        await app.Page.RouteAsync("https://huggingface.co/api/models?*", route => route.FulfillAsync(new() { ContentType = "application/json", Headers = free, Body = repos }));
+        await app.Page.RouteAsync("https://huggingface.co/api/models/*/*/tree/**", route => route.FulfillAsync(new() { ContentType = "application/json", Headers = free, Body = files }));
+        var results = await SearchAsync(app, "anything");
+        await app.ShotAsync($"wide-found-{width}");
+        var third = results.Locator("[data-repo='someone/Model-3B-Instruct-GGUF']");
+        await third.GetByRole(AriaRole.Button, new() { Name = "Choose a version" }).ClickAsync();
+        await Assertions.Expect(third.Locator(".files [data-model]")).ToHaveCountAsync(6, new() { Timeout = 20_000 });
+        await app.ShotAsync($"wide-versions-{width}");
+        var (row, pane) = ((await third.Locator("> .switch").BoundingBoxAsync())!, (await third.Locator(".files").BoundingBoxAsync())!);
+        if (width >= 1200)
+        {
+            Assert.True(pane.X >= row.X + row.Width - 1, "beside it");
+            Assert.True(pane.Y < row.Y, "it begins at the top, not at the row");
+            await app.Page.Locator("main").EvaluateAsync("e => e.scrollTo(0, e.scrollHeight)");
+            await Assertions.Expect(third.Locator(".files h3")).ToBeInViewportAsync(); // it stays while the list rolls
+        }
+        else Assert.True(pane.Y >= row.Y + row.Height - 1, "under it");
+        Assert.Equal(0, await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));
+    }
+
     /// <summary>TJ, 2026-12-28: there are too many models to do without filters and sorting.</summary>
     [Theory]
     [InlineData(false)]

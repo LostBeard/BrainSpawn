@@ -47,7 +47,7 @@ else
     var wanted = Search.Wanted;
     if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The only model found doesn't match your filters." : $"None of the {Search.Found.Count} models found match your filters.") Change or clear a filter above to see more.</p> }
     else { <p class="note" role="status" id="result-count">@(wanted.Count == 1 ? "1 model" : $"{wanted.Count} models")</p> }
-    <div class="card list" id="results" hidden="@(wanted.Count == 0)">
+    <div class="card list beside" id="results" hidden="@(wanted.Count == 0)">
         @foreach (var repo in wanted.Take(_most))
         {
             var works = HubSearch.WorksHere(repo);
@@ -71,6 +71,7 @@ else
                 @if (_open == repo.Id)
                 {
                     <div class="files">
+                        <div class="pane-head"><h3>@repo.Id[(repo.Id.IndexOf('/') + 1)..]</h3><p class="note">by @repo.Id[..repo.Id.IndexOf('/')] · <a href="@($"https://huggingface.co/{repo.Id}")" target="_blank" rel="noopener">See it on Hugging Face</a></p></div>
                         @if (_error is not null) { <p class="note" role="alert">@_error</p> }
                         else if (_files is not { } files) { <p class="note" role="status">Loading its files</p> }
                         else
@@ -84,6 +85,7 @@ else
                 }
             </div>
         }
+        @if (!wanted.Take(_most).Any(r => r.Id == _open)) { <p class="note pick">Choose a version of a model to see its files, their sizes and what they need.</p> }
     </div>
     @if (wanted.Count > _most) { <button type="button" class="button" id="more-results" @onclick="() => _most += AtOnce">Show more</button> }
     @if (Search.Wishes.Contains(HubSearch.Wish.Works) && Search.Found.Count(r => HubSearch.WorksHere(r) == Works.No) is > 0 and var not) { <p class="note" id="not-yet">@not@(wanted.Count > 0 ? " more" : "") can't run in BrainSpawn yet.</p> }
