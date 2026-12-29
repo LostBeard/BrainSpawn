@@ -35,7 +35,7 @@ jobs:
       - name: Publish the branch
         run: |
           mv next ../next   # out of the reach of master's Directory.Build.props and nuget.config
-          cd ../next && dotnet publish src/BrainSpawn.Web -c Release --nologo -o "$RUNNER_TEMP/next"
+          cd ../next && GITHUB_SHA=$(git rev-parse HEAD) dotnet publish src/BrainSpawn.Web -c Release --nologo -o "$RUNNER_TEMP/next"
           sed -i 's|<base href="/" />|<base href="/next/" /><meta name="robots" content="noindex" />|' "$RUNNER_TEMP/next/wwwroot/index.html"
           grep -q '<base href="/next/" />' "$RUNNER_TEMP/next/wwwroot/index.html"
       - name: Publish master
