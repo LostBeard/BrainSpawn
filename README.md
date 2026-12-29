@@ -24,6 +24,8 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 
 - **Chat with local models.** The browser version uses WebGPU. The desktop app uses CUDA, OpenCL or the processor. Models that support it can think before they answer. If a chat gets too long for
   the model, BrainSpawn passes on the most important sentences. You still keep every message.
+- **Ask about pictures.** Attach a photo, drop it into the chat or paste it, and a model that understands pictures can answer questions about it. The smallest one we recommend, Qwen3.5 0.8B, is a 738 MB
+  download.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering.
 - **Give them tools** from any MCP server. You choose the tools for each assistant. BrainSpawn asks before a tool changes something or sends data off your device, unless you tell it not to.
@@ -51,7 +53,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Run Gemma 4 and Qwen 4** in the desktop app. We tested Gemma 4 E4B and Qwen 4 35B-A3B on a GeForce RTX 2060 with 12 GB. Qwen 4 is a 36 GB download in the version we tested and needs a PC with
   32 GB of memory, about 26 GB of it free. On that card, it remembers about the last 24,500 words of a chat and writes about 23 tokens per second. If you choose a longer chat in the settings, it can
   remember 196,500 words, but then it writes only 8 to 9 tokens per second.
-- **Find models** on Hugging Face. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
+- **Find models** on Hugging Face. See what's popular, trending or new, and filter by memory, family, license and what a model can do. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
   they're interrupted.
 - **Try any model you like.** If a model may need more memory than you have, BrainSpawn warns you, but doesn't stop you.
 - **Use the models you already have.** The desktop app finds models from Ollama, LM Studio and Hugging Face tools and uses them where they are, without making a copy.
@@ -160,7 +162,7 @@ BrainSpawn connects to the internet to:
 
 - **Download models**, after you agree or when a program you use asks for one. They come from models.spawndev.com, or from Hugging Face if they aren't available there. As with any download, these servers see
   your IP address.
-- **Search for models**, when you press *Search*. Hugging Face receives your search words, and which model you select to see its files.
+- **Search for models**, when you press *Search* or *Discover*. Hugging Face receives your search words, how you sort the results, and which model you select to see its files and description.
 - **Connect your hive**, once you create or join one. hub.spawndev.com helps your devices find each other. It can see their IP addresses and that they belong together, but not what they send. If two
   devices can't connect directly, it passes along their encrypted data.
 - **Check for updates.** The desktop app checks GitHub twice a day. You can turn this off in the settings.

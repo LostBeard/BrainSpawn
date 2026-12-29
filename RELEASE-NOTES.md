@@ -1,8 +1,10 @@
-iPhones now join a hive in about two seconds, and come back just as quickly.
+You can now ask questions about pictures, answers start sooner, and there is a new page for finding models.
 
-- **iPhone:** joining a hive used to take almost half a minute, and coming back after you had used another app or locked the phone took up to a minute. Now it takes about two seconds. Tested on real iPhones with iOS 18.
-- Devices also find each other again within seconds after our server was restarted. That could take two minutes.
-- Coming from a version before 0.3.10? That one fixed a security fault in the desktop app, so please update.
+- **Pictures in chats:** attach a photo, drop it into the chat or paste it, and ask about it. This needs a model that understands pictures. If yours doesn't, BrainSpawn offers you a small one that does.
+- **Shorter waits:** BrainSpawn loads the model as soon as you choose it or start to write, not only when you send your question. It tells you when the model is ready. You don't have to wait for that to send your question.
+- **Find models:** switch between *My models* and *Discover*. You can sort by trending or newest, filter by license or for models that see pictures, and read what a model's makers say about it. Give a star to the models you use most, and they come first.
+- **Large screens:** every page now uses the space of a large screen. The settings of a chat stand beside it.
+- **Memory:** for large models such as Qwen 4, BrainSpawn now tells you how much graphics memory and how much regular memory each version needs.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
