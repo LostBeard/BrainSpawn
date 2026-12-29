@@ -120,7 +120,7 @@ Other programs can use the models on your computer and download more by name:
 Models you've downloaded with Ollama, LM Studio or Hugging Face tools also appear on the *Models* page. Other programs can use them by the name shown there. For Hugging Face models, add `hf.co/` in front, just as
 in Ollama. BrainSpawn only reads these files and never changes them.
 
-Most popular types of models work, including Llama, Mistral, Qwen, Gemma, Phi and gpt-oss. Llama, Qwen2, Qwen2.5 and Qwen3 models currently run fastest for their size, because we've optimized them the most.
+Most popular types of models work, including Llama, Mistral, Qwen, Gemma, Phi and gpt-oss.
 If BrainSpawn can't run a model yet, the *Models* page says so. To hide models from other programs, turn off *Settings, Use models of other programs*.
 
 ### Other devices on your network
