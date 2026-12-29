@@ -68,6 +68,7 @@ builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();
+builder.Services.AddSingleton<NewerPage>();
 builder.Services.AddSingleton<Dictation>();
 
 static WayBack WayBackHere(IServiceProvider services)

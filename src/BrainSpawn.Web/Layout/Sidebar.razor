@@ -3,6 +3,7 @@
 @inject ChatSession Chat
 @inject AssistantList Assistants
 @inject DesktopClient Desktop
+@inject NewerPage Newer
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
@@ -33,6 +34,7 @@
         </nav>
     }
     <nav class="bottom" aria-label="App">
+        @if (Newer.Ready && !Chat.Busy) { <button type="button" class="item" id="newer" title="There is a newer version of BrainSpawn. This reloads the page." @onclick="Newer.Take"><Icon Name="again" /><span>Update BrainSpawn</span></button> }
         @foreach (var entry in AppNav.Bottom(Desktop.Available))
         {
             <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="OnNavigate"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
@@ -72,6 +74,8 @@
     {
         Nav.Changed += OnChanged;
         Chat.Changed += OnChanged;
+        Newer.Changed += OnChanged;
+        if (!Desktop.Available) _ = Newer.WatchAsync();
         _ = Chat.LoadAsync();
     }
 
@@ -80,5 +84,6 @@
     {
         Nav.Changed -= OnChanged;
         Chat.Changed -= OnChanged;
+        Newer.Changed -= OnChanged;
     }
 }
