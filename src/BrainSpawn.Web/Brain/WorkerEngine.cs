@@ -33,7 +33,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             var saved = store.Get(AddedKey);
             if (saved == _saved) return _added;
             (_saved, _added) = (saved, []);
-            try { if (saved is not null) _added = JsonSerializer.Deserialize(saved, BrainJson.Default.ListModelInfo) ?? []; }
+            try { if (saved is not null) _added = [.. (JsonSerializer.Deserialize(saved, BrainJson.Default.ListModelInfo) ?? []).Where(m => !ModelCatalogue.IsOurs(m))]; } // some have come onto our own list since
             catch (JsonException ex) { Console.WriteLine($"[models] the list of added models could not be read: {ex.Message}"); }
             return _added;
         }
