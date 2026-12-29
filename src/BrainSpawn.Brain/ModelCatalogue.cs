@@ -277,7 +277,17 @@ public static class ModelCatalogue
 
     public static ModelInfo Default => All[0];
     public static ModelInfo ForLargeDevices => Find("qwen3:1.7b-q8_0")!;
-    public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name);
+    public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name) ?? (name is not null && Earlier.TryGetValue(name, out var now) ? All.First(m => m.Name == now) : null);
+
+    /// <summary>What some of ours were called when a user added them, before they were on the list. Chats and settings still use these names.</summary>
+    static readonly IReadOnlyDictionary<string, string> Earlier = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q4_K_XL"] = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", // up to 0.3.7
+        ["hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q2_K_XL"] = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL",
+    };
+
+    /// <summary>A model that somebody has added is one of ours, by its name or by its file.</summary>
+    public static bool IsOurs(ModelInfo added) => Known(added.Name) is not null || !added.Private && added.Repo.Length > 0 && All.Any(m => m.Repo == added.Repo && m.File == added.File);
 
     /// <summary>One of ours, for chat or not.</summary>
     public static ModelInfo? Known(string? name) => Find(name) ?? NotForChat.FirstOrDefault(m => m.Name == name);

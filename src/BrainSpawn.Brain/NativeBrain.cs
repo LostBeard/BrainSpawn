@@ -149,7 +149,7 @@ public sealed class NativeBrain : IAsyncDisposable
         _ollama = new(_http) { Source = ollama ?? OllamaModelSource.Registry };
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
-        foreach (var m in _added.All.Where(m => ModelCatalogue.Known(m.Name) is not null).ToList()) _added.Remove(m.Name); // it has come onto our own list since
+        foreach (var m in _added.All.Where(ModelCatalogue.IsOurs).ToList()) _added.Remove(m.Name); // it has come onto our own list since
         _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
         {
             await _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);

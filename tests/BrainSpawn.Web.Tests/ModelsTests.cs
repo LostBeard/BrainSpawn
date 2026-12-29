@@ -242,6 +242,27 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>Lore, 2026-12-28: whoever had added Qwen 4 with 0.3.7 saw it twice with 0.3.8, and could not delete it by the old name. Nothing of it is downloaded here.</summary>
+    [Fact]
+    public async Task A_model_that_was_added_before_it_came_onto_our_list_is_there_once()
+    {
+        const string Repo = "unsloth/Qwen4-35B-A3B-GGUF";
+        await using var app = await AppRig.OpenAsync(site, "models");
+        object Old(string name, string repo, string file) => new { Name = name, Title = "Added " + name[^7..], About = "", Bytes = 27_681_796_384, Repo = repo, File = file, CachePerToken = 22_784 };
+        var saved = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            Old($"hf.co/{Repo}:Q2_K_XL", Repo, "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf"), Old($"hf.co/{Repo}:another", Repo, "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"), Old("hf.co/someone/other-GGUF:Q4_K_M", "someone/other-GGUF", "other-Q4_K_M.gguf"),
+        });
+        await app.Page.EvaluateAsync("([added, name]) => { localStorage.setItem('brainspawn.models.added', added); localStorage.setItem('brainspawn.model', name); }", new[] { saved, $"hf.co/{Repo}:Q2_K_XL" });
+        await app.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator("#added-models [data-model]")).ToHaveCountAsync(1);
+        await Assertions.Expect(app.Page.Locator("#added-models [data-model]")).ToHaveAttributeAsync("data-model", "hf.co/someone/other-GGUF:Q4_K_M");
+        await Assertions.Expect(app.Page.Locator($"[data-model^='hf.co/{Repo}']")).ToHaveCountAsync(2);
+        await app.Page.EvaluateAsync("location.hash = '#/'");
+        await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Qwen 4 35B, smaller version"); // chosen by its old name
+        app.AssertClean();
+    }
+
     /// <summary>TJ, 2026-12-28: there are too many models to do without filters and sorting.</summary>
     [Theory]
     [InlineData(false)]
