@@ -4,8 +4,8 @@ Test builds of our own libraries (MIT), kept here so that anybody can build Brai
 
 | Package | Source |
 |---|---|
-| SpawnDev.Hive 0.3.18-local.2 | SpawnDev.Hive, commit eaf088e |
-| SpawnDev.Swarm 0.3.26-local.1 | SpawnDev.Swarm, commit a326dbe |
-| SpawnDev.RTC 2.5.29-local.5 | SpawnDev.RTC, commit d0e8a11 |
+| SpawnDev.Hive 0.3.18-local.3 | SpawnDev.Hive, commit 9092924 |
+| SpawnDev.Swarm 0.3.26-local.2 | SpawnDev.Swarm, commit e7df100 |
+| SpawnDev.RTC 2.5.29-local.6 | SpawnDev.RTC, commit 97f3ece |
 | SpawnDev.RTC.Server 2.5.29-local.2 | SpawnDev.RTC, commit b6a08a8 |
-| SpawnDev.SIPSorcery 10.0.26-local.2 | the fork that SpawnDev.RTC uses |
+| SpawnDev.SIPSorcery 10.0.26-local.3 | the fork that SpawnDev.RTC uses |
