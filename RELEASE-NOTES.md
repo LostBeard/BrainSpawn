@@ -1,6 +1,8 @@
-This is a security update for the desktop app. Please install it.
+iPhones now join a hive in about two seconds, and come back just as quickly.
 
-- **Security:** fixes a fault that could close the desktop app while it was connected to other devices, and that someone else could trigger over the network. Earlier versions of the desktop app have it. The website is not affected.
+- **iPhone:** joining a hive used to take almost half a minute, and coming back after you had used another app or locked the phone took up to a minute. Now it takes about two seconds. Tested on real iPhones with iOS 18.
+- Devices also find each other again within seconds after our server was restarted. That could take two minutes.
+- Coming from a version before 0.3.10? That one fixed a security fault in the desktop app, so please update.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
