@@ -152,7 +152,7 @@
                     <input type="checkbox" id="lend-assistants" checked="@Now.LendsAssistants" @onchange="e => TryAsync(() => Hive.LendAssistantsAsync(e.Value is true))" />
                 </label>
                 <label class="switch">
-                    <span><strong>Let other devices download models here</strong><span class="note">For example, you can use your phone to add models to this device. They come from Hugging Face and take up space here. Other devices can't delete anything.</span></span>
+                    <span><strong>Let other devices download models here</strong><span class="note">For example, you can use your phone to add models to this device. They come from models.spawndev.com or Hugging Face and take up space here. Other devices can't delete anything.</span></span>
                     <input type="checkbox" id="take-models" checked="@Now.TakesModels" @onchange="e => TryAsync(() => Hive.TakeModelsAsync(e.Value is true))" />
                 </label>
             }

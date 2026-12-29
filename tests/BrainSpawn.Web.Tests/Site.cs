@@ -170,7 +170,8 @@ public sealed class AppRig : IAsyncDisposable
             s.Close += (_, _) => Tell("socket closed");
         };
         Page.PageError += (_, e) => _problems.Add("page error: " + e);
-        Page.Response += (_, r) => { if (r.Status >= 400) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
+        // Our own server has copies of some models. 404 is its answer for the others, which then come from Hugging Face.
+        Page.Response += (_, r) => { if (r.Status >= 400 && !(r.Status == 404 && r.Url.StartsWith("https://models.spawndev.com/") && r.Url.EndsWith("/mirror-manifest.json"))) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
         await Page.GotoAsync(Url + (route.Length > 0 ? "#/" + route : ""));
         await Page.Locator(".shell").WaitForAsync(new LocatorWaitForOptions { Timeout = 60_000 });
     }
