@@ -222,7 +222,7 @@
                     <p class="note">These models can:</p>
                     <div class="actions">@foreach (var one in seers) { <button type="button" class="button" @key="one.Name" data-use="@one.Name" @onclick="() => ChooseModel(one.Name)">@one.Title</button> }</div>
                 }
-                else { <p class="note">Qwen 4 and Gemma 4 can, for example. You can download them on the <a href="#/models">Models</a> page.</p> }
+                else { <p class="note">Qwen3.5 0.8B can, and it's small enough for most devices. Qwen 4 and Gemma 4 can too. You can download them on the <a href="#/models">Models</a> page.</p> }
             </div>
         }
         else if (Chat.Unseen is { } unseen) { <p class="note" id="unseen" role="status">@unseen can't see pictures, so it only got the text of this chat.</p> }
@@ -236,7 +236,8 @@
         }
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
-            <FilesBar OnReading="now => _reading = now" />
+            <FilesBar @ref="_files" OnReading="ReadingAsync" />
+            @if (WillSend) { <p class="note" id="send-soon" role="status">Sending as soon as it's ready</p> }
             <textarea id="composer" rows="1" placeholder="@(Chat.Attached.Count > 0 || Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
@@ -256,7 +257,7 @@
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Send after this answer" title="Send after this answer"><Icon Name="send" /></button> }
-                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(_reading || Blind || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
+                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(WillSend || Blind || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
@@ -315,9 +316,24 @@
 
     Task OnKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendAsync() : Task.CompletedTask;
 
+    FilesBar? _files;
+    (string Chat, string Text)? _soon;
+
+    /// <summary>It was sent while a file was still being read. Whoever changes the text meanwhile sends it again when it is finished.</summary>
+    bool WillSend => _reading && _soon == (Chat.Id, _text);
+
+    async Task ReadingAsync(bool now)
+    {
+        var send = !now && WillSend && _files?.Failed != true; // a question about a file that could not be read stays in the box
+        _reading = now;
+        _soon = null;
+        if (send && _document is not null) await SendAsync();
+    }
+
     Task SendAsync()
     {
-        if (_reading || Blind || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
+        if (Blind || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
+        if (_reading) { _soon = (Chat.Id, _text); return Task.CompletedTask; }
         return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync);
         Task TakeAsync()
         {

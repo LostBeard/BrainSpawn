@@ -42,7 +42,7 @@ public static class PictureFile
         {
             var scale = Math.Min(1, Math.Sqrt(most / (picture.Width * (double)picture.Height)));
             var (width, height) = (Math.Max(1, (int)(picture.Width * scale)), Math.Max(1, (int)(picture.Height * scale)));
-            if (scale == 1 && file.Type is ("image/png" or "image/jpeg" or "image/webp")) return (await BytesAsync(file), file.Type, width, height);
+            if (scale == 1 && file.Type is ("image/png" or "image/jpeg" or "image/webp") && await BytesAsync(file) is var same && !HasNotes(same)) return (same, file.Type, width, height);
             using var canvas = new OffscreenCanvas(width, height);
             using var context = canvas.Get2DContext();
             context.JSRef!.Set("imageSmoothingQuality", "high");
@@ -50,6 +50,9 @@ public static class PictureFile
             using var made = await canvas.ConvertToBlob(file.Type == "image/jpeg" ? new() { Type = "image/jpeg", Quality = 0.92f } : new() { Type = "image/png" }); // a screenshot stays sharp
             return (await BytesAsync(made), made.Type, width, height);
         }
+
+        // A camera's notes say which way is up. The browser turns the picture, the engine would not. They can also say where it was taken.
+        static bool HasNotes(ReadOnlySpan<byte> file) => file.IndexOf("Exif\0\0"u8) >= 0 || file.IndexOf("EXIF"u8) >= 0 || file.IndexOf("eXIf"u8) >= 0;
 
         static async Task<byte[]> BytesAsync(Blob blob)
         {

@@ -66,6 +66,50 @@ public class FilesTests(Site site) : IClassFixture<Site>
         for (var i = 0; (await KeptAsync(page)).Count > 0; i++) { Assert.True(i < 50, "The file is still on the device."); await Task.Delay(100); }
     }
 
+    /// <summary>Who drops a file and presses Enter at once means that file, too: the question waits for it. If it cannot be read, the question stays in the box.</summary>
+    [Fact]
+    public async Task A_question_that_is_sent_while_a_file_is_read_waits_for_it()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        await ToyAsync(page);
+        await AskAsync(page, "Hello"); // the model is here from now on
+        // Reading takes as long as the test wants.
+        await page.EvaluateAsync("""
+            () => {
+                const real = Blob.prototype.arrayBuffer;
+                let wait;
+                (window.hold = () => { wait = new Promise(go => window.goOn = go); })();
+                Blob.prototype.arrayBuffer = async function () { await wait; return real.call(this); };
+            }
+            """);
+        await page.Locator("#add-files").SetInputFilesAsync(Of("door.txt", "The code of the door is 4711."));
+        await Assertions.Expect(page.Locator("#reading-file")).ToBeVisibleAsync();
+        await page.Locator("#composer").FillAsync("What is the code of the door?");
+        await page.Locator("#composer").PressAsync("Enter");
+        await Task.Delay(500); // time for it to be sent without the file
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(1);
+        await page.EvaluateAsync("goOn()");
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(2, new() { Timeout = 20_000 });
+        await Assertions.Expect(page.Locator(".from-file")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("");
+        await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+
+        await page.EvaluateAsync("void hold()");
+        await page.Locator("#add-files").SetInputFilesAsync(Of("bad.docx", "This is no Word file."));
+        await Assertions.Expect(page.Locator("#reading-file")).ToBeVisibleAsync();
+        await page.Locator("#composer").FillAsync("What does it say?");
+        await page.Locator("#send").ClickAsync();
+        await Assertions.Expect(page.Locator("#send-soon")).ToHaveTextAsync("Sending as soon as it's ready");
+        await app.ShotAsync("files-send-soon");
+        await page.EvaluateAsync("goOn()");
+        await Assertions.Expect(page.Locator(".unread")).ToContainTextAsync("bad.docx couldn't be added.");
+        await Task.Delay(500);
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("What does it say?");
+        app.AssertClean();
+    }
+
     static ILocator Chips(IPage page) => page.Locator("#files .file:not(#reading-file) .name");
 
     [Fact]

@@ -34,7 +34,12 @@ builder.Services.AddSingleton<DesktopClient>();
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(JS.AppBaseUri) });
 builder.Services.AddSingleton(services => new HubModelSource(services.GetRequiredService<SpawnJSRuntime>(), services.GetRequiredService<HttpClient>()));
 builder.Services.AddSingleton<IModelSource>(services => services.GetRequiredService<HubModelSource>());
-builder.Services.AddSpawnDevAI(ModelCatalogue.Register);
+const string NoExperts = "BrainSpawnNoExperts"; // the name of a shared engine that does not bring the popular experts ahead
+builder.Services.AddSpawnDevAI(options =>
+{
+    ModelCatalogue.Register(options);
+    if (!JS.IsWindow && JS.Get<string?>("self.name") == NoExperts) options.PopularExpertsFrom = 2;
+});
 builder.Services.AddSingleton<SpawnDev.AI.Server.IAiVideoEncoder, VideoFile>(); // for the worker
 builder.Services.AddSingleton<DeviceFit>();
 builder.Services.AddSingleton<WorkerEngine>();
@@ -77,6 +82,11 @@ if (JS.IsWindow && Asked("worker=dedicated"))
     app.Services.GetRequiredService<AiWorkerClient>().PreferSharedWorker = false;
     Console.WriteLine("[brainspawn] ?worker=dedicated: this tab has an engine of its own");
 }
+if (JS.IsWindow && Asked("experts=off"))
+{
+    app.Services.GetRequiredService<AiWorkerClient>().SharedWorkerName = NoExperts;
+    Console.WriteLine(Asked("worker=dedicated") ? "[brainspawn] ?experts=off does nothing together with ?worker=dedicated" : "[brainspawn] ?experts=off: the experts that most texts use are not loaded ahead. Close the other tabs of BrainSpawn: they have an engine of their own");
+}
 if (JS.IsWindow && Asked("warm=off"))
 {
     app.Services.GetRequiredService<ChatSession>().WarmsUp = false;
@@ -84,7 +94,7 @@ if (JS.IsWindow && Asked("warm=off"))
 }
 await app.RunAsync();
 
-// For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own) and ?warm=off in the address.
+// For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own), ?experts=off and ?warm=off in the address.
 bool Asked(string what)
 {
     using var window = JS.Get<SpawnDev.SpawnJS.JSObjects.Window>("window");

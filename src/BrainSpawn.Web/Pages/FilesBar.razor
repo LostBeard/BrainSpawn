@@ -42,10 +42,14 @@
     /// <summary>A file is being read, or no longer. A question that is sent meanwhile would not know it.</summary>
     [Parameter] public EventCallback<bool> OnReading { get; set; }
 
+    /// <summary>Of the last ones that were added, at least one could not be read.</summary>
+    public bool Failed => _failed.Count > 0;
+
     static string? Size(AddedFile file) => file.Cut ? "the first part" : file.Pages > 1 ? $"{file.Pages} {(file.Sheets ? "sheets" : "pages")}" : null;
 
     protected override void OnInitialized()
     {
+        Chat.Changed += OnChanged;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
         _document.AddEventListener<DragEvent>("dragover", Over);
         _document.AddEventListener<DragEvent>("dragleave", Left);
@@ -57,6 +61,17 @@
     {
         if (_chat != Chat.Id) _failed.Clear();
         _chat = Chat.Id;
+    }
+
+    (string, int, int) _drawn;
+
+    /// <summary>A question took the pictures with it. The page around this draws itself again without drawing this.</summary>
+    void OnChanged()
+    {
+        var now = (Chat.Id, Chat.Attached.Count, Chat.Files.Count);
+        if (now == _drawn) return; // it is called for each word of an answer
+        _drawn = now;
+        InvokeAsync(StateHasChanged);
     }
 
     static bool HasFiles(DragEvent e) => e.JSRef!.Call<string, bool>("dataTransfer.types.includes", "Files");
@@ -141,15 +156,18 @@
                 catch (IOException ex) { _failed.Add((file.Name, ex.Message)); }
                 catch (Exception ex) { _failed.Add((file.Name, "Something went wrong: " + ex.Message)); }
         _reading = null;
-        await OnReading.InvokeAsync(false);
-        if (_document is null) return;
-        StateHasChanged();
-        using var box = _document.GetElementById<HTMLElement>("composer");
-        box?.Focus();
+        if (_document is not null)
+        {
+            StateHasChanged();
+            using var box = _document.GetElementById<HTMLElement>("composer");
+            box?.Focus();
+        }
+        await OnReading.InvokeAsync(false); // last, because a question may be sent then
     }
 
     public void Dispose()
     {
+        Chat.Changed -= OnChanged;
         if (_document is null) return;
         _document.RemoveEventListener<DragEvent>("dragover", Over);
         _document.RemoveEventListener<DragEvent>("dragleave", Left);

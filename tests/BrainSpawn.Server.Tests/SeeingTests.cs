@@ -85,6 +85,25 @@ public sealed class SeeingTests(ITestOutputHelper output)
         await page.Locator(".message.user .pictures .shown").First.ClickAsync();
         await app.ShotAsync("see-reopened");
 
+        // While the model writes, the next question can bring a picture, too.
+        await page.Locator("#composer").FillAsync("Write a long story about a small dog.");
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#stop")).ToBeVisibleAsync();
+        await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "yellow"));
+        await page.Locator("#composer").FillAsync(Which);
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#waiting li span")).ToHaveTextAsync(Which + " (with a picture)");
+        await Assertions.Expect(page.Locator("#attached")).ToHaveCountAsync(0);
+        await app.ShotAsync("see-waiting");
+        await page.Locator("#stop").ClickAsync();
+        if (await page.Locator("#go-on").IsVisibleAsync()) await page.Locator("#go-on").ClickAsync();
+        Assert.Contains("yellow", await AnswerAsync(4), StringComparison.OrdinalIgnoreCase);
+
+        // Each chat has its own copies, and they go with it.
+        Assert.Equal(4, await KeptAsync());
+        await page.EvaluateAsync("document.querySelector('[aria-label^=\"Delete the chat Which color\"]').click()");
+        await UntilAsync(async () => await KeptAsync() == 3, 20);
+
         // A model that cannot see gets the text, and the page says so.
         await page.Locator("#model").SelectOptionAsync("tinystories:260k");
         await page.Locator("#composer").FillAsync("Tell me a story");
@@ -94,6 +113,8 @@ public sealed class SeeingTests(ITestOutputHelper output)
 
         Assert.True(await app.Brain.DeleteAsync(Model.Name));
         Assert.Empty(Directory.EnumerateFiles(app.Brain.Folder, "*mmproj*"));
+
+        Task<int> KeptAsync() => page.EvaluateAsync<int>("async () => { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle('pictures', { create: true })).keys()) n++; return n; }");
 
         async Task<string> AnswerAsync(int count)
         {

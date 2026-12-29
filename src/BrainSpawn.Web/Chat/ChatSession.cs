@@ -704,7 +704,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model)) && chat.Tree.All.Count == 0) // else the question came first
                 Console.WriteLine($"[chat] {model.Name} was made ready before the question, in {clock.Elapsed.TotalSeconds:0.0} s");
         }
-        catch (Exception ex) { Console.WriteLine($"[chat] {model.Name} was not loaded ahead: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            if (Busy || chat != _chat) return; // a question came first, for this model or another: nothing went wrong
+            Console.WriteLine($"[chat] {model.Name} was not loaded ahead: {ex.Message}");
+        }
     }
 
     async Task<string> RememberedAsync(Assistant who, OpenChat chat)
