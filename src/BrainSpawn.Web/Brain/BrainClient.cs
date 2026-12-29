@@ -311,13 +311,15 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     }
 
     /// <summary>Gets a model ready before the first question is sent. Only one that is here: nothing is downloaded, and other devices are left alone.</summary>
+    /// <param name="begins">Called when there is something to do.</param>
     /// <returns>False when there is nothing to do.</returns>
-    public async Task<bool> WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think)
+    public async Task<bool> WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think, Action begins)
     {
         await LookAsync();
         if (Missing is not null || model.On is not null || model.IsAnywhere) return false;
         if (StateOf(model) is null) await OnDeviceAsync(); // the page has just been opened
         if (StateOf(model) is not { Complete: true, WhyNot: null }) return false;
+        begins();
         await engine.WarmAsync(model, system, tools, think);
         return true;
     }

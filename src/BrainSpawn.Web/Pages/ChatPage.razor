@@ -238,6 +238,7 @@
                 @foreach (var one in Chat.Members) { <button type="button" class="chip" @key="one.Id" aria-label="@($"Ask only {one.Name}")" @onclick="() => AskOnly(one)"><Avatar Of="one" />@one.Name</button> }
             </div>
         }
+        @if (Chat.Ready is { } ready) { <p class="note" id="getting-ready" role="status">@if (!ready) { <span class="spinner"></span> }<span>@(ready ? $"{Brain.Model.Title} is ready" : $"Getting {Brain.Model.Title} ready. You can already send your question.")</span></p> }
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <FilesBar @ref="_files" OnReading="ReadingAsync" />

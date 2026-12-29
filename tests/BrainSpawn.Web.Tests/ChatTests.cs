@@ -769,8 +769,16 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await box.PressSequentiallyAsync("Tell me about a dog", new() { Delay = 20 });
         for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 0) break; await app.Page.WaitForTimeoutAsync(100); }
         await app.Page.WaitForTimeoutAsync(500);
-        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready before the question", Assert.Single(said)); // once, not for each letter
+        string line;
+        lock (said) line = Assert.Single(said); // once, not for each letter
+        Assert.StartsWith($"[chat] {Toy} was made ready before the question", line);
+        // Whoever waits is told, unless it is a matter of a second.
+        var took = double.Parse(System.Text.RegularExpressions.Regex.Match(line, @"in ([\d.]+) s").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (took > 1.3) await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveTextAsync("Story toy is ready");
+        else if (took < 0.8) await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveCountAsync(0);
+        await app.ShotAsync("chat-ready");
         await box.PressAsync("Enter");
+        await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveCountAsync(0);
         await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
         await box.PressSequentiallyAsync("And a cat");
         await app.Page.WaitForTimeoutAsync(1000);

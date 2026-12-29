@@ -536,3 +536,5 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .two > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .two p { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#getting-ready { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+#getting-ready .spinner { flex: none; }

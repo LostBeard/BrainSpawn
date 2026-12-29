@@ -73,6 +73,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         // The engine would answer without a file as well, straight from the network. With a full disk nothing would be kept then, and nobody would know.
         if (!Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).Complete) await FetchAsync(model, delegate { }, stop);
+        Times.Mark("files listed");
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         Exception? wrong = null;
         await ServeAsync(model, "/api/chat", OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn), frame =>
@@ -105,8 +106,11 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         using var question = Work.Begin(model.Name);
         using var turn = await Turns.EnterAsync(false, stop);
         var measured = new OllamaWords.Answer(null, _ => { }, usage => Work.Measured(model.Name, usage), null);
+        var began = false;
+        Times.Mark("turn");
         await worker.SendAsync("POST", path, body, frame =>
         {
+            if (!began) { began = true; Times.Mark("engine began to answer"); }
             if (frame is { T: "event", Data: { } data } && data.Contains("\"eval_duration\"")) measured.Read(data);
             onFrame(frame);
         }, stop);

@@ -88,6 +88,7 @@ foreach (var (what, name, does) in new[] { ("experts=off", NoExperts, "not loade
     app.Services.GetRequiredService<AiWorkerClient>().SharedWorkerName = name;
     Console.WriteLine(Asked("worker=dedicated") ? $"[brainspawn] ?{what} does nothing together with ?worker=dedicated" : $"[brainspawn] ?{what}: the experts that most texts use are {does}. Close the other tabs of BrainSpawn: they have an engine of their own");
 }
+Times.Wanted = JS.IsWindow && Asked("times=on");
 if (JS.IsWindow && Asked("warm=off"))
 {
     app.Services.GetRequiredService<ChatSession>().WarmsUp = false;
@@ -95,7 +96,7 @@ if (JS.IsWindow && Asked("warm=off"))
 }
 await app.RunAsync();
 
-// For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own), ?experts=off or on, and ?warm=off in the address.
+// For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own), ?experts=off or on, ?times=on, and ?warm=off in the address.
 bool Asked(string what)
 {
     using var window = JS.Get<SpawnDev.SpawnJS.JSObjects.Window>("window");
