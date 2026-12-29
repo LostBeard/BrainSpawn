@@ -712,7 +712,7 @@ public sealed partial class HiveTests
         var chosen = claims.Single(c => c.Me).Id;
         await laptop.Hive.SettleAsync(chosen);
         // It is saved by now: whoever closes the app right after it is not asked again.
-        var saved = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(laptop.Data.Path, "hive.json")), HiveJson.Default.HiveRecord)!;
+        var saved = JsonSerializer.Deserialize(await SavedAsync(laptop), HiveJson.Default.HiveRecord)!;
         Assert.False((await SpawnDev.Swarm.Registry.RegistryVerifier.RestoreAsync(new DotNetCrypto(), saved.HiveId, saved.Trust!)).IsConflicted, "The choice is not saved.");
         Assert.Equal("This device is now the main device in the hive.", laptop.Hive.State.Said);
         if (away) await laptop.StopAsync();
@@ -818,6 +818,20 @@ public sealed partial class HiveTests
         Assert.Equal((nothing, own), (await AskAsync(false, Memories.Shared, note), await AskAsync(true, Memories.Shared, note)));
     }
 
+    /// <summary>The hive's file. The device may be replacing it with a newer one right now: then Windows lets nobody read it for a moment, and a reader that shares nothing would be in the device's way.</summary>
+    static async Task<string> SavedAsync(Device device)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                using var reader = new StreamReader(new FileStream(Path.Combine(device.Data.Path, "hive.json"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                return await reader.ReadToEndAsync();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < 50) { await Task.Delay(20); }
+        }
+    }
+
     /// <summary>What it is told, what it knows and what it can do is its device's business. The others get its name, and only once the user has said so.</summary>
     [Fact]
     public async Task An_assistant_is_lent_only_when_its_user_wants_that()
@@ -838,7 +852,7 @@ public sealed partial class HiveTests
         await pc.Hive.LendAssistantsAsync(true);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Assistants is { Count: 1 }, "an assistant on the PC");
         Assert.Equal(new LentAssistant(rex.Id, "Rex", "Knows the house", 2, Toy), laptop.Sees(pc)!.Offer!.Assistants![0]);
-        var known = JsonSerializer.Serialize(laptop.Hive.State, HiveJson.Default.HiveState) + File.ReadAllText(Path.Combine(laptop.Data.Path, "hive.json"));
+        var known = JsonSerializer.Serialize(laptop.Hive.State, HiveJson.Default.HiveState) + await SavedAsync(laptop);
         Assert.DoesNotContain("pot", known);
         Assert.DoesNotContain("spiders", known);
         Assert.Null(pc.Sees(laptop)!.Offer!.Assistants);
