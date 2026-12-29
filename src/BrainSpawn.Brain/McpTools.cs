@@ -72,7 +72,14 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
             : programs ? new StdioClientTransport(Start(server)) : throw new NotSupportedException("Browsers can't start programs. Use the desktop app for this.");
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
         patience.CancelAfter(longest);
-        var client = await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "BrainSpawn", Version = typeof(McpTools).Assembly.GetName().Version?.ToString(3) ?? "0" }, InitializationTimeout = longest }, cancellationToken: patience.Token);
+        // The output of a program is read by two threads of the pool, one for its answers and one for its errors, and they do nothing else while it runs (measured on 2026-12-29).
+        var held = server.Address is null ? HeldThreads.MakeUpFor(2) : null;
+        McpClient client;
+        try { client = await ConnectAsync(); }
+        catch { held?.Dispose(); throw; }
+        if (held is not null) _ = client.Completion.ContinueWith(_ => held.Dispose(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+        Task<McpClient> ConnectAsync() => McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "BrainSpawn", Version = typeof(McpTools).Assembly.GetName().Version?.ToString(3) ?? "0" }, InitializationTimeout = longest }, cancellationToken: patience.Token);
         try
         {
             var (tools, taken) = (await client.ListToolsAsync(cancellationToken: patience.Token), new HashSet<string>());

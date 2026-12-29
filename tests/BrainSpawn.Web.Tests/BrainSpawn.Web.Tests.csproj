@@ -23,6 +23,7 @@
     <ProjectReference Include="..\BrainSpawn.TestTools\BrainSpawn.TestTools.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
     <Compile Include="..\BrainSpawn.TestTools\DriverWatch.cs" Link="DriverWatch.cs" />
+    <Compile Include="..\BrainSpawn.TestTools\TestsHoldThreads.cs" Link="TestsHoldThreads.cs" />
     <Compile Include="..\BrainSpawn.TestTools\Globe.cs" Link="Globe.cs" />
     <Compile Include="..\BrainSpawn.TestTools\Outline.cs" Link="Outline.cs" />
     <Compile Include="..\BrainSpawn.TestTools\LocalHub.cs" Link="LocalHub.cs" />

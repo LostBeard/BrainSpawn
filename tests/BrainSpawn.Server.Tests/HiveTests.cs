@@ -38,7 +38,7 @@ public sealed partial class HiveTests
 
     /// <summary>
     /// Whether work waits for a thread of .NET's shared pool although the processor has time: then somebody holds the pool's threads and only waits, and everything here is slow (asked for by Seven, 2026-12-29).
-    /// It is written down by a thread of its own, once a second.
+    /// It is written down by a thread of its own, once a second. With BRAINSPAWN_STACKS=<dotnet-stack.exe> it also saves what all threads do, beside that program, when nobody has taken work for 2 seconds.
     /// </summary>
     static class Pool
     {
@@ -49,9 +49,14 @@ public sealed partial class HiveTests
         {
             var watching = new Thread(() =>
             {
+                var (done, still, saved) = (0L, 0, 0);
                 for (var last = Times(); ;)
                 {
                     Thread.Sleep(1000);
+                    var completed = ThreadPool.CompletedWorkItemCount;
+                    still = ThreadPool.PendingWorkItemCount > 0 && completed == done ? still + 1 : 0;
+                    done = completed;
+                    if (still == 2 && saved < 8 && Environment.GetEnvironmentVariable("BRAINSPAWN_STACKS") is { Length: > 0 } tool) { saved++; Save(tool); }
                     var now = Times();
                     var busy = now.All > last.All ? 100 - 100 * (now.Idle - last.Idle) / (now.All - last.All) : -1;
                     last = now;
@@ -60,6 +65,18 @@ public sealed partial class HiveTests
             }) { IsBackground = true, Name = "Watches the pool" };
             watching.Start();
             return watching;
+        }
+
+        static void Save(string tool)
+        {
+            try
+            {
+                using var report = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool, ["report", "-p", Environment.ProcessId.ToString()]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+                var text = report.StandardOutput.ReadToEnd();
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(tool)!, $"stacks-{DateTime.Now:HHmmss}-{Environment.ProcessId}.txt"), text);
+                lock (Seen) Seen.Add($"{DateTime.Now:mm:ss} the threads are saved");
+            }
+            catch (Exception ex) { lock (Seen) Seen.Add("the threads could not be saved: " + ex.Message); }
         }
 
         static (long Idle, long All) Times() => OperatingSystem.IsWindows() && GetSystemTimes(out var idle, out var kernel, out var user) ? (idle, kernel + user) : default; // the kernel's time has the idle time in it
