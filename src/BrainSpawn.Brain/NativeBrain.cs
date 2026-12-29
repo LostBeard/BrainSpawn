@@ -147,6 +147,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="ollama">Where a model like "llama3.2:1b" comes from. Null: Ollama's registry.</param>
     public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null, OllamaModelSource? ollama = null)
     {
+        (_folder, _log, _store, _device) = (Path.GetFullPath(folder), log, new FileModelStore(folder), device);
         _ollama = new(_http) { Source = ollama ?? OllamaModelSource.Registry };
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
@@ -157,7 +158,6 @@ public sealed class NativeBrain : IAsyncDisposable
             await _provider.PullAsync(model.Name, p => { both.Take(p.Digest, p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
             ModelsChanged?.Invoke();
         }, log);
-        (_folder, _log, _store, _device) = (Path.GetFullPath(folder), log, new FileModelStore(folder), device);
         Directory.CreateDirectory(_folder);
         Open();
     }

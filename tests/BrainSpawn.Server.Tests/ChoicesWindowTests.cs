@@ -50,6 +50,23 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         app.AssertClean();
     }
 
+    /// <summary>Seen by a tester on a laptop: the panel opened below the edge of the window, and nothing seemed to happen.</summary>
+    [WindowFact]
+    public async Task The_settings_of_a_model_come_into_view_when_they_open()
+    {
+        await using var app = await ToyWindow.OpenAsync(output, "models", 1000, 520);
+        var row = app.Page.Locator($"#models [data-model='{Toy}']");
+        await row.WaitForAsync(new() { Timeout = 60_000 });
+        // The row at the lower edge, so that there is no room below it.
+        await row.EvaluateAsync("row => row.scrollIntoView({ block: 'end' })");
+        await row.Locator("[data-settings]").ClickAsync();
+        var choices = app.Page.Locator($"[data-choices='{Toy}']");
+        await choices.WaitForAsync();
+        await UntilAsync(() => choices.EvaluateAsync<bool>("e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }").GetAwaiter().GetResult());
+        await app.ShotAsync("choices-in-view");
+        app.AssertClean();
+    }
+
     /// <summary>No test machine can load Qwen 4, so the page is told that it is there and how it was loaded. What a choice does to the engine is not tested here.</summary>
     [WindowFact]
     public async Task A_mixture_of_experts_has_a_setting_for_them_and_says_when_it_runs_from_the_file()
