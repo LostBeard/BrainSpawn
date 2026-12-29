@@ -32,6 +32,8 @@ jobs:
             [ -n "$last" ] || { echo "No release was found."; exit 1; }
             IFS=. read -r major minor patch <<< "$last"
             version="$major.$minor.$((patch + 1))-ci.$GITHUB_RUN_NUMBER"
+          elif ! grep -qF "<Version>$version</Version>" Directory.Build.props; then # the website takes its number from there
+            echo "::error::The tag is $GITHUB_REF_NAME, but Directory.Build.props has another version."; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
         env:
