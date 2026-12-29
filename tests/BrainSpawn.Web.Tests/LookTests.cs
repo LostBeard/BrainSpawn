@@ -25,6 +25,7 @@ public class LookTests(Site site) : IClassFixture<Site>
     [Theory]
     [InlineData(ColorScheme.Dark, "desktop", 1280, 860)]
     [InlineData(ColorScheme.Light, "desktop", 1280, 860)]
+    [InlineData(ColorScheme.Dark, "wide", 1920, 1000)] // two columns
     [InlineData(ColorScheme.Dark, "small", 1010, 650)] // the window in which TJ saw things overlap (2026-12-27)
     [InlineData(ColorScheme.Dark, "phone", 390, 780)]
     [InlineData(ColorScheme.Light, "phone", 390, 780)]

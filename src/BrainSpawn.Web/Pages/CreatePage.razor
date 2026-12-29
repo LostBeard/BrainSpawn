@@ -2,9 +2,11 @@
 @inject BrainClient Brain
 @inject Library Library
 
-<section class="page-body" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
+<section class="page-body wide" id="create" data-looked="@(Library.Made is null ? "no" : "yes")">
     <h1>Create</h1>
     <p class="lead">Create pictures, videos and speech from text, and 3D objects from pictures, all on your own devices.</p>
+    <div class="halves">
+    <div>
     @if (Brain.Missing is { } missing && !ModelCatalogue.Makers.SelectMany(Brain.Makers).Any()) { <div class="card" role="alert"><strong>This can't run here</strong><p class="note">@missing</p></div> }
     else
     {
@@ -16,6 +18,8 @@
         </div>
         @if (Library.Kind == Creation.Picture) { <PictureForm /> } else if (Library.Kind == Creation.Video) { <VideoForm /> } else if (Library.Kind == Creation.Object) { <ObjectForm /> } else { <SpeechForm /> }
     }
+    </div>
+    <div id="results-of-it">
     <MakingList />
     @if (Library.Made is { Count: > 0 } made)
     {
@@ -23,6 +27,9 @@
         <MadeList Of="made.Take(4)" />
         <p class="note">All of it is in the <a href="#/library">library</a>.</p>
     }
+    else if (Library.Making.Count == 0) { <p class="note pick">What you create will appear here.</p> }
+    </div>
+    </div>
 </section>
 
 @code {

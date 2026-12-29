@@ -3,7 +3,7 @@
 @inject AppNav Nav
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
-<section class="page-body" id="hive" data-known="@(_known ? "yes" : "no")">
+<section class="page-body wide pairs" id="hive" data-known="@(_known ? "yes" : "no")">
     <h1>@(Invited ? "Join a hive" : "Hive")</h1>
     @if (_problem is not null) { <div class="card" role="alert" id="hive-problem"><strong>That didn't work</strong><p class="note">@_problem</p></div> }
     else if (Now.Said is { } said) { <div class="card" role="@(Now.Wrong ? "alert" : "status")" id="hive-said">@said</div> }
@@ -36,6 +36,7 @@
     else if (!Now.In)
     {
         <p class="lead">Connect your devices so they can use each other's models. For example, your phone can use the models on your PC. They connect directly to each other with end-to-end encryption. A server only helps them find each other.</p>
+        <div class="halves">
         <form class="card form" id="begin" @onsubmit="BeginAsync" @onsubmit:preventDefault>
             <strong>Start a hive</strong>
             <p class="note">It's best to do this on a computer that's usually on. You can then invite your other devices from it.</p>
@@ -48,6 +49,7 @@
             <label class="field wide"><span class="visually-hidden">Invitation</span><input id="link" placeholder="https://brain.spawndev.com/#/join/..." autocomplete="off" spellcheck="false" @bind="_link" @bind:event="oninput" /></label>
             <div class="actions"><button type="submit" class="button" id="follow-go" disabled="@string.IsNullOrWhiteSpace(_link)">Go on</button></div>
         </form>
+        </div>
     }
     else
     {

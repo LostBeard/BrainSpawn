@@ -2,7 +2,7 @@
 @inject Library Library
 @inject DesktopClient Desktop
 
-<section class="page-body" id="library" data-looked="@(Library.Made is null ? "no" : "yes")">
+<section class="page-body wide" id="library" data-looked="@(Library.Made is null ? "no" : "yes")">
     <div class="title-row"><h1>Library</h1><div class="actions">@if (Desktop.Available) { <button type="button" class="button" id="show-folder" @onclick="ShowAsync">Show the folder</button> }<a class="button primary" href="#/create">Create</a></div></div>
     <p class="lead">@(Desktop.Available ? "Everything you've created, plus pictures and voices you've added. It stays on this computer." : "Everything you've created, plus pictures and voices you've added. It stays in this browser. Browsers can clear their storage, so save anything you want to keep.")</p>
     @if ((Library.Problem ?? _error) is { } problem) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@problem</p></div> }

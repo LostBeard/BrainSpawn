@@ -28,7 +28,7 @@ else if (Argument.Length > 0)
 }
 else
 {
-    <section class="page-body" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
+    <section class="page-body wide" id="assistants" data-looked="@(Assistants.Loaded ? "yes" : "no")">
         <div class="title-row"><h1>Assistants</h1><div class="actions">@if (_unreadable || Book.Of(Memories.Shared).Count > 0 || Assistants.All.Any(a => a.Shares)) { <a class="button" id="shared-memory" href="#/assistants/shared/memory">Shared memory</a> }@if (Assistants.All.Count > 1) { <a class="button" id="group-chat" href="#/assistants/group">Group chat</a> }<a class="button primary" id="new-assistant" href="#/assistants/new">New assistant</a></div></div>
         <p class="lead">Create an assistant for each task, with its own name, instructions and model. Like your chats, assistants stay on this device unless you share them with <a href="#/hive">your hive</a>.</p>
         @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>Couldn't load your assistants</strong><p class="note">@problem</p></div> }

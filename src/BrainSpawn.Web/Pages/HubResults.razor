@@ -47,7 +47,7 @@ else
     var wanted = Search.Wanted;
     if (wanted.Count == 0) { <p class="note" role="status" id="none-wanted">@(Search.Found.Count == 1 ? "The only model found doesn't match your filters." : $"None of the {Search.Found.Count} models found match your filters.") Change or clear a filter above to see more.</p> }
     else { <p class="note" role="status" id="result-count">@(wanted.Count == 1 ? "1 model" : $"{wanted.Count} models")</p> }
-    <div class="card list beside" id="results" hidden="@(wanted.Count == 0)">
+    <div class="card list panes" id="results" hidden="@(wanted.Count == 0)">
         @foreach (var repo in wanted.Take(_most))
         {
             var works = HubSearch.WorksHere(repo);
