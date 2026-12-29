@@ -109,7 +109,7 @@ public sealed class Workshop : IPictures, IAsyncDisposable
                 }
                 wish = wish with { Bytes = file.Length, Seed = made.What.Seed, Seconds = made.What.Seconds, Took = Math.Round(clock.Elapsed.TotalSeconds, 1) };
             }
-            File.Move(unfinished, PathOf(wish), overwrite: true);
+            await WholeFile.MoveAsync(unfinished, PathOf(wish));
         }
         catch
         {

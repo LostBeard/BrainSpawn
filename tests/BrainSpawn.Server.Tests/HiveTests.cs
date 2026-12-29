@@ -590,6 +590,7 @@ public sealed partial class HiveTests
         pc.Start(); // found by somebody else
         await pc.UntilRemovedAsync();
         foreach (var device in new[] { laptop, tablet, phone }) Assert.Null(device.Sees(pc));
+        output.WriteLine(Logs(pc, laptop, tablet, phone)); // it once took 136 s instead of 10 to 25 (2026-12-29)
     }
 
     /// <summary>It knows neither that there is a second owner nor what that one has signed, and the first owner is not there to tell it.</summary>

@@ -167,8 +167,7 @@ public sealed class School : IAsyncDisposable
                 return;
             }
             await File.WriteAllTextAsync(Path.Combine(folder, Config), made.Adapter.Config, CancellationToken.None);
-            await File.WriteAllBytesAsync(Path.Combine(folder, Weights + ".new"), made.Adapter.Weights, CancellationToken.None);
-            File.Move(Path.Combine(folder, Weights + ".new"), Path.Combine(folder, Weights), overwrite: true); // whole or not at all
+            await WholeFile.WriteAsync(Path.Combine(folder, Weights), made.Adapter.Weights);
             lesson = lesson with { Name = lesson.NameApart(_brain.Names), Bytes = made.Adapter.Weights.Length };
             await OfferAsync(lesson);
             await _lessons.SaveAsync(lesson);

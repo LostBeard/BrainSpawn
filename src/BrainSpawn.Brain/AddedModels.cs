@@ -38,8 +38,7 @@ sealed class AddedModels
             var all = change(_all);
             _all = all;
             if (_file is null) return;
-            File.WriteAllText(_file + ".new", JsonSerializer.Serialize(all, BrainJson.Default.ListModelInfo));
-            File.Move(_file + ".new", _file, overwrite: true); // whole or not at all
+            WholeFile.Write(_file, JsonSerializer.SerializeToUtf8Bytes(all, BrainJson.Default.ListModelInfo));
         }
     }
 }

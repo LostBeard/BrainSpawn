@@ -40,9 +40,7 @@ sealed class JsonFiles<T>(string folder, JsonTypeInfo<T> type, Func<T, string> i
         try
         {
             Directory.CreateDirectory(folder);
-            var (file, written) = (Path.Combine(folder, idOf(one) + ".json"), Path.Combine(folder, idOf(one) + ".new"));
-            await File.WriteAllBytesAsync(written, JsonSerializer.SerializeToUtf8Bytes(one, type));
-            File.Move(written, file, overwrite: true); // the old one is there until the new one is complete
+            await WholeFile.WriteAsync(Path.Combine(folder, idOf(one) + ".json"), JsonSerializer.SerializeToUtf8Bytes(one, type));
         }
         finally { _turn.Release(); }
     }
@@ -51,7 +49,7 @@ sealed class JsonFiles<T>(string folder, JsonTypeInfo<T> type, Func<T, string> i
     public async Task DeleteAsync(string id)
     {
         await _turn.WaitAsync();
-        try { if (Directory.Exists(folder)) File.Delete(Path.Combine(folder, id + ".json")); }
+        try { await WholeFile.DeleteAsync(Path.Combine(folder, id + ".json")); }
         finally { _turn.Release(); }
     }
 }

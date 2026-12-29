@@ -195,8 +195,7 @@ sealed class HiveFile(string file, Action<string> log) : IHiveRecords
 
     public async Task WriteAsync(HiveRecord? record)
     {
-        if (record is null) { File.Delete(file); return; }
-        await File.WriteAllBytesAsync(file + ".new", JsonSerializer.SerializeToUtf8Bytes(record, HiveJson.Default.HiveRecord));
-        File.Move(file + ".new", file, overwrite: true);
+        if (record is null) await WholeFile.DeleteAsync(file); // or the device would be in it again after a restart
+        else await WholeFile.WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(record, HiveJson.Default.HiveRecord));
     }
 }

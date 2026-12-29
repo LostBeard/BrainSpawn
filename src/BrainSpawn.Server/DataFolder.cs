@@ -78,9 +78,7 @@ public sealed class DataFolder
         lock (_lock)
         {
             change(Settings);
-            var temporary = File + ".tmp";
-            System.IO.File.WriteAllText(temporary, JsonSerializer.Serialize(Settings, SettingsJson.Default.HostSettings));
-            System.IO.File.Move(temporary, File, overwrite: true);
+            WholeFile.Write(File, JsonSerializer.SerializeToUtf8Bytes(Settings, SettingsJson.Default.HostSettings));
         }
     }
 }

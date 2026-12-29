@@ -136,7 +136,7 @@
         </div>
         @if (Now is { Owner: true, Invite: null, Claims: null })
         {
-            <div class="card form">
+            <div class="card">
                 <div class="actions"><button type="button" class="button primary" id="invite" disabled="@_busy" @onclick="() => TryAsync(Hive.InviteAsync)">Add a device</button></div>
             </div>
         }

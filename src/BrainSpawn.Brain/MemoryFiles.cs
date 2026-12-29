@@ -49,10 +49,8 @@ public sealed class MemoryFiles(string folder) : IMemoryStore
 
     async Task StoreAsync(string file, List<AiMemoryEntry> entries)
     {
-        if (entries.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
+        if (entries.Count == 0) { await WholeFile.DeleteAsync(file); return; }
         Directory.CreateDirectory(folder);
-        var written = Path.ChangeExtension(file, ".new");
-        await File.WriteAllBytesAsync(written, JsonSerializer.SerializeToUtf8Bytes(entries, BrainJson.Default.ListAiMemoryEntry));
-        File.Move(written, file, overwrite: true); // the old one is there until the new one is complete
+        await WholeFile.WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(entries, BrainJson.Default.ListAiMemoryEntry));
     }
 }
