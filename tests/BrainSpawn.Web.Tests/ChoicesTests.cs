@@ -63,6 +63,56 @@ public sealed class ChoicesTests(Site site, Xunit.Abstractions.ITestOutputHelper
         app.AssertClean();
     }
 
+    /// <summary>The longest chat that a model was made for may be too much for a device, and nobody knows before trying. Then the page says so in words, and works again when the choice is taken back.</summary>
+    [RealChipFact]
+    public async Task The_longest_chat_is_answered_or_the_page_says_why_not_and_goes_on()
+    {
+        const string Real = "qwen3:0.6b-q8_0";
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.Locator("#model").SelectOptionAsync(Real);
+        if (await page.Locator("#think").GetAttributeAsync("aria-pressed") == "true") await page.Locator("#think").ClickAsync();
+        output.WriteLine("automatic: " + await AskNewAsync(agree: true));
+        await ChooseAsync(async choices =>
+        {
+            await choices.Locator("[data-choice=chat]").SelectOptionAsync("40960");
+            await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();
+        });
+        var most = await AskNewAsync();
+        output.WriteLine("40,960 tokens: " + most);
+        await app.ShotAsync("choices-longest");
+        await ChooseAsync(async choices =>
+        {
+            output.WriteLine(await choices.GetByRole(AriaRole.Status).InnerTextAsync());
+            await choices.Locator("[data-choice=reset]").ClickAsync();
+            await Assertions.Expect(choices.Locator("[data-choice=chat]")).ToHaveValueAsync("0");
+        });
+        var again = await AskNewAsync();
+        output.WriteLine("automatic again: " + again);
+        Assert.StartsWith("answer", again);
+        if (!most.StartsWith("answer")) Assert.Contains("memory", most); // in words that say what to do
+
+        async Task ChooseAsync(Func<ILocator, Task> choose)
+        {
+            await page.EvaluateAsync("location.hash = '#/models'");
+            await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
+            await choose(page.Locator($"[data-choices='{Real}']"));
+        }
+
+        async Task<string> AskNewAsync(bool agree = false)
+        {
+            await page.EvaluateAsync("location.hash = '#/'");
+            await page.Locator(".sidebar .item[href='#/']").ClickAsync();
+            await page.Locator("#composer").FillAsync("What is the capital of France? Answer with one word.");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await page.Locator("#composer").PressAsync("Enter");
+            if (agree) await page.Locator("#agree").ClickAsync();
+            await VoiceTests.UntilAsync(app, "document.querySelectorAll('.message.assistant:not(.writing) .under').length === 1 || document.querySelector('#chat-error') !== null", 400);
+            var wrong = await page.Locator("#chat-error").CountAsync() > 0;
+            return $"{(wrong ? "error" : "answer")} after {clock.Elapsed.TotalSeconds:0.0} s: {await (wrong ? page.Locator("#chat-error") : page.Locator(".message.assistant .prose").Last).InnerTextAsync()}";
+        }
+    }
+
     /// <summary>What it is for: with a real model on this machine's own chip, the beginning of a long message is only known when the chat may be longer than 4,096 tokens.</summary>
     [RealChipFact]
     public async Task A_longer_chat_knows_what_a_short_one_has_to_leave_out()
