@@ -52,6 +52,38 @@ public sealed class GroupTalkTests
             Assert.Equal(asked, GroupTalk.Told(Ben, "", [Ann, Ben], "", [new(null, null, said)])[1].Content);
     }
 
+    /// <summary>All pictures stand with the last message, and the words say which is which. Who cannot see is told that there is one.</summary>
+    [Fact]
+    public void Pictures_go_to_those_who_see_and_the_others_are_told_of_them()
+    {
+        var A = Id('a');
+        GroupLine first = new(null, null, "What is this?", [A]), said = new(Ann.Id, "Ann", "A dog."), second = new(null, null, "Ben, and these?", [Id('b'), Id('c')]), plain = new(null, null, "Ben, which was the first?");
+
+        var asked = Told(true, first);
+        Assert.Equal(("What is this?", "a"), (asked.Last, asked.Shown));
+        Assert.DoesNotContain("picture", asked.Talk);
+        Assert.Equal(("(The user shows a picture that you can't see.)\n\nWhat is this?", ""), Told(false, first) is var blind ? (blind.Last, blind.Shown) : default);
+
+        var both = Told(true, first, said, second);
+        Assert.Contains("User (shows picture 1): What is this?\n\nAnn: A dog.", both.Talk);
+        Assert.Equal(("(Picture 1 is from the talk so far. This question is about pictures 2, 3.)\n\nand these?", "a b c"), (both.Last, both.Shown));
+        var not = Told(false, first, said, second);
+        Assert.Contains("User (shows a picture that you can't see): What is this?", not.Talk);
+        Assert.Equal(("(The user shows 2 pictures that you can't see.)\n\nand these?", ""), (not.Last, not.Shown));
+
+        Assert.Equal(("(Picture 1 is from the talk so far.)\n\nwhich was the first?", "a"), Told(true, first, said, plain) is var later ? (later.Last, later.Shown) : default);
+        Assert.Equal(("(Picture 1 is from the talk so far. This question is about picture 1.)\n\nWhat is this?", "a"), Told(true, first, said, first) is var same ? (same.Last, same.Shown) : default); // the same one again is sent once
+        Assert.Equal(("(Picture 1 is from the talk so far.)\n\nGo on with the talk. Say something new to the others.", "a"), Told(true, first, new(Ben.Id, "Ben", "A cat.")) is var on ? (on.Last, on.Shown) : default);
+
+        static (string Talk, string Last, string Shown) Told(bool sees, params GroupLine[] lines)
+        {
+            var told = GroupTalk.Told(Ben, "", [Ann, Ben], "", lines, sees: sees);
+            Assert.Null(told[0].Pictures);
+            return (told[0].Content, told[1].Content, string.Join(" ", (told[1].Pictures ?? []).Select(p => p.Id[^1])));
+        }
+        static string Id(char one) => "sha256:" + new string(one, 64);
+    }
+
     [Theory]
     [InlineData("I am well.", "I am well.")]
     [InlineData("Ben: I am well.", "I am well.")]

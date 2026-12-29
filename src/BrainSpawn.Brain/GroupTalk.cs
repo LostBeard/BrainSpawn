@@ -7,7 +7,8 @@ namespace BrainSpawn.Brain;
 /// <summary>What was said in a group.</summary>
 /// <param name="By">The id of the assistant. Null: the user.</param>
 /// <param name="Name">What the others call the assistant.</param>
-public sealed record GroupLine(string? By, string? Name, string Text);
+/// <param name="Shows">The ids of the pictures that the user shows with it.</param>
+public sealed record GroupLine(string? By, string? Name, string Text, IReadOnlyList<string>? Shows = null);
 
 /// <summary>A chat with several assistants: who speaks next, what each one is told, and what of its answer is its own.</summary>
 public static partial class GroupTalk
@@ -52,17 +53,28 @@ public static partial class GroupTalk
     /// <param name="about">What the group is about. The same for all of them.</param>
     /// <param name="gist">Sentences from what was said before these lines, when the talk is long. See <see cref="Gist"/>.</param>
     /// <param name="files">What is told of the files that the user has added.</param>
-    public static List<AiChatMessage> Told(Assistant who, string told, IReadOnlyList<Assistant> members, string about, IReadOnlyList<GroupLine> lines, string? gist = null, string? files = null)
+    /// <param name="sees">It can be shown pictures. They all stand with the last message, because the talk before it is one text. One that cannot is told that there are some, or it makes up what they show.</param>
+    public static List<AiChatMessage> Told(Assistant who, string told, IReadOnlyList<Assistant> members, string about, IReadOnlyList<GroupLine> lines, string? gist = null, string? files = null, bool sees = false)
     {
         var asked = lines.ToList().FindLastIndex(l => l.By is null);
         if (lines.Skip(asked + 1).Any(l => l.By == who.Id)) asked = -1; // it has answered that already, and goes on with the others
-        var talk = string.Join("\n\n", lines.Where((_, i) => i != asked).Select(l => $"{(l.By is null ? User : l.Name)}: {l.Text.Trim()}"));
+        var earlier = lines.Where((_, i) => i != asked).SelectMany(l => l.Shows ?? []).Distinct().ToList();
+        var now = asked < 0 ? [] : lines[asked].Shows ?? [];
+        var all = earlier.Union(now).ToList();
+        var talk = string.Join("\n\n", lines.Where((_, i) => i != asked).Select(l => $"{(l.By is null ? User : l.Name)}{(l.Shows is { Count: > 0 } shown ? $" ({(sees ? "shows " + Numbers(shown) : Hidden(shown.Count))})" : "")}: {l.Text.Trim()}"));
+        var question = asked < 0 ? "Go on with the talk. Say something new to the others." : To(who, lines[asked].Text);
+        if (sees && earlier.Count > 0) question = $"({Capital(Numbers(earlier))} {(earlier.Count == 1 ? "is" : "are")} from the talk so far.{(now.Count > 0 ? $" This question is about {Numbers(now)}." : "")})\n\n{question}";
+        else if (!sees && now.Count > 0) question = $"(The user {Hidden(now.Count)}.)\n\n{question}";
         return
         [
             new("system", $"This is a group chat of the user, {Names(members)}." + (about.Trim() is { Length: > 0 } text ? $" It is about this: {text}" : "") + (files is { Length: > 0 } ? $"\n\n{files}\n\n" : "") + (gist is null ? "" : $" {Gist.Told(gist)}\n\n") + (talk.Length > 0 ? (gist is null ? " This was said so far:\n\n" : "This was said after that:\n\n") + talk : "")
                 + $"\n\n---\n{told.Trim()}\n\nAnswer as {who.Name}, briefly and in your own words. Do not repeat what others said."),
-            new("user", asked < 0 ? "Go on with the talk. Say something new to the others." : To(who, lines[asked].Text)),
+            new("user", question) { Pictures = sees && all.Count > 0 ? [.. all.Select(AiChatPicture.FromId)] : null },
         ];
+
+        string Numbers(IEnumerable<string> ids) => ids.Distinct().Select(id => all.IndexOf(id) + 1).Order().ToList() is [var one] ? $"picture {one}" : "pictures " + string.Join(", ", ids.Distinct().Select(id => all.IndexOf(id) + 1).Order());
+        static string Hidden(int count) => count == 1 ? "shows a picture that you can't see" : $"shows {count} pictures that you can't see";
+        static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
     }
 
     /// <summary>A message without the name it begins with: "Ben, how much is that?" is the question how much that is.</summary>

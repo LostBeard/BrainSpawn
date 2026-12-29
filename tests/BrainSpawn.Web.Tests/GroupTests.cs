@@ -5,13 +5,15 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Several assistants in one chat, with the real toy model. What each of them is told is tested without a browser, in GroupTalkTests.</summary>
-public sealed class GroupTests(Site site) : IClassFixture<Site>
+public sealed class GroupTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
-    const string Toy = "tinystories:260k";
+    const string Toy = "tinystories:260k", Seer = "hf.co/unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M";
 
-    static async Task<AppRig> OpenAsync(Site site, bool phone, params string[] names)
+    static Task<AppRig> OpenAsync(Site site, bool phone, params string[] names) => OpenAsync(site, phone, [.. names.Select(n => (n, Toy))]);
+
+    static async Task<AppRig> OpenAsync(Site site, bool phone, (string Name, string Model)[] names, bool onDisk = false, double? temperature = null)
     {
-        var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var app = onDisk ? await AppRig.OpenOnDiskAsync(site) : await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
         await app.Context.AddInitScriptAsync("""
             window.spoken = [];
             window.broken = [];
@@ -28,13 +30,106 @@ public sealed class GroupTests(Site site) : IClassFixture<Site>
                     await file.close();
                 }
             }
-            """, JsonSerializer.Serialize(names.Select((name, i) => new
+            """, JsonSerializer.Serialize(names.Select((one, i) => new
         {
-            id = new string((char)('1' + i), 32), name, about = $"Number {i + 1}", color = i, model = Toy, choices = new { instructions = $"{name} likes the sea.", longestAnswer = 30 },
+            id = new string((char)('1' + i), 32), name = one.Name, about = $"Number {i + 1}", color = i, model = one.Model, choices = new { instructions = $"{one.Name} likes the sea.", longestAnswer = 30, temperature = temperature ?? 0.7 },
             readsAloud = voices.Length > 0, voice = voices.ElementAtOrDefault(i % Math.Max(1, voices.Length)),
         })));
         await app.ReloadAsync();
         return app;
+    }
+
+    /// <summary>Nobody is asked about a picture without seeing it, unless another one of the group sees it. Then the page says who does not.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_group_is_shown_a_picture_when_one_of_those_asked_can_see(bool phone)
+    {
+        await using var app = await OpenAsync(site, phone, [("Ann", Toy), ("Ben", Toy), ("Cleo", Seer)]);
+        var page = app.Page;
+        await BeginAsync(page, "Ann", "Ben");
+        await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "red"));
+        await Assertions.Expect(page.Locator("#attached img")).ToHaveCountAsync(1);
+        await page.Locator("#composer").FillAsync("What is this?");
+        await Assertions.Expect(page.Locator("#cannot-see strong")).ToHaveTextAsync("Ann and Ben can't see pictures");
+        await Assertions.Expect(page.Locator("#send")).ToBeDisabledAsync();
+        await app.ShotAsync("group-pictures-nobody" + (phone ? "-phone" : ""));
+
+        await BeginAsync(page, "Ann", "Ben", "Cleo");
+        await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "red"));
+        await Assertions.Expect(page.Locator("#attached img")).ToHaveCountAsync(1);
+        await page.Locator("#composer").FillAsync("What is this?");
+        await Assertions.Expect(page.Locator("#some-cannot-see")).ToHaveTextAsync("Ann and Ben can't see pictures and will only get the text.");
+        await Assertions.Expect(page.Locator("#send")).ToBeEnabledAsync();
+        await app.ShotAsync("group-pictures-some" + (phone ? "-phone" : ""));
+        await page.Locator("#composer").FillAsync("Ben, what is this?");
+        await Assertions.Expect(page.Locator("#cannot-see strong")).ToHaveTextAsync("Ben can't see pictures");
+        await Assertions.Expect(page.Locator("#cannot-see p")).ToHaveTextAsync("Cleo can. Or remove the picture.");
+        await Assertions.Expect(page.Locator("#send")).ToBeDisabledAsync();
+        await page.Locator("#composer").FillAsync("Cleo, what is this?");
+        await Assertions.Expect(page.Locator("#cannot-see, #some-cannot-see")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#send")).ToBeEnabledAsync();
+        Assert.False(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > innerWidth"));
+
+        // Who is not asked needs no download, and what waits does not begin one by itself.
+        await page.Locator("#attached button").First.ClickAsync();
+        await AskAsync(page, "Ann, tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator(".writing")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+        await AskAsync(page, "Cleo, and you?");
+        await SpokeAsync(page, "Ann");
+        await Assertions.Expect(page.Locator("#waiting li span")).ToHaveTextAsync("Cleo, and you?");
+        await Assertions.Expect(page.Locator("#consent")).ToHaveCountAsync(0);
+        await app.GiveRoomAsync(4_000_000_000);
+        await page.Locator("#waiting #go-on").ClickAsync();
+        await Assertions.Expect(page.Locator("#consent-title")).ToContainTextAsync("Qwen3.5 0.8B (738 MB)");
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(1);
+        await app.ShotAsync("group-waits-for-a-yes" + (phone ? "-phone" : ""));
+        app.AssertClean();
+    }
+
+    /// <summary>With a real model on this machine's own chip: one of them sees the picture, and still knows it when the next one is shown.</summary>
+    [RealChipFact]
+    public async Task One_of_a_group_says_what_a_picture_shows()
+    {
+        await using var app = await OpenAsync(site, false, [("Ann", Toy), ("Cleo", Seer)], onDisk: true, temperature: 0); // a model as small as this one sometimes guesses another color, unless it takes the likeliest
+        var page = app.Page;
+        await BeginAsync(page, "Ann", "Cleo");
+        await ShowAsync("red", "What color is the circle in this picture? Answer with one word.", 2);
+        await Assertions.Expect(page.Locator("#unseen")).ToHaveTextAsync("Ann can't see pictures, so it only got the text of this chat.");
+        Assert.Contains("red", await LastAsync(), StringComparison.OrdinalIgnoreCase);
+        await page.Locator(".message.user .pictures img").ScrollIntoViewIfNeededAsync();
+        Assert.True(await page.EvaluateAsync<bool>("document.querySelector('.message.user .pictures img').naturalWidth > 0"));
+        await app.ShotAsync("group-pictures-seen");
+        foreach (var (color, answers) in new[] { ("blue", 3), ("green", 4) })
+        {
+            await ShowAsync(color, "Cleo, what color is the circle in this picture? Answer with one word.", answers);
+            Assert.Contains(color, await LastAsync(), StringComparison.OrdinalIgnoreCase);
+        }
+        await ShowAsync(null, "Cleo, what color was the circle in the first picture? Answer with one word.", 5);
+        Assert.Contains("red", await LastAsync(), StringComparison.OrdinalIgnoreCase);
+        app.AssertClean();
+
+        Task<string> LastAsync() => page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+
+        async Task ShowAsync(string? color, string question, int answers)
+        {
+            if (color is not null)
+            {
+                await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, color));
+                await Assertions.Expect(page.Locator("#attached img")).ToHaveCountAsync(1);
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await AskAsync(page, question);
+            var ended = $"document.querySelectorAll('.message.assistant:not(.writing) .under').length === {answers} || document.querySelector('#chat-error') !== null";
+            for (var agreed = 0; !await page.EvaluateAsync<bool>(ended); await Task.Delay(500))
+            {
+                if (agreed < 3 && await page.Locator("#agree").IsVisibleAsync()) { agreed++; await page.Locator("#agree").ClickAsync(); }
+                Assert.True(clock.Elapsed.TotalSeconds < 600, "No answer after 600 s\n" + app.Story);
+            }
+            if (await page.Locator("#chat-error").CountAsync() > 0) Assert.Fail(await page.Locator("#chat-error").InnerTextAsync() + "\n" + app.Story);
+            output.WriteLine($"{question} -> {await LastAsync()}, {clock.Elapsed.TotalSeconds:0.0} s");
+        }
     }
 
     static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);

@@ -206,14 +206,22 @@
                         <li><span>@Chat.Waiting[i].Text@(Chat.Waiting[i].Pictures is { Count: var shown } ? shown == 1 ? " (with a picture)" : $" (with {shown} pictures)" : "")</span><button type="button" class="icon-button" aria-label="@($"Don't send: {Chat.Waiting[i].Text}")" title="Don't send" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
                     }
                 </ol>
-                @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
+                @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync, Chat.ModelsFor(Chat.Waiting[0].Text))">Go on</button> }
             </div>
         }
         @if (_settings && Chat.Group is { } group) { <div class="card" id="group-card"><GroupForm @key="Chat.Id" Of="group" OnDone="ChangeGroupAsync" OnCancel="() => _settings = false" /></div> }
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title can't use tools. @able.Name answers without them.</p> }
         @if ((Chat.WouldBeTooLong(_text) ?? Chat.TooLong) is { } much) { <p class="note" id="too-long" role="status">@much</p> }
-        @if (Blind)
+        @if (Blind && Chat.Group is not null)
+        {
+            <div class="card" id="cannot-see" role="status">
+                <strong>@InWords(Asked) can't see pictures</strong>
+                <p class="note">@(Asked.Count < Chat.Members.Count && Chat.Members.Where(m => CanSee(m)).ToList() is { Count: > 0 } others ? $"{InWords(others)} can." : "Give one of them a model that can, on the Assistants page.") Or remove the picture.</p>
+                <div class="actions"><a class="button" href="#/assistants">Assistants</a></div>
+            </div>
+        }
+        else if (Blind)
         {
             <div class="card" id="cannot-see" role="status">
                 <strong>@Brain.Model.Title can't see pictures</strong>
@@ -229,7 +237,8 @@
                 }
             </div>
         }
-        else if (Chat.Unseen is { } unseen) { <p class="note" id="unseen" role="status">@unseen can't see pictures, so it only got the text of this chat.</p> }
+        else if (Chat.Attached.Count > 0 && Chat.Group is not null && !Brain.Finding && Asked.Where(m => !CanSee(m)).ToList() is { Count: > 0 } some) { <p class="note" id="some-cannot-see" role="status">@InWords(some) can't see pictures and will only get the text.</p> }
+        else if (Chat.Unseen is { Count: > 0 } unseen) { <p class="note" id="unseen" role="status">@InWords(unseen) can't see pictures, so @(unseen.Count == 1 ? "it" : "they") only got the text of this chat.</p> }
         @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): currently unavailable.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
@@ -278,11 +287,21 @@
     void Begun() { if (_text.Length > 0) _ = Chat.WarmUpAsync(); }
     Func<Task>? _then; // what goes on once the user has agreed to a download
     ModelInfo? _wanted; // of what
+    IReadOnlyList<ModelInfo>? _needs; // all that it takes
     string? _short; // what is missing on the disk
     bool _eyes; // only the part that sees is missing
 
-    /// <summary>The question that is being written shows a picture, and the chosen model could not see it.</summary>
-    bool Blind => Chat.Attached.Count > 0 && Chat.NoPictures is null && !Brain.Finding && !CanSee(Brain.Model);
+    /// <summary>The question that is being written shows a picture, and the chosen model, or nobody of a group that it asks, could see it.</summary>
+    bool Blind => Chat.Attached.Count > 0 && Chat.NoPictures is null && !Brain.Finding && (Chat.Group is null ? !CanSee(Brain.Model) : !Asked.Any(m => CanSee(m)));
+
+    /// <summary>One that lives on another device is asked there, and pictures do not go with that yet.</summary>
+    bool CanSee(Assistant who) => who.On is null && CanSee(Chat.ModelOf(who));
+
+    /// <summary>Those of a group whom the question that is being written asks.</summary>
+    IReadOnlyList<Assistant> Asked => GroupTalk.Asked(_text, Chat.Members);
+
+    static string InWords(IEnumerable<Assistant> all) => InWords([.. all.Select(a => a.Name)]);
+    static string InWords(IReadOnlyList<string> names) => names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
 
     /// <summary>It sees, or will after a download.</summary>
     bool CanSee(ModelInfo model) => Brain.Sees(model) || model is { On: null, Eyes: not null } && Brain.StateOf(model) is not { Complete: true, Owner: not null };
@@ -340,7 +359,7 @@
     {
         if (Blind || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
         if (_reading) { _soon = (Chat.Id, _text); return Task.CompletedTask; }
-        return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync);
+        return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync, Chat.ModelsFor(_text));
         Task TakeAsync()
         {
             var text = _text;
@@ -445,7 +464,7 @@
         if (_editing is not { } index) return Task.CompletedTask;
         _editing = null;
         return Chat.EditAsync(index, _edited);
-    });
+    }, Chat.ModelsFor(_edited));
 
     Task TurnToAsync(int version)
     {
@@ -454,11 +473,13 @@
     }
 
     /// <summary>Everything that makes a model answer goes through here: one that is not on this device yet is downloaded only after a yes.</summary>
-    async Task WhenAgreedAsync(Func<Task> then)
+    /// <param name="needs">The models that will answer. Null: all of this chat.</param>
+    async Task WhenAgreedAsync(Func<Task> then, IReadOnlyList<ModelInfo>? needs = null)
     {
+        _needs = needs;
         await Brain.LookAsync(); // only then it is known which model was chosen, and whether it is here
         if (Chat.Busy || Brain.Blocked is not null) return;
-        foreach (var model in Chat.Models)
+        foreach (var model in needs ?? Chat.Models)
         {
             var agreed = await Brain.AgreedAsync(model);
             if (Chat.Busy) return; // Enter was pressed twice
@@ -473,7 +494,7 @@
     {
         if (_eyes) Brain.AgreeToEyes(_wanted!);
         else Brain.Agree(_wanted!);
-        return _then is { } then ? WhenAgreedAsync(then) : Task.CompletedTask;
+        return _then is { } then ? WhenAgreedAsync(then, _needs) : Task.CompletedTask;
     }
 
     void ChooseModel(string name)

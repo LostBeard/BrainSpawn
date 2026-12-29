@@ -68,6 +68,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public ModelInfo ModelOf(Assistant? who) => _chat.Group is null ? brain.Model : brain.Find(who?.Model) ?? brain.Chosen;
     /// <summary>Every model that this chat needs.</summary>
     public IReadOnlyList<ModelInfo> Models => Group is null ? [brain.Model] : [.. Members.Select(ModelOf).DistinctBy(m => m.Name)];
+    /// <summary>The models that this question needs: of a group, only those whom it asks.</summary>
+    public IReadOnlyList<ModelInfo> ModelsFor(string text) => Group is null ? Models : [.. GroupTalk.Asked(text, Members).Select(ModelOf).DistinctBy(m => m.Name)];
     /// <summary>Whether a model that can is to reason first. In a chat with an assistant it holds for that chat, until another one is opened.</summary>
     public bool Think
     {
@@ -85,8 +87,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public IReadOnlyList<WaitingQuestion> Waiting => _chat.Waiting;
     /// <summary>The pictures that the next question will show.</summary>
     public IReadOnlyList<ChatPicture> Attached => _chat.Attached;
-    /// <summary>The model that answered last could not see the pictures of the chat, and got its text alone.</summary>
-    public string? Unseen { get; private set; }
+    /// <summary>Who could not see the pictures of the chat, and got its text alone: the model that answered last, or those of a group.</summary>
+    public IReadOnlyList<string> Unseen { get; private set; } = [];
     /// <summary>What each question is looked up in.</summary>
     public IReadOnlyList<AddedFile> Files => _chat.Files;
     public List<SavedChat> Saved { get; private set; } = [];
@@ -183,7 +185,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
         pictures.Keep(_answering.Append(chat).Select(c => c.Id));
-        Unseen = null;
+        Unseen = [];
         Lost = [];
         TooLong = null;
         brain.Prefer(With?.Model);
@@ -216,7 +218,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     }
 
     /// <summary>Why no picture can be shown in this chat, whatever the model. Null: it can.</summary>
-    public string? NoPictures => Group is not null ? "Group chats can't show pictures to the models yet." : With is { On: not null } ? "Assistants on other devices can't be shown pictures yet." : null;
+    public string? NoPictures => With is { On: not null } ? "Assistants on other devices can't be shown pictures yet." : null;
 
     /// <summary>The next question shows this picture.</summary>
     /// <param name="chat">As with <see cref="AddAsync"/>.</param>
@@ -387,8 +389,18 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         if (_stop == stop) _stop = null;
         _answering.Remove(chat);
         Changed?.Invoke();
-        if (_chat.Now > 0 || complete && _chat == chat) await NextAsync();
+        if ((_chat.Now > 0 || complete && _chat == chat) && await MayGoOnAsync()) await NextAsync();
         NoteWhileIdle();
+    }
+
+    /// <summary>What waits goes on by itself only when it downloads nothing that the user has not agreed to. Otherwise it waits for "Go on", and that asks.</summary>
+    async Task<bool> MayGoOnAsync()
+    {
+        if (_chat.Waiting.Count == 0) return false;
+        var (text, shows) = _chat.Waiting[0];
+        foreach (var model in ModelsFor(text))
+            if (!await brain.AgreedAsync(model) || (shows is not null || ShowsPictures(false)) && brain.LacksEyes(model) && !brain.AgreedToEyes(model)) return false;
+        return true;
     }
 
     /// <summary>One answer. True when there is one, and it was neither stopped nor broken off.</summary>
@@ -454,9 +466,17 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (_chat == chat) Error = why;
         }
 
+        // Of a group, everyone who did not see the pictures is named, and not only who spoke last.
+        void Saw(bool all)
+        {
+            var reader = group is null ? model.Title : who!.Name;
+            Show(() => Unseen = [.. Unseen.Where(n => group is not null && n != reader && members.Any(m => m.Name == n)), .. all ? Array.Empty<string>() : [reader]]);
+        }
+
         // An assistant of another device: all of it is done there. What it asks the user comes here.
         async Task ThereAsync()
         {
+            Saw(!chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 }));
             const int Theirs = 600; // what it is told of itself there, about. How much was read says it more exactly for the next question
             await FitAsync(() => Task.FromResult(Theirs), model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             Measure(Theirs, model.On == who.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
@@ -519,7 +539,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
         async Task HereAsync()
         {
-            var shows = group is null && chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 });
+            var shown = chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 });
+            var shows = shown;
             if (shows && brain.LacksEyes(model) && brain.AgreedToEyes(model) || model is { On: null, Eyes: not null } && brain.StateOf(model) is not { Complete: true })
             {
                 doing = "Starting the download";
@@ -527,7 +548,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 doing = "Reading";
             }
             shows &= brain.Sees(model);
-            Show(() => Unseen = !shows && chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 }) ? model.Title : null);
+            Saw(!shown || shows);
             // The engine has nothing of this chat yet, so going through the others with this assistant first costs only its own time. What was said there is known here then.
             if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, who, one.Token);
             _engineHas = chat;
@@ -549,7 +570,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
             for (var again = false; ; again = true)
             {
-                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first, shows) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files);
+                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first, shows) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files, shows);
                 end = await Turn.RunAsync(messages, given,
                     (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); })),
                     async call =>
@@ -651,7 +672,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>The chat as a group hears it. Whoever has another name now is called by that one.</summary>
     static List<GroupLine> Lines(OpenChat chat, IReadOnlyList<Assistant> members) =>
-        [.. chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Select(m => m.Role == "user" ? new GroupLine(null, null, m.Text) : new(m.By ?? "", members.FirstOrDefault(a => a.Id == m.By)?.Name ?? m.Name ?? "Assistant", m.Text))];
+        [.. chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Select(m => m.Role == "user" ? new GroupLine(null, null, m.Text, m.Pictures is { Count: > 0 } shown ? [.. shown.Select(p => p.Id)] : null) : new(m.By ?? "", members.FirstOrDefault(a => a.Id == m.By)?.Name ?? m.Name ?? "Assistant", m.Text))];
 
     /// <summary>In characters. The engine keeps one text in its memory: after taking notes it reads the open chat again, which nobody notices in a short one.</summary>
     const int Short = 2000;
