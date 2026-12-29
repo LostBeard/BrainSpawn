@@ -132,7 +132,7 @@ public class PictureTests(Site site, Xunit.Abstractions.ITestOutputHelper output
                 if (await page.Locator("#agree").IsVisibleAsync()) { await app.ShotAsync("pictures-consent"); await page.Locator("#agree").ClickAsync(); }
             }
             await VoiceTests.UntilAsync(app, $"document.querySelectorAll('.message.assistant:not(.writing) .under').length === {count} || document.querySelector('#chat-error') !== null", 900);
-            Assert.Equal("", string.Join(' ', await page.Locator("#chat-error").AllInnerTextsAsync()));
+            if (await page.Locator("#chat-error").CountAsync() > 0) Assert.Fail(await page.Locator("#chat-error").InnerTextAsync() + "\n" + app.Story);
             var answer = await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
             output.WriteLine($"{color}: {answer}, {clock.Elapsed.TotalSeconds:0.0} s");
             Assert.Contains(color, answer, StringComparison.OrdinalIgnoreCase);

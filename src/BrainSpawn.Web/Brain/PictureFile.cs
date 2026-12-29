@@ -51,7 +51,7 @@ public static class PictureFile
             return (await BytesAsync(made), made.Type, width, height);
         }
 
-        // A camera's notes say which way is up. The browser turns the picture, the engine would not. They can also say where it was taken.
+        // A camera's notes say which way is up, and not every reader follows them: after this nobody has to. They can also say where it was taken.
         static bool HasNotes(ReadOnlySpan<byte> file) => file.IndexOf("Exif\0\0"u8) >= 0 || file.IndexOf("EXIF"u8) >= 0 || file.IndexOf("eXIf"u8) >= 0;
 
         static async Task<byte[]> BytesAsync(Blob blob)
