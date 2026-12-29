@@ -59,7 +59,7 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The chips of this computer. Whoever needs one takes it from here: an NVIDIA driver may not show itself a second time in the same process.</summary>
     public static Context OfThisComputer => Devices.Value;
 
-    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiTrainingEngine Teacher, AiApiRouter Window, AiApiRouter Devices, AiApiRouter Programs) : IAsyncDisposable
+    sealed record Engine(Device Chip, int LongestChat, ModelResidency Residency, ModelRegistry Registry, AiEmbeddingEngine Embeddings, AiSpeechEngine Ears, AiVoiceEngine Mouth, AiImageEngine Hand, AiVideoEngine Camera, AiMeshEngine Chisel, AiTrainingEngine Teacher, PhotoReader Photos, AiApiRouter Window, AiApiRouter Devices, AiApiRouter Programs) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -69,6 +69,7 @@ public sealed class NativeBrain : IAsyncDisposable
             Camera.Dispose();
             Chisel.Dispose();
             Teacher.Dispose();
+            Photos.Dispose();
             await Registry.DisposeAsync();
             await Residency.DisposeAsync();
         }
@@ -150,9 +151,10 @@ public sealed class NativeBrain : IAsyncDisposable
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
         foreach (var m in _added.All.Where(ModelCatalogue.IsOurs).ToList()) _added.Remove(m.Name); // it has come onto our own list since
-        _downloads = new(m => m.Name, m => m.Bytes, async (model, report, stop) =>
+        _downloads = new(m => m.Name, m => m.Download, async (model, report, stop) =>
         {
-            await _provider.PullAsync(model.Name, p => { report(p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
+            var both = await PullAsBothAsync(model, report, stop);
+            await _provider.PullAsync(model.Name, p => { both.Take(p.Digest, p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
             ModelsChanged?.Invoke();
         }, log);
         (_folder, _log, _store, _device) = (Path.GetFullPath(folder), log, new FileModelStore(folder), device);
@@ -162,7 +164,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? (m.IsFromOllama ? HubModelOption.FromOllama(m.Name, OllamaRegistry.Split(m.Name)!.Value.Model, m.File, m.Bytes, m.About) : new(m.Name, m.Repo, m.File, m.Bytes, m.About)) with { Thinks = m.Thinks };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? (m.IsFromOllama ? HubModelOption.FromOllama(m.Name, OllamaRegistry.Split(m.Name)!.Value.Model, m.File, m.Bytes, m.About) : new(m.Name, m.Repo, m.File, m.Bytes, m.About)) with { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes };
 
     static HubModelOption Option((ModelInfo Model, string From, string Folder) learned) => Option(learned.Model) with { FilesOf = learned.From };
 
@@ -174,7 +176,12 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             HuggingFace = new(_http),
             Ollama = _ollama,
-            OnFound = found => _added.Put(found.IsOllama ? ModelInfo.FromOllama(new OllamaFile(found.Name, found.OllamaModel!, found.OllamaTag!, "", found.ApproxSizeBytes), null) : ModelInfo.From(new(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null), null)),
+            OnFound = found =>
+            {
+                if (ModelCatalogue.Known(found.Name) is not null) return; // only its part that sees was looked for
+                var file = new HubFile(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null) { VisionFile = found.VisionFile, VisionBytes = found.VisionBytes };
+                _added.Put(_added.Find(found.Name) is { } known ? known.Seeing(file, null) : found.IsOllama ? ModelInfo.FromOllama(new OllamaFile(found.Name, found.OllamaModel!, found.OllamaTag!, "", found.ApproxSizeBytes), null) : ModelInfo.From(file, null));
+            },
             OnDeleted = name => // by another program: our own way is DeleteAsync
             {
                 if (_added.Find(name) is not null) { _added.Remove(name); _provider.Remove(name); }
@@ -323,12 +330,12 @@ public sealed class NativeBrain : IAsyncDisposable
         {
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
             var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
-            return !here.Complete && m.Taught is null && others.FirstOrDefault(o => o.WhyNot is null && IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner)
-                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Bytes - here.SizeBytes + SpareRoom);
-        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot })], MemoryFor(chip));
+            return !here.Complete && m.Taught is null && others.FirstOrDefault(o => o.WhyNot is null && IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner) with { Sees = m.Eyes is not null && file.VisionFiles.Count > 0 }
+                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Download - here.SizeBytes + SpareRoom) with { Sees = here.Complete && EyesOf(m) is { } eyes && files.GetValueOrDefault(eyes).Complete };
+        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot, Sees = o.Sees })], MemoryFor(chip));
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
+            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete && m.Eyes is null ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -457,6 +464,15 @@ public sealed class NativeBrain : IAsyncDisposable
     }
 
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
+    string? EyesOf(ModelInfo model) => model.Eyes is { } eyes ? _source.CacheKey(model.Repo, eyes) : null;
+
+    /// <summary>The model and its part that sees, counted as one download. Of a model that is here only the part is missing.</summary>
+    async Task<PullSum> PullAsBothAsync(ModelInfo model, JobReport report, CancellationToken stop)
+    {
+        var here = await _provider.InstalledAsync(model.Name, stop) is not null;
+        return new(report, here, EyesOf(model) is { } eyes && !await _store.ExistsAsync(eyes, stop) ? model.EyesBytes : 0);
+    }
+
     IEnumerable<string> KeysOf(ModelInfo model) => model.IsFromOllama ? [KeyOf(model)] : model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
 
     /// <summary>
@@ -903,7 +919,7 @@ public sealed class NativeBrain : IAsyncDisposable
             try { await registry.SetAdapterAsync(model.Name, folder); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { _log($"what {model.Title} has learned could not be read: {ex.Message}"); }
         _log($"the engine runs on {Describe(chip)}, with {Gigabytes(residency.BudgetBytes ?? 0)} for models and {Gigabytes(residency.ReserveBytes)} of it free beside a second one, started in {clock.ElapsedMilliseconds} ms");
-        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher,
+        return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher, new(accelerator),
             Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
             Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings, Offers = name => !(_learned.TryGetValue(name, out var learned) && learned.Model.Private) });
@@ -931,6 +947,13 @@ public sealed class NativeBrain : IAsyncDisposable
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
                 : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : model == ModelCatalogue.ForObjects ? running.Chisel.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
+        // Other files of the same model see with the same part.
+        if (EyesOf(model) is { } eyes)
+        {
+            var there = false;
+            foreach (var other in ModelCatalogue.All.Concat(_added.All).Where(m => m.Name != model.Name && EyesOf(m) == eyes)) there |= await _provider.InstalledAsync(other.Name) is not null;
+            if (!there) await _store.RemoveAsync(eyes);
+        }
         if (ModelCatalogue.Known(model.Name) is null)
         {
             _added.Remove(model.Name);

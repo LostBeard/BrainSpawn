@@ -639,7 +639,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         if (!state.Lends) return new(all.Chip, false, []);
         if (!state.LendsAssistants) all = all with { Assistants = null };
         all = all with { Models = [.. all.Models.Where(m => !m.Private || all.Assistants?.Exists(a => a.Model == m.Name) == true)] }; // what an assistant has learned is lent with that assistant only
-        all = all with { Doubtful = all.Doubtful?.FindAll(name => all.Models.Exists(m => m.Name == name)) }; // and named nowhere else
+        all = all with { Doubtful = all.Doubtful?.FindAll(name => all.Models.Exists(m => m.Name == name)), Seeing = all.Seeing?.FindAll(name => all.Models.Exists(m => m.Name == name)) }; // and named nowhere else
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
     }
 

@@ -6,6 +6,15 @@
 
 <input type="file" id="@Input" class="visually-hidden" multiple="@true" aria-label="Add files" @ref="_input" @onchange="ChosenAsync" />
 @if (_over) { <p class="note" id="drop-here">Drop it to ask about it</p> }
+@if (Chat.Attached.Count > 0)
+{
+    <div class="sources attached" id="attached">
+        @foreach (var picture in Chat.Attached)
+        {
+            <span class="source" @key="picture.Id" data-picture="@picture.Name"><PictureView Of="picture" Chat="@Chat.Id" Small="@true" /><button type="button" class="icon-button" aria-label="@($"Remove {picture.Name}")" title="Remove" @onclick="() => Chat.RemovePicture(picture)"><Icon Name="cross" /></button></span>
+        }
+    </div>
+}
 @if (Chat.Files.Count > 0 || _reading is not null)
 {
     <div class="added" id="files">
@@ -41,6 +50,7 @@
         _document.AddEventListener<DragEvent>("dragover", Over);
         _document.AddEventListener<DragEvent>("dragleave", Left);
         _document.AddEventListener<DragEvent>("drop", Dropped);
+        _document.AddEventListener<Event>("paste", Pasted);
     }
 
     protected override void OnParametersSet()
@@ -79,6 +89,18 @@
         if (files is not null) await AddAsync(files);
     }
 
+    /// <summary>A screenshot, for example. Text goes into the box as always.</summary>
+    async void Pasted(Event e)
+    {
+        using var files = e.JSRef!.Get<FileList?>("clipboardData.files");
+        if (files is not { Length: > 0 } || e.JSRef!.Call<string, bool>("clipboardData.types.includes", "text/plain")) return; // office programs add a picture of the text they copy
+        e.PreventDefault();
+        await AddAsync(files);
+    }
+
+    /// <summary>SVG files are text, and the models read them better so.</summary>
+    static bool IsPicture(SpawnDev.SpawnJS.JSObjects.File file) => file.Type.StartsWith("image/", StringComparison.Ordinal) && file.Type != "image/svg+xml" || file.Name.EndsWith(".heic", StringComparison.OrdinalIgnoreCase);
+
     async Task ChosenAsync()
     {
         using var input = _input.Get();
@@ -102,6 +124,12 @@
                 {
                     _reading = (file.Name, 0, 0);
                     StateHasChanged();
+                    if (IsPicture(file))
+                    {
+                        if (Chat.NoPictures is { } why) throw new IOException(why);
+                        Chat.AddPicture(file.Name, await PictureFile.ToSeeAsync(file), chat);
+                        continue;
+                    }
                     await Chat.AddAsync(await FileText.ReadAsync(JS, file, (page, pages) =>
                     {
                         _reading = (file.Name, page, pages);
@@ -126,6 +154,7 @@
         _document.RemoveEventListener<DragEvent>("dragover", Over);
         _document.RemoveEventListener<DragEvent>("dragleave", Left);
         _document.RemoveEventListener<DragEvent>("drop", Dropped);
+        _document.RemoveEventListener<Event>("paste", Pasted);
         _document.Dispose();
         _document = null;
     }

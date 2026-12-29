@@ -1,0 +1,28 @@
+@* A picture of a chat. In a message it is small until somebody clicks it. *@
+@inject PictureShelf Pictures
+
+@if (_missing is { } missing) { <span class="note" role="status">@missing</span> }
+else if (_address is { } address)
+{
+    if (Small) { <img src="@address" alt="@Of.Name" title="@Of.Name" /> }
+    else { <button type="button" class="@(_large ? "shown large" : "shown")" aria-label="@($"{(_large ? "Make smaller" : "Enlarge")}: {Of.Name}")" title="@Of.Name" @onclick="() => _large = !_large"><img src="@address" alt="@Of.Name" /></button> }
+}
+
+@code {
+    string? _address, _missing, _of;
+    bool _large;
+
+    [Parameter, EditorRequired] public ChatPicture Of { get; set; } = null!;
+
+    /// <summary>The id of its chat.</summary>
+    [Parameter, EditorRequired] public string Chat { get; set; } = "";
+    [Parameter] public bool Small { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_of == Chat + Of.Id) return;
+        (_of, _address, _missing) = (Chat + Of.Id, null, null);
+        try { _address = await Pictures.AddressAsync(Chat, Of); }
+        catch (Exception ex) { _missing = ex.Message; }
+    }
+}

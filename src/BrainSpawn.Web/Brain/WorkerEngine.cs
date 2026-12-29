@@ -20,7 +20,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     string? _saved;
     List<ModelInfo> _added = [];
 
-    JobQueue<ModelInfo> Downloads => _downloads ??= new(m => m.Name, m => m.Bytes, FetchAsync, line => Console.WriteLine("[models] " + line));
+    JobQueue<ModelInfo> Downloads => _downloads ??= new(m => m.Name, m => m.Download, FetchAsync, line => Console.WriteLine("[models] " + line));
 
     /// <summary>One of our downloads is complete, or a model was deleted.</summary>
     public event Action? ModelsChanged;
@@ -56,7 +56,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download);
+            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Other: added ? m : null, Download: download) { Sees = here.Complete && SeesHere(m, files) };
         }
         return states;
     }
@@ -66,7 +66,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         using (await Chat.SiteFiles.RootAsync()) { }
         var here = Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key));
-        return here.Complete || await Room.FitsAsync(model.Bytes - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
+        return here.Complete || await Room.FitsAsync(model.Download - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
     public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false)
@@ -128,13 +128,15 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         await IntroduceAsync(model);
         string? error = null;
+        var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
+        var both = new PullSum(report, Here(model, files).Complete, SeesHere(model, files) ? 0 : model.EyesBytes);
         await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
         {
             Check(frame);
             if (frame.T != "event" || frame.Data is null) return;
             using var json = JsonDocument.Parse(frame.Data);
             if (json.RootElement.TryGetProperty("error", out var wrong)) error = wrong.GetString();
-            else if (json.RootElement.TryGetProperty("completed", out var completed)) report(completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
+            else if (json.RootElement.TryGetProperty("completed", out var completed)) both.Take(json.RootElement.TryGetProperty("digest", out var digest) ? digest.GetString() : null, completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
         }, stop);
         if (error is not null) throw new IOException(error);
         ModelsChanged?.Invoke();
@@ -160,7 +162,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         await Downloads.StopAsync(model.Name);
         await LetGoAsync(model);
-        try { foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file)); }
+        try { foreach (var (repo, file) in model.Files) await source.Store.RemoveAsync(source.CacheKey(repo, file)); await CloseEyesAsync(model); }
         catch (IOException ex) when (ex.Message.EndsWith("cannot be deleted now.", StringComparison.Ordinal))
         {
             Console.WriteLine($"[models] {ex.Message}");
@@ -222,6 +224,16 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         var made = await worker.MakeMeshAsync(request, picture, stop);
         return (made.Glb, made.Seed);
+    }
+
+    bool SeesHere(ModelInfo model, Dictionary<string, ModelStoreEntry> files) => model.Eyes is { } eyes && files.GetValueOrDefault(source.CacheKey(model.Repo, eyes)).Complete;
+
+    /// <summary>Removes the part that sees, unless another file of the same model is here and sees with it.</summary>
+    async Task CloseEyesAsync(ModelInfo model)
+    {
+        if (model.Eyes is not { } eyes) return;
+        var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
+        if (!ModelCatalogue.All.Concat(Added).Any(m => m.Name != model.Name && m.Repo == model.Repo && m.Eyes == eyes && Here(m, files).Complete)) await source.Store.RemoveAsync(source.CacheKey(model.Repo, eyes));
     }
 
     (long SizeBytes, bool Complete) Here(ModelInfo model, Dictionary<string, ModelStoreEntry> files)

@@ -1,6 +1,6 @@
 @inject BrainClient Brain
 
-<div class="model-choices" data-choices="@Model.Name">
+<div class="model-choices" data-choices="@Model.Name" @ref="_card">
     <div class="switch">
         <span><strong>Longest chat</strong><span class="note">How much of a chat this model can see. Longer chats use more graphics memory and can make it slower.</span></span>
         <select class="select" data-choice="chat" aria-label="Longest chat of this model" disabled="@_busy" @onchange="e => ChooseAsync(Now with { Chat = Number(e) })">
@@ -43,6 +43,7 @@
 @code {
     string? _error;
     bool _busy;
+    ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLElement> _card;
 
     [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
 
@@ -61,11 +62,19 @@
             if (run.KvBits > 0) parts.Add($"{run.KvBits}-bit chat memory");
             if (run.ExpertBytes > 0) parts.Add($"{ModelInfo.InWords(run.ExpertBytes)} for experts");
             parts.Add(run.Drafts ? "predicts several words at once" : "predicts one word at a time");
-            return $"Loaded with {string.Join(", ", parts)}. Changes count from the next answer.";
+            return $"Loaded with {string.Join(", ", parts)}. Changes count from the next answer. The model is loaded again for that, which can take {(Model.Bytes > 10_000_000_000 ? "a few minutes" : "a moment")}.";
         }
     }
 
     protected override Task OnInitializedAsync() => DoAsync(Brain.LookAtModelsAsync); // what is loaded changes with every answer
+
+    /// <summary>It opens below its row, and there it can be out of sight.</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        using var card = _card.Get();
+        card?.JSRef!.CallVoid("scrollIntoView", new Dictionary<string, string> { ["block"] = "nearest" });
+    }
 
     static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);
     Task ChooseAsync(ModelChoice choice) => DoAsync(() => Brain.ChooseForAsync(Model, choice));

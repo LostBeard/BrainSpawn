@@ -23,6 +23,12 @@ public static class OllamaWords
                 json.WriteStartObject();
                 json.WriteString("role", m.Role);
                 json.WriteString("content", m.Content);
+                if (m.Pictures is { Count: > 0 } pictures)
+                {
+                    json.WriteStartArray("images"); // the file, or the id of one that was sent before
+                    foreach (var picture in pictures) { if (picture.File is { } file) json.WriteBase64StringValue(file); else json.WriteStringValue(picture.Id); }
+                    json.WriteEndArray();
+                }
                 json.WriteEndObject();
             }
             json.WriteEndArray();

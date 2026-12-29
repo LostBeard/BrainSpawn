@@ -13,7 +13,8 @@ sealed class ToyWindow : IAsyncDisposable
 
     /// <param name="page">Where it opens: "models".</param>
     /// <param name="instead">Changes what the page is told about the models.</param>
-    public static async Task<ToyWindow> OpenAsync(ITestOutputHelper output, string page, int width = 1280, int height = 860, Func<BrainState, BrainState>? instead = null)
+    /// <param name="models">Puts more into the folder of the models, before the page opens.</param>
+    public static async Task<ToyWindow> OpenAsync(ITestOutputHelper output, string page, int width = 1280, int height = 860, Func<BrainState, BrainState>? instead = null, Action<string>? models = null)
     {
         var rig = await ServerRig.StartAsync(Device);
         Assert.True(await rig.Brain.DownloadAsync(Toy));
@@ -22,6 +23,7 @@ sealed class ToyWindow : IAsyncDisposable
             Assert.True(i < 1200, "The toy was not downloaded within a minute.");
             await Task.Delay(50);
         }
+        models?.Invoke(rig.Brain.Folder);
         var people = new AssistantsHost(rig.DataPath, line => { });
         var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, new ServerRig.Desktop(), brain: rig.Brain, assistants: people, workshop: rig.Workshop, school: rig.School);
         var playwright = await Playwright.CreateAsync();
@@ -62,6 +64,8 @@ sealed class ToyWindow : IAsyncDisposable
     }
 
     public IPage Page { get; }
+
+    public NativeBrain Brain => _rig.Brain;
 
     /// <summary>As it is written in the settings on the disk.</summary>
     public ModelChoice? Chosen(string model) => new DataFolder(_rig.Data.Path).Settings.Models.GetValueOrDefault(model);

@@ -23,7 +23,7 @@ public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching, Library library)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching, Library library)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -34,7 +34,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         public HashSet<string> Away { get; } = []; // and of those the others went on without, while their device is away
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
-        public List<string> Waiting { get; } = [.. saved?.Waiting ?? []];
+        public List<WaitingQuestion> Waiting { get; } = [.. (saved?.Waiting ?? []).Select((text, i) => new WaitingQuestion(text, saved!.WaitingPictures?.ElementAtOrDefault(i)))];
+        public List<ChatPicture> Attached { get; } = []; // to the question that is being written
         public int Now { get; set; } // how many of them, from the first, were asked after a stop: nobody has to press Go on for those
         public List<string> Noted { get; } = [];
         public Dictionary<string, HashSet<string>> Agreed { get; } = []; // the tools each of them may use for the rest of this chat
@@ -81,7 +82,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>The chat as it is shown: one version of each message.</summary>
     public IReadOnlyList<ShownMessage> Messages => _chat.Tree.Shown;
     /// <summary>Asked while an answer was being written. They follow one by one, until an answer fails or is stopped.</summary>
-    public IReadOnlyList<string> Waiting => _chat.Waiting;
+    public IReadOnlyList<WaitingQuestion> Waiting => _chat.Waiting;
+    /// <summary>The pictures that the next question will show.</summary>
+    public IReadOnlyList<ChatPicture> Attached => _chat.Attached;
+    /// <summary>The model that answered last could not see the pictures of the chat, and got its text alone.</summary>
+    public string? Unseen { get; private set; }
     /// <summary>What each question is looked up in.</summary>
     public IReadOnlyList<AddedFile> Files => _chat.Files;
     public List<SavedChat> Saved { get; private set; } = [];
@@ -177,6 +182,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Stop(); // an answer still ending keeps its own chat, and saves it
         (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
+        pictures.Keep(_answering.Append(chat).Select(c => c.Id));
+        Unseen = null;
         Lost = [];
         TooLong = null;
         brain.Prefer(With?.Model);
@@ -191,6 +198,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Saved.RemoveAll(c => c.Id == chat.Id);
         Changed?.Invoke();
         foreach (var file in chat.Files ?? []) await shelf.DeleteAsync(file); // first: without the chat nobody would find them any more
+        await pictures.DeleteAsync(chat.Id, chat.Pictures);
         await store.DeleteAsync(chat.Id);
         try { await coaching.ForgetChatAsync(chat.Id); }
         catch (Exception ex) { Error = "The chat was deleted, but the answers you marked in it weren't: " + ex.Message; Changed?.Invoke(); }
@@ -206,6 +214,30 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Changed?.Invoke();
         if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
     }
+
+    /// <summary>Why no picture can be shown in this chat, whatever the model. Null: it can.</summary>
+    public string? NoPictures => Group is not null ? "Group chats can't show pictures to the models yet." : With is { On: not null } ? "Assistants on other devices can't be shown pictures yet." : null;
+
+    /// <summary>The next question shows this picture.</summary>
+    /// <param name="chat">As with <see cref="AddAsync"/>.</param>
+    public void AddPicture(string name, (byte[] File, string Type, int Width, int Height) read, string chat)
+    {
+        if (NoPictures is { } why) throw new IOException(why);
+        if (chat != Id) return;
+        var picture = pictures.Add(chat, name, read.File, read.Type, read.Width, read.Height);
+        if (_chat.Attached.All(p => p.Id != picture.Id)) _chat.Attached.Add(picture);
+        Changed?.Invoke();
+    }
+
+    public void RemovePicture(ChatPicture picture)
+    {
+        _chat.Attached.Remove(picture);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Whether the next answer needs a model that sees.</summary>
+    /// <param name="next">A question will be sent before it, with what is attached. Otherwise only what was shown counts.</param>
+    public bool ShowsPictures(bool next) => NoPictures is null && (next && _chat.Attached.Count > 0 || Messages.Any(m => m.Message.Pictures is { Count: > 0 }));
 
     /// <summary>Takes a file out again. What a question has brought from it stays with that question.</summary>
     public async Task RemoveAsync(AddedFile file)
@@ -227,9 +259,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public Task SendAsync(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
-        if (!Busy) return AskAsync(text, _chat.Tree.Last);
-        if (_stop!.IsCancellationRequested) _chat.Waiting.Insert(_chat.Now++, text.Trim()); // that answer takes a moment to end, and may be another chat's
-        else _chat.Waiting.Add(text.Trim());
+        List<ChatPicture>? shows = _chat.Attached.Count > 0 ? [.. _chat.Attached] : null;
+        _chat.Attached.Clear();
+        if (!Busy) return AskAsync(text, _chat.Tree.Last, shows);
+        if (_stop!.IsCancellationRequested) _chat.Waiting.Insert(_chat.Now++, new(text.Trim(), shows)); // that answer takes a moment to end, and may be another chat's
+        else _chat.Waiting.Add(new(text.Trim(), shows));
         Changed?.Invoke();
         return Task.CompletedTask;
     }
@@ -239,9 +273,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (Busy || _chat.Waiting.Count == 0) return Task.CompletedTask;
         _chat.Now = 0;
-        var text = _chat.Waiting[0];
+        var (text, shows) = _chat.Waiting[0];
         _chat.Waiting.RemoveAt(0);
-        return AskAsync(text, _chat.Tree.Last);
+        return AskAsync(text, _chat.Tree.Last, shows);
     }
 
     public Task ForgetAsync(int waiting)
@@ -252,8 +286,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         return Busy ? Task.CompletedTask : SaveAsync(_chat, false); // an answer saves it when it ends
     }
 
-    /// <summary>Asks something else in the place of a question. The first one stays, with what followed it.</summary>
-    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(text, _chat.Tree.Before(index));
+    /// <summary>Asks something else in the place of a question, about the same pictures. The first one stays, with what followed it.</summary>
+    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(text, _chat.Tree.Before(index), _chat.Tree.All[index].Pictures);
 
     /// <summary>Shows another version of a message, and what followed that one.</summary>
     public Task TurnToAsync(int version)
@@ -275,9 +309,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         return SaveAsync(_chat, false);
     }
 
-    Task AskAsync(string text, int after)
+    Task AskAsync(string text, int after, List<ChatPicture>? shows)
     {
-        _chat.Tree.Add(new("user", text.Trim()), after);
+        _chat.Tree.Add(new("user", text.Trim(), Pictures: shows), after);
         Plan(GroupTalk.Asked(text, Members));
         return AnswerAsync();
     }
@@ -369,6 +403,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         var choices = (who?.Choices ?? settings.Choices) with { Think = group is null ? Think : who!.Choices.Think };
         var (thought, clock, seconds, failed, steps) = (new StringBuilder(), new Stopwatch(), 0, false, new List<ToolStep>());
         double? speed = null;
+        var pixels = brain.PixelsFor(model);
         var doing = "Reading";
         var at = model; // with its device, once that is known
         Told? told = null;
@@ -436,8 +471,53 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             }
         }
 
+        // The model gets a picture's file once and then only its id, because every question holds the whole chat. It forgets them when it is unloaded, and says so.
+        async Task<string> AskSeeingAsync(List<AiChatMessage> messages, Func<IReadOnlyList<AiChatMessage>, Task<string>> ask)
+        {
+            if (messages.All(m => m.Pictures is null)) return await ask(messages);
+            var sent = _seen.TryGetValue(model.Name, out var known) ? known : _seen[model.Name] = [];
+            if (model.IsAnywhere) sent.Clear(); // another device may answer this time
+            var given = new HashSet<string>();
+            string end;
+            try { end = await ask(await WithFilesAsync()); }
+            catch (Exception ex) when (sent.Count > 0 && !one.IsCancellationRequested && ex.Message.Contains("unknown picture", StringComparison.Ordinal))
+            {
+                sent.Clear();
+                end = await ask(await WithFilesAsync());
+            }
+            sent.UnionWith(given);
+            return end;
+
+            async Task<List<AiChatMessage>> WithFilesAsync()
+            {
+                var (all, with) = (new List<AiChatMessage>(), new HashSet<string>(sent));
+                foreach (var m in messages)
+                {
+                    if (m.Pictures is not { } shown) { all.Add(m); continue; }
+                    var files = new List<AiChatPicture>();
+                    foreach (var p in shown)
+                    {
+                        var picture = await pictures.ForModelAsync(chat.Id, chat.Tree.All.SelectMany(t => t.Pictures ?? []).First(t => t.Id == p.Id), pixels);
+                        files.Add(with.Add(picture.Id) ? picture : AiChatPicture.FromId(picture.Id));
+                        given.Add(picture.Id);
+                    }
+                    all.Add(new(m.Role, m.Content) { Pictures = files });
+                }
+                return all;
+            }
+        }
+
         async Task HereAsync()
         {
+            var shows = group is null && chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 });
+            if (shows && brain.LacksEyes(model) && brain.AgreedToEyes(model) || model is { On: null, Eyes: not null } && brain.StateOf(model) is not { Complete: true })
+            {
+                doing = "Starting the download";
+                await brain.BringAsync(model, one.Token); // with the part that sees, which a question alone would not bring
+                doing = "Reading";
+            }
+            shows &= brain.Sees(model);
+            Show(() => Unseen = !shows && chat.Tree.Shown.Any(m => m.Message.Pictures is { Count: > 0 }) ? model.Title : null);
             // The engine has nothing of this chat yet, so going through the others with this assistant first costs only its own time. What was said there is known here then.
             if (who is { Learns: true } && _engineHas != chat) await NoteAsync(model, chat, who, one.Token);
             _engineHas = chat;
@@ -457,9 +537,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
             for (var again = false; ; again = true)
             {
-                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files);
+                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first, shows) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files);
                 end = await Turn.RunAsync(messages, given,
-                    (offered, onCall) => brain.AskAsync(model, messages, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }),
+                    (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); })),
                     async call =>
                     {
                         var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
@@ -476,9 +556,11 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 Show(() => (Writing, Thinking, ThoughtFor, Activity) = ("", null, null, ("Finding related words", -1)));
             }
         }
+        int TokensOf(List<AiChatMessage> read) => read.SelectMany(m => m.Pictures ?? []).Sum(p => chat.Tree.All.SelectMany(t => t.Pictures ?? []).FirstOrDefault(t => t.Id == p.Id)?.Tokens(pixels) ?? 0);
+
         void Weigh(List<AiChatMessage> read, IReadOnlyList<string>? tools, int counted)
         {
-            if (counted > 0) chat.Weight = Math.Clamp((double)counted / (read.Sum(m => Gist.Tokens(m.Content)) + (tools ?? []).Sum(Gist.Tokens)), .3, 3);
+            if (counted > 0) chat.Weight = Math.Clamp((double)counted / (read.Sum(m => Gist.Tokens(m.Content)) + TokensOf(read) + (tools ?? []).Sum(Gist.Tokens)), .3, 3);
         }
 
         // Looks the question up in the files, and shortens the chat when it is too long with that. The beginning may have had passages that are missing then, so they are looked up again.
@@ -487,13 +569,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             await LookUpAsync(Passages.Room(context));
             if (!await ShortenAsync(await first(), context)) return;
             var (before, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
-            var others = await first() + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size() - Gist.Tokens(m.FromFiles()));
+            var others = await first() + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size(pixels) - Gist.Tokens(m.FromFiles()));
             await LookUpAsync(Math.Min(Passages.Room(context), (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
         }
 
         void Measure(int first, int context)
         {
-            if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || !IsTooLong(asked.Size() + first, chat, context)) return;
+            if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || !IsTooLong(asked.Size(pixels) + first, chat, context)) return;
             Show(() => TooLong = TooLongFor(model, context));
         }
 
@@ -510,7 +592,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         // for each question.
         async Task<bool> ShortenAsync(int first, int context)
         {
-            int CutOf(List<ChatMessage> messages, int before, double weight) => Gist.Cut(messages.ConvertAll(m => (int)(m.Size() * weight)), (int)((first + before) * weight), context,
+            int CutOf(List<ChatMessage> messages, int before, double weight) => Gist.Cut(messages.ConvertAll(m => (int)(m.Size(pixels) * weight)), (int)((first + before) * weight), context,
                 choices.For(model).MaxOutputTokens, i => group is not null || messages[i].Role == "user");
             var shown = chat.Tree.Shown;
             var (before, since) = shown.Select(m => m.Message).ToList().InShort();
@@ -566,6 +648,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     Task _notes = Task.CompletedTask;
     ModelInfo? _model; // in memory, as far as this page knows
     OpenChat? _engineHas;
+    readonly Dictionary<string, HashSet<string>> _seen = []; // the pictures each model was given, by their ids. It may have forgotten them since
 
     /// <summary>While nothing is being asked, notes are taken with the model that is in memory anyway. A question interrupts that.</summary>
     void NoteWhileIdle()
@@ -741,13 +824,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (_deleted.Contains(open.Id)) return;
         var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null);
+        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();
         try
         {
             await shelf.SaveAsync(open.Files);
+            await pictures.SaveAsync(open.Id, chat.Pictures);
             await store.SaveAsync(chat);
         }
         catch (Exception ex) { Error = "Couldn't save this chat on this device: " + ex.Message; Changed?.Invoke(); }

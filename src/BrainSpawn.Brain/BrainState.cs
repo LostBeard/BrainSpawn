@@ -27,6 +27,9 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
     /// <summary>The length of chat it should have, when there was no room for that and <see cref="Chat"/> is shorter. 0: it has what it should.</summary>
     public int NoRoomFor { get; init; }
 
+    /// <summary>It can be shown pictures now: the part of it that sees is here, too.</summary>
+    public bool Sees { get; init; }
+
     /// <summary>What the user has chosen for it. Null: nothing, all of it is automatic.</summary>
     public ModelChoice? Choice { get; init; }
 

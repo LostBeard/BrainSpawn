@@ -74,7 +74,11 @@ sealed class OtherModels
     }
 
     /// <param name="WhyNot">Why the engine cannot run it, in words. Null when it can.</param>
-    public sealed record Found(LocalModel File, ModelInfo Model, string? WhyNot);
+    public sealed record Found(LocalModel File, ModelInfo Model, string? WhyNot)
+    {
+        /// <summary>It can be shown pictures: the part that sees is beside it.</summary>
+        public bool Sees { get; init; }
+    }
 
     /// <summary>Those that are for chat, also when they do not run here. The first call reads the start of every file, later ones only of new files.</summary>
     public IReadOnlyList<Found> All() => [.. Look().DistinctBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(Read).OfType<Found>()];
@@ -93,7 +97,7 @@ sealed class OtherModels
                 _log($"{file.Path} ({file.Owner}) cannot be used: {why}");
                 return new(file, About(false).With(header), why);
             }
-            return new(file, About().With(header), null);
+            return new(file, About().With(header), null) { Sees = file.VisionFiles.Count > 0 && GGUFGraphBuilder.TakesPictures(header) };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

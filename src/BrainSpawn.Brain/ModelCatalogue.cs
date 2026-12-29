@@ -69,7 +69,16 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     static bool Plain(string path) => path.IndexOfAny(['\\', ':', '?', '#']) < 0 && path.Split('/').All(part => part is not ("" or "." or ".."));
 
-    public string Size => InWords(Bytes);
+    /// <summary>The part that sees: a file of the same repository beside the model (mmproj). Null: the model cannot be shown pictures. It comes with the download, and the model works without it.</summary>
+    public string? Eyes { get; init; }
+
+    /// <summary>The exact size of <see cref="Eyes"/>.</summary>
+    public long EyesBytes { get; init; }
+
+    /// <summary>Everything that its download brings.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public long Download => Bytes + EyesBytes;
+
+    public string Size => InWords(Download);
 
     /// <summary>What the user has to know about its licence before it is downloaded. Null: nothing out of the ordinary.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public ModelTerms? Terms { get; init; }
@@ -125,9 +134,12 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     public static ModelInfo From(HubFile file, GGUFModel? start, bool thinks = false, bool tools = false)
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
-        return new(file.Name, $"{Gguf().Replace(repo, "")} {VariantOf(file.Name, file.Parts)}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
-            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools);
+        return new ModelInfo(file.Name, $"{Gguf().Replace(repo, "")} {VariantOf(file.Name, file.Parts)}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
+            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools).Seeing(file, start);
     }
+
+    /// <summary>With the part that sees, when its repository has one and the engine can show pictures to a model of this kind.</summary>
+    public ModelInfo Seeing(HubFile file, GGUFModel? start) => file.VisionFile is { } eyes && (start is null || GGUFGraphBuilder.TakesPictures(start)) ? this with { Eyes = eyes, EyesBytes = file.VisionBytes } : this with { Eyes = null, EyesBytes = 0 };
 
     /// <summary>A model of Ollama's registry.</summary>
     /// <param name="header">All of what the file says about itself. Null: that is read when the file is here.</param>
@@ -142,6 +154,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     {
         LongestChat = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat,
         Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header), OtherFormat = !ModelKinds.KnowsFormat(header),
+        Eyes = GGUFGraphBuilder.TakesPictures(header) ? Eyes : null, EyesBytes = GGUFGraphBuilder.TakesPictures(header) ? EyesBytes : 0, // a file beside it is not always for this
     };
 
     /// <summary>
@@ -204,14 +217,15 @@ public static class ModelCatalogue
     [
         new("qwen3:0.6b-q8_0", "Qwen3 0.6B", "Small and modern. A good first model for most devices.", 639_446_688, "Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         // Qwen 4 comes early because it is the flagship. It and Gemma 4 have the names that they have when they are found on Hugging Face, so whoever has one already finds it here.
-        new("hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", "Qwen 4 35B", "Our flagship: the most capable model here, and good at programming. Most of it stays in regular memory, so it runs on a 12 GB graphics card, but your PC should have 32 GB of memory. In the desktop app, it wrote about 17 words a second on a GeForce RTX 2060.", 36_616_810_784, "unsloth/Qwen4-35B-A3B-GGUF", "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", 22_784, LongestChat: 1_048_576, Thinks: true, KnowsTools: true) { Least = 4_631_171_584, Outside = 21_390_950_400 },
-        new("hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL", "Qwen 4 35B, smaller version", "The same model, stored less precisely. It's a smaller download and needs less regular memory, but its answers can be a little worse.", 27_681_796_384, "unsloth/Qwen4-35B-A3B-GGUF", "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", 22_784, LongestChat: 1_048_576, Thinks: true, KnowsTools: true) { Least = 3_669_668_352, Outside = 13_270_777_856 },
+        new("hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", "Qwen 4 35B", "Our flagship: the most capable model here, and good at programming. Most of it stays in regular memory, so it runs on a 12 GB graphics card, but your PC should have 32 GB of memory. In the desktop app, it wrote about 17 words a second on a GeForce RTX 2060.", 36_616_810_784, "unsloth/Qwen4-35B-A3B-GGUF", "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", 22_784, LongestChat: 1_048_576, Thinks: true, KnowsTools: true) { Least = 4_631_171_584, Outside = 21_390_950_400, Eyes = "mmproj-F16.gguf", EyesBytes = 899_283_200 },
+        new("hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL", "Qwen 4 35B, smaller version", "The same model, stored less precisely. It's a smaller download and needs less regular memory, but its answers can be a little worse.", 27_681_796_384, "unsloth/Qwen4-35B-A3B-GGUF", "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", 22_784, LongestChat: 1_048_576, Thinks: true, KnowsTools: true) { Least = 3_669_668_352, Outside = 13_270_777_856, Eyes = "mmproj-F16.gguf", EyesBytes = 899_283_200 },
+        new("hf.co/unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M", "Qwen3.5 0.8B", "Small, and it understands pictures. For most devices.", 532_517_120, "unsloth/Qwen3.5-0.8B-GGUF", "Qwen3.5-0.8B-Q4_K_M.gguf", 13_312, LongestChat: 262_144, Thinks: true, KnowsTools: true) { Least = 897_289_472, Eyes = "mmproj-F16.gguf", EyesBytes = 204_987_232 },
         new("smollm2:360m-instruct-q8_0", "SmolLM2 360M", "Tiny and quick. Loses the thread in longer chats.", 386_404_992, "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "smollm2-360m-instruct-q8_0.gguf", 40_960, LongestChat: 8192),
         new("qwen2.5:1.5b-instruct-q4_k_m", "Qwen2.5 1.5B", "Good answers and longer chats without using much memory. Sometimes forgets to use a tool.", 1_117_320_736, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768, KnowsTools: true),
         new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "Capable and quick. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
         new("dory2:4b-q4_k_m", "Dory 2.0 4B", "Good answers for its size, but slower than Qwen3 4B, and it can think for several minutes. English only. For a PC with a strong graphics card.", 2_693_927_648, "niruai/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF", "Dory2.0-4B-Q4_K_M.gguf", 63_488, LongestChat: 262_144, Thinks: true, KnowsTools: true) { Least = 3_587_245_312 },
-        new("hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "Gemma 4 E4B", "Google's model for everyday questions. For a PC with 6 GB of graphics memory or more.", 4_977_171_584, "unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", 59_392, LongestChat: 131_072, Thinks: true, KnowsTools: true) { Least = 3_622_210_728 },
+        new("hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "Gemma 4 E4B", "Google's model for everyday questions. For a PC with 6 GB of graphics memory or more.", 4_977_171_584, "unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", 59_392, LongestChat: 131_072, Thinks: true, KnowsTools: true) { Least = 3_622_210_728, Eyes = "mmproj-F16.gguf", EyesBytes = 990_372_672 },
         new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
         new("tinystories:260k", "Story toy", "A 1 MB toy that just makes up children's stories. Useful for checking that chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
@@ -309,7 +323,7 @@ public static class ModelCatalogue
         options.MaxSeqLen = ShortestChat;
         options.MaxOutputTokens = All.Max(m => m.LongestAnswer) + LongestThought;
         options.ServerTools = false; // they would load an image model nobody agreed to
-        foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks });
+        foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
         options.Models.AddRange([AiVoiceEngine.Kokoro, AiVoiceEngine.ZipVoice]);
         options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo, AiMeshEngine.Trellis2]);

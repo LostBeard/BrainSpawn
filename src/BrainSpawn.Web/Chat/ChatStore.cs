@@ -15,7 +15,11 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Told">What an assistant that learns was told before this answer. Null: nothing can be learned from it.</param>
 /// <param name="Gist">Sentences from everything up to this message, and with it. Models get those in the place of it when the chat is too long for them.</param>
 /// <param name="Read">What a question brought from the files of the chat.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null);
+/// <param name="Pictures">What a question shows.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null, List<ChatPicture>? Pictures = null);
+
+/// <summary>What the user has asked while another answer was being written.</summary>
+public sealed record WaitingQuestion(string Text, List<ChatPicture>? Pictures = null);
 
 /// <summary>What a model got besides the chat itself. Notes, tools and instructions change, and an answer is learned with those it was given with.</summary>
 /// <param name="First">Who it is, and what it knows of the user.</param>
@@ -45,11 +49,17 @@ public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = fal
 /// <param name="Read">How many of its messages the assistant went through for notes.</param>
 /// <param name="Group">Those it is with, when there are several. Then there is no <paramref name="Assistant"/>.</param>
 /// <param name="Files">What each question is looked up in.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null);
+/// <param name="WaitingPictures">What each of those that wait shows. Null: none shows anything.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null)
+{
+    /// <summary>All that were shown in it, and those that wait to be.</summary>
+    [JsonIgnore] public IEnumerable<ChatPicture> Pictures => Messages.SelectMany(m => m.Pictures ?? []).Concat((WaitingPictures ?? []).SelectMany(p => p ?? []));
+}
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]
 [JsonSerializable(typeof(TextFile))]
+[JsonSerializable(typeof(SavedPicture))]
 [JsonSerializable(typeof(List<PdfPiece>))]
 sealed partial class ChatJson : JsonSerializerContext;
 

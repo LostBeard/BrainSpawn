@@ -62,6 +62,7 @@
                 }
                 else if (message.Role == "user")
                 {
+                    @if (message.Pictures is { Count: > 0 } pictures) { <div class="pictures">@foreach (var picture in pictures) { <PictureView @key="picture.Id" Of="picture" Chat="@Chat.Id" /> }</div> }
                     <div class="bubble">@message.Text</div>
                     @foreach (var read in message.Read ?? []) { <FromFile @key="read.File" Of="read" /> }
                     <div class="under">
@@ -160,7 +161,14 @@
         @if (_then is not null)
         {
             <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
-                @if (_short is null)
+                @if (_eyes)
+                {
+                    <div>
+                        <strong id="consent-title">Download another @ModelInfo.InWords(_wanted!.EyesBytes) so @_wanted.Title can see pictures?</strong>
+                        <p class="note">You only have to do this once. It comes from models.spawndev.com or Hugging Face and is kept on this device. If you're using mobile data, this may cost you money.</p>
+                    </div>
+                }
+                else if (_short is null)
                 {
                     <div>
                         <strong id="consent-title">Download @_wanted!.Title (@_wanted.Size)?</strong>
@@ -195,7 +203,7 @@
                     @for (var i = 0; i < Chat.Waiting.Count; i++)
                     {
                         var place = i;
-                        <li><span>@Chat.Waiting[i]</span><button type="button" class="icon-button" aria-label="@($"Don't send: {Chat.Waiting[i]}")" title="Don't send" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
+                        <li><span>@Chat.Waiting[i].Text@(Chat.Waiting[i].Pictures is { Count: var shown } ? shown == 1 ? " (with a picture)" : $" (with {shown} pictures)" : "")</span><button type="button" class="icon-button" aria-label="@($"Don't send: {Chat.Waiting[i].Text}")" title="Don't send" @onclick="() => Chat.ForgetAsync(place)"><Icon Name="cross" /></button></li>
                     }
                 </ol>
                 @if (!Chat.Busy) { <button type="button" class="button" id="go-on" @onclick="() => WhenAgreedAsync(Chat.NextAsync)">Go on</button> }
@@ -205,6 +213,19 @@
         else if (_settings && Chat.With is null) { <ChatSettingsCard OnClose="() => _settings = false" /> }
         @if (Chat.Members.FirstOrDefault(m => m.Tools is { Count: > 0 } && !Chat.ModelOf(m).KnowsTools) is { } able) { <p class="note" id="tools-off">@Chat.ModelOf(able).Title can't use tools. @able.Name answers without them.</p> }
         @if ((Chat.WouldBeTooLong(_text) ?? Chat.TooLong) is { } much) { <p class="note" id="too-long" role="status">@much</p> }
+        @if (Blind)
+        {
+            <div class="card" id="cannot-see" role="status">
+                <strong>@Brain.Model.Title can't see pictures</strong>
+                @if (Seeing is { Count: > 0 } seers)
+                {
+                    <p class="note">These models can:</p>
+                    <div class="actions">@foreach (var one in seers) { <button type="button" class="button" @key="one.Name" data-use="@one.Name" @onclick="() => ChooseModel(one.Name)">@one.Title</button> }</div>
+                }
+                else { <p class="note">Qwen 4 and Gemma 4 can, for example. You can download them on the <a href="#/models">Models</a> page.</p> }
+            </div>
+        }
+        else if (Chat.Unseen is { } unseen) { <p class="note" id="unseen" role="status">@unseen can't see pictures, so it only got the text of this chat.</p> }
         @if (Chat.Lost.Count > 0) { <p class="note" id="tools-lost">@Chat.LostBy answered without @string.Join(", ", Chat.Lost): currently unavailable.@if (Chat.With?.On is null) { <text> <a href="#/tools">See why</a></text> }</p> }
         @if (Chat.Group is not null)
         {
@@ -216,7 +237,7 @@
         <DictationCard />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <FilesBar OnReading="now => _reading = now" />
-            <textarea id="composer" rows="1" placeholder="@(Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
+            <textarea id="composer" rows="1" placeholder="@(Chat.Attached.Count > 0 || Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
                 else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Edit {who.Name}")" title="@($"Edit {who.Name}")"><Icon Name="sliders" /></a> }
@@ -231,11 +252,11 @@
                 {
                     <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model thinks before it answers. This takes longer but helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
                 }
-                <label class="icon-button" id="add-file" for="@FilesBar.Input" title="Add a file to ask about: PDF, Word, slides or text"><Icon Name="clip" /></label>
+                <label class="icon-button" id="add-file" for="@FilesBar.Input" title="Add a picture or a file to ask about: PDF, Word, slides or text"><Icon Name="clip" /></label>
                 <DictateButton />
                 @if (Chat.Busy) { <button type="button" class="round" id="stop" aria-label="Stop" title="Stop" @onclick="Chat.Stop"><Icon Name="stop" /></button> }
                 @if (Chat.Busy && !string.IsNullOrWhiteSpace(_text)) { <button type="submit" class="round" id="queue" aria-label="Send after this answer" title="Send after this answer"><Icon Name="send" /></button> }
-                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(_reading || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
+                @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(_reading || Blind || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
         <p class="note fine">Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
@@ -252,6 +273,16 @@
     Func<Task>? _then; // what goes on once the user has agreed to a download
     ModelInfo? _wanted; // of what
     string? _short; // what is missing on the disk
+    bool _eyes; // only the part that sees is missing
+
+    /// <summary>The question that is being written shows a picture, and the chosen model could not see it.</summary>
+    bool Blind => Chat.Attached.Count > 0 && Chat.NoPictures is null && !Brain.Finding && !CanSee(Brain.Model);
+
+    /// <summary>It sees, or will after a download.</summary>
+    bool CanSee(ModelInfo model) => Brain.Sees(model) || model is { On: null, Eyes: not null } && Brain.StateOf(model) is not { Complete: true, Owner: not null };
+
+    /// <summary>Those that are ready, on this device or another one.</summary>
+    IReadOnlyList<ModelInfo> Seeing => Brain.Seeing;
     string? _chat;
     bool _settings, _offerWindowsApp, _drawing, _busy, _marking, _reading;
     (int Index, string Why)? _unmarked;
@@ -286,7 +317,7 @@
 
     Task SendAsync()
     {
-        if (_reading || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
+        if (_reading || Blind || string.IsNullOrWhiteSpace(_text)) return Task.CompletedTask;
         return Chat.Busy ? TakeAsync() : WhenAgreedAsync(TakeAsync);
         Task TakeAsync()
         {
@@ -409,7 +440,8 @@
         {
             var agreed = await Brain.AgreedAsync(model);
             if (Chat.Busy) return; // Enter was pressed twice
-            if (!agreed) { (_short, _wanted, _then) = (await Brain.ShortOfRoomAsync(model), model, then); return; }
+            if (!agreed) { (_short, _wanted, _then, _eyes) = (await Brain.ShortOfRoomAsync(model), model, then, false); return; }
+            if (Chat.ShowsPictures(true) && Brain.LacksEyes(model) && !Brain.AgreedToEyes(model)) { (_short, _wanted, _then, _eyes) = (null, model, then, true); return; }
         }
         _then = null;
         await then();
@@ -417,7 +449,8 @@
 
     Task AgreeAsync()
     {
-        Brain.Agree(_wanted!);
+        if (_eyes) Brain.AgreeToEyes(_wanted!);
+        else Brain.Agree(_wanted!);
         return _then is { } then ? WhenAgreedAsync(then) : Task.CompletedTask;
     }
 

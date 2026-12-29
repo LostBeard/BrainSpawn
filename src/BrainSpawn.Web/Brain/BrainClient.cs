@@ -53,7 +53,10 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What a model may take, in bytes, or 0 when nobody knows.</summary>
     public long Memory { get; private set; }
 
-    bool _unknown;
+    bool _unknown, _large;
+
+    /// <summary>How large a picture may be for a model, in pixels. Each 1,024 of them are about one token: a picture must leave room for the chat, and on a small chip a large one takes minutes (GeForce 940MX, Qwen3.5 0.8B: 5 s for 0.3 megapixels, 27 s for 1.2).</summary>
+    public int PixelsFor(ModelInfo model) => Math.Min((model.On is null ? _large : Place(model)?.Offer is { Memory: >= 4_000_000_000 }) ? 4 << 20 : 1 << 20, Math.Min(ReadsAtOnce(model), 1 << 20) / 4 * 1024);
 
     /// <summary>Nobody can say how much memory the device has that is looked at. False as well while the app has not answered yet.</summary>
     public bool UnknownThere => Shown is { Offer: { } offer } ? offer.Memory == 0 : _unknown;
@@ -206,7 +209,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         try
         {
             var state = await engine.LookAsync();
-            (Missing, Device, Memory, _unknown) = (state.Missing, state.Device, state.Memory, state.Unknown);
+            (Missing, Device, Memory, _unknown, _large) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -221,7 +224,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         await LookAsync();
         var state = await engine.LookAsync();
-        (Missing, Device, Memory, _unknown) = (state.Missing, state.Device, state.Memory, state.Unknown);
+        (Missing, Device, Memory, _unknown, _large) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large);
         await OnDeviceAsync();
         Changed?.Invoke();
     }
@@ -237,6 +240,46 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         try { await OnDeviceAsync(); }
         catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); return false; }
         return AgreedToDownload(model) || StateOf(model) is { Complete: true };
+    }
+
+    /// <summary>Whether the model can be shown pictures, where it runs.</summary>
+    public bool Sees(ModelInfo model) => model.IsAnywhere ? StateOf(model.NameThere) is { Sees: true } || hive.State.Devices.Exists(d => d is { Me: false, Here: true } && SeesOn(d, model))
+        : model.On is { } device ? hive.State.Devices.Find(d => d.Id == device) is { } there && SeesOn(there, model) : StateOf(model) is { Sees: true };
+
+    /// <summary>The models that can be shown pictures and are ready: here, or on a connected device of the hive.</summary>
+    public IReadOnlyList<ModelInfo> Seeing => [.. ModelCatalogue.All.Concat(Added).Concat(FromOthers).Where(m => StateOf(m) is { Complete: true, WhyNot: null } && (Sees(m) || LacksEyes(m))), .. OnOthers.Where(m => IsHere(m) && Sees(m))];
+
+    static bool SeesOn(HiveDevice device, ModelInfo model) => device.Offer?.Seeing?.Contains(model.NameThere) == true;
+
+    /// <summary>The model is here, but not its part that sees. Before BrainSpawn knew that part, a download came without it.</summary>
+    public bool LacksEyes(ModelInfo model) => model is { On: null, Eyes: not null } && StateOf(model) is { Complete: true, Sees: false, Owner: null };
+
+    /// <summary>The user has agreed to fetch that, too.</summary>
+    static ModelInfo EyesOf(ModelInfo model) => model with { Name = model.Name + "#eyes" };
+    public bool AgreedToEyes(ModelInfo model) => AgreedToDownload(EyesOf(model));
+    public void AgreeToEyes(ModelInfo model) => Agree(EyesOf(model));
+
+    /// <summary>Downloads a model with everything that belongs to it, and comes back when all of it is here. When it is stopped, what has come stays.</summary>
+    public async Task BringAsync(ModelInfo model, CancellationToken stop)
+    {
+        await engine.DownloadAsync(model);
+        try
+        {
+            while (true)
+            {
+                await OnDeviceAsync();
+                if (StateOf(model)?.Download is not { } load) break;
+                if (load.Error is { } error) throw new IOException(error);
+                await Task.Delay(300, stop);
+            }
+        }
+        catch
+        {
+            await engine.StopDownloadAsync(model); // or a failed one would stay in the list of downloads
+            throw;
+        }
+        if (StateOf(model) is not { Complete: true }) throw new IOException("The download was stopped.");
+        if (LacksEyes(model)) throw new IOException($"What {model.Title} needs to see pictures didn't arrive. Try again, or ask without a picture.");
     }
 
     bool AgreedToDownload(ModelInfo model) => (store.Get(AgreedKey) ?? "").Split('|').Contains(model.Name);
@@ -349,6 +392,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     async Task<string> AskAnywhereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, Action<ModelInfo>? onPlace)
     {
         var (failed, text, called, last) = (new List<string>(), new System.Text.StringBuilder(), false, (Exception?)null);
+        if (messages.Any(m => m.Pictures is { Count: > 0 })) // those that would answer without having seen them are no choice
+        {
+            if (StateOf(model.NameThere) is not { Sees: true }) failed.Add("");
+            failed.AddRange(hive.State.Devices.Where(d => !d.Me && !SeesOn(d, model)).Select(d => d.Id));
+        }
         while (true)
         {
             _place = null;

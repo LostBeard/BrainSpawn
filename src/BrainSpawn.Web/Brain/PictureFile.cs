@@ -28,6 +28,36 @@ public static class PictureFile
         }
     }
 
+    /// <summary>In pixels, of a picture that is kept for a chat. The models see no more of one.</summary>
+    public const int MostToSee = 4 << 20;
+
+    /// <summary>A picture that a model is to be shown: the file as it is when the engine reads that kind and it is not too large, otherwise a new one of it.</summary>
+    /// <exception cref="IOException">It is no picture that the browser can read.</exception>
+    public static async Task<(byte[] File, string Type, int Width, int Height)> ToSeeAsync(Blob file, int most = MostToSee)
+    {
+        ImageBitmap picture;
+        try { picture = await SpawnJSRuntime.Instance.WindowThis!.CreateImageBitmap(file); } // upright, as the camera has noted it
+        catch (JSException) { throw new IOException("This browser can't open that picture. JPEG, PNG and WebP work in every browser."); }
+        using (picture)
+        {
+            var scale = Math.Min(1, Math.Sqrt(most / (picture.Width * (double)picture.Height)));
+            var (width, height) = (Math.Max(1, (int)(picture.Width * scale)), Math.Max(1, (int)(picture.Height * scale)));
+            if (scale == 1 && file.Type is ("image/png" or "image/jpeg" or "image/webp")) return (await BytesAsync(file), file.Type, width, height);
+            using var canvas = new OffscreenCanvas(width, height);
+            using var context = canvas.Get2DContext();
+            context.JSRef!.Set("imageSmoothingQuality", "high");
+            context.JSRef!.CallVoid("drawImage", picture, 0, 0, width, height);
+            using var made = await canvas.ConvertToBlob(file.Type == "image/jpeg" ? new() { Type = "image/jpeg", Quality = 0.92f } : new() { Type = "image/png" }); // a screenshot stays sharp
+            return (await BytesAsync(made), made.Type, width, height);
+        }
+
+        static async Task<byte[]> BytesAsync(Blob blob)
+        {
+            using var buffer = await blob.ArrayBuffer();
+            return buffer.ReadBytes();
+        }
+    }
+
     /// <summary>The pixels of several, one after the other, four bytes for each.</summary>
     public static async Task<(ArrayBuffer Pixels, List<(int Width, int Height)> Sizes)> PixelsAsync(IReadOnlyList<Blob> files)
     {

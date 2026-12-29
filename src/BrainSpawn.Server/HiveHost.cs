@@ -119,7 +119,8 @@ sealed class BrainLender(NativeBrain brain) : ILender
             .Select(m => (m.Other ?? ModelCatalogue.Find(m.Name)) is { } model ? model with { LongestChat = m.Chat } : null).OfType<ModelInfo>()],
             Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()],
             Makes: [.. state.Models.Where(m => m is { Complete: true } && ModelCatalogue.Makers.Any(maker => maker.Name == m.Name)).Select(m => m.Name)],
-            Doubtful: state.Models.Where(m => m is { Complete: true, TooLarge: true, Chat: > 0 }).Select(m => m.Name).ToList() is { Count: > 0 } doubtful ? doubtful : null);
+            Doubtful: state.Models.Where(m => m is { Complete: true, TooLarge: true, Chat: > 0 }).Select(m => m.Name).ToList() is { Count: > 0 } doubtful ? doubtful : null,
+            Seeing: state.Models.Where(m => m is { Complete: true, Sees: true }).Select(m => m.Name).ToList() is { Count: > 0 } seeing ? seeing : null);
     }
 
     public Task<DeviceWork> WorkAsync() => brain.WorkAsync();
