@@ -330,6 +330,36 @@ public class ChatTests(Site site) : IClassFixture<Site>
         Assert.Equal(0, await page.Locator(".sidebar").EvaluateAsync<int>("e => e.scrollHeight - e.clientHeight"));
         await Assertions.Expect(page.Locator(".sidebar .bottom a").Last).ToBeInViewportAsync(new() { Ratio = 1 });
         Assert.InRange((await page.Locator(".chats .item a").Nth(5).BoundingBoxAsync())!.Width, 180, 236);
+        // A display's scale or the browser's zoom makes the window lower, so every height counts, and on a narrow one the same as a drawer.
+        var wrong = new List<string>();
+        foreach (var width in new[] { 1280, 390 })
+        {
+            await page.SetViewportSizeAsync(width, 651);
+            if (width == 390) await page.Locator(".topbar .only-small").ClickAsync();
+            for (var height = 1000; height >= 320; height -= 17)
+            {
+                await page.SetViewportSizeAsync(width, height);
+                if (await page.EvaluateAsync<string>("""
+                    () => {
+                        const bar = document.querySelector('.sidebar'), parts = [...bar.children].filter(e => e.offsetHeight), said = [];
+                        const box = e => e.getBoundingClientRect(), name = e => e.className || e.tagName;
+                        parts.forEach((e, i) => {
+                            if (i && box(e).top < box(parts[i - 1]).bottom - .5) said.push(name(e) + ' begins ' + Math.round(box(parts[i - 1]).bottom - box(e).top) + ' px inside ' + name(parts[i - 1]));
+                            if (getComputedStyle(e).overflowY === 'visible' && e.scrollHeight > e.clientHeight + 1) said.push(name(e) + ' is drawn ' + (e.scrollHeight - e.clientHeight) + ' px beyond its end');
+                        });
+                        bar.scrollTop = 1e6;
+                        const last = box([...bar.querySelectorAll('.bottom a')].pop());
+                        if (last.bottom > innerHeight + .5) said.push('the last entry cannot be reached');
+                        bar.scrollTop = 0;
+                        return said.join(', ');
+                    }
+                    """) is { Length: > 0 } fault) wrong.Add($"{width} x {height}: {fault}");
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        await page.Keyboard.PressAsync("Escape");
+        await page.SetViewportSizeAsync(1280, 651);
+
         await page.Locator(".chats .item").Last.ScrollIntoViewIfNeededAsync();
         await Assertions.Expect(page.Locator(".chats .item").Last).ToBeInViewportAsync();
         await page.Locator(".chats .item").Last.HoverAsync();
