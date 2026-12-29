@@ -35,6 +35,11 @@ public sealed class SeeingTests(ITestOutputHelper output)
         await page.Locator("#model").SelectOptionAsync(Model.Name, new() { Timeout = 60_000 });
         if (await page.Locator("#think").GetAttributeAsync("aria-pressed") == "true") await page.Locator("#think").ClickAsync();
 
+        await page.Locator("#chat-settings-button").ClickAsync(); // a model as small as this one sometimes guesses another color, two of 15 times, unless it takes the likeliest
+        await page.Locator("#temperature").FillAsync("0");
+        await Assertions.Expect(page.Locator("#chat-settings")).ToContainTextAsync("Creativity: none (0)");
+        await page.Locator("#chat-settings-button").ClickAsync();
+
         await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "red"));
         await Assertions.Expect(page.Locator("#attached img")).ToBeVisibleAsync();
         await page.Locator("#composer").FillAsync(Which);
@@ -63,6 +68,7 @@ public sealed class SeeingTests(ITestOutputHelper output)
         await page.Locator("#add-files").SetInputFilesAsync(await DrawnPicture.OfAsync(page, "green", width: 2400, height: 1600));
         await page.Locator("#composer").FillAsync("Which color has the circle here? Answer with one word.");
         await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#activity")).ToContainTextAsync("Looking at your picture", new() { Timeout = 30_000 });
         Assert.Contains("green", await AnswerAsync(1), StringComparison.OrdinalIgnoreCase);
         var shown = Convert.FromBase64String(Images(asked[^1]).Single());
         var (wide, high) = (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(shown.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(shown.AsSpan(20)));

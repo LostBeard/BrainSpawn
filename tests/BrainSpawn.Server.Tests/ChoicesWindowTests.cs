@@ -18,6 +18,7 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         var page = app.Page;
         var row = page.Locator($"#models [data-model='{Toy}']");
         await row.Locator("[data-settings]").ClickAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#models > .switch").First).ToHaveAttributeAsync("data-model", Toy); // what is here comes first
         var choices = page.Locator($"[data-choices='{Toy}']");
         var said = choices.GetByRole(AriaRole.Status);
         await Assertions.Expect(said).ToHaveTextAsync("Changes count from the next answer.");

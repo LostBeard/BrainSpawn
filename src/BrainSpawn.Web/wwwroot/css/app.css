@@ -321,7 +321,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
     .page-body.wide > .lead { max-width: none; margin-bottom: 16px; }
     .page-body.wide > .sieve { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
     .page-body.pairs > .card.list:not(.panes) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; column-gap: 40px; } /* dense: what opens under one takes the whole width */
-    .page-body.pairs > .card.list:not(.panes) > .switch { border-top: 0; border-bottom: 1px solid var(--line); margin-bottom: -1px; }
+    .page-body.pairs > .card.list:not(.panes) > .switch { align-items: start; border-top: 0; border-bottom: 1px solid var(--line); margin-bottom: -1px; }
     .page-body.pairs > .card.list:not(.panes) > :only-child, .page-body.pairs > .card.list > .model-choices { grid-column: 1 / -1; }
     .page-body.pairs .model-choices { margin-top: 12px; }
     .page-body.pairs > .card.list { overflow: clip; }

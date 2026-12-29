@@ -512,6 +512,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                     }
                     all.Add(new(m.Role, m.Content) { Pictures = files });
                 }
+                if (with.Count - sent.Count is > 0 and var fresh) doing = fresh == 1 ? "Looking at your picture" : "Looking at your pictures"; // takes much longer than reading
                 return all;
             }
         }
@@ -845,7 +846,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (over.IsCancellationRequested || _stop != stop || started()) return;
             if (progress is not null) { quiet.Restart(); loaded = true; }
             // A large model takes its parts from the disk while it reads its first question. Without a sign of life that looks stuck.
-            Activity = progress ?? (quiet.Elapsed.TotalSeconds < 5 ? doing() : loaded && doing() == "Reading" ? $"Reading your question, {quiet.Elapsed.TotalSeconds:0} s so far. The first time takes longer." : $"{doing()}, {quiet.Elapsed.TotalSeconds:0} s so far", -1);
+            var (now, first) = (doing(), loaded && (doing() == "Reading" || doing().StartsWith("Looking at", StringComparison.Ordinal)));
+            Activity = progress ?? (quiet.Elapsed.TotalSeconds < 5 ? now : $"{(first && now == "Reading" ? "Reading your question" : now)}, {quiet.Elapsed.TotalSeconds:0} s so far{(first ? ". The first time takes longer." : "")}", -1);
             Changed?.Invoke();
             try { await Task.Delay(400, over); } catch (OperationCanceledException) { }
         }

@@ -65,7 +65,7 @@
         }
         <h2>Recommended@(Brain is { Missing: not null, OnOthers.Count: > 0 } ? " for this device" : "")</h2>
         <div class="card list" id="models">
-            @foreach (var model in ModelCatalogue.All.Where(NotLiked)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
+            @foreach (var model in ModelCatalogue.All.Where(NotLiked).OrderBy(m => HereAtFirst?.Contains(m.Name) == true ? 0 : 1)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
         </div>
         @if (ModelCatalogue.NotForChat.Where(m => Brain.StateOf(m) is not null).ToList() is { Count: > 0 } others)
         {
@@ -120,6 +120,10 @@
         List<string> names = [.. Brain.With(model).Select(d => d.Name), .. Brain.StateOf(model with { Name = model.NameThere }) is { Complete: true } ? new[] { "this device" } : []];
         return "On " + (names.Count == 1 ? names[0] : string.Join(", ", names[..^1]) + " and " + names[^1]);
     }
+
+    /// <summary>What was on this device when the page was opened comes first. A model does not move away under the mouse when its download ends.</summary>
+    HashSet<string>? HereAtFirst => _hereAtFirst ??= Brain.Looked ? [.. ModelCatalogue.All.Where(m => Brain.StateOf(m) is { Complete: true }).Select(m => m.Name)] : null;
+    HashSet<string>? _hereAtFirst;
 
     IEnumerable<ModelInfo> Liked => Brain.Added.Concat(ModelCatalogue.All).Concat(Brain.FromOthers).Where(m => Favorites.Has(m.Name));
     bool NotLiked(ModelInfo model) => !Favorites.Has(model.Name);

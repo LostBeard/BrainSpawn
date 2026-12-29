@@ -86,9 +86,15 @@ public static partial class ModelKinds
     public static long SizeOf(string name, long reported)
     {
         if (reported <= 0) return reported;
-        var said = Said().Matches(name[(name.LastIndexOf('/') + 1)..]).Select(m => double.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture) * (m.Groups[2].Value is "B" or "b" ? 1e9 : 1e6)).ToList();
+        var said = SaidBy(name);
         return said.Count == 0 || said.Exists(s => s > reported * 0.6 && s < reported * 1.7) ? reported : Math.Max(reported, (long)said.Max());
     }
+
+    /// <summary>The size that people know it by. The hub counts Qwen 4's tables as well, and says 56 billion for what everybody calls the 35B.</summary>
+    public static long KnownAs(string name, long parameters) => SaidBy(name).Where(s => s > parameters * 0.6 && s < parameters * 1.7).OrderBy(s => Math.Abs(s - parameters)).Select(s => (long)s).FirstOrDefault(parameters);
+
+    static List<double> SaidBy(string name) =>
+        [.. Said().Matches(name[(name.LastIndexOf('/') + 1)..]).Select(m => double.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture) * (m.Groups[2].Value is "B" or "b" ? 1e9 : 1e6))];
 
     [GeneratedRegex(@"(?<![A-Za-z0-9.])([0-9]{1,4}(?:\.[0-9]{1,3})?)([BbMm])(?![A-Za-z0-9])")]
     private static partial Regex Said();

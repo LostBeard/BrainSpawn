@@ -66,6 +66,14 @@ public sealed class ModelKindsTests
     [InlineData("a/Qwen3-8B-GGUF", 0, 0)]
     public void The_name_counts_when_the_hub_reports_a_smaller_file(string name, long reported, long size) => Assert.Equal(size, ModelKinds.SizeOf(name, reported));
 
+    [Theory]
+    [InlineData("unsloth/Qwen4-35B-A3B-GGUF", 56_376_690_560, 35_000_000_000)] // with its tables
+    [InlineData("unsloth/Qwen3-4B-GGUF", 4_022_468_096, 4_000_000_000)]
+    [InlineData("unsloth/gemma-4-E4B-it-GGUF", 7_518_069_290, 7_518_069_290)] // E4B is no size
+    [InlineData("someone/8B-from-235B-GGUF", 8_190_000_000, 8_000_000_000)]
+    [InlineData("someone/other-GGUF", 1_720_000_000, 1_720_000_000)]
+    public void A_model_has_the_size_that_people_know_it_by(string name, long counted, long size) => Assert.Equal(size, ModelKinds.KnownAs(name, counted));
+
     /// <summary>Before a repository is opened only the number of parameters is known. The guess must not be far from what its usual file needs: sizes and layers of real files.</summary>
     [Theory]
     [InlineData(751_632_384, 484_220_320, 114_688)]      // Qwen3 0.6B, Q4_K_M

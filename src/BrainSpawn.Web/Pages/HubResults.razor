@@ -148,7 +148,7 @@ else
     string Facts(HubRepo repo) => string.Join(" · ", new[]
     {
         "by " + repo.Id[..repo.Id.IndexOf('/')],
-        repo.Parameters >= 1_000_000_000 ? $"{repo.Parameters / 1e9:0.#} billion parameters" : repo.Parameters >= 1_000_000 ? $"{repo.Parameters / 1e6:0} million parameters" : repo.Parameters > 0 ? $"{repo.Parameters / 1e3:0} thousand parameters" : null,
+        ModelKinds.KnownAs(repo.Id, repo.Parameters) is > 0 and var size ? size >= 1_000_000_000 ? $"{size / 1e9:0.#} billion parameters" : size >= 1_000_000 ? $"{size / 1e6:0} million parameters" : $"{size / 1e3:0} thousand parameters" : null,
         Search.NeedsOf(repo) is { } needs ? $"needs {needs}" : null,
         Search.PaceOf(repo),
         repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
