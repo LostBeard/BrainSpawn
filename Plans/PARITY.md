@@ -1,7 +1,7 @@
 # Feature comparison with Unsloth Desktop
 
-Unsloth's side: its public documentation and changelog up to v0.1.938-beta (2026-12-19). Our side: the source of SpawnDev.AI, SpawnDev.ILGPU.ML, SpawnDev.Hive and
-SpawnGen on 2026-12-23.
+Unsloth's side: its public documentation and release notes up to v0.1.943-beta (2026-12-28), read on 2026-12-29. Of v0.1.940 only the first part of the notes was read. Our side: the
+branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 
 **Engine today:** `yes` = in a released library. `part` = works with the stated limit. `no` = has to be written. **When** is the milestone in [PLAN-BrainSpawn.md](PLAN-BrainSpawn.md);
 `-` = not planned.
@@ -10,18 +10,26 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Chat with local GGUF models | yes: qwen2, qwen3 and llama on the fast decoder; gemma4, lfm2, mistral and others on the general engine | M1 |
-| Qwen4 35B-A3B on a 12 GB card, experts in system RAM | in progress in SpawnDev.ILGPU.ML (Tuvok, Lore): graph, weights and an expert cache on the GPU | M1 if released by then |
+| Chat with local GGUF models | yes: llama, qwen2, qwen2.5 and qwen3 on the fast decoder; gemma4, qwen4, lfm2, mistral and others on the general engine | M1 |
+| Qwen4 35B-A3B on a 12 GB card, experts in system RAM | yes, in the desktop app since 0.3.8, up to 256k tokens; slower than Unsloth Desktop on the same PC (figures in [PLANS.md](../PLANS.md)). In the browser it runs, too slowly for daily use | M1, speed open |
+| Settings for each model: length of the chat, precision of the chat memory, memory for experts, MTP | yes, in the desktop app (0.3.8) and in the browser (`warm`); 8 bits for the chat memory: open | M1 |
+| Faster with drafts: MTP, small draft models | MTP for Qwen 4: yes; small draft models (Gemma 4): no, an idea to be measured | later |
+| *(ours)* The model is loaded while the user writes the first message | yes (`warm`) | M1 |
 | Other very large MoE models (DeepSeek V4.1 and up), offload to SSD | no; Qwen4's expert cache is the groundwork | later |
 | Safetensors and MLX language models | part: Qwen3 safetensors only; MLX no | - |
 | Thinking shown and switchable, effort levels | yes: "Think first" beside the model, on every API route too; the models here know no levels | M1 |
 | Formulas in answers (LaTeX) | yes, drawn by the browser (MathML); what is not known is shown as it is written | M1 |
 | Automatic sampling defaults per model, presets | part: the model's own parameters on the Ollama routes; instructions, choice of words and length in the chat settings, kept under names as presets | M1 |
-| Pictures, audio, PDF and DOCX in chat | PDF, DOCX, XLSX, PPTX, OpenDocument and text: yes, with the passages that each question used. Pictures and audio: part, ML has Gemma 4 with both, the chat API is text only | M1 pictures |
+| Pictures, audio, video, PDF and DOCX in chat | PDF, DOCX, XLSX, PPTX, OpenDocument and text: yes, with the passages that each question used. Pictures: yes (`warm`), in the desktop app and the browser, in groups and for lent assistants, with models that see. Audio and video: no | M1 |
 | Several models loaded at once | yes: `ModelResidency` | M1 |
 | Repair of malformed tool calls | part: several call formats parsed | M2 |
 | Compare models side by side | yes | M5 |
 | Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
+| A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | no; a message that is too long is said to be before it is sent | M6 |
+| Temporary chats that are not kept | no | M6 |
+| Follow-up questions with choices | no | - |
+| Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | - |
+| Chats taken over from other apps | no | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
 | Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |
 
@@ -29,11 +37,12 @@ SpawnGen on 2026-12-23.
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
-| Hub search, quantization picker, download | yes: Hugging Face (after 0.2.1), also without a search word, with filters and a sign for what works; models behind an account and models in several files no | M1 |
+| Hub search, quantization picker, download | yes: Hugging Face, also without a search word, sorted and filtered, with trending and newest ones, favorites, the license and signs for what works and what fits; models behind an account and models in several files no | M1 |
 | Fit estimate before loading | yes, in the desktop app and for the devices of the hive: fits, just fits, too large, before the download; in a browser the memory a model needs | M1 |
 | Models by their Ollama names | yes, desktop: `llama3.2:1b` on the Models page and with `ollama pull` | M6 |
 | Finds models already downloaded by other apps | yes: Ollama, LM Studio, Hugging Face's cache (0.2.0, desktop) | M1 |
-| Delete models, manage cache | part | M1 |
+| Delete models, manage cache | yes: delete, with a question from 1 GB on, also while the model is loaded; asking what to delete when there is no room: planned with the team | M1 |
+| Says when a downloaded model has a newer version | no; not found in Unsloth's documentation either. Agreed with the team | M1 |
 
 ## Serve
 
@@ -43,8 +52,10 @@ SpawnGen on 2026-12-23.
 | OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes (text only, without times) | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
+| Limits of tokens for each day, week or month | no | - |
+| A firewall for what chats and tools can reach | no; tools only do what the user has ticked | - |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
-| One command to start Claude Code or Codex on a local model | no | M6 |
+| One command to start Claude Code, Claude Desktop or Codex on a local model | no; the README says what to enter there | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
 
 ## Assistants, memory, tools
@@ -64,16 +75,18 @@ SpawnGen on 2026-12-23.
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
 | Scheduled tasks | no | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
-| Projects with linked folders, document search | part: search in the files of a chat, by words | M6 |
+| Projects and folders for chats, with instructions, memory and files of their own | part: search in the files of a chat, by words | M6 |
 
 ## Create
 
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
-| Video with live preview | videos of 1 to 5 seconds from words and from pictures (first, or first and last): yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
+| Video with live preview, queue, going on from the last picture | videos of 1 to 5 seconds from words and from pictures (first, or first and last), one after the other: yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
 | Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as MP3, Opus, FLAC, WAV or PCM; AAC: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
-| Music, stem separation | no | - |
+| Transcribe a file, with the names of the speakers, up to 4 hours | part: for other programs (`/v1/audio/transcriptions`); on a page of the app: no | M6 |
+| Stories and podcasts with a voice for each character; change a voice, edit words, clean a recording | no | - |
+| Music, sounds, stem separation | no | - |
 | Gallery / library, queue | yes, for pictures, videos, 3D objects and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
 | Translate page | no | - |
 | *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | an object from a picture: yes, with TRELLIS.2, on the Create page, to turn and to save as GLB; from words by drawing the picture first; the engine also has SkinTokens (rigging) and Kimodo (animation) | M4 |
@@ -98,6 +111,7 @@ SpawnGen on 2026-12-23.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
+| Backup and restore of chats, files, library and settings | no; a chat can be saved as a Markdown file | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | - |
