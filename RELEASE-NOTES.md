@@ -1,6 +1,6 @@
 You can now ask questions about pictures, answers start sooner, and there is a new page for finding models.
 
-- **Pictures in chats:** attach a photo, drop it into the chat or paste it, and ask about it. This needs a model that understands pictures. If yours doesn't, BrainSpawn offers you a small one that does.
+- **Pictures in chats:** attach a photo, drop it into the chat or paste it, and ask about it. This needs a model that understands pictures. If yours doesn't, BrainSpawn offers you a small one that does. We also tested it with Gemma 4 and Qwen 4. Qwen 4 can take most of a minute to look at a picture.
 - **Shorter waits:** BrainSpawn loads the model as soon as you choose it or start to write, not only when you send your question. It tells you when the model is ready. You don't have to wait for that to send your question.
 - **Find models:** switch between *My models* and *Discover*. You can sort by trending or newest, filter by license or for models that see pictures, and read what a model's makers say about it. Give a star to the models you use most, and they come first.
 - **Large screens:** every page now uses the space of a large screen. The settings of a chat stand beside it.

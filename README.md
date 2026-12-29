@@ -25,7 +25,8 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Chat with local models.** The browser version uses WebGPU. The desktop app uses CUDA, OpenCL or the processor. Models that support it can think before they answer. If a chat gets too long for
   the model, BrainSpawn passes on the most important sentences. You still keep every message.
 - **Ask about pictures.** Attach a photo, drop it into the chat or paste it, and a model that understands pictures can answer questions about it. The smallest one we recommend, Qwen3.5 0.8B, is a 738 MB
-  download.
+  download. On a graphics card with 6 GB or more, try Gemma 4 E4B: it described our test photo well and read the text in a picture
+  without a mistake, in a few seconds. Qwen 4 can do that too, but takes much longer.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering.
 - **Give them tools** from any MCP server. You choose the tools for each assistant. BrainSpawn asks before a tool changes something or sends data off your device, unless you tell it not to.
