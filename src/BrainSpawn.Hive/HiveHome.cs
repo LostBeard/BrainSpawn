@@ -65,6 +65,9 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     int _version = Random.Shared.Next(1 << 30); // after a restart too it is another one
     long _entered;
 
+    /// <summary>How often it looks whether a connection is direct. It can change while the connection is open.</summary>
+    public TimeSpan LooksAtRoutes { get; set; } = TimeSpan.FromSeconds(30);
+
     public event Action? Changed;
 
     readonly TaskCompletionSource _known = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -691,11 +694,34 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
             log($"hive: {name} has gone ({reason.Result}{(session.CloseDetail is { Length: > 0 } detail ? ", " + detail : "")})");
         }, TaskScheduler.Default);
         _ = ListenAsync(one, name);
+        _ = WatchRouteAsync(one, name);
     }
 
     string NameOf(string id)
     {
         lock (_lock) return List()?.Members.FirstOrDefault(m => Id(m.DevicePublicKey) == id)?.Label ?? "A device";
+    }
+
+    /// <summary>Knows whether the connection is direct or goes through the hub, for as long as the other one is here. The addresses are nobody's business: they are neither shown nor logged.</summary>
+    async Task WatchRouteAsync(Neighbour one, string name)
+    {
+        await Task.Yield(); // the session starts after Meet
+        while (!one.Session.Closed.IsCompleted)
+        {
+            var known = true;
+            try
+            {
+                var route = await one.Session.GetSelectedRouteAsync();
+                known = route is not null;
+                if (route is not null && route.IsRelayed != one.Relayed)
+                {
+                    Quietly(() => one.Relayed = route.IsRelayed);
+                    log($"hive: the connection to {name} {(route.IsRelayed ? "goes through the server" : "is direct now")}");
+                }
+            }
+            catch (Exception ex) { if (!one.Session.Closed.IsCompleted) log($"hive: how {name} is connected is unknown: {ex.Message}"); }
+            await Task.WhenAny(one.Session.Closed, Task.Delay(known ? LooksAtRoutes : TimeSpan.FromSeconds(1)));
+        }
     }
 
     /// <summary>Hears what the other one offers, for as long as it is here.</summary>
@@ -704,7 +730,6 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
         await Task.Yield(); // the session starts after Meet
         try
         {
-            if (await one.Session.GetSelectedRouteAsync() is { IsRelayed: true }) Quietly(() => one.Relayed = true);
             await one.Client.SendAsync("GET", HivePaths.Offer, null, frame =>
             {
                 if (frame is not { T: "event", Data: { } data } || JsonSerializer.Deserialize(data, HiveJson.Default.DeviceOffer) is not { } offer) return;

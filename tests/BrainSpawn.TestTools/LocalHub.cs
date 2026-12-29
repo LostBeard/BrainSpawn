@@ -22,12 +22,13 @@ sealed class LocalHub : IAsyncDisposable
     public string Site => Address.Replace("ws://", "http://").Replace("/announce", "/");
 
     /// <param name="web">The folder of the web app.</param>
-    public static async Task<LocalHub> StartAsync(string? web = null)
+    /// <param name="port">That of a hub that was there before, for one that comes back. 0: any free one.</param>
+    public static async Task<LocalHub> StartAsync(string? web = null, int port = 0)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         var app = builder.Build();
-        app.Urls.Add("http://127.0.0.1:0");
+        app.Urls.Add($"http://127.0.0.1:{port}");
         if (web is not null)
         {
             var types = new FileExtensionContentTypeProvider();
