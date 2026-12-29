@@ -3,7 +3,7 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>The settings of one model, in a browser: the page keeps them, and the worker loads the model with them. With a real model of 1 MB on WebGPU.</summary>
-public sealed class ChoicesTests(Site site) : IClassFixture<Site>
+public sealed class ChoicesTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
     const string Kept = "localStorage.getItem('brainspawn.models.choices')";
@@ -61,5 +61,51 @@ public sealed class ChoicesTests(Site site) : IClassFixture<Site>
         await OpenAsync(page);
         await Assertions.Expect(said).ToContainTextAsync("Loaded with 2,048 tokens, 16-bit chat memory");
         app.AssertClean();
+    }
+
+    /// <summary>What it is for: with a real model on this machine's own chip, the beginning of a long message is only known when the chat may be longer than 4,096 tokens.</summary>
+    [RealChipFact]
+    public async Task A_longer_chat_knows_what_a_short_one_has_to_leave_out()
+    {
+        const string Real = "qwen3:0.6b-q8_0";
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.Locator("#model").SelectOptionAsync(Real);
+        if (await page.Locator("#think").GetAttributeAsync("aria-pressed") == "true") await page.Locator("#think").ClickAsync();
+        var things = new[] { "harbor", "garden", "library", "station", "bakery", "museum", "bridge" };
+        var filler = string.Join('\n', Enumerable.Range(1, 330).Select(i => $"Note {i}: the {things[i % 7]} was quiet, and {i % 13 + 2} people walked past it."));
+        var question = $"The password is MANGO.\n\n{filler}\n\nWhat is the password that was given at the very beginning? Answer with one word.";
+
+        var before = await AskNewAsync("automatic", 1, agree: true);
+        Assert.DoesNotContain("MANGO", before, StringComparison.OrdinalIgnoreCase); // or this shows nothing
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
+        var choices = page.Locator($"[data-choices='{Real}']");
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("Loaded with 4,096 tokens");
+        await choices.Locator("[data-choice=chat]").SelectOptionAsync("8192");
+        await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();
+
+        var after = await AskNewAsync("8,192 tokens", 1);
+        Assert.Contains("MANGO", after, StringComparison.OrdinalIgnoreCase);
+        await Assertions.Expect(page.GetByText("Your message may be too long")).ToHaveCountAsync(0);
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("Loaded with 8,192 tokens");
+        app.AssertClean();
+
+        async Task<string> AskNewAsync(string what, int answers, bool agree = false)
+        {
+            await page.EvaluateAsync("location.hash = '#/'");
+            await page.Locator(".sidebar .item[href='#/']").ClickAsync();
+            await page.Locator("#composer").FillAsync(question);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await page.Locator("#composer").PressAsync("Enter");
+            if (agree) await page.Locator("#agree").ClickAsync();
+            await VoiceTests.UntilAsync(app, $"document.querySelectorAll('.message.assistant:not(.writing) .under').length === {answers} || document.querySelector('#chat-error') !== null", 600);
+            if (await page.Locator("#chat-error").CountAsync() > 0) Assert.Fail($"{what}: {await page.Locator("#chat-error").InnerTextAsync()}\n{app.Story}");
+            var answer = await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+            output.WriteLine($"{what}: \"{answer}\" after {clock.Elapsed.TotalSeconds:0.0} s. {await page.Locator(".message.assistant .under").Last.InnerTextAsync()}");
+            return answer;
+        }
     }
 }
