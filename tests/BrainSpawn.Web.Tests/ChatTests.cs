@@ -4,7 +4,7 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Real chats with a real model: the 1 MB story toy, downloaded from Hugging Face, which even an emulated graphics chip can run.</summary>
-public class ChatTests(Site site) : IClassFixture<Site>
+public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
     static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
@@ -424,6 +424,34 @@ public class ChatTests(Site site) : IClassFixture<Site>
             await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(20);
             if (await other.EvaluateAsync<int>("() => { write(false); return window.writes; }") > before + 20) together++; // 20 may still be from the round before
         }
+        app.AssertClean();
+    }
+
+    /// <summary>The page is drawn again with each letter, and many times a second while an answer comes. What is complete must not be worked out again each time: with 40 long answers that took 0.2 s on a slow PC.</summary>
+    [Fact]
+    public async Task Writing_in_a_long_chat_is_as_quick_as_in_a_new_one()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true }), messages = [];
+                const part = i => `## Part ${i}\n\nThis is **important** text with \`code\` and a [link](https://example.com/${i}). It goes on for a while, as real answers do.\n\n- first\n- second, with *stress*\n\n| Name | Value |\n|---|---|\n| one | ${i} |\n\n\`\`\`csharp\nfor (var i = 0; i < ${i}; i++) Console.WriteLine(i);\n\`\`\`\n`;
+                for (let n = 0; n < 40; n++) messages.push({ role: 'user', text: 'Question ' + n }, { role: 'assistant', text: Array.from({ length: 8 }, (_, i) => part(n * 8 + i)).join('\n') });
+                const file = await (await folder.getFileHandle('long.json', { create: true })).createWritable();
+                await file.write(JSON.stringify({ id: 'long', title: 'Long', updated: '2026-12-20T10:00:00Z', messages })); await file.close();
+            }
+            """);
+        await app.ReloadAsync();
+        await page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(page.Locator(".message.assistant table")).ToHaveCountAsync(320, new() { Timeout = 60_000 });
+        await page.WaitForTimeoutAsync(1000);
+        await page.EvaluateAsync("() => { window.blocked = 0; new PerformanceObserver(l => l.getEntries().forEach(e => window.blocked += e.duration)).observe({ type: 'longtask' }); }");
+        await page.Locator("#composer").PressSequentiallyAsync("Tell me a story please", new() { Delay = 30 });
+        await page.WaitForTimeoutAsync(500);
+        var each = await page.EvaluateAsync<double>("window.blocked") / 22;
+        output.WriteLine($"blocked for {each:0} ms with each letter");
+        Assert.InRange(each, 0, 60);
         app.AssertClean();
     }
 

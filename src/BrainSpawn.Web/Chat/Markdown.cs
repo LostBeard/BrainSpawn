@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Markdig;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
@@ -15,7 +16,12 @@ public static partial class Markdown
     // A model that starts a new line means one, as in a list of fruits without marks. Markdown itself would put them all in one line.
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseSoftlineBreakAsHardlineBreak().UsePipeTables().UseEmphasisExtras().UseAutoLinks().Use<FormulaExtension>().Build();
 
-    public static MarkupString Render(string text)
+    /// <summary>The page is drawn many times a second while an answer comes, with all messages of the chat. Those that are complete are the same strings each time, so each is read once. Kept as long as the text itself.</summary>
+    static readonly ConditionalWeakTable<string, object> Known = [];
+
+    public static MarkupString Render(string text) => (MarkupString)Known.GetValue(text, static t => Read(t));
+
+    static MarkupString Read(string text)
     {
         var document = Markdig.Markdown.Parse(text, Pipeline);
         foreach (var link in document.Descendants<LinkInline>().ToList())
