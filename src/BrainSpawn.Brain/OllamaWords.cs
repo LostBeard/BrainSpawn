@@ -50,6 +50,37 @@ public static class OllamaWords
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
+    /// <summary>Asks for a model to be loaded, and for what its chats begin with to be read, before there is a question (POST /api/warm).</summary>
+    public static string Warm(string model, string? system, IReadOnlyList<string>? tools, bool think)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteStartArray("kinds");
+            json.WriteStringValue("chat");
+            json.WriteEndArray();
+            json.WriteString("model", model);
+            json.WriteBoolean("think", think);
+            if (system is not null) json.WriteString("system", system);
+            if (tools is { Count: > 0 })
+            {
+                json.WriteStartArray("tools");
+                foreach (var tool in tools) json.WriteRawValue(tool);
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>What went wrong with <see cref="Warm"/>, which is told in the answer. Null: nothing.</summary>
+    public static string? WarmFailed(string answer)
+    {
+        using var json = JsonDocument.Parse(answer);
+        return json.RootElement.TryGetProperty("failed", out var failed) && failed.ValueKind == JsonValueKind.Array && failed.GetArrayLength() > 0 ? failed[0].GetProperty("error").GetString() ?? "" : null;
+    }
+
     static readonly float Usual = (float)new ChatChoices().Repetition;
 
     /// <summary>Takes an answer apart, line by line.</summary>

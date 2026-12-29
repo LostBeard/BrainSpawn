@@ -40,6 +40,15 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         throw new HttpRequestException(response.IsSuccessStatusCode ? "The answer was cut off." : $"The desktop app returned an error ({(int)response.StatusCode}).");
     }
 
+    public async Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think)
+    {
+        using var question = new StringContent(OllamaWords.Warm(model.Name, system, tools, think), Encoding.UTF8, "application/json");
+        using var response = await _http.PostAsync("brain/ai/api/warm", question);
+        var answer = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode) throw new IOException($"The desktop app returned an error ({(int)response.StatusCode}).");
+        if (OllamaWords.WarmFailed(answer) is { } why) throw new IOException(why);
+    }
+
     public async Task<string> HearAsync(Float32Array sound, string language)
     {
         using var response = await js.Fetch(js.AppBaseUri + $"brain/hear?rate={Chat.Dictation.Rate}&language={Uri.EscapeDataString(language)}", new FetchOptions { Method = "POST", Body = sound });

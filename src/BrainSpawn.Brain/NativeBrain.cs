@@ -696,8 +696,11 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>What is asked of the models. Programs also ask for lists, some of them every few seconds, and nobody wants to read about that.</summary>
     static readonly HashSet<string> Worth = ["/api/chat", "/api/generate", "/api/embed", "/api/embeddings", "/api/pull", "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/messages", "/v1/responses"];
 
+    /// <summary>Loads a model before there is a question. It needs the chip, but it is nothing to read about among the requests.</summary>
+    const string Warm = "/api/warm";
+
     /// <summary>A download does not, and neither does a list.</summary>
-    static bool NeedsChip(string method, string path) => method == "POST" && path.Split('?')[0] is var route && route != "/api/pull" && Worth.Contains(route);
+    static bool NeedsChip(string method, string path) => method == "POST" && path.Split('?')[0] is var route && (route == Warm || route != "/api/pull" && Worth.Contains(route));
 
     public Activity Activity { get; } = new();
 

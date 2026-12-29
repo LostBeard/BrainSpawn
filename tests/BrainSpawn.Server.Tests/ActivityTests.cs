@@ -67,6 +67,41 @@ public sealed class ActivityTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.NotFound, (await program.GetAsync("/brain/activity")).StatusCode); // only for the window
     }
 
+    /// <summary>The page has a model loaded while the user still writes. The question then reads only its own words.</summary>
+    [Fact]
+    public async Task What_is_loaded_ahead_makes_the_first_question_short()
+    {
+        await using var rig = await ServerRig.StartAsync(Device);
+        using var window = await rig.WindowAsync();
+        window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        async Task<ActivityState> Look() => (await window.GetFromJsonAsync("/brain/activity", BrainJson.Default.ActivityState))!;
+        async Task<string?> Warm(string model, string? system)
+        {
+            using var answer = await window.PostAsync("/brain/ai/api/warm", new StringContent(OllamaWords.Warm(model, system, null, false), System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return OllamaWords.WarmFailed(await answer.Content.ReadAsStringAsync());
+        }
+        Assert.NotNull(await Warm("nobody:1b", null)); // and the page is told
+
+        Assert.True(await rig.Brain.DownloadAsync(Toy));
+        for (var i = 0; !(await rig.Brain.StateAsync()).Models.Single(m => m.Name == Toy).Complete; i++)
+        {
+            Assert.True(i < 1200, "The toy was not downloaded within a minute.");
+            await Task.Delay(50);
+        }
+        const string Told = "You tell short stories about animals. They live on a farm near a small lake, and they are always kind to each other.";
+        Assert.Null(await Warm(Toy, Told));
+        var state = await Look();
+        Assert.Equal(Toy, Assert.Single(state.Loaded).Name);
+        Assert.DoesNotContain(state.Requests, r => r.Model == Toy); // nobody has asked anything yet
+
+        var question = OllamaWords.Question(Toy, [new("system", Told), new("user", "Hi")], new() { MaxOutputTokens = 5 }, false, null);
+        Assert.Equal(HttpStatusCode.OK, (await window.PostAsync("/brain/ai/api/chat", new StringContent(question, System.Text.Encoding.UTF8, "application/json"))).StatusCode);
+        var first = (await Look()).Requests[0];
+        output.WriteLine(first.ToString());
+        Assert.True(first.Kept > first.Read, first.ToString());
+    }
+
     [Fact]
     public async Task Only_the_last_hundred_are_kept()
     {
