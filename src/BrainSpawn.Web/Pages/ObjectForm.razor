@@ -54,7 +54,7 @@ else if (Brain.Looked && Sculptor is null)
         {
             await Library.StartAsync(Creation.Shape(Library.Sources[0], Library.SeedNumber) with { On = Sculptor!.On });
             (Library.Seed, _error) = ("", null);
-            Library.From.Clear();
+            Library.LeaveSources();
         }
         catch (Exception ex) { _error = ex.Message; }
     }

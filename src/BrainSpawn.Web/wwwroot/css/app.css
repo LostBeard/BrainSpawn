@@ -541,7 +541,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .two > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .two p { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
-#getting-ready { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+#getting-ready { display: flex; align-items: center; gap: 10px; margin-top: 0; margin-bottom: 10px; } /* left and right stay "auto", in line with the message box */
 #getting-ready .spinner { flex: none; }
 /* On a wide screen the settings of a chat stand beside it, so that both can be seen. */
 @media (min-width: 1400px) {

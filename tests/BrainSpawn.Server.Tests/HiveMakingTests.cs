@@ -426,90 +426,100 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         await page.EvaluateAsync("location.hash = '#/create'");
         ILocatorAssertions Expect(string what) => Assertions.Expect(page.Locator(what));
         var slow = 20_000f;
+        try
+        {
+            await Expect("#create-painter").ToHaveCountAsync(1, new() { Timeout = slow });
+            Assert.Equal(["FLUX.2 klein on The PC"], await page.Locator("#create-painter option").AllInnerTextsAsync());
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The picture is saved on this device.");
+            await Expect("#create-needs").ToHaveCountAsync(0); // nothing has to be downloaded for it
+            await page.Locator("#create-words").FillAsync("A quiet sea in the evening");
+            await page.Locator("#create-start").ClickAsync();
+            await Expect("#making").ToContainTextAsync("Drawing, step 3 of 4, on The PC", new() { Timeout = slow });
+            await ShotAsync("create-elsewhere-window");
+            go.Release();
+            await Expect(".made[data-kind=picture] .note").ToHaveTextAsync(new Regex("^FLUX.2 klein, 512 x 512, seed 1234, made by The PC, "), new() { Timeout = slow });
+            await Expect(".made[data-kind=picture] img").ToHaveJSPropertyAsync("naturalWidth", 512, new() { Timeout = slow });
+            await page.Locator(".made[data-kind=picture] [aria-label='Reuse the description']").ClickAsync();
+            Assert.Equal("flux2-klein@" + laptop.Sees(pc)!.Id[..8], await page.Locator("#create-painter").InputValueAsync());
 
-        await Expect("#create-painter").ToHaveCountAsync(1, new() { Timeout = slow });
-        Assert.Equal(["FLUX.2 klein on The PC"], await page.Locator("#create-painter option").AllInnerTextsAsync());
-        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The picture is saved on this device.");
-        await Expect("#create-needs").ToHaveCountAsync(0); // nothing has to be downloaded for it
-        await page.Locator("#create-words").FillAsync("A quiet sea in the evening");
-        await page.Locator("#create-start").ClickAsync();
-        await Expect("#making").ToContainTextAsync("Drawing, step 3 of 4, on The PC", new() { Timeout = slow });
-        await ShotAsync("create-elsewhere-window");
-        go.Release();
-        await Expect(".made[data-kind=picture] .note").ToHaveTextAsync(new Regex("^FLUX.2 klein, 512 x 512, seed 1234, made by The PC, "), new() { Timeout = slow });
-        await Expect(".made[data-kind=picture] img").ToHaveJSPropertyAsync("naturalWidth", 512, new() { Timeout = slow });
-        await page.Locator(".made[data-kind=picture] [aria-label='Reuse the description']").ClickAsync();
-        Assert.Equal("flux2-klein@" + laptop.Sees(pc)!.Id[..8], await page.Locator("#create-painter").InputValueAsync());
+            await page.EvaluateAsync("location.hash = '#/library'");
+            await page.Locator(".made[data-kind=picture] [aria-label='Make a video starting with this picture']").ClickAsync();
+            await Expect("#create-from .source").ToHaveCountAsync(1);
+            await Expect("#create-size").ToHaveValueAsync("576x576"); // as square as the picture
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The video is saved on this device.");
+            await page.Locator("#create-size").SelectOptionAsync("704x480");
+            await page.Locator("#create-seconds").SelectOptionAsync("1");
+            await page.Locator("#create-words").FillAsync("The sea gets rough");
+            await page.RouteAsync("**/brain/made", async route => { await Task.Delay(1000); await route.ContinueAsync(); }); // it is done when the page looks for the first time
+            await ShotAsync("create-video-elsewhere-window");
+            await page.Locator("#create-start").ClickAsync();
+            go.Release();
+            await Expect(".made[data-kind=video] .note").ToHaveTextAsync(new Regex("^LTX-Video, 704 x 480, 1 s, seed 99, made by The PC, "), new() { Timeout = slow });
+            await Expect("#create-from .source").ToHaveCountAsync(0);
+            await page.UnrouteAsync("**/brain/made");
+            await page.WaitForFunctionAsync("document.querySelector('.made[data-kind=video] video').readyState > 0");
+            await page.Locator(".made[data-kind=video] video").EvaluateAsync("v => { v.muted = true; v.loop = false; return v.play(); }");
+            await Expect(".made[data-kind=video] video").ToHaveJSPropertyAsync("ended", true, new() { Timeout = slow });
+            Assert.Equal(0.375, await page.Locator(".made[data-kind=video] video").EvaluateAsync<double>("v => v.duration"), 0.01);
+            await page.EvaluateAsync("location.hash = '#/library'");
+            await Expect("#library .made[data-kind=video] video").ToHaveJSPropertyAsync("videoWidth", 256);
+            await ShotAsync("library-video-window");
+            await page.EvaluateAsync("location.hash = '#/create'");
+            await page.Locator(".made[data-kind=video] [aria-label='Reuse the description']").ClickAsync();
+            await Expect("#create-words").ToHaveValueAsync("The sea gets rough");
+            await page.WaitForFunctionAsync("(form => form.top >= 0 && form.top < innerHeight / 2)(document.querySelector('#create-form').getBoundingClientRect())"); // and the form is in sight
+            Assert.Equal(("704x480", "1"), (await page.Locator("#create-size").InputValueAsync(), await page.Locator("#create-seconds").InputValueAsync()));
+            await Expect("#create-from .source").ToHaveCountAsync(1);
 
-        await page.EvaluateAsync("location.hash = '#/library'");
-        await page.Locator(".made[data-kind=picture] [aria-label='Make a video starting with this picture']").ClickAsync();
-        await Expect("#create-from .source").ToHaveCountAsync(1);
-        await Expect("#create-size").ToHaveValueAsync("576x576"); // as square as the picture
-        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The video is saved on this device.");
-        await page.Locator("#create-size").SelectOptionAsync("704x480");
-        await page.Locator("#create-seconds").SelectOptionAsync("1");
-        await page.Locator("#create-words").FillAsync("The sea gets rough");
-        await ShotAsync("create-video-elsewhere-window");
-        await page.Locator("#create-start").ClickAsync();
-        go.Release();
-        await Expect(".made[data-kind=video] .note").ToHaveTextAsync(new Regex("^LTX-Video, 704 x 480, 1 s, seed 99, made by The PC, "), new() { Timeout = slow });
-        await Expect("#create-from .source").ToHaveCountAsync(0);
-        await page.WaitForFunctionAsync("document.querySelector('.made[data-kind=video] video').readyState > 0");
-        await page.Locator(".made[data-kind=video] video").EvaluateAsync("v => { v.muted = true; v.loop = false; return v.play(); }");
-        await Expect(".made[data-kind=video] video").ToHaveJSPropertyAsync("ended", true, new() { Timeout = slow });
-        Assert.Equal(0.375, await page.Locator(".made[data-kind=video] video").EvaluateAsync<double>("v => v.duration"), 0.01);
-        await page.EvaluateAsync("location.hash = '#/library'");
-        await Expect("#library .made[data-kind=video] video").ToHaveJSPropertyAsync("videoWidth", 256);
-        await ShotAsync("library-video-window");
-        await page.EvaluateAsync("location.hash = '#/create'");
-        await page.Locator(".made[data-kind=video] [aria-label='Reuse the description']").ClickAsync();
-        await Expect("#create-words").ToHaveValueAsync("The sea gets rough");
-        await page.WaitForFunctionAsync("(form => form.top >= 0 && form.top < innerHeight / 2)(document.querySelector('#create-form').getBoundingClientRect())"); // and the form is in sight
-        Assert.Equal(("704x480", "1"), (await page.Locator("#create-size").InputValueAsync(), await page.Locator("#create-seconds").InputValueAsync()));
-        await Expect("#create-from .source").ToHaveCountAsync(1);
+            await page.EvaluateAsync("location.hash = '#/library'");
+            await page.Locator(".made[data-kind=picture] [aria-label='Turn it into a 3D object']").ClickAsync();
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The object is saved on this device.");
+            await Expect("#create-from .source").ToHaveCountAsync(1); // one of the two that were chosen
+            await page.Locator("#create-start").ClickAsync();
+            go.Release();
+            await Expect(".made[data-kind=object] .note").ToHaveTextAsync(new Regex("^TRELLIS.2, seed 5, made by The PC, "), new() { Timeout = slow });
+            await page.Locator(".made[data-kind=object] [aria-label='View from all sides']").ClickAsync();
+            await Expect(".turning").ToHaveAttributeAsync("data-state", "shown", new() { Timeout = slow });
+            await Expect(".turning").ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
+            await ShotAsync("create-object-elsewhere-window");
+            await page.Locator("[aria-label='Close the 3D object']").ClickAsync();
 
-        await page.EvaluateAsync("location.hash = '#/library'");
-        await page.Locator(".made[data-kind=picture] [aria-label='Turn it into a 3D object']").ClickAsync();
-        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The object is saved on this device.");
-        await Expect("#create-from .source").ToHaveCountAsync(1); // one of the two that were chosen
-        await page.Locator("#create-start").ClickAsync();
-        go.Release();
-        await Expect(".made[data-kind=object] .note").ToHaveTextAsync(new Regex("^TRELLIS.2, seed 5, made by The PC, "), new() { Timeout = slow });
-        await page.Locator(".made[data-kind=object] [aria-label='View from all sides']").ClickAsync();
-        await Expect(".turning").ToHaveAttributeAsync("data-state", "shown", new() { Timeout = slow });
-        await Expect(".turning").ToHaveAttributeAsync("data-triangles", $"{Globe.Triangles}");
-        await ShotAsync("create-object-elsewhere-window");
-        await page.Locator("[aria-label='Close the 3D object']").ClickAsync();
+            await page.Locator("#make-speech").ClickAsync();
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device.");
+            await Expect("#create-speaker").ToHaveCountAsync(0); // there is nothing to choose
+            await Expect("#create-listen").ToHaveCountAsync(0); // the voice is not here
+            await page.Locator("#create-text").FillAsync("Good evening.");
+            await page.Locator("#create-start").ClickAsync();
+            go.Release();
+            await Expect(".made[data-kind=speech] .note").ToContainTextAsync("0:02, made by The PC", new() { Timeout = slow });
+            Assert.Equal(2.0, await page.EvaluateAsync<double>("new Promise(done => { const a = document.querySelector('.made[data-kind=speech] audio'); if (a.duration) done(a.duration); a.onloadedmetadata = () => done(a.duration); })"), 0.01);
+            await ShotAsync("create-elsewhere-done-window");
 
-        await page.Locator("#make-speech").ClickAsync();
-        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device.");
-        await Expect("#create-speaker").ToHaveCountAsync(0); // there is nothing to choose
-        await Expect("#create-listen").ToHaveCountAsync(0); // the voice is not here
-        await page.Locator("#create-text").FillAsync("Good evening.");
-        await page.Locator("#create-start").ClickAsync();
-        go.Release();
-        await Expect(".made[data-kind=speech] .note").ToContainTextAsync("0:02, made by The PC", new() { Timeout = slow });
-        Assert.Equal(2.0, await page.EvaluateAsync<double>("new Promise(done => { const a = document.querySelector('.made[data-kind=speech] audio'); if (a.duration) done(a.duration); a.onloadedmetadata = () => done(a.duration); })"), 0.01);
-        await ShotAsync("create-elsewhere-done-window");
+            var recording = await OwnVoiceTests.PutAsync(workshop.Folder, "Anna");
+            await page.EvaluateAsync("location.hash = '#/library'");
+            await Expect(".made[data-kind=recording] .note").ToHaveTextAsync(new Regex("^The voice of Anna, 0:08, "), new() { Timeout = slow });
+            await page.Locator(".made[data-kind=recording] [aria-label='Use this voice']").ClickAsync();
+            await Expect("#create-voice").ToHaveValueAsync(recording.Id);
+            await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device. The recording is sent there for this but isn't stored there.");
+            await Expect("#create-recording").ToHaveJSPropertyAsync("duration", 8);
+            await page.Locator("#create-text").FillAsync("Good night, everyone.");
+            await ShotAsync("create-own-voice-window");
+            await page.Locator("#create-start").ClickAsync();
+            go.Release();
+            await Expect(".made[data-kind=speech] .note >> nth=0").ToContainTextAsync("The voice of Anna, 0:02, made by The PC", new() { Timeout = slow });
 
-        var recording = await OwnVoiceTests.PutAsync(workshop.Folder, "Anna");
-        await page.EvaluateAsync("location.hash = '#/library'");
-        await Expect(".made[data-kind=recording] .note").ToHaveTextAsync(new Regex("^The voice of Anna, 0:08, "), new() { Timeout = slow });
-        await page.Locator(".made[data-kind=recording] [aria-label='Use this voice']").ClickAsync();
-        await Expect("#create-voice").ToHaveValueAsync(recording.Id);
-        await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device. The recording is sent there for this but isn't stored there.");
-        await Expect("#create-recording").ToHaveJSPropertyAsync("duration", 8);
-        await page.Locator("#create-text").FillAsync("Good night, everyone.");
-        await ShotAsync("create-own-voice-window");
-        await page.Locator("#create-start").ClickAsync();
-        go.Release();
-        await Expect(".made[data-kind=speech] .note >> nth=0").ToContainTextAsync("The voice of Anna, 0:02, made by The PC", new() { Timeout = slow });
-
-        await pc.Hive.StopAsync(); // without it there is nothing to make anything with
-        await Expect("#create-where").ToHaveCountAsync(0, new() { Timeout = slow });
-        await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
-        await Expect(".made[data-kind=object] .note").ToContainTextAsync("made by The PC"); // what it has made stays
-        lock (said) Assert.DoesNotContain(said, line => line.StartsWith("error"));
+            await pc.Hive.StopAsync(); // without it there is nothing to make anything with
+            await Expect("#create-where").ToHaveCountAsync(0, new() { Timeout = slow });
+            await Assertions.Expect(page.Locator("#create-start")).ToBeDisabledAsync();
+            await Expect(".made[data-kind=object] .note").ToContainTextAsync("made by The PC"); // what it has made stays
+            lock (said) Assert.DoesNotContain(said, line => line.StartsWith("error"));
+        }
+        catch (Exception ex)
+        {
+            string told;
+            lock (said) told = string.Join("\n", said.TakeLast(20));
+            throw new Exception($"{ex.Message}\n[on the page] {(await page.Locator("main").InnerTextAsync(new() { Timeout = 5000 })).ReplaceLineEndings(" | ")}\n[the console] {told}", ex);
+        }
 
         async Task ShotAsync(string name)
         {

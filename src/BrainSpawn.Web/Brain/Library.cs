@@ -79,6 +79,13 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
         if (From.Count > most) From.RemoveRange(0, From.Count - most);
     }
 
+    /// <summary>What the pictures were chosen for has begun, and the next one starts without them.</summary>
+    public void LeaveSources()
+    {
+        From.Clear();
+        Changed?.Invoke(); // the list of them is drawn again only for this
+    }
+
     /// <summary>Puts a picture of the user's into the library, and among those the next one is made from.</summary>
     public async Task BringAsync(Blob file, string name)
     {

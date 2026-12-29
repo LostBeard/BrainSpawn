@@ -85,7 +85,7 @@ else if (Brain.Looked && Fitting.Count == 0)
             var (words, painter, size, from) = (Library.Words, Painter!, Size, Library.From.Count > 0 ? string.Join(' ', Library.From) : null);
             for (var i = 0; i < Library.Count; i++) await Library.StartAsync(Creation.Draw(words, painter.NameThere, size.Width, size.Height, (Library.SeedNumber + i) & int.MaxValue) with { From = from, On = painter.On });
             (Library.Words, Library.Seed, _error) = ("", "", null);
-            Library.From.Clear();
+            Library.LeaveSources();
         }
         catch (Exception ex) { _error = ex.Message; }
     }

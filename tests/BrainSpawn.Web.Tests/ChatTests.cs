@@ -776,6 +776,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         var took = double.Parse(System.Text.RegularExpressions.Regex.Match(line, @"in ([\d.]+) s").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         if (took > 1.3) await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveTextAsync("Story toy is ready");
         else if (took < 0.8) await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveCountAsync(0);
+        Assert.Equal("", await app.Page.EvaluateAsync<string>("() => { const left = e => Math.round(e.getBoundingClientRect().left), box = left(document.querySelector('.dock > .composer')); return [...document.querySelectorAll('.dock > *')].filter(e => e.offsetHeight && Math.abs(left(e) - box) > 1).map(e => (e.id || e.className) + ' at ' + left(e) + ', the message box at ' + box).join('; '); }"));
         await app.ShotAsync("chat-ready");
         await box.PressAsync("Enter");
         await Assertions.Expect(app.Page.Locator("#getting-ready")).ToHaveCountAsync(0);

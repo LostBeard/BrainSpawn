@@ -77,7 +77,7 @@ else if (Brain.Looked && Camera is null)
             var from = Library.From.Count > 0 ? string.Join(' ', Library.From) : null;
             await Library.StartAsync(Creation.Film(Library.Words, Size.Width, Size.Height, Library.Seconds, Library.SeedNumber) with { From = from, On = Camera!.On });
             (Library.Words, Library.Seed, _error) = ("", "", null);
-            Library.From.Clear();
+            Library.LeaveSources();
         }
         catch (Exception ex) { _error = ex.Message; }
     }
