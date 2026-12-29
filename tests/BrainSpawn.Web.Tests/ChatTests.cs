@@ -721,6 +721,28 @@ public class ChatTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>For measurements: the same page with the engine in a worker of its own tab.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_address_can_ask_for_a_worker_of_this_tab(bool own)
+    {
+        await using var app = await OpenWithToyAsync(site);
+        if (own)
+        {
+            await app.Page.EvaluateAsync("location.href = location.pathname + '?worker=dedicated' + location.hash");
+            await Assertions.Expect(app.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("worker=dedicated"));
+        }
+        await AskAsync(app, "Hello");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        var cdp = await app.Context.NewCDPSessionAsync(app.Page);
+        var targets = (await cdp.SendAsync("Target.getTargets"))!.Value.GetProperty("targetInfos").EnumerateArray().Select(t => t.GetProperty("type").GetString()).ToList();
+        Assert.Equal(!own, targets.Contains("shared_worker"));
+        if (own) Assert.NotEmpty(app.Page.Workers);
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_model_is_listed_as_here_after_use_and_can_be_deleted()
     {

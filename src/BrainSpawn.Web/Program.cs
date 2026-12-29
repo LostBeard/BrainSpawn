@@ -70,4 +70,18 @@ static WayBack WayBackHere(IServiceProvider services)
 }
 
 if (JS.IsWindow) Console.WriteLine($"[brainspawn] {BuildInfo.Summary}; {BuildInfo.Libraries}");
-await builder.Build().RunAsync();
+var app = builder.Build();
+if (JS.IsWindow && OwnWorkerWanted())
+{
+    app.Services.GetRequiredService<AiWorkerClient>().PreferSharedWorker = false;
+    Console.WriteLine("[brainspawn] ?worker=dedicated: this tab has an engine of its own");
+}
+await app.RunAsync();
+
+// For measurements only: ?worker=dedicated in the address. Every tab then loads a model of its own, so it is not a setting.
+bool OwnWorkerWanted()
+{
+    using var window = JS.Get<SpawnDev.SpawnJS.JSObjects.Window>("window");
+    using var location = window.Location;
+    return location.Search is { } query && query.TrimStart('?').Split('&').Contains("worker=dedicated");
+}
