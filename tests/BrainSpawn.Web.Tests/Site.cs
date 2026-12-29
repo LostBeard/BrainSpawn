@@ -156,7 +156,7 @@ public sealed class AppRig : IAsyncDisposable
     public async Task OpenPageAsync(string route = "")
     {
         Page = await Context.NewPageAsync();
-        Page.Console += (_, m) => { if (m.Type is "error" or "warning" && !m.Text.Contains("GL Driver Message (OpenGL, Performance")) _problems.Add($"{m.Type}: {m.Text}"); Tell($"{m.Type}: {m.Text}"); };
+        Page.Console += (_, m) => { if (m.Type is "error" or "warning" && !m.Text.Contains("GL Driver Message (OpenGL, Performance") && !IsMissingPage(m.Location)) _problems.Add($"{m.Type}: {m.Text}"); Tell($"{m.Type}: {m.Text}"); };
         Page.Request += (_, r) => { lock (_story) _open[r] = _clock.Elapsed.TotalSeconds; };
         Page.RequestFinished += (_, r) => { lock (_story) _open.Remove(r); };
         Page.RequestFailed += (_, r) => { lock (_story) _open.Remove(r); Tell($"failed: {r.Url} {r.Failure}"); };
@@ -171,7 +171,7 @@ public sealed class AppRig : IAsyncDisposable
         };
         Page.PageError += (_, e) => _problems.Add("page error: " + e);
         // Our own server has copies of some models. 404 is its answer for the others, which then come from Hugging Face.
-        Page.Response += (_, r) => { if (r.Status >= 400 && !(r.Status == 404 && r.Url.StartsWith("https://models.spawndev.com/") && r.Url.EndsWith("/mirror-manifest.json"))) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
+        Page.Response += (_, r) => { if (r.Status >= 400 && !(r.Status == 404 && r.Url.StartsWith("https://models.spawndev.com/") && r.Url.EndsWith("/mirror-manifest.json")) && !IsMissingPage(r.Url)) _problems.Add($"HTTP {r.Status}: {r.Url}"); };
         await Page.GotoAsync(Url + (route.Length > 0 ? "#/" + route : ""));
         await Page.Locator(".shell").WaitForAsync(new LocatorWaitForOptions { Timeout = 60_000 });
     }
@@ -204,6 +204,9 @@ public sealed class AppRig : IAsyncDisposable
         catch (TimeoutException) { story += "\nIt was not there after 75 s either."; }
         lock (_story) throw new TimeoutException($"The app did not start within 15 s of a reload.\n{story}\n--- all of it:\n{string.Join('\n', _story.TakeLast(60))}");
     }
+
+    /// <summary>Not every model has a page that describes it, and nobody knows before asking (404; 401 where there is no such model, as in some tests).</summary>
+    static bool IsMissingPage(string url) => url.StartsWith("https://huggingface.co/") && url.Contains("/raw/main/README.md");
 
     public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));
 

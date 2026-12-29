@@ -1,0 +1,77 @@
+@* What is known about a model on Hugging Face, and what its makers write about it. *@
+@using System.Globalization
+@using BrainSpawn.Web.Chat
+@using SpawnDev.AI.Server
+@inject HubSearch Search
+
+<ul class="facts" data-facts>
+    @foreach (var fact in Facts) { <li @key="fact">@fact</li> }
+    @if (_page?.Base is { } from) { <li>Made from <a href="@($"https://huggingface.co/{from}")" target="_blank" rel="noopener">@from</a></li> }
+</ul>
+@Files
+@if (_page is { Text.Length: > 0 } page)
+{
+    <div class="about" data-about>
+        <h3>From its makers</h3>
+        <div class="prose">@_text</div>
+        @if (Short.Length < page.Text.Length && !_all) { <button type="button" class="button" @onclick="ShowAll">Show more</button> }
+    </div>
+}
+
+@code {
+    const int AtFirst = 3000;
+
+    [Parameter, EditorRequired] public HubRepo Repo { get; set; } = null!;
+    [Parameter] public RenderFragment? Files { get; set; }
+
+    ModelPage? _page;
+    MarkupString _text;
+    bool _all;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _page = await Search.PageOfAsync(Repo);
+        if (_page is not null) _text = Markdown.Render(Short);
+    }
+
+    void ShowAll() => (_all, _text) = (true, Markdown.Render(_page!.Text));
+
+    /// <summary>Its first paragraphs, and never half of a piece of code.</summary>
+    string Short
+    {
+        get
+        {
+            var text = _page!.Text;
+            if (text.Length <= AtFirst * 4 / 3) return text;
+            var end = text.LastIndexOf("\n\n", AtFirst, StringComparison.Ordinal);
+            while (end > 0 && text[..end].Split("\n```").Length % 2 == 0) end = text.LastIndexOf("\n\n", end - 1, StringComparison.Ordinal);
+            return end > 0 ? text[..end] : text;
+        }
+    }
+
+    IEnumerable<string> Facts => new[]
+    {
+        HubSearch.Sees(Repo) ? "Can see pictures" : null,
+        Repo.Thinks ? "Can think first" : null,
+        Repo.Tools ? "Can use tools" : null,
+        Repo.License is { Length: > 0 } license ? $"License: {LicenseInWords(license)}" : null,
+        Repo.Created is { } made ? $"Published {Day(made)}" : null,
+        Repo.Updated is { } day ? $"Updated {Day(day)}" : null,
+        $"{Repo.Downloads:N0} downloads a month",
+        $"{Repo.Likes:N0} likes",
+    }.OfType<string>();
+
+    static string Day(DateTime day) => day.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    internal static string LicenseInWords(string license) => license switch
+    {
+        "" => "Not stated",
+        "other" => "Its own",
+        "apache-2.0" => "Apache 2.0",
+        "mit" => "MIT",
+        "gemma" => "Gemma",
+        _ when license.StartsWith("llama") => "Llama " + license[5..].TrimStart('-'),
+        _ when license.StartsWith("cc-") => license.ToUpperInvariant(),
+        _ => license,
+    };
+}

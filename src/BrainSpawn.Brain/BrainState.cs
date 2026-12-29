@@ -11,6 +11,12 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 {
     /// <summary><see cref="Device"/> when no graphics chip is used.</summary>
     public const string Processor = "the processor";
+
+    /// <summary>The computer's own memory, in bytes. 0: unknown.</summary>
+    public long Ram { get; init; }
+
+    /// <summary>What is free on the disk where the models are, in bytes.</summary>
+    public long Free { get; init; }
 }
 
 /// <param name="Bytes">How much of the model is on the disk.</param>

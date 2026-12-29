@@ -18,7 +18,7 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     public async Task<EngineState> LookAsync()
     {
         var state = await StateAsync();
-        return new(null, state.Large, state.Device, state.Memory);
+        return new(null, state.Large, state.Device, state.Memory, Ram: state.Ram, Free: state.Free);
     }
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync() => (await StateAsync()).Models.ToDictionary(m => m.Name);

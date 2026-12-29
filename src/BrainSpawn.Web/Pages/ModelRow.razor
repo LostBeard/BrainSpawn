@@ -1,10 +1,11 @@
 @inject BrainClient Brain
 @inject ChatSession Chat
 @inject Library Library
+@inject Favorites Favorites
 
 <div class="switch" data-model="@Model.Name" data-here="@(State is not { Bytes: > 0, WhyNot: null } ? "no" : State.Complete ? "yes" : "part")">
     <span>
-        <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }@if (MayNotFit) { <span class="tag bad" data-fit="No">May not fit</span> }</strong>
+        <strong>@(Short ? Quantization : Model.Title)@if (Works is { } sign) { <span class="tag @(sign == BrainSpawn.Brain.Works.Checked ? "good" : "")" data-works="@sign">@HubResults.InWords(sign)</span> }@if (Tip is not null) { <span class="tag">@Tip</span> }@if (Star) { <button type="button" class="star" aria-pressed="@(Favorites.Has(Model.Name) ? "true" : "false")" aria-label="@($"Favorite: {Model.Title}")" title="@(Favorites.Has(Model.Name) ? "Remove from favorites" : "Add to favorites")" @onclick="() => Favorites.Toggle(Model.Name)"><Icon Name="star" /></button> }@if (State is not ({ Complete: true } or { WhyNot: not null }) && Fits is Fitting.Well or Fitting.Tight) { <span class="tag @(Fits == Fitting.Well ? "good" : "")" data-fit="@Fits" title="@(Fits == Fitting.Tight ? "With short chats only" : null)">@(Fits == Fitting.Well ? "Fits" : "Just fits")</span> }@if (MayNotFit) { <span class="tag bad" data-fit="No">May not fit</span> }</strong>
         @if (!Short) { <span class="note">@Model.About</span> }
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it, you agree to @if (terms.Second is { } second) { <text>both licenses (<a href="@terms.Address" target="_blank" rel="noopener">first</a>, <a href="@second" target="_blank" rel="noopener">second</a>)</text> } else { <a href="@terms.Address" target="_blank" rel="noopener">its license</a> }.</span> }
         <span class="note">@Facts</span>
@@ -68,6 +69,12 @@
     [Parameter] public bool Short { get; set; }
     [Parameter] public string? Tip { get; set; }
 
+    /// <summary>What it needs is being worked out: until then a figure would be wrong.</summary>
+    [Parameter] public bool Weighing { get; set; }
+
+    /// <summary>It can be made a favorite.</summary>
+    [Parameter] public bool Star { get; set; }
+
     /// <summary>What is known about models of its kind and size. For a model that is looked at for the first time.</summary>
     [Parameter] public Works? Works { get; set; }
 
@@ -82,8 +89,8 @@
 
     /// <summary>The other device that is looked at. Null: this one.</summary>
     HiveDevice? There => Here ? null : Brain.Shown;
-    Fitting Fits => Model.In(Here ? Brain.Memory : Brain.MemoryThere);
-    bool MayNotFit => (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
+    Fitting Fits => Weighing ? Fitting.Unknown : Model.In(Here ? Brain.Memory : Brain.MemoryThere);
+    bool MayNotFit => !Weighing && (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
     internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
     /// <summary>On the Models page, for a chat model that is on this device.</summary>
     bool CanChoose => !Here && There is null && Brain.TakesChoices && State is { Complete: true, WhyNot: null } && !ModelCatalogue.NotForChat.Contains(Model);
@@ -113,7 +120,7 @@
             var chat = State is { Chat: > 0, WhyNot: null } state ? $". Remembers about the last {ModelInfo.Words(state.Chat)} words of a chat{(state.NoRoomFor > 0 ? $", because there was not enough memory for {ModelInfo.Words(state.NoRoomFor)}" : "")}" : "";
             // The library draws with less in a browser.
             var takes = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && ModelCatalogue.Painting(Model.NameThere)?.BrowserNeededBytes is { } less ? less : Model.MemoryWith(ModelCatalogue.ShortestChat);
-            var needs = State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs at least {ModelInfo.InWords(takes)} of {(Model.Outside > 0 ? $"graphics memory plus {ModelInfo.InWords(Model.Outside)} of regular memory" : "memory")}";
+            var needs = Weighing && State is not { Complete: true } ? ". Working out how much memory it needs" : State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs at least {ModelInfo.InWords(takes)} of {(Model.Outside > 0 ? $"graphics memory plus {ModelInfo.InWords(Model.Outside)} of regular memory" : "memory")}";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
             var size = State is { Complete: true, Owner: not null, Bytes: > 0 } theirs ? ModelInfo.InWords(theirs.Bytes) : Blind ? ModelInfo.InWords(Model.Bytes) : Model.Size; // another program can have a larger file of it

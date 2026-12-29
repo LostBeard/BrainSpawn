@@ -31,6 +31,12 @@
             @foreach (var (name, count) in Search.Makers) { <option @key="name" value="@name" selected="@(Search.Maker == name)">@name (@count)</option> }
         </select>
     </label>
+    <label><span>License</span>
+        <select class="select" id="only-license" @onchange="e => Search.OnlyWith(LicenseOf(Said(e)))">
+            <option value="@Any" selected="@(Search.License is null)">Any</option>
+            @foreach (var (name, count) in Search.Licenses) { <option @key="name" value="@(name.Length == 0 ? NoLicense : name)" selected="@(Search.License == name)">@FoundModel.LicenseInWords(name) (@count)</option> }
+        </select>
+    </label>
     <label><span>Longest chat</span>
         <select class="select" id="only-chat" @onchange="e => Search.ChatAtLeast(int.Parse(Said(e)))">
             <option value="0" selected="@(Search.Chat == 0)">Any</option>
@@ -72,15 +78,17 @@ else
                 {
                     <div class="files">
                         <div class="pane-head"><h3>@repo.Id[(repo.Id.IndexOf('/') + 1)..]</h3><p class="note">by @repo.Id[..repo.Id.IndexOf('/')] · <a href="@($"https://huggingface.co/{repo.Id}")" target="_blank" rel="noopener">See it on Hugging Face</a></p></div>
+                        <FoundModel @key="repo.Id" Repo="repo"><Files>
                         @if (_error is not null) { <p class="note" role="alert">@_error</p> }
                         else if (_files is not { } files) { <p class="note" role="status">Loading its files</p> }
                         else
                         {
                             var best = Search.Best(files.Models);
-                            @foreach (var model in files.Models.OrderByDescending(m => m == best)) { <ModelRow @key="model.Name" Model="model" Short="true" Check="Search.WhyNotAsync" Tip="@(model == best && !Search.IsRefused(repo) ? "Good choice" : null)" /> }
+                            @foreach (var model in files.Models.OrderByDescending(m => m == best)) { <ModelRow @key="model.Name" Model="model" Short="true" Weighing="_weighing" Check="Search.WhyNotAsync" Tip="@(model == best && !Search.IsRefused(repo) ? "Good choice" : null)" /> }
                             @if (files.Models.Count == 0) { <p class="note">BrainSpawn can't read any of its files yet.</p> }
                             else if (files.Unreadable > 0) { <p class="note">@files.Unreadable more @(files.Unreadable == 1 ? "file has a format" : "files have formats") that BrainSpawn can't read yet.</p> }
                         }
+                        </Files></FoundModel>
                     </div>
                 }
             </div>
@@ -96,6 +104,7 @@ else
     const int AtOnce = 40; // a phone takes its time to draw hundreds
     int _most = AtOnce;
     string? _open, _error;
+    bool _weighing;
     (IReadOnlyList<ModelInfo> Models, int Unreadable)? _files;
 
     protected override void OnInitialized()
@@ -112,23 +121,26 @@ else
 
     async Task OpenAsync(HubRepo repo)
     {
-        (_open, _error, _files) = (_open == repo.Id ? null : repo.Id, null, null);
+        (_open, _error, _files, _weighing) = (_open == repo.Id ? null : repo.Id, null, null, false);
         if (_open is null) return;
         try
         {
             var files = await Search.FilesAsync(repo);
             if (_open != repo.Id) return;
             _files = files;
+            _weighing = HubSearch.IsRough(repo, files.Models);
             StateHasChanged(); // they are there at once, and a moment later they say more
             var weighed = await Search.WeighAsync(repo, files.Models);
-            if (_open == repo.Id) _files = (weighed, files.Unreadable);
+            if (_open == repo.Id) (_files, _weighing) = ((weighed, files.Unreadable), false);
         }
         catch (Exception ex) { if (_open == repo.Id) _error = ex.Message; }
     }
 
-    static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
-    static string InWords(HubSearch.Order order) => order switch { HubSearch.Order.Likes => "Most liked", HubSearch.Order.Updated => "Recently updated", HubSearch.Order.Small => "Smallest first", HubSearch.Order.Large => "Largest first", HubSearch.Order.Name => "Name", _ => "Most downloaded" };
+    static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Sees => "Can see pictures", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
+    static string InWords(HubSearch.Order order) => order switch { HubSearch.Order.Trending => "Trending", HubSearch.Order.Created => "Newest", HubSearch.Order.Likes => "Most liked", HubSearch.Order.Updated => "Recently updated", HubSearch.Order.Small => "Smallest first", HubSearch.Order.Large => "Largest first", HubSearch.Order.Name => "Name", _ => "Most downloaded" };
     const string Any = "*"; // an empty value would arrive as "True": Razor takes it for an attribute that is only switched on
+    const string NoLicense = "-";
+    static string? LicenseOf(string said) => said switch { Any => null, NoLicense => "", _ => said };
     static string Said(ChangeEventArgs e) => e.Value?.ToString() ?? "";
     internal static string InWords(Works works) => works switch { Works.Checked => "Works", Works.Untried => "Should work", Works.Partly => "Partly works", _ => "Doesn't work yet" };
     static string InWords(Fitting fit) => fit switch { Fitting.Well => "Fits", Fitting.Tight => "Just fits", _ => "May not fit" };
@@ -140,10 +152,12 @@ else
         Search.NeedsOf(repo) is { } needs ? $"needs {needs}" : null,
         Search.PaceOf(repo),
         repo.ContextLength > 0 ? $"chats of up to {ModelInfo.Words(repo.ContextLength)} words" : null,
+        HubSearch.Sees(repo) ? "can see pictures" : null,
         repo.Thinks ? "can think first" : null,
         repo.Tools ? "can use tools" : null,
         $"{repo.Downloads:N0} downloads a month",
         Search.Sort == HubSearch.Order.Likes ? $"{repo.Likes:N0} likes" : null,
+        Search.Sort == HubSearch.Order.Created && repo.Created is { } made ? $"published {made:MMM d, yyyy}" : null,
         Search.Sort == HubSearch.Order.Updated && repo.Updated is { } day ? $"updated {day:MMM d, yyyy}" : null,
     }.OfType<string>());
 }

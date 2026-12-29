@@ -38,7 +38,7 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         await Assertions.Expect(page.Locator(".message.assistant:not(.writing)")).ToHaveCountAsync(1, new() { Timeout = 200_000 });
         await page.EvaluateAsync("location.hash = '#/models'");
         await row.Locator("[data-settings]").ClickAsync();
-        await Assertions.Expect(said).ToHaveTextAsync("Loaded with 2,048 tokens, 32-bit chat memory, predicts one word at a time. Changes count from the next answer.", new() { Timeout = 20_000 });
+        await Assertions.Expect(said).ToHaveTextAsync("Loaded with 2,048 tokens, 32-bit chat memory, predicts one word at a time. Changes count from the next answer. The model is loaded again for that, which can take a moment.", new() { Timeout = 20_000 });
         await Assertions.Expect(choices.Locator("[data-choice=kv]")).ToHaveValueAsync("32");
         await choices.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("choices-toy");
@@ -84,7 +84,7 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         await Assertions.Expect(choices.Locator("[data-choice=experts] option:checked")).ToHaveTextAsync("4 GB");
         await Assertions.Expect(choices.Locator("[data-choice=chat] option:checked")).ToHaveTextAsync("262,144 tokens");
         await Assertions.Expect(choices.Locator("[data-choice=chat] option").Last).ToHaveTextAsync("1,048,576 tokens");
-        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToHaveTextAsync("Loaded with 262,144 tokens, 16-bit chat memory, 3.9 GB for experts, predicts several words at once. Changes count from the next answer.");
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToHaveTextAsync("Loaded with 262,144 tokens, 16-bit chat memory, 3.9 GB for experts, predicts several words at once. Changes count from the next answer. The model is loaded again for that, which can take a few minutes.");
         await row.EvaluateAsync("e => e.scrollIntoView({ block: 'start' })");
         await app.ShotAsync("choices-experts");
         await page.SetViewportSizeAsync(390, 1100);

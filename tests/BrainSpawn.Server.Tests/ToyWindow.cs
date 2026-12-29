@@ -27,7 +27,7 @@ sealed class ToyWindow : IAsyncDisposable
         var people = new AssistantsHost(rig.DataPath, line => { });
         var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, new ServerRig.Desktop(), brain: rig.Brain, assistants: people, workshop: rig.Workshop, school: rig.School);
         var playwright = await Playwright.CreateAsync();
-        var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium", IgnoreDefaultArgs = ["--hide-scrollbars"] });
         var tab = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = width, Height = height } })).NewPageAsync();
         var window = new ToyWindow(rig, people, server, playwright, browser, tab, output);
         if (instead is not null)

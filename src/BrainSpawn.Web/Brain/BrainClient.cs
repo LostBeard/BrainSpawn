@@ -53,6 +53,10 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What a model may take, in bytes, or 0 when nobody knows.</summary>
     public long Memory { get; private set; }
 
+    /// <summary>The computer's own memory, and what is free on its disk. 0 in a browser, which does not tell.</summary>
+    public long Ram { get; private set; }
+    public long Free { get; private set; }
+
     bool _unknown, _large;
 
     /// <summary>How large a picture may be for a model, in pixels. Each 1,024 of them are about one token: a picture must leave room for the chat, and on a small chip a large one takes minutes (GeForce 940MX, Qwen3.5 0.8B: 5 s for 0.3 megapixels, 27 s for 1.2).</summary>
@@ -209,7 +213,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         try
         {
             var state = await engine.LookAsync();
-            (Missing, Device, Memory, _unknown, _large) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large);
+            (Missing, Device, Memory, _unknown, _large, Ram, Free) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -224,7 +228,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         await LookAsync();
         var state = await engine.LookAsync();
-        (Missing, Device, Memory, _unknown, _large) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large);
+        (Missing, Device, Memory, _unknown, _large, Ram, Free) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free);
         await OnDeviceAsync();
         Changed?.Invoke();
     }

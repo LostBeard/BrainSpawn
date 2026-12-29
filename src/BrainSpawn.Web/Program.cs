@@ -51,6 +51,7 @@ builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService
 builder.Services.AddSingleton(services => new Library(services.GetRequiredService<IWorkshop>(), services.GetRequiredService<IEngine>(), services.GetRequiredService<BrainClient>));
 builder.Services.AddSingleton<Classroom>();
 builder.Services.AddSingleton<HubSearch>();
+builder.Services.AddSingleton<Favorites>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<FileShelf>();
 builder.Services.AddSingleton<PictureShelf>();

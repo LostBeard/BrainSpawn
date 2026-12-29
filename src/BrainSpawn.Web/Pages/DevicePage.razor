@@ -15,7 +15,7 @@
         <br />
     }
 
-    <div class="halves"><div>
+    <div class="halves check"><div>
     <div class="actions">
         @if (Check.Unfinished && Check.Interrupted is not null)
         {
@@ -29,16 +29,6 @@
         }
     </div>
 
-    @if (Check.Started && !Check.Running && !Check.Unfinished)
-    {
-        <div class="verdict" id="verdict">
-            <div class="card"><strong>@(Works("worker") ? "Can run BrainSpawn" : "Can't run BrainSpawn")</strong><span class="note">@(Works("worker") ? "The app and its background worker start." : "The background worker didn't start.")</span></div>
-            <div class="card"><strong>@(Works("compute") ? "Can run models on its graphics card" : "No supported graphics card")</strong><span class="note">@(Works("compute") ? "Small models can run here. How large they can be depends on the memory." : "It can still use models on another device.")</span></div>
-            <div class="card"><strong>@(Works("webrtc") ? "Can join a hive" : Check["webrtc"] == StepState.Unclear ? "May be able to join a hive" : "Can't join a hive")</strong><span class="note">@(Works("webrtc") ? "Direct connections work in this browser." : Check["webrtc"] == StepState.Unclear ? "A direct connection didn't work in this test, but a hive can also connect in other ways." : "Device-to-device connections don't work in this browser.")</span></div>
-        </div>
-    }
-
-    </div><div>
     <ol class="steps">
         @foreach (var step in Check.Steps.Where(s => s.Id != DeviceCheck.GpuMemory || s.State != StepState.Waiting))
         {
@@ -54,6 +44,16 @@
             </li>
         }
     </ol>
+    </div><div>
+    @if (Check.Started && !Check.Running && !Check.Unfinished)
+    {
+        <div class="verdict" id="verdict">
+            <div class="card"><strong>@(Works("worker") ? "Can run BrainSpawn" : "Can't run BrainSpawn")</strong><span class="note">@(Works("worker") ? "The app and its background worker start." : "The background worker didn't start.")</span></div>
+            <div class="card"><strong>@(Works("compute") ? "Can run models on its graphics card" : "No supported graphics card")</strong><span class="note">@(Works("compute") ? "How large they can be depends on how much memory it has." : "It can still use models on another device.")</span></div>
+            <div class="card"><strong>@(Works("webrtc") ? "Can join a hive" : Check["webrtc"] == StepState.Unclear ? "May be able to join a hive" : "Can't join a hive")</strong><span class="note">@(Works("webrtc") ? "Direct connections work in this browser." : Check["webrtc"] == StepState.Unclear ? "A direct connection didn't work in this test, but a hive can also connect in other ways." : "Device-to-device connections don't work in this browser.")</span></div>
+        </div>
+    }
+
 
     @if (!Check.Running && Works("compute"))
     {

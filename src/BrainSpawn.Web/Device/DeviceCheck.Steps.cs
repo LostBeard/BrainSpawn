@@ -133,6 +133,14 @@ public sealed partial class DeviceCheck
             : (StepState.Passed, "Available as a fallback");
     }
 
+    /// <summary>The browser's own figure is of no use: Chrome says 10 GB everywhere, on purpose. What can be reserved is there.</summary>
+    static async Task<string> RoomAsync()
+    {
+        foreach (var gigabytes in new[] { 100, 50, 20, 10, 5, 2, 1 })
+            if (await Brain.Room.FitsAsync(gigabytes * 1_000_000_000L)) return $"Room for {gigabytes} GB or more";
+        return "Room for less than 1 GB";
+    }
+
     /// <summary>Writes and reads back a file where models will be kept. The bytes stay in the browser, never in .NET memory.</summary>
     async Task<(StepState, string)> StorageAsync()
     {
@@ -140,8 +148,7 @@ public sealed partial class DeviceCheck
         const string name = "brainspawn-device-check.bin";
         using var navigator = new Navigator();
         using var storage = navigator.Storage;
-        var estimate = await storage.Estimate();
-        var space = $"Room for {Size(estimate.Quota - estimate.Usage)}, protected from clean-up: {YesNo(await storage.Persisted())}";
+        var space = $"{await RoomAsync()}, protected from clean-up: {YesNo(await storage.Persisted())}";
         using var folder = await Chat.SiteFiles.RootAsync();
         try
         {

@@ -411,6 +411,8 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(found.Locator("[data-fit]")).ToHaveCountAsync(0);
         await Assertions.Expect(found).Not.ToContainTextAsync("been tested");
         await found.GetByRole(AriaRole.Button, new() { Name = "Choose" }).ClickAsync();
+        await Assertions.Expect(found.Locator("[data-model]").First).ToContainTextAsync("Working out how much memory it needs", new() { Timeout = 20_000 }); // and no wrong figure until then
+        await Assertions.Expect(found.Locator("[data-model]", new() { HasText = "Good choice" })).ToHaveAttributeAsync("data-model", new Regex("Q4_K_XL$")); // the one we have tried
         await Assertions.Expect(found.Locator("[data-model]", new() { HasText = "Q4_K_XL" })).ToContainTextAsync(new Regex(@"needs at least 4\.\d GB of graphics memory plus \d\d\.\d GB of regular memory"), new() { Timeout = 60_000 });
         await found.Locator("[data-model]", new() { HasText = "Q4_K_XL" }).ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("models-mixture");

@@ -3,9 +3,13 @@
 @inject HubSearch Search
 @inject DesktopClient Desktop
 @inject Library Library
+@inject Favorites Favorites
 
 <section class="page-body wide pairs">
-    <h1>Models</h1>
+    <div class="title-row">
+        <h1>Models</h1>
+        @if (Computer.ToList() is { Count: > 0 } computer) { <ul class="facts" id="computer" aria-label="@(Brain.Shown is { } other ? other.Name : "This device")">@foreach (var (name, amount) in computer) { <li @key="name"><strong>@amount</strong> @name</li> }</ul> }
+    </div>
     @if (Brain.Takers.ToList() is { Count: > 0 } takers)
     {
         <label class="field" id="whose"><span>On</span>
@@ -19,13 +23,18 @@
     else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.UnknownThere ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
     @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, you can use the models on a device that has a graphics card.</p> }
     @if (Brain.UnknownThere) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Large models are faster in the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
+    <div class="hub-head">
+    <div class="segments" role="group" aria-label="Which models to show">
+        <button type="button" id="search-close" aria-pressed="@(Search.Shown ? "false" : "true")" @onclick="Search.Hide">@(Brain.Shown is { } looked ? $"On {looked.Name}" : "My models")</button>
+        <button type="button" id="browse" aria-pressed="@(Search.Shown ? "true" : "false")" @onclick="Search.DiscoverAsync">Discover</button>
+    </div>
     <form class="search" role="search" @onsubmit="Search.SearchAsync" @onsubmit:preventDefault>
         <input type="search" id="search" placeholder="Search Hugging Face for more" aria-label="Search Hugging Face for more models" maxlength="100" autocomplete="off" @bind="Search.Words" @bind:event="oninput" />
         <button type="submit" class="button" id="search-go" disabled="@string.IsNullOrWhiteSpace(Search.Words)">Search</button>
-        @if (Search.Searched != "") { <button type="button" class="button" id="browse" @onclick="Search.BrowseAsync">Popular models</button> }
-        @if (Search.Searched is not null) { <button type="button" class="button" id="search-close" @onclick="Search.Close">Back to my models</button> }
+        @if (Search is { Shown: true, Searched.Length: > 0 }) { <button type="button" class="button" id="popular" @onclick="Search.BrowseAsync">Popular models</button> }
     </form>
-    @if (Search.Searched is not null)
+    </div>
+    @if (Search.Shown)
     {
         var name = Desktop.Available && Brain.Shown is null ? Search.AtOllama : null;
         if (name is { } its) { <OllamaResult @key="@("at Ollama: " + its.Name)" Name="@its.Name" Surely="@its.Surely" /> }
@@ -40,16 +49,23 @@
     else
     {
         @if (Brain.Missing is not null) { @OnOthers } @* the only ones that can answer *@
-        @if (Brain.Added.Count > 0)
+        @if (Liked.ToList() is { Count: > 0 } liked)
+        {
+            <h2>Favorites</h2>
+            <div class="card list" id="favorite-models">
+                @foreach (var model in liked) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
+            </div>
+        }
+        @if (Brain.Added.Any(NotLiked))
         {
             <h2>Added by you</h2>
             <div class="card list" id="added-models">
-                @foreach (var model in Brain.Added) { <ModelRow @key="model.Name" Model="model" /> }
+                @foreach (var model in Brain.Added.Where(NotLiked)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
             </div>
         }
         <h2>Recommended@(Brain is { Missing: not null, OnOthers.Count: > 0 } ? " for this device" : "")</h2>
         <div class="card list" id="models">
-            @foreach (var model in ModelCatalogue.All) { <ModelRow @key="model.Name" Model="model" /> }
+            @foreach (var model in ModelCatalogue.All.Where(NotLiked)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
         </div>
         @if (ModelCatalogue.NotForChat.Where(m => Brain.StateOf(m) is not null).ToList() is { Count: > 0 } others)
         {
@@ -58,11 +74,12 @@
                 @foreach (var model in others) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
-        @if (Brain.FromOthers.Count + Brain.Unusable.Count > 0)
+        @if (Brain.FromOthers.Count(NotLiked) + Brain.Unusable.Count > 0)
         {
             <h2>Already on this computer</h2>
             <div class="card list" id="other-models">
-                @foreach (var model in Brain.FromOthers.Concat(Brain.Unusable)) { <ModelRow @key="model.Name" Model="model" /> }
+                @foreach (var model in Brain.FromOthers.Where(NotLiked)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
+                @foreach (var model in Brain.Unusable) { <ModelRow @key="model.Name" Model="model" /> }
             </div>
         }
         @if (Desktop.Available) { <p class="note" id="own-files">Do you already have model files (GGUF) in a folder? <a href="#/settings">Choose it in the settings</a> to use them right where they are.</p> }
@@ -104,6 +121,23 @@
         return "On " + (names.Count == 1 ? names[0] : string.Join(", ", names[..^1]) + " and " + names[^1]);
     }
 
+    IEnumerable<ModelInfo> Liked => Brain.Added.Concat(ModelCatalogue.All).Concat(Brain.FromOthers).Where(m => Favorites.Has(m.Name));
+    bool NotLiked(ModelInfo model) => !Favorites.Has(model.Name);
+
+    /// <summary>What there is to work with, as far as the device tells.</summary>
+    IEnumerable<(string Name, string Amount)> Computer
+    {
+        get
+        {
+            if (Brain.MemoryThere > 0 && !(Brain.Shown is null && Brain.OnProcessor)) yield return ("graphics memory for models", ModelInfo.InWords(Brain.MemoryThere));
+            if (Brain.Shown is not null) yield break;
+            if (Brain.Ram > 0) yield return ("memory", ModelInfo.InWords(Brain.Ram));
+            if (Brain.Free > 0) yield return ("free on the disk", ModelInfo.InWords(Brain.Free));
+            var here = ModelCatalogue.All.Concat(ModelCatalogue.NotForChat).Concat(Brain.Added).DistinctBy(m => m.Name).Select(Brain.StateOf).OfType<ModelState>().Where(s => s is { Bytes: > 0, Owner: null }).ToList();
+            if (here.Count > 0) yield return (here.Count == 1 ? "in 1 model" : $"in {here.Count} models", ModelInfo.InWords(here.Sum(s => s.Bytes)));
+        }
+    }
+
     readonly CancellationTokenSource _stop = new();
     string? _error;
 
@@ -112,6 +146,7 @@
         Brain.Changed += StateHasChanged;
         Search.Changed += StateHasChanged;
         Library.Changed += StateHasChanged;
+        Favorites.Changed += StateHasChanged;
         if (Library.Made is null) _ = Library.LookAsync(); // how long the last ones took
         _ = WatchAsync();
     }
@@ -143,5 +178,6 @@
         Brain.Changed -= StateHasChanged;
         Search.Changed -= StateHasChanged;
         Library.Changed -= StateHasChanged;
+        Favorites.Changed -= StateHasChanged;
     }
 }

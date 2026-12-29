@@ -1,12 +1,19 @@
 @* The models to choose from, for a select. *@
 @implements IDisposable
 @inject BrainClient Brain
+@inject Favorites Favorites
 
 @foreach (var own in new[] { Chosen, Own }.Distinct().Select(Brain.Find).OfType<ModelInfo>().Where(m => m.Private)) { <option @key="own.Name" value="@own.Name" selected="@(own.Name == Chosen)">@own.Title (trained)</option> }
 @if (On is null)
 {
-@foreach (var model in Listed) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@Named(model)</option> }
-@foreach (var (label, models) in new[] { ("Added by you", Brain.Added), ("Already on this computer", Brain.FromOthers) })
+@if (Liked.ToList() is { Count: > 0 } liked)
+{
+    <optgroup label="Favorites">
+        @foreach (var model in liked) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@Named(model)</option> }
+    </optgroup>
+}
+@foreach (var model in Listed.Where(NotLiked)) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@Named(model)</option> }
+@foreach (var (label, models) in new (string, List<ModelInfo>)[] { ("Added by you", [.. Brain.Added.Where(NotLiked)]), ("Already on this computer", [.. Brain.FromOthers.Where(NotLiked)]) })
 {
     if (models.Count == 0) { continue; }
     <optgroup label="@label">
@@ -42,6 +49,9 @@
     /// <summary>Those that are here come first, and then what surely has room.</summary>
     static bool IsHere(BrainClient brain, ModelInfo model) => brain.StateOf(model) is { Complete: true };
     IEnumerable<ModelInfo> Listed => ModelCatalogue.All.OrderByDescending(m => IsHere(Brain, m)).ThenBy(Brain.TooLarge);
+
+    IEnumerable<ModelInfo> Liked => Listed.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => Favorites.Has(m.Name));
+    bool NotLiked(ModelInfo model) => !Favorites.Has(model.Name);
 
     bool Fits(ModelInfo model) => On is null || model.On == On;
 
