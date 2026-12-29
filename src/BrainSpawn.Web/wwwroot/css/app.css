@@ -130,10 +130,6 @@ pre { margin: 10px 0 0; padding: 14px; background: var(--card); border: 1px soli
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; }
 .switch + .switch { border-top: 1px solid var(--line); }
 .switch strong, .switch .note { display: block; }
-/* What there is to choose can have a long name. Then it goes below the text, instead of squeezing it. */
-.switch:has(> .select) { flex-wrap: wrap; }
-.switch:has(> .select) > span { flex: 1 1 240px; }
-.switch > .select { max-width: 100%; }
 .model-choices { margin: 0 0 12px; padding: 0 16px 12px; border-radius: 12px; background: var(--hover); }
 .model-choices + .switch { border-top: 1px solid var(--line); }
 .choices-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -287,6 +283,10 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .when { flex: none; text-align: right; }
 .switch .actions { flex: none; align-items: center; justify-content: flex-end; }
 .switch > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* What there is to choose can have a long name. Then it goes below the text, instead of squeezing it. */
+.switch:has(> .select) { flex-wrap: wrap; }
+.switch:has(> .select) > span { flex: 1 1 240px; }
+.switch > .select { max-width: 100%; }
 .switch strong:has(.tag) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 .switch progress { appearance: none; display: block; width: 100%; height: 6px; margin: 8px 0 4px; border: 0; border-radius: 99px; background: var(--line); overflow: hidden; }
 .switch progress::-webkit-progress-bar { background: var(--line); }
@@ -322,7 +322,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
     .halves > div > h2:first-child { margin-top: 0; }
     .halves .pick { padding: 40px 20px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; }
     .page-body.columns { columns: 2; column-gap: 32px; }
-    .page-body.columns > h1 { column-span: all; }
+    .page-body.columns > h1 { column-span: all; margin-bottom: 24px; }
     .page-body.columns > h2 { break-after: avoid; }
     .page-body.columns > h1 + h2 { margin-top: 0; } /* as high as the one that begins the second column */
     .page-body.columns > .card, .page-body.columns > .group { break-inside: avoid; }

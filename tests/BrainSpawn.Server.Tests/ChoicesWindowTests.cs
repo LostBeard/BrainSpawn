@@ -115,4 +115,27 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         for (var i = 0; i < 200 && !so(); i++) await Task.Delay(50);
         Assert.True(so());
     }
+
+    /// <summary>On a window of 1266 x 772 (Windows at 125 %) the name of a graphics card left the text beside it nine characters a line (found by Lore, 2026-12-29).</summary>
+    [WindowFact]
+    public async Task A_long_name_in_the_settings_leaves_the_text_its_room()
+    {
+        await using var window = await ToyWindow.OpenAsync(output, "settings", 1266, 772);
+        await window.Page.Locator("#chip").WaitForAsync(new() { State = Microsoft.Playwright.WaitForSelectorState.Attached });
+        await window.Page.EvaluateAsync("document.querySelector('#chip').selectedOptions[0].text = 'Automatic: NVIDIA GeForce RTX 2060 (CUDA)'");
+        foreach (var (width, height) in new[] { (1266, 772), (1920, 1000), (900, 700), (390, 780) })
+        {
+            await window.Page.SetViewportSizeAsync(width, height);
+            await window.Page.WaitForTimeoutAsync(300);
+            var said = await window.Page.EvaluateAsync<double[]>("""
+                () => { const box = document.querySelector('#chip'), row = box.closest('.switch'), text = row.querySelector('span'), h2 = [...document.querySelectorAll('.page-body > h2, .page-body > .group > h2')];
+                    const [r, b, t] = [row, box, text].map(e => e.getBoundingClientRect()); return [t.width, b.right - r.right, b.width]; }
+                """);
+            output.WriteLine($"{width}: text {said[0]:0}, box {said[2]:0}, beyond the edge {said[1]:0}");
+            Assert.True(said[0] >= 230, $"At {width} the text has {said[0]:0} pixels.");
+            Assert.True(said[1] <= 1, $"At {width} the box goes {said[1]:0} pixels beyond the edge.");
+            if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder) await window.Page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"settings-{width}.png") });
+        }
+        window.AssertClean();
+    }
 }
