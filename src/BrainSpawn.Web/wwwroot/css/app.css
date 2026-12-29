@@ -567,3 +567,20 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
     .check { display: flex; flex-direction: column; } .check > div { display: contents; }
     .check .steps { order: 1; } .check .verdict { order: 0; } .check .card.row, .check details { order: 2; }
 }
+/* Translate: two texts of the same height beside each other, or below each other on a phone */
+.translate { display: grid; gap: 16px; }
+.translate .pane { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.translate .pane:focus-within { border-color: var(--accent); }
+.translate .pane > header { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); }
+.translate .pane > header .select { flex: 1; min-width: 0; }
+.translate .pane textarea, .translate .pane .result { flex: 1; width: 100%; min-height: 160px; margin: 0; padding: 14px 16px; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; line-height: 1.55; resize: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.translate .pane .result { max-height: 60vh; overflow-y: auto; }
+.translate .pane .result.empty { color: var(--fg-2); }
+.translate .pane textarea::placeholder { color: var(--fg-2); opacity: 1; }
+.translate .pane > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 2px 8px 2px 16px; }
+.translate .pane > footer .note { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.translate .pane > footer .actions { flex: none; flex-wrap: nowrap; gap: 0; margin: 0; }
+.translate-bar { display: flex; gap: 10px; align-items: center; }
+.translate-bar .select { flex: 0 1 280px; min-width: 0; }
+.translate + * { margin-top: 16px; }
+@media (min-width: 800px) { .translate { grid-template-columns: repeat(2, minmax(0, 1fr)); } .translate-bar { grid-column: 1 / -1; order: 1; } .translate .pane textarea, .translate .pane .result { min-height: 340px; } }

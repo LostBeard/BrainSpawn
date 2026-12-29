@@ -31,13 +31,16 @@ public static class ChatFile
     }
 
     /// <summary>Hands the file to the browser, which saves it where downloads go.</summary>
-    public static void Save(SpawnJSRuntime js, SavedChat chat)
+    public static void Save(SpawnJSRuntime js, SavedChat chat) => Save(js, Name(chat), Text(chat), "text/markdown");
+
+    /// <inheritdoc cref="Save(SpawnJSRuntime, SavedChat)"/>
+    public static void Save(SpawnJSRuntime js, string name, string text, string type)
     {
-        using var blob = new Blob([Text(chat)], new BlobOptions { Type = "text/markdown" });
+        using var blob = new Blob([text], new BlobOptions { Type = type });
         var address = URL.CreateObjectURL(blob);
         using var document = js.Get<Document>("document");
         using var link = document.CreateElement<HTMLAnchorElement>("a");
-        (link.Href, link.Download) = (address, Name(chat));
+        (link.Href, link.Download) = (address, name);
         link.Click();
         _ = ForgetAsync(address);
     }

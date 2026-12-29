@@ -117,12 +117,12 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var asked = Gist.Tokens(text) + Gist.Tokens(With?.Told() ?? settings.Choices.Instructions);
-        return Models.Where(m => brain.KnowsWhatItReads(m) && IsTooLong(asked, _chat, brain.ReadsAtOnce(m))).MinBy(brain.ReadsAtOnce) is { } model ? TooLongFor(model, brain.ReadsAtOnce(model)) : null;
+        return Models.Where(m => brain.KnowsWhatItReads(m) && IsTooLong(asked, _chat, brain.ReadsAtOnce(m))).MinBy(brain.ReadsAtOnce) is { } model ? TooLongFor(model) : null;
     }
 
     // Earlier messages can be shortened, the last one cannot: of what is too long the engine reads only the end. It leaves the answer at least an eighth.
     static bool IsTooLong(int tokens, OpenChat chat, int context) => tokens * chat.Weight > context - context / 8;
-    static string TooLongFor(ModelInfo model, int context) => $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(context)} words at once. If it is, the beginning gets cut off. Try sending it in parts{(context < model.LongestChat ? ", or choose a longer chat in this model's settings on the Models page" : "")}.";
+    string TooLongFor(ModelInfo model) => $"Your message may be too long for {model.Title}, which can read about {ModelInfo.Words(brain.ReadsAtOnce(model))} words at once. If it is, the beginning gets cut off. Try sending it in parts{(!brain.Grows(model) && brain.ReadsAtOnce(model) < model.LongestChat ? ", or choose a longer chat in this model's settings on the Models page" : "")}.";
 
     /// <summary>How much of what the model can read at once this chat takes. Null: there is no chat yet, or nobody knows how much that is. In a group it is the one who can read least.</summary>
     public ChatFill? Filled
@@ -585,29 +585,38 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
             async Task<string> FirstAsync() => Beginning(who, who is null ? "" : await RememberedAsync(who, chat), given);
-            var first = "";
-            await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), brain.ReadsAtOnce(model)); // once more after shortening: what was noted from this chat is not in it any more then
-            chat.First = Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
-            Measure(chat.First, brain.ReadsAtOnce(model));
+            var (first, gist, files, heard) = ("", (string?)null, "", new List<GroupLine>());
+            await PrepareAsync();
             if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             Times.Mark("length");
             var options = choices.For(model);
             if (group is not null) options.Stops = GroupTalk.Ends(members);
-            var gist = chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Gist;
-            var heard = Lines(chat, members);
-            var files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
-            for (var again = false; ; again = true)
+            var whole = model is { On: null, IsAnywhere: false }; // it may turn out that there is no room for a chat that long. Then it is shortened here, where its sense is kept, and not by the engine, which leaves out the beginning
+            var again = false;
+            while (true)
             {
                 var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first, shows) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files, shows);
-                end = await Turn.RunAsync(messages, given,
-                    (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); })),
-                    async call =>
-                    {
-                        var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
-                            tool => Show(() => Activity = (doing = $"Using {tool.FullTitle}", -1)), one.Token);
-                        Took(step);
-                        return step;
-                    });
+                try
+                {
+                    end = await Turn.RunAsync(messages, given,
+                        (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }, whole && steps.Count == 0)),
+                        async call =>
+                        {
+                            var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
+                                tool => Show(() => Activity = (doing = $"Using {tool.FullTitle}", -1)), one.Token);
+                            Took(step);
+                            return step;
+                        });
+                }
+                catch (ChatTooLongException ex) when (whole && !one.IsCancellationRequested)
+                {
+                    whole = false; // what is still too long then is one long message, and of that the engine reads the end
+                    Console.WriteLine($"[chat] {model.Name} has no room for {ex.Tokens} tokens: {ex.Message}");
+                    Weigh(messages, [.. given.Select(Tools.Definition)], ex.Tokens);
+                    await brain.OnDeviceAsync(); // it knows now how long a chat can get
+                    await PrepareAsync();
+                    continue;
+                }
                 if (again || group is null || steps.Count > 0 || one.IsCancellationRequested || GroupTalk.Repeated(Own(), who!, heard) is not { } same) break; // what a tool has done is not done twice
                 heard.RemoveAt(heard.LastIndexOf(same));
                 text.Clear();
@@ -615,6 +624,18 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 clock.Reset();
                 seconds = 0;
                 Show(() => (Writing, Thinking, ThoughtFor, Activity) = ("", null, null, ("Finding related words", -1)));
+                again = true;
+            }
+
+            async Task PrepareAsync()
+            {
+                var reads = brain.ReadsAtOnce(model);
+                await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), reads); // once more after shortening: what was noted from this chat is not in it any more then
+                chat.First = Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
+                Measure(chat.First, reads);
+                gist = chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Gist;
+                heard = Lines(chat, members);
+                files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
             }
         }
         int TokensOf(List<AiChatMessage> read) => read.SelectMany(m => m.Pictures ?? []).Sum(p => chat.Tree.All.SelectMany(t => t.Pictures ?? []).FirstOrDefault(t => t.Id == p.Id)?.Tokens(pixels) ?? 0);
@@ -627,17 +648,18 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         // Looks the question up in the files, and shortens the chat when it is too long with that. The beginning may have had passages that are missing then, so they are looked up again.
         async Task FitAsync(Func<Task<int>> first, int context)
         {
-            await LookUpAsync(Passages.Room(context));
+            var most = Passages.Room(brain.ReadsNow(model)); // a file is no reason to load the model again
+            await LookUpAsync(most);
             if (!await ShortenAsync(await first(), context)) return;
             var (before, since) = chat.Tree.Shown.Select(m => m.Message).ToList().InShort();
             var others = await first() + (before is null ? 0 : Gist.Tokens(Gist.Told(before))) + since.Sum(m => m.Size(pixels) - Gist.Tokens(m.FromFiles()));
-            await LookUpAsync(Math.Min(Passages.Room(context), (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
+            await LookUpAsync(Math.Min(most, (int)((context - Math.Min(choices.For(model).MaxOutputTokens, context / 4)) / chat.Weight) - others));
         }
 
         void Measure(int first, int context)
         {
             if (chat.Tree.Shown.Select(m => m.Message).LastOrDefault(m => m.Role == "user") is not { } asked || !IsTooLong(asked.Size(pixels) + first, chat, context)) return;
-            Show(() => TooLong = TooLongFor(model, context));
+            Show(() => TooLong = TooLongFor(model));
         }
 
         async Task LookUpAsync(int room)

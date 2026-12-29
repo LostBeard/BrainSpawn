@@ -17,6 +17,7 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Assistants = new("assistants", "Assistants", "person");
     public static readonly AppPage Models = new("models", "Models", "models");
     public static readonly AppPage Create = new("create", "Create", "image");
+    public static readonly AppPage Translate = new("translate", "Translate", "globe");
     public static readonly AppPage Train = new("train", "Train", "flask");
     public static readonly AppPage Library = new("library", "Library", "library");
     public static readonly AppPage Hive = new("hive", "Hive", "hive");
@@ -27,7 +28,7 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Tools = new("tools", "Tools", "plug");
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
-    public static readonly IReadOnlyList<AppPage> Main = [Chat, Assistants, Models, Create, Train, Library, Hive];
+    public static readonly IReadOnlyList<AppPage> Main = [Chat, Assistants, Models, Create, Translate, Train, Library, Hive];
     static readonly IReadOnlyList<AppPage> All = [.. Main, Join, Tools, Activity, Device, Settings];
 
     /// <summary>What a page cannot know in a browser, it does not offer there.</summary>

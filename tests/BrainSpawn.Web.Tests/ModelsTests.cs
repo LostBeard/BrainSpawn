@@ -10,7 +10,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
 
     // SwiftShader never gets done with compiling FloorGroupImpl, a shader of the fast engine (measured 12-23: not in 45 s, alone in an empty page; a real chip needs
     // no time for it). So the emulated chip chats with a file that the other engine reads, and BRAINSPAWN_GPU=real with one for the fast engine.
-    static readonly (string Repo, string Format, string Title, string Words) Small = Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") == "real"
+    static readonly (string Repo, string Format, string Title, string Words) Small = Environment.GetEnvironmentVariable("BRAINSPAWN_GPU") is "real" or "strong"
         ? (Many, "Q8_0", "TinyStories-656K Q8_0", "TinyStories-656K") : ("ggml-org/test-model-stories260K", "F32", "test-model-stories260K F32", "test-model-stories260K");
     static readonly string Name = $"hf.co/{Small.Repo}:{Small.Format}";
 

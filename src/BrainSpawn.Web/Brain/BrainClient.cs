@@ -60,7 +60,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     bool _unknown, _large;
 
     /// <summary>How large a picture may be for a model, in pixels. Each 1,024 of them are about one token: a picture must leave room for the chat, and on a small chip a large one takes minutes (GeForce 940MX, Qwen3.5 0.8B: 5 s for 0.3 megapixels, 27 s for 1.2).</summary>
-    public int PixelsFor(ModelInfo model) => Math.Min((model.On is null ? _large : Place(model)?.Offer is { Memory: >= 4_000_000_000 }) ? 4 << 20 : 1 << 20, Math.Min(ReadsAtOnce(model), 1 << 20) / 4 * 1024);
+    public int PixelsFor(ModelInfo model) => Math.Min((model.On is null ? _large : Place(model)?.Offer is { Memory: >= 4_000_000_000 }) ? 4 << 20 : 1 << 20, Math.Min(Grows(model) ? ModelCatalogue.ShortestChat : ReadsAtOnce(model), 1 << 20) / 4 * 1024);
 
     /// <summary>Nobody can say how much memory the device has that is looked at. False as well while the app has not answered yet.</summary>
     public bool UnknownThere => Shown is { Offer: { } offer } ? offer.Memory == 0 : _unknown;
@@ -104,10 +104,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public ModelState? StateOf(ModelInfo model) => StateOf(model.Name);
 
     /// <summary>In tokens, what a model reads at once where it runs, its answer included.</summary>
-    public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
+    public int ReadsAtOnce(ModelInfo model) => model.On is null && StateOf(model) is { Chat: > 0 } here ? here.Chat : model.On is null && !Grows(model) ? Math.Min(model.LongestChat, ModelCatalogue.ShortestChat) : model.LongestChat;
+
+    /// <summary>Whether it is loaded again with a longer chat when it needs one. How far that goes, <see cref="ReadsAtOnce"/> says.</summary>
+    public bool Grows(ModelInfo model) => model.On is null && !model.IsAnywhere && engine.Grows && StateOf(model)?.Choice is not { Chat: > 0 };
+
+    /// <summary>What it has room for now, without being loaded again.</summary>
+    public int ReadsNow(ModelInfo model) => Grows(model) ? Math.Min(model.LongestChat, StateOf(model)?.Run?.Chat is > 0 and var now ? now : ModelCatalogue.ShortestChat) : ReadsAtOnce(model);
 
     /// <summary>Whether <see cref="ReadsAtOnce"/> is certain, and not the least that can be expected. In a browser the brain says it after its start, with the first answer.</summary>
-    public bool KnowsWhatItReads(ModelInfo model) => model.On is not null || StateOf(model) is { Chat: > 0 } || model.LongestChat <= ModelCatalogue.ShortestChat;
+    public bool KnowsWhatItReads(ModelInfo model) => model.On is not null || Grows(model) || StateOf(model) is { Chat: > 0 } || model.LongestChat <= ModelCatalogue.ShortestChat;
 
     /// <summary>It is estimated to need more memory than there is for models. That is a warning and forbids nothing: the estimate can be wrong, and some drivers help out with ordinary memory.</summary>
     public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory));
@@ -329,11 +335,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     }
 
     /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null) =>
-        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false);
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false) =>
+        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole);
 
-    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn) =>
-        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn);
+    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false) =>
+        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole);
 
     // ------------------------------------------------------------------ how fast they write here
 
@@ -489,6 +495,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             { Phase: "download", TotalBytes: > 0 } p => ($"Downloading {p.BytesReceived / 1e6:0} of {p.TotalBytes / 1e6:0} MB{Left(p.SecondsRemaining)}", p.Percent),
             { Phase: "download" } => ("Downloading", -1),
+            { Phase: "load", ForTokens: > 0 } => ("Making room for a longer chat", -1),
             { Phase: "load" } => ("Loading the model", -1),
             _ => null,
         };

@@ -21,7 +21,8 @@ public interface IEngine
     /// <param name="onCall">Gets each tool the model asks for, after its text.</param>
     /// <param name="onThought">Gets what the model reasons before it answers. Null: it is not to.</param>
     /// <param name="goOn">The last message is an answer that broke off on another device: the model goes on with it.</param>
-    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false);
+    /// <param name="whole">Rather than leave out the beginning of a chat that is too long, it fails with <see cref="ChatTooLongException"/>.</param>
+    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false);
 
     /// <summary>Loads a chat model that is here, and lets it read what the first question will begin with, so that the first answer does not wait for that. A question that comes meanwhile goes first.</summary>
     /// <param name="system">Exactly as the question will have it, like <paramref name="tools"/> and <paramref name="think"/>.</param>
@@ -52,6 +53,9 @@ public interface IEngine
 
     /// <summary>Removes the file, and forgets a model that was added.</summary>
     Task DeleteAsync(ModelInfo model);
+
+    /// <summary>Whether a model that nobody chose a length for is loaded again with a longer one when its chat needs that.</summary>
+    bool Grows => false;
 
     /// <summary>Whether single models can have settings of their own here.</summary>
     bool TakesChoices => false;

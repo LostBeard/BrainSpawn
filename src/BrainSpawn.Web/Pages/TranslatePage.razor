@@ -1,0 +1,142 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Translator Translator
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body wide" id="translate">
+    <h1>Translate</h1>
+    <p class="lead">Translate texts, documents and subtitles on your own devices. Nothing is sent to a translation service.</p>
+    <div class="translate">
+        <div class="pane">
+            <header>
+                <select class="select" id="translate-from" aria-label="Translate from" disabled="@Translator.Busy" @onchange="e => Translator.From = Translation.Find((string?)e.Value)">
+                    <option value="" selected="@(Translator.From is null)">Detect language</option>
+                    @foreach (var one in Translation.Languages) { <option @key="one.Code" value="@one.Code" selected="@(one == Translator.From)">@one.Title</option> }
+                </select>
+                <button type="button" class="icon-button" id="translate-swap" aria-label="Swap the languages" title="@(Translator.From is null ? "Choose both languages to swap them" : "Swap the languages")" disabled="@(Translator.Busy || Translator.From is null)" @onclick="Translator.Swap"><Icon Name="swap" /></button>
+            </header>
+            <textarea id="translate-text" dir="auto" aria-label="Text to translate" placeholder="Type or paste a text, or open a document." readonly="@Translator.Busy" value="@Translator.Text" @oninput="e => Translator.Write((string?)e.Value ?? string.Empty)"></textarea>
+            <footer>
+                <span class="note" id="translate-file">@(_reading ?? (Translator.File is { } name ? name + (Translator.Cut ? " (the first part)" : "") : ""))</span>
+                <input type="file" id="translate-files" class="visually-hidden" aria-label="Open a document" accept=".pdf,.docx,.odt,.pptx,.odp,.txt,.md,.srt,.vtt,.html,text/*" @ref="_input" @onchange="ChosenAsync" disabled="@Translator.Busy" />
+                <label class="icon-button" for="translate-files" title="Open a document: PDF, Word, slides, subtitles or text"><Icon Name="clip" /></label>
+            </footer>
+        </div>
+        <div class="translate-bar">
+            @if (Translator.Busy) { <button type="button" class="button" id="translate-stop" @onclick="Translator.Stop">Stop</button> }
+            else { <button type="button" class="button primary" id="translate-start" disabled="@(string.IsNullOrWhiteSpace(Translator.Text) || Brain.Finding || Translator.From == Translator.To)" @onclick="StartAsync">Translate</button> }
+            <select class="select" id="translate-model" aria-label="Model" disabled="@(Translator.Busy || Brain.Finding)" @onchange="e => Choose((string?)e.Value)">
+                @if (Brain.Finding) { <option value="" selected="@true">One moment...</option> } else { <ModelOptions Chosen="@Translator.Model.Name" /> }
+            </select>
+        </div>
+        <div class="pane">
+            <header>
+                <select class="select" id="translate-to" aria-label="Translate into" disabled="@Translator.Busy" @onchange="e => { if (Translation.Find((string?)e.Value) is { } to) Translator.To = to; }">
+                    @foreach (var one in Translation.Languages) { <option @key="one.Code" value="@one.Code" selected="@(one == Translator.To)">@one.Title</option> }
+                </select>
+            </header>
+            @{ var result = Translator.Result; }
+            <div class="@(result.Length > 0 ? "result" : "result empty")" id="translate-result" dir="auto" lang="@(result.Length > 0 ? Translator.To.Code : null)" tabindex="0" role="region" aria-label="Translation" aria-busy="@(Translator.Busy ? "true" : "false")">@(result.Length > 0 ? result : "The translation will appear here.")</div>
+            <footer>
+                <span class="note" id="translate-note" role="status">@Said</span>
+                @if (result.Length > 0 && !Translator.Busy)
+                {
+                    <span class="actions">
+                        <button type="button" class="icon-button" id="translate-copy" aria-label="Copy" title="@(_copied ? "Copied" : "Copy")" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /></button>
+                        <button type="button" class="icon-button" id="translate-save" aria-label="Save as a file" title="Save as a file" @onclick="Translator.Save"><Icon Name="save" /></button>
+                    </span>
+                }
+            </footer>
+        </div>
+    </div>
+    @if (Translator.From == Translator.To) { <p class="note" id="translate-same">Both languages are the same. Choose another one.</p> }
+    @if (_wanted is { } wanted)
+    {
+        <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
+            @if (_short is null) { <div><strong id="consent-title">Download @wanted.Title (@wanted.Size)?</strong><p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p></div> }
+            else { <div><strong id="consent-title">Not enough room</strong><p class="note">@_short</p></div> }
+            <div class="actions">
+                <a class="button" href="#/models">Other models</a>
+                @if (_short is null) { <button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and translate</button> }
+            </div>
+        </div>
+    }
+    @if (_failed is { } failed) { <div class="card" role="alert" id="translate-failed"><strong>@failed.Name couldn't be opened</strong><p class="note">@failed.Why</p></div> }
+    @if (Translator.Error is { } error) { <div class="card" role="alert" id="translate-error"><strong>That didn't work</strong><p class="note">@error</p></div> }
+    <p class="note">Models can make mistakes. Have important texts checked by someone who knows both languages. Larger models translate better, and most small ones know only a few languages well.</p>
+</section>
+
+@code {
+    ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLInputElement> _input;
+    ModelInfo? _wanted;
+    string? _short, _reading;
+    (string Name, string Why)? _failed;
+    bool _copied;
+
+    string? Said => Translator switch
+    {
+        { Activity: { } now } => now.Percent >= 0 ? $"{now.Text} ({now.Percent}%)" : now.Text + "...",
+        { Busy: true, Part: { All: > 1 } part } => $"Part {part.Now} of {part.All}",
+        { Busy: true } => "Translating...",
+        _ => Translator.Note,
+    };
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Translator.Changed += OnChanged;
+        _ = Brain.LookAsync();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    void Choose(string? name)
+    {
+        _wanted = null;
+        if (name is not null && Brain.Find(name) is { } model) Translator.Model = model;
+    }
+
+    async Task StartAsync()
+    {
+        (_wanted, _short, _failed, _copied) = (null, null, null, false);
+        await Brain.LookAsync();
+        var model = Translator.Model;
+        if (!await Brain.AgreedAsync(model)) { (_short, _wanted) = (await Brain.ShortOfRoomAsync(model), model); return; }
+        await Translator.TranslateAsync();
+    }
+
+    Task AgreeAsync()
+    {
+        Brain.Agree(_wanted!);
+        return StartAsync();
+    }
+
+    async Task ChosenAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        (_failed, _copied) = (null, false);
+        _reading = $"Reading {file.Name}...";
+        try { Translator.Take(await FileText.ReadAsync(JS, file, (page, pages) => { _reading = $"Reading page {page} of {pages}..."; StateHasChanged(); })); }
+        catch (IOException ex) { _failed = (file.Name, ex.Message); }
+        catch (Exception ex) { _failed = (file.Name, "Something went wrong: " + ex.Message); }
+        _reading = null;
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    async Task CopyAsync()
+    {
+        using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+        using var clipboard = navigator.Clipboard;
+        await clipboard.WriteText(Translator.Result);
+        _copied = true;
+    }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Translator.Changed -= OnChanged;
+    }
+}

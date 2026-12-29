@@ -217,7 +217,7 @@
                 <p class="note">@full.Model.Title can read about @ModelInfo.Words(full.Reads) words at once, including its answer. @(full.Shortened ? "This chat was too long for that, so the model gets its oldest part shortened to a few sentences." : "When the chat gets too long, its oldest part is shortened to a few sentences for the model.") You still see every message.</p>
                 <div class="actions">
                     <button type="button" class="button" @onclick="() => _showFill = false">Close</button>
-                    @if (full.Model.On is null && full.Reads < full.Model.LongestChat) { <a class="button" href="#/models">Allow longer chats</a> }
+                    @if (full.Model.On is null && !Brain.Grows(full.Model) && full.Reads < full.Model.LongestChat) { <a class="button" href="#/models">Allow longer chats</a> }
                 </div>
             </div>
         }

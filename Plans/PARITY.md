@@ -90,7 +90,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Music from a description, with words to be sung, with a length, or by changing a song one has | not in the app; the engine has ACE-Step 1.5 (from a description and lyrics), which SpawnDev.AI and a page have to bring here | M6 |
 | Sounds, stem separation | no | open |
 | Gallery / library, queue | yes, for pictures, videos, 3D objects and speech: one after the other, with progress and stop; each is kept with its text, model, and voice or seed; a folder in the desktop app, the browser's storage in the web app | M4 |
-| Translate: a page with both texts side by side, for texts, documents, pictures (the translation is drawn over them), sound and subtitles | no; a model can be asked in a chat | M6 |
+| Translate: a page with both texts side by side, for texts, documents, pictures (the translation is drawn over them), sound and subtitles | part, on `warm`: texts, documents (PDF, Word, slides) and subtitles (SRT, WebVTT), 45 languages, part by part, to copy or save as text; pictures, sound, and a document that keeps its look: no | M6 |
 | *(not in Unsloth's docs)* Text or picture to 3D, rigging, animation | an object from a picture: yes, with TRELLIS.2, on the Create page, to turn and to save as GLB; from words by drawing the picture first; the engine also has SkinTokens (rigging) and Kimodo (animation) | M4 |
 
 ## Train

@@ -812,6 +812,25 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     /// <summary>The engine reads only the end of it. Without a word, the answers were wrong and nobody knew why.</summary>
+    /// <summary>How many tokens a text has, only the engine knows. Digits are more than the page expects. When the engine has no room for all of it, the page shortens the beginning and asks again: the engine itself would leave it out.</summary>
+    [Fact]
+    public async Task A_chat_that_turns_out_too_long_is_shortened_and_asked_again()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var (page, answers, refused) = (app.Page, app.Page.Locator(".message.assistant:not(.writing):not(#activity)"), new List<string>());
+        page.Console += (_, m) => { if (m.Text.Contains("has no room for")) lock (refused) refused.Add(m.Text); };
+        await AskAsync(app, "My name is Tim. " + string.Join(" ", Enumerable.Repeat("The dog ran to the big tree and saw a red ball.", 50)));
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator("#gist")).ToHaveCountAsync(0);
+        await AskAsync(app, string.Concat(Enumerable.Range(0, 1300).Select(i => (char)('0' + i * 7 % 10))));
+        await Assertions.Expect(answers).ToHaveCountAsync(2, new() { Timeout = 180_000 });
+        lock (refused) Assert.Single(refused);
+        await Assertions.Expect(page.Locator("#gist")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#chat-error")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task A_message_that_is_too_long_for_the_model_is_said_to_be()
     {

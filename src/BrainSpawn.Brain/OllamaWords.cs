@@ -8,7 +8,7 @@ namespace BrainSpawn.Brain;
 public static class OllamaWords
 {
     /// <param name="goOn">The last message is an answer that broke off, and the model is to go on with it.</param>
-    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools, bool goOn = false)
+    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools, bool goOn = false, bool whole = false)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
@@ -17,6 +17,7 @@ public static class OllamaWords
             json.WriteString("model", model);
             json.WriteBoolean("think", think);
             if (goOn) json.WriteBoolean("resume_final_message", true);
+            if (whole) json.WriteBoolean("truncate", false);
             json.WriteStartArray("messages");
             foreach (var m in messages)
             {
@@ -90,6 +91,7 @@ public static class OllamaWords
     static readonly float Usual = (float)new ChatChoices().Repetition;
 
     /// <summary>Takes an answer apart, line by line.</summary>
+    /// <exception cref="ChatTooLongException">The question was to be read as a whole or not at all, and is too long for that.</exception>
     public sealed class Answer(Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall)
     {
         /// <summary>"stop", or "length" at the limit. Null before the end.</summary>
@@ -101,7 +103,9 @@ public static class OllamaWords
             if (line.Length == 0) return false;
             using var frame = JsonDocument.Parse(line);
             var root = frame.RootElement;
-            if (root.TryGetProperty("error", out var error)) throw new HttpRequestException(error.ToString());
+            if (root.TryGetProperty("error", out var error))
+                throw root.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == SpawnDev.AI.Server.AiRequestException.TooLong
+                    ? new ChatTooLongException(error.ToString(), (int)Number(root, "tokens")) : new HttpRequestException(error.ToString());
             if (root.TryGetProperty("message", out var message))
             {
                 if (message.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought) onThought?.Invoke(thought);
@@ -118,4 +122,11 @@ public static class OllamaWords
 
         static double Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
     }
+}
+
+/// <summary>A chat has more tokens than its model has room for.</summary>
+/// <param name="tokens">How many it has, as the engine counts them.</param>
+public sealed class ChatTooLongException(string message, int tokens) : HttpRequestException(message)
+{
+    public int Tokens => tokens;
 }

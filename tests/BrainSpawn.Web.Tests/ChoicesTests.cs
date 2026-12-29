@@ -113,9 +113,9 @@ public sealed class ChoicesTests(Site site, Xunit.Abstractions.ITestOutputHelper
         }
     }
 
-    /// <summary>What it is for: with a real model on this machine's own chip, the beginning of a long message is only known when the chat may be longer than 4,096 tokens.</summary>
+    /// <summary>With a real model on this machine's own chip. A model starts with 4,096 tokens and gets more when a chat needs more, so the beginning of a long message is known. A length that the user chose stays, and then it is not.</summary>
     [RealChipFact]
-    public async Task A_longer_chat_knows_what_a_short_one_has_to_leave_out()
+    public async Task A_chat_grows_when_it_needs_to_and_a_chosen_length_stays()
     {
         const string Real = "qwen3:0.6b-q8_0";
         await using var app = await AppRig.OpenOnDiskAsync(site);
@@ -123,24 +123,28 @@ public sealed class ChoicesTests(Site site, Xunit.Abstractions.ITestOutputHelper
         await page.Locator("#model").SelectOptionAsync(Real);
         if (await page.Locator("#think").GetAttributeAsync("aria-pressed") == "true") await page.Locator("#think").ClickAsync();
         var things = new[] { "harbor", "garden", "library", "station", "bakery", "museum", "bridge" };
-        var filler = string.Join('\n', Enumerable.Range(1, 330).Select(i => $"Note {i}: the {things[i % 7]} was quiet, and {i % 13 + 2} people walked past it."));
+        var filler = string.Join('\n', Enumerable.Range(1, 260).Select(i => $"Note {i}: the {things[i % 7]} was quiet, and {i % 13 + 2} people walked past it."));
         var question = $"The password is MANGO.\n\n{filler}\n\nWhat is the password that was given at the very beginning? Answer with one word.";
 
-        var before = await AskNewAsync("automatic", 1, agree: true);
-        Assert.DoesNotContain("MANGO", before, StringComparison.OrdinalIgnoreCase); // or this shows nothing
-        await page.EvaluateAsync("location.hash = '#/models'");
-        await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
-        var choices = page.Locator($"[data-choices='{Real}']");
-        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("Loaded with 4,096 tokens");
-        await choices.Locator("[data-choice=chat]").SelectOptionAsync("8192");
-        await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();
-
-        var after = await AskNewAsync("8,192 tokens", 1);
-        Assert.Contains("MANGO", after, StringComparison.OrdinalIgnoreCase);
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0"); // the same answer every time: a model as small as this one is wrong now and then
+        await page.Locator("#chat-settings-button").ClickAsync();
+        var grown = await AskNewAsync("automatic", 1, agree: true);
         await Assertions.Expect(page.GetByText("Your message may be too long")).ToHaveCountAsync(0);
         await page.EvaluateAsync("location.hash = '#/models'");
         await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
-        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("Loaded with 8,192 tokens");
+        var choices = page.Locator($"[data-choices='{Real}']");
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync(new System.Text.RegularExpressions.Regex("Loaded with (8,192|16,384) tokens")); // the message and the room for an answer
+        Assert.Contains("MANGO", grown, StringComparison.OrdinalIgnoreCase);
+        await choices.Locator("[data-choice=chat]").SelectOptionAsync("4096");
+        await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();
+
+        var chosen = await AskNewAsync("4,096 tokens", 1);
+        Assert.DoesNotContain("MANGO", chosen, StringComparison.OrdinalIgnoreCase); // or the rest shows nothing
+        await Assertions.Expect(page.GetByText("Your message may be too long")).ToHaveCountAsync(1);
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.Locator($"#models [data-model='{Real}'] [data-settings]").ClickAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(choices.GetByRole(AriaRole.Status)).ToContainTextAsync("Loaded with 4,096 tokens");
         app.AssertClean();
 
         async Task<string> AskNewAsync(string what, int answers, bool agree = false)

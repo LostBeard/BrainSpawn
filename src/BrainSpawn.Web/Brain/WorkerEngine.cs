@@ -74,23 +74,27 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     /// <summary>The models that this page has had loaded. Only of those it asks what they run with: the question alone would start the worker's engine.</summary>
     readonly HashSet<string> _used = [];
 
-    /// <summary>What a loaded model really runs with. Null: it is not in memory, or the worker does not say.</summary>
-    async Task<ModelRun?> RunOfAsync(string name)
+    public bool Grows => true;
+
+    /// <summary>What a loaded model really runs with, and how long its chats can get. Null: it is not in memory, or the worker does not say.</summary>
+    async Task<(ModelRun? Run, LengthJson? Length)> RunOfAsync(string name)
     {
-        lock (_used) if (!_used.Contains(name)) return null;
-        ModelRun? run = null;
+        lock (_used) if (!_used.Contains(name)) return default;
+        (ModelRun? Run, LengthJson? Length) all = default;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3)); // a page is waiting
         try
         {
             await worker.SendAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(name), null, frame =>
             {
                 if (frame.T == "error" || frame.Status >= 400 || frame.Data is not { Length: > 0 } data) return;
-                if (JsonSerializer.Deserialize(data, WorkerJson.Default.RunsJson)?.Running is { } now)
-                    run = new(now.ContextLength, now.KvPrecision switch { "F32" => 32, null => 0, _ => 16 }, now.Drafts, now.ExpertMemoryBytes ?? 0, false); // in a browser experts always come from the file: no news for anybody
+                var told = JsonSerializer.Deserialize(data, WorkerJson.Default.RunsJson);
+                all.Length = told?.Length;
+                if (told?.Running is { } now)
+                    all.Run = new(now.ContextLength, now.KvPrecision switch { "F32" => 32, null => 0, _ => 16 }, now.Drafts, now.ExpertMemoryBytes ?? 0, false); // in a browser experts always come from the file: no news for anybody
             }, limit.Token);
         }
         catch (Exception ex) when (ex is OperationCanceledException or JsonException or IOException or HttpRequestException) { Console.WriteLine($"[models] what {name} runs with is unknown: {ex.Message}"); }
-        return run;
+        return all;
     }
 
     public async Task<EngineState> LookAsync()
@@ -111,9 +115,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
             if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) 
             {
-                var (choice, run) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : null);
-                states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Chat: choice is { Chat: > 0 } ? Math.Min(choice.Chat, m.LongestChat) : run?.Chat ?? 0, Other: added ? m : null, Download: download)
-                    { Sees = here.Complete && SeesHere(m, files), Choice = choice, Run = run };
+                var (choice, (run, length)) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : default);
+                var full = length is { Automatic: true, NoRoomForMore: true }; // then it is the device that sets the limit
+                states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Chat: choice is { Chat: > 0 } ? Math.Min(choice.Chat, m.LongestChat) : length?.MayGrowTo ?? run?.Chat ?? 0, Other: added ? m : null, Download: download)
+                    { Sees = here.Complete && SeesHere(m, files), Choice = choice, Run = run, NoRoomFor = full ? m.LongestChat : 0 };
             }
         }
         return states;
@@ -127,14 +132,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return here.Complete || await Room.FitsAsync(model.Download - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false)
     {
         // The engine would answer without a file as well, straight from the network. With a full disk nothing would be kept then, and nobody would know.
         if (!Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).Complete) await FetchAsync(model, delegate { }, stop);
         Times.Mark("files listed");
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         Exception? wrong = null;
-        await ServeAsync(model, "/api/chat", OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn), frame =>
+        await ServeAsync(model, "/api/chat", OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn, whole), frame =>
         {
             try { if (wrong is null && HiveLines.From(frame) is { } line) answer.Read(line); }
             catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the frames
@@ -310,7 +315,8 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 sealed record HubModelJson(string Name, string Repo, string File, long SizeBytes, string Description, string? VisionFile, long VisionBytes);
 sealed record PullJson(string Model);
 sealed record HowJson(string Name, int? ContextLength, string? KvPrecision, long? ExpertCacheBytes, bool? Drafts);
-sealed record RunsJson(RunningJson? Running);
+sealed record RunsJson(RunningJson? Running, LengthJson? Length);
+sealed record LengthJson(bool Automatic, int Tokens, int? MayGrowTo, bool NoRoomForMore);
 sealed record RunningJson(int ContextLength, string? KvPrecision, bool Drafts, long? ExpertMemoryBytes);
 sealed record UnloadJson(string Model, [property: System.Text.Json.Serialization.JsonPropertyName("keep_alive")] int KeepAlive);
 

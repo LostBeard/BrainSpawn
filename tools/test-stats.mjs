@@ -22,7 +22,7 @@ if (from && !commitOfFile) { console.error('--from needs --commit: the version t
 
 const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf8' }).trim();
 const real = !!process.env.BRAINSPAWN_TEST_MODELS;
-const config = `${project}, ${filter ?? 'all'}, ${real ? 'with' : 'without'} real models${process.env.BRAINSPAWN_DEVICE ? ', ' + process.env.BRAINSPAWN_DEVICE : ''}`;
+const config = `${project}, ${filter ?? 'all'}, ${real ? 'with' : 'without'} real models${process.env.BRAINSPAWN_DEVICE ? ', ' + process.env.BRAINSPAWN_DEVICE : ''}${process.env.BRAINSPAWN_GPU ? ', chip: ' + process.env.BRAINSPAWN_GPU : ''}`;
 
 const results = path.join(root, '_testresults'), name = `${project}-${Date.now()}-${process.pid}.trx`; // two runs can begin in the same millisecond
 let file = from, exit = 0, commit = commitOfFile, dirty = false;
