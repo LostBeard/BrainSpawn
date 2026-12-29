@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Web.Brain;
 
@@ -34,5 +35,13 @@ public static class Times
         Mark(what);
         Clock.Stop();
         Console.WriteLine($"[times] {_last:0.00} s to the first word: {string.Join(", ", Said)}");
+    }
+
+    /// <summary>What the engine says about an answer that is complete. It has no figure for pictures: what is left of the whole is mostly for them, with loading the part that sees.</summary>
+    public static void Engine(AiChatUsage usage)
+    {
+        if (!Wanted || usage.Timings is not { } t) return;
+        var (read, wrote) = (t.PromptEvalMs ?? 0, t.EvalMs ?? 0);
+        Console.WriteLine($"[times] the engine: loading {t.LoadMs / 1000:0.00}, pictures and the rest {(t.TotalMs - t.LoadMs - read - wrote) / 1000:0.00}, {usage.PromptTokens} tokens read in {read / 1000:0.00}, {usage.GeneratedTokens} written in {wrote / 1000:0.00}");
     }
 }

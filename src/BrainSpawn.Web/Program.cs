@@ -90,13 +90,29 @@ foreach (var (what, name, does) in new[] { ("experts=off", NoExperts, "not loade
     app.Services.GetRequiredService<AiWorkerClient>().SharedWorkerName = name;
     Console.WriteLine(Asked("worker=dedicated") ? $"[brainspawn] ?{what} does nothing together with ?worker=dedicated" : $"[brainspawn] ?{what}: the experts that most texts use are {does}. Close the other tabs of BrainSpawn: they have an engine of their own");
 }
-Times.Wanted = JS.IsWindow && Asked("times=on");
+if (JS.IsWindow && Asked("times=on"))
+{
+    Times.Wanted = true;
+    Console.WriteLine("[brainspawn] ?times=on: the console tells where the time of each answer goes");
+}
 if (JS.IsWindow && Asked("warm=off"))
 {
     app.Services.GetRequiredService<ChatSession>().WarmsUp = false;
     Console.WriteLine("[brainspawn] ?warm=off: a model is loaded with the first question, not before");
 }
+if (JS.IsWindow) ForgetQuery();
 await app.RunAsync();
+
+// The links in here are "#/models" and the like, and to the browser that is another page as long as something stands before the "#", as in links from social media: the first click would load the app again, and
+// a message that is not sent yet or an answer under way would be gone. What the address asks for has been read by now, and holds until the page is loaded again.
+void ForgetQuery()
+{
+    using var window = JS.Get<SpawnDev.SpawnJS.JSObjects.Window>("window");
+    using var location = window.Location;
+    if (string.IsNullOrEmpty(location.Search)) return;
+    using var history = window.History;
+    history.ReplaceState(null!, "", location.PathName + location.Hash);
+}
 
 // For measurements only, so they are no settings: ?worker=dedicated (every tab then loads a model of its own), ?experts=off or on, ?times=on, and ?warm=off in the address.
 bool Asked(string what)

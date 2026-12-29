@@ -16,6 +16,27 @@ public class ChatTests(Site site) : IClassFixture<Site>
         return app;
     }
 
+    /// <summary>Opens the page again with this in the address, and waits until the app says that it has read it. Before that, the old page is still there.</summary>
+    static Task AskOfAddressAsync(AppRig app, string what) => app.Page.RunAndWaitForConsoleMessageAsync(() => app.Page.EvaluateAsync($"location.href = location.pathname + '?{what}'"), new() { Predicate = m => m.Text.StartsWith($"[brainspawn] ?{what}:"), Timeout = 60_000 });
+
+    /// <summary>Links from social media add something to the address ("?utm_source=..."). With that in it, the first click in the menu loaded the whole app again.</summary>
+    [Fact]
+    public async Task What_a_link_adds_to_the_address_does_not_make_a_click_reload_the_page()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await app.Page.GotoAsync(site.Url + "?utm_source=a&fbclid=b#/models");
+        await Assertions.Expect(app.Page.Locator(".sidebar .item[href='#/models']")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 60_000 });
+        await app.Page.EvaluateAsync("window.stillTheSame = true");
+        foreach (var to in new[] { "#/", "#/models", "#/" })
+        {
+            await app.Page.Locator($".sidebar .item[href='{to}']").ClickAsync();
+            await Assertions.Expect(app.Page).ToHaveURLAsync(new Uri(site.Url).GetLeftPart(UriPartial.Path) + to);
+        }
+        await app.Page.WaitForTimeoutAsync(500);
+        Assert.True(await app.Page.EvaluateAsync<bool>("window.stillTheSame === true"), "A click has loaded the app again.");
+        app.AssertClean();
+    }
+
     static async Task AskAsync(AppRig app, string text)
     {
         await app.Page.Locator("#composer").FillAsync(text);
@@ -760,8 +781,8 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await using var app = await OpenWithToyAsync(site);
         if (own)
         {
-            await app.Page.EvaluateAsync("location.href = location.pathname + '?worker=dedicated' + location.hash");
-            await Assertions.Expect(app.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("worker=dedicated"));
+            await AskOfAddressAsync(app, "worker=dedicated");
+            await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
         }
         await AskAsync(app, "Hello");
         await app.Page.Locator("#agree").ClickAsync();
@@ -815,7 +836,7 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.WaitForTimeoutAsync(1000);
         lock (said) Assert.Single(said); // the chat is under way, and what the engine knows of it stays
 
-        await app.Page.EvaluateAsync("location.href = location.pathname + '?warm=off'"); // for measurements
+        await AskOfAddressAsync(app, "warm=off"); // for measurements
         await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
         await box.PressSequentiallyAsync("A bird");
         await app.Page.WaitForTimeoutAsync(3000);
@@ -831,6 +852,42 @@ public class ChatTests(Site site) : IClassFixture<Site>
         await app.Page.WaitForTimeoutAsync(500);
         lock (said) { Assert.Equal(2, said.Count); Assert.StartsWith($"[chat] {Toy} was made ready", said[1]); }
         app.AssertClean();
+    }
+
+    /// <summary>?times=on tells where the time goes, for measurements. Also after the user has gone to a new chat, which must not lose what the address says.</summary>
+    [Fact]
+    public async Task The_times_are_told_when_the_address_asks_for_them()
+    {
+        await using var app = await OpenWithToyAsync(site);
+        List<string> said = [];
+        app.Page.Console += (_, m) => { if (m.Text.StartsWith("[times]")) lock (said) said.Add(m.Text); };
+        await AskOfAddressAsync(app, "times=on");
+        await Assertions.Expect(app.Page.Locator("#model option:checked")).ToContainTextAsync("Story toy");
+        var box = app.Page.Locator("#composer");
+        await box.FillAsync("Hello");
+        await box.PressAsync("Enter");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await CheckAsync();
+
+        await app.Page.Locator(".sidebar .item[href='#/']").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".message")).ToHaveCountAsync(0);
+        await box.FillAsync("Hello again");
+        await box.PressAsync("Enter");
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await CheckAsync();
+        app.AssertClean();
+
+        async Task CheckAsync()
+        {
+            for (var i = 0; i < 50; i++) { lock (said) if (said.Count >= 2) break; await app.Page.WaitForTimeoutAsync(100); }
+            lock (said)
+            {
+                Assert.Contains(said, s => s.Contains(" s to the first word: "));
+                Assert.Matches(@"^\[times\] the engine: loading [\d.]+, pictures and the rest [\d.]+, \d+ tokens read in [\d.]+, \d+ written in [\d.]+$", Assert.Single(said, s => s.Contains("the engine: ")));
+                said.Clear();
+            }
+        }
     }
 
     /// <summary>Whoever is quick sends the question while the model is being loaded.</summary>

@@ -164,7 +164,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await IntroduceAsync(model);
         using var question = Work.Begin(model.Name);
         using var turn = await Turns.EnterAsync(false, stop);
-        var measured = new OllamaWords.Answer(null, _ => { }, usage => Work.Measured(model.Name, usage), null);
+        var measured = new OllamaWords.Answer(null, _ => { }, usage => { Work.Measured(model.Name, usage); Times.Engine(usage); }, null);
         var began = false;
         Times.Mark("turn");
         await SettleAsync(model);
