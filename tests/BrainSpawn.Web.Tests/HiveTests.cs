@@ -275,7 +275,7 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             await GoAsync(phone.Page, "#/models");
             await Assertions.Expect(phone.Page.Locator("#models-of option:checked")).ToHaveTextAsync("The PC");
             await phone.Page.Locator("#models-of").SelectOptionAsync("here");
-            await phone.Page.Locator("#helper-models [data-model='whisper-tiny']").GetByRole(AriaRole.Button, new() { Name = "Stop" }).ClickAsync();
+            await Assertions.Expect(phone.Page.Locator("#helper-models [data-model='whisper-tiny']")).ToHaveAttributeAsync("data-here", new Regex("^(part|yes)$"), new() { Timeout = 30_000 }); // a fast connection has all of it by now
             await GoAsync(pc.Page, "#/models");
             await Assertions.Expect(pc.Page.Locator("#helper-models [data-model='whisper-tiny']")).ToHaveAttributeAsync("data-here", "no"); // the PC was asked for nothing
             await Assertions.Expect(pc.Page.Locator("#helper-models .switch:not([data-here='no'])")).ToHaveCountAsync(0);
