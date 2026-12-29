@@ -24,7 +24,7 @@ const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf
 const real = !!process.env.BRAINSPAWN_TEST_MODELS;
 const config = `${project}, ${filter ?? 'all'}, ${real ? 'with' : 'without'} real models${process.env.BRAINSPAWN_DEVICE ? ', ' + process.env.BRAINSPAWN_DEVICE : ''}`;
 
-const results = path.join(root, '_testresults'), name = `${project}-${Date.now()}.trx`;
+const results = path.join(root, '_testresults'), name = `${project}-${Date.now()}-${process.pid}.trx`; // two runs can begin in the same millisecond
 let file = from, exit = 0, commit = commitOfFile, dirty = false;
 if (!from) {
     commit = git('rev-parse', '--short', 'HEAD');

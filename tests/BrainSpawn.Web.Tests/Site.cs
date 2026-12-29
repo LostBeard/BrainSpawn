@@ -208,7 +208,12 @@ public sealed class AppRig : IAsyncDisposable
     /// <summary>Not every model has a page that describes it, and nobody knows before asking (404; 401 where there is no such model, as in some tests).</summary>
     static bool IsMissingPage(string url) => url.StartsWith("https://huggingface.co/") && url.Contains("/raw/main/README.md");
 
-    public void AssertClean() => Assert.True(_problems.Count == 0, string.Join('\n', _problems));
+    /// <param name="expected">What has to go wrong in this test, and only that.</param>
+    public void AssertClean(Func<string, bool>? expected = null)
+    {
+        var problems = _problems.Where(p => expected?.Invoke(p) != true).ToList();
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
 
     /// <summary>Saves a picture when BRAINSPAWN_SHOTS names a folder. What a picture is worth taking of has to fit the window, too.</summary>
     public async Task ShotAsync(string name)

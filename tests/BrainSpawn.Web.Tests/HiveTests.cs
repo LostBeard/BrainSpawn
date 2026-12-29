@@ -6,7 +6,7 @@ using SpawnDev.ILGPU.QR;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Two browsers become a hive, over a real connection. Only the hub that introduces them is our own. What the devices may ask of each other is tested without a browser, in the server's HiveTests.</summary>
-public sealed class HiveTests(Site site) : IClassFixture<Site>
+public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
     static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
@@ -183,6 +183,42 @@ public sealed class HiveTests(Site site) : IClassFixture<Site>
             phone.AssertClean();
             pc.AssertClean();
         });
+    }
+
+    /// <summary>The hub is away for a minute, and both pages are opened again meanwhile. Then they find each other without another reload. The desktop's side of it is in the server's HiveOutageTests.</summary>
+    [Fact]
+    public async Task After_an_outage_of_the_hub_the_pages_find_each_other_soon()
+    {
+        var hub = await LocalHub.StartAsync();
+        try
+        {
+            await using var pc = await OpenAsync(site, hub);
+            await using var phone = await OpenAsync(site, hub, phone: true, chip: false);
+            await TellingAsync(pc, phone, async () =>
+            {
+                await BeginAsync(pc.Page, "The PC");
+                await LetInAsync(pc, phone, "The phone");
+                await HereAsync(phone.Page, "The PC");
+
+                var address = hub.Address;
+                await hub.DisposeAsync();
+                await pc.ReloadAsync();
+                await phone.ReloadAsync();
+                await Task.Delay(TimeSpan.FromMinutes(1));
+                await HereAsync(pc.Page, "The phone", "no"); // or the hub was not needed, and this shows nothing
+                await HereAsync(phone.Page, "The PC", "no");
+
+                hub = await LocalHub.StartAsync(port: new Uri(address).Port);
+                var back = System.Diagnostics.Stopwatch.StartNew();
+                var soon = new LocatorAssertionsToHaveAttributeOptions { Timeout = 40_000 };
+                await Task.WhenAll(Assertions.Expect(Device(pc.Page, "The phone")).ToHaveAttributeAsync("data-here", "yes", soon), Assertions.Expect(Device(phone.Page, "The PC")).ToHaveAttributeAsync("data-here", "yes", soon));
+                output.WriteLine($"Together again {back.Elapsed.TotalSeconds:0.0} s after the hub was back.");
+                bool HubAway(string problem) => problem.Contains($"WebSocket connection to '{address}") || problem == "warning: MONO_WASM: WebSocket error"; // the browser's word for it, and .NET's
+                phone.AssertClean(HubAway);
+                pc.AssertClean(HubAway);
+            });
+        }
+        finally { await hub.DisposeAsync(); }
     }
 
     /// <summary>It lives in the PC's browser and answers there. The phone cannot run any model, and does not learn what the assistant is told.</summary>
