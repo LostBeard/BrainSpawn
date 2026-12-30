@@ -60,6 +60,18 @@ public sealed class HubTests(ITestOutputHelper output)
         Assert.True(await StateAsync(window, Name) is { Complete: true, Download: null } here && here.Bytes == file.SizeBytes);
         Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Name)).Length > 20);
 
+        // What it really took is remembered, and from the next start on that decides whether it may not fit. Nobody has a chip with a petabyte.
+        var sizes = Path.Combine(rig.DataPath, "sizes.json");
+        for (var i = 0; i < 50 && !File.Exists(sizes); i++) await Task.Delay(100); // written after the answer
+        var real = JsonSerializer.Deserialize<Dictionary<string, RealSize>>(File.ReadAllText(sizes), BrainJson.Default.Options)!;
+        output.WriteLine(string.Join("\n", real));
+        var (key, took) = Assert.Single(real);
+        Assert.True(took.File == file.SizeBytes && took.Bytes > file.SizeBytes / 2 && took.Chat > 0, took.ToString());
+        Assert.False((await StateAsync(window, Name))!.TooLarge);
+        await File.WriteAllTextAsync(sizes, JsonSerializer.Serialize(new Dictionary<string, RealSize> { [key] = took with { Bytes = 1L << 50 } }, BrainJson.Default.Options));
+        await using (var next = new ModelsHost(new DataFolder(rig.DataPath), _ => { }, Device, () => []))
+            Assert.True((await next.Brain.StateAsync()).Models.Single(m => m.Name == Name).TooLarge);
+
         await using (var next = new ModelsHost(new DataFolder(rig.DataPath), _ => { }, Device, () => [])) // the next start of the app
             Assert.True((await next.Brain.StateAsync()).Models.Single(m => m.Name == Name) is { Complete: true } again && again.Other == model with { LookedInto = true, OtherFormat = true }); // now its whole header was read
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(window, HttpMethod.Delete, "/brain/models?name=" + Uri.EscapeDataString(Name))).StatusCode);

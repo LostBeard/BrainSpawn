@@ -25,7 +25,7 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 /// <param name="Bytes">How much of the model is on the disk.</param>
 /// <param name="Complete">All of it is, and it is ready to use.</param>
 /// <param name="Fits">What is missing fits on the disk.</param>
-/// <param name="TooLarge">It is estimated to need more memory than the chip has for models. A warning: whoever wants to can try it.</param>
+/// <param name="TooLarge">It needs more memory than the chip has for models: by what it took there before, or by an estimate until it was loaded once. A warning: whoever wants to can try it.</param>
 /// <param name="Chat">How much of a chat it sees on this chip, in tokens. 0 when nobody asked.</param>
 /// <param name="Owner">The other program whose file it is, "Ollama" for example. Null when BrainSpawn downloaded it or would.</param>
 /// <param name="Other">All about it when it is not one of <see cref="ModelCatalogue.All"/>.</param>
@@ -56,6 +56,7 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainState))]
 [JsonSerializable(typeof(List<ModelInfo>))]
+[JsonSerializable(typeof(Dictionary<string, RealSize>))]
 [JsonSerializable(typeof(ModelChoice))]
 [JsonSerializable(typeof(List<Measured>))]
 [JsonSerializable(typeof(OllamaFind))]

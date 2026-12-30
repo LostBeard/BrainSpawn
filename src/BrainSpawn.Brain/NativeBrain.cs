@@ -34,6 +34,7 @@ public sealed class NativeBrain : IAsyncDisposable
     readonly Action<string> _log;
     readonly OtherModels _others;
     readonly AddedModels _added;
+    readonly RealSizes _sizes;
     readonly OllamaRegistry _ollama;
     readonly JobQueue<ModelInfo> _downloads;
     HttpClientModelSource _source = null!;
@@ -151,6 +152,7 @@ public sealed class NativeBrain : IAsyncDisposable
         _ollama = new(_http) { Source = ollama ?? OllamaModelSource.Registry };
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
+        _sizes = new(added is null ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(added))!, "sizes.json"), log);
         foreach (var m in _added.All.Where(ModelCatalogue.IsOurs).ToList()) _added.Remove(m.Name); // it has come onto our own list since
         _downloads = new(m => m.Name, m => m.DownloadOn(BringsDrafts), async (model, report, stop) =>
         {
@@ -345,7 +347,7 @@ public sealed class NativeBrain : IAsyncDisposable
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot, Sees = o.Sees })], MemoryFor(chip)) { Ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Free = free, Drafts = IsForDrafts(chip) };
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
-            new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete && m.Eyes is null ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
+            new(m.Name, bytes, complete, fits, (_sizes.With(m, Describe(chip), ModelCatalogue.ShortestChat) ?? m.MemoryWith(ModelCatalogue.ShortestChat)) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete && m.Eyes is null ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
     }
 
     static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -884,7 +886,18 @@ public sealed class NativeBrain : IAsyncDisposable
             if (chip) MakeSureItIsFree(); // a lesson may have begun since; it waits for those that are counted by now
             return await use(engine);
         }
-        finally { Interlocked.Decrement(ref _answering); }
+        finally
+        {
+            NoteSizes(engine);
+            Interlocked.Decrement(ref _answering);
+        }
+    }
+
+    /// <summary>Not of a model whose experts take the memory that happens to be free: that says nothing about what it needs.</summary>
+    void NoteSizes(Engine engine)
+    {
+        foreach (var loaded in engine.Registry.Loaded())
+            if (Known(loaded.Id) is { Outside: 0 } model) _sizes.Note(model, Describe(engine.Chip), loaded.Bytes, loaded.ContextLength);
     }
 
     int Room(int chat) => HasRoom?.Invoke(chat) == false ? throw new InvalidOperationException("GPU out of memory (a test)") : chat;
