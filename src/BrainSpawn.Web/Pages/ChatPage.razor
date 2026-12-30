@@ -208,7 +208,7 @@
                 <pre class="arguments">@Step.Readable(asking.Arguments)</pre>
                 <div class="actions">
                     <button type="button" class="button primary" id="allow" @onclick="() => asking.Allow(false)">Allow</button>
-                    <button type="button" class="button" id="allow-always" @onclick="() => asking.Allow(true)">Allow in this chat</button>
+                    <button type="button" class="button" id="allow-always" @onclick="() => asking.Allow(true)">@(asking.Tool.Name == WebPage.Name ? "Allow this website in this chat" : "Allow in this chat")</button>
                     <button type="button" class="button" id="refuse" @onclick="asking.Refuse">No</button>
                 </div>
             </div>

@@ -1052,7 +1052,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         try
         {
             var yes = await question.Answer.Task.WaitAsync(stop);
-            if (yes && question.ForThisChat) (chat.Agreed.TryGetValue(question.Who.Id, out var agreed) ? agreed : chat.Agreed[question.Who.Id] = []).Add(question.Tool.Name);
+            if (yes && question.ForThisChat) (chat.Agreed.TryGetValue(question.Who.Id, out var agreed) ? agreed : chat.Agreed[question.Who.Id] = []).Add(Tools.Agreement(question.Tool.Name, question.Arguments));
             return yes;
         }
         finally { Asking = null; }

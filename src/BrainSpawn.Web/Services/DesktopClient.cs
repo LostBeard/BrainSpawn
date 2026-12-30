@@ -30,7 +30,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IWorkshop, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IWebPages, IWorkshop, IDisposable
 {
     readonly SpawnJSRuntime _js;
     readonly HttpClient _http;
@@ -141,6 +141,10 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     async Task<IReadOnlyList<ToolInfo>> IToolBox.ListAsync(IReadOnlyCollection<string>? only) => await ReadAsync(_http.PostAsJsonAsync("brain/tools", only?.ToList()!, BrainJson.Default.ListString), BrainJson.Default.ListToolInfo);
     async Task<ToolResult> IToolBox.UseAsync(string name, string arguments, CancellationToken stop) =>
         await ReadAsync(_http.PostAsJsonAsync("brain/tools/use", new ToolCall(name, arguments), BrainJson.Default.ToolCall, stop), BrainJson.Default.ToolResult);
+
+    // It reads pages of the web, too: a page in a browser may only read those that allow it.
+    async Task<ToolResult> IWebPages.ReadAsync(string address, string lookingFor, CancellationToken stop) =>
+        await ReadAsync(_http.PostAsJsonAsync("brain/pages/read", new PageWish(address, lookingFor), BrainJson.Default.PageWish, stop), BrainJson.Default.ToolResult);
 
     static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> asked, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
     {

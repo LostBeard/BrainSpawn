@@ -49,7 +49,7 @@ public static class Turn
     {
         call = TableTool.Meaning(call, given);
         var tool = given.FirstOrDefault(t => t.Name == call.Name);
-        var decision = Tools.Decide(call.Name, given, who?.Permission ?? ToolPermission.AskWhenRisky, agreed);
+        var decision = Tools.Decide(call.Name, given, who?.Permission ?? ToolPermission.AskWhenRisky, agreed, Tools.Agreement(call.Name, call.ArgumentsJson));
         if (decision == ToolDecision.Ask && (who is null || !await mayIt(tool!))) return Step(new("The user did not allow this. Go on without it.", Failed: true));
         if (decision == ToolDecision.Refuse) return Step(new($"There is no tool named {call.Name}. You cannot do this. Say so.", Failed: true));
         begins(tool!);

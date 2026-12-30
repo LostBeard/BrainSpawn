@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject AssistantList Assistants
+@inject DesktopClient Desktop
 @inject AppNav Nav
 @inject BrainClient Brain
 @inject Classroom Room
@@ -47,7 +48,7 @@
             <label class="tick"><input type="checkbox" id="assistant-reads" checked="@now.ReadsAloud" @onchange="e => _now = now with { ReadsAloud = e.Value is true }" />Read its answers aloud</label>
             <fieldset class="ticks" id="assistant-tools">
                 <legend>Tools it can use</legend>
-                @foreach (var tool in OwnTools.All) { @Tick(tool) }
+                @foreach (var tool in OwnTools.Here(Desktop.Available)) { @Tick(tool) }
                 @foreach (var server in _servers)
                 {
                     var state = _states.GetValueOrDefault(server.Id);

@@ -23,7 +23,7 @@ public static class HiveHost
     public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null, AssistantsHost? assistants = null, IPictures? pictures = null, TimeSpan? notesAfter = null)
     {
         var lender = new BrainLender(brain);
-        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name)), assistants.Tools), lender, log);
+        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name), assistants.Pages), assistants.Tools), lender, log);
         if (desk is not null && notesAfter is { } wait) desk.NotesAfter = wait;
         var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub, new BytesWire());
         brain.ModelsChanged += home.OfferChanged;

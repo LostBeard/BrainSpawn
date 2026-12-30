@@ -16,6 +16,8 @@ public sealed class AssistantsHost : IAsyncDisposable
     public IAssistantStore Assistants { get; }
     public IMemoryStore Memories { get; }
     public McpTools Tools { get; }
+    /// <summary>For the window and for the other devices.</summary>
+    public IWebPages Pages { get; init; } = new WebPage(WebPage.Client());
 
     /// <summary>For users who sign in to a server with tools. The window's server takes them in, once it runs.</summary>
     public WayBack Back { get; } = new();

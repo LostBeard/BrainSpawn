@@ -16,20 +16,17 @@
     /// <summary>Its picture is there, and takes its place on the page.</summary>
     [Parameter] public EventCallback Shown { get; set; }
 
-    string Short => ((Of.Made is not null ? Drawn : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+    string Short => ((Of.Made is not null ? Word("description") : Of.Sources is not null && (Word("query") + Word("address")) is { Length: > 0 } wanted ? wanted : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
 
-    /// <summary>What the model has asked for: the picture itself shows what came of it.</summary>
-    string Drawn
+    /// <summary>What the model has asked for: the picture itself, or the pages it read, show what came of it.</summary>
+    string Word(string name)
     {
-        get
+        try
         {
-            try
-            {
-                using var read = System.Text.Json.JsonDocument.Parse(Of.Arguments);
-                return read.RootElement.TryGetProperty("description", out var words) ? words.ToString() : "";
-            }
-            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return ""; }
+            using var read = System.Text.Json.JsonDocument.Parse(Of.Arguments);
+            return read.RootElement.TryGetProperty(name, out var words) ? words.ToString() : "";
         }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return ""; }
     }
 
     /// <summary>The arguments of a call, a line for each. A single text as it is.</summary>

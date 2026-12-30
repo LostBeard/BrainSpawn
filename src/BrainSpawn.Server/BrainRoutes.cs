@@ -158,8 +158,13 @@ static class BrainRoutes
     }
 
     /// <summary>Other people's tools. For BrainSpawn's own window only: the listener for other programs has nothing of this.</summary>
-    public static void MapTools(this WebApplication app, IToolServers tools)
+    public static void MapTools(this WebApplication app, IToolServers tools, IWebPages pages)
     {
+        app.MapPost("/brain/pages/read", async (PageWish wish, HttpContext context) =>
+        {
+            try { return Results.Json(await pages.ReadAsync(wish.Address, wish.LookingFor, context.RequestAborted), BrainJson.Default.ToolResult); }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; } // the user pressed stop
+        });
         app.MapGet("/brain/tools/servers", async () => Results.Json(await tools.ServersAsync(), BrainJson.Default.ListToolServer));
         app.MapPut("/brain/tools/servers", (ToolServer server) => TryAsync(async () => { await tools.SaveAsync(server); return Results.NoContent(); }));
         app.MapDelete("/brain/tools/servers", (string id) => TryAsync(async () => { await tools.RemoveAsync(id); return Results.NoContent(); }));

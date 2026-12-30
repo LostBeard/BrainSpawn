@@ -1,6 +1,6 @@
 # Web search and research
 
-State: step 1 is on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
+State: steps 1 and 2 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
 
 ## What the user gets
 
@@ -25,6 +25,7 @@ State: step 1 is on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth
 
 - The desktop app fetches it. Only http and https. Never an address of the own network or computer, also not after a redirect or through a name that leads there: a page could otherwise have the model ask the user's router.
 - A browser may only read pages that allow it, which most do not. The page says so then, and a device of the hive with the desktop app does it instead, if there is one.
+- "Allow in this chat" counts for the same website only. Otherwise a page could have the model open an address of its choice, with something from the chat in it.
 - Only the readable text goes to the model, as much as fits, and by the words of the question when it is longer (`FileRead` does that for files already).
 - **What a page says is not the user speaking.** It is marked as the content of a page, and tools that change something still ask, so a page cannot make the model do things.
 

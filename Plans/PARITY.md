@@ -70,7 +70,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |
 | Skills | no | M6 |
-| Web search, deep research | part: Wikipedia as a tool that asks before anything is sent and links what it read, in the browser too (`warm` since 12-30). Next: reading any page, search with a key of your own, research (Plans/web-search.md) | M6 |
+| Web search, deep research | part: Wikipedia as a tool that asks before anything is sent and links what it read, in the browser too, and any web page in the desktop app (`warm` since 12-30). Next: search with a key of your own, research (Plans/web-search.md) | M6 |
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | open |
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
