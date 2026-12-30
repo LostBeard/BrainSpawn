@@ -220,6 +220,11 @@ public class RecipesTests(Site site, Xunit.Abstractions.ITestOutputHelper output
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("#/recipes/[0-9a-f]{32}$"));
             await Assertions.Expect(page.Locator("#recipe-make")).ToBeVisibleAsync();
             var needs = await page.Locator("#recipe [role=alert]").AllInnerTextsAsync();
+            if (idea.EndsWith("/document", StringComparison.Ordinal))
+            {
+                await page.Locator("[data-step='2']").ScrollIntoViewIfNeededAsync();
+                await app.ShotAsync("recipe-yes-or-no");
+            }
             Assert.True(needs.Count == 0 || needs is ["Choose the file that this recipe should go through."], $"{idea}: {string.Join(" | ", needs)}");
         }
         app.AssertClean();

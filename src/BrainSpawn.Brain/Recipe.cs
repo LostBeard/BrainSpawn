@@ -20,19 +20,21 @@ public static class StepKind
     public const string Fields = "fields";
     /// <summary>A model gives a mark from 1 to 5. <see cref="RecipeStep.Text"/> says what for.</summary>
     public const string Score = "score";
+    /// <summary>A model says "yes" or "no". <see cref="RecipeStep.Text"/> is the question. Small models can do this, but not give marks.</summary>
+    public const string Judge = "judge";
     /// <summary>Puts together what is there already, without a model.</summary>
     public const string Join = "join";
     /// <summary>Leaves out the rows that are not good. It has no result of its own.</summary>
     public const string Check = "check";
 
-    public static readonly string[] All = [Pick, Number, Write, Fields, Score, Join, Check];
+    public static readonly string[] All = [Pick, Number, Write, Fields, Judge, Score, Join, Check];
 }
 
 /// <summary>What a check wants.</summary>
 public static class CheckKind
 {
-    public const string Filled = "filled", Length = "length", AtLeast = "atleast", Has = "has", HasNot = "hasnot", Json = "json", New = "new";
-    public static readonly string[] All = [Filled, Length, AtLeast, Has, HasNot, Json, New];
+    public const string Filled = "filled", Length = "length", AtLeast = "atleast", Has = "has", HasNot = "hasnot", Json = "json", New = "new", Yes = "yes";
+    public static readonly string[] All = [Filled, Yes, Length, AtLeast, Has, HasNot, Json, New];
 }
 
 /// <summary>One of the things a model writes at once.</summary>
@@ -49,7 +51,7 @@ public sealed record RecipeStep(string Name, string Kind, string Text = "", stri
     IReadOnlyList<RecipeField>? Fields = null, string Of = "", string Test = CheckKind.Filled)
 {
     /// <summary>It asks a model, so it takes a while.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool Asks => Kind is StepKind.Write or StepKind.Fields or StepKind.Score;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Asks => Kind is StepKind.Write or StepKind.Fields or StepKind.Score or StepKind.Judge;
 }
 
 /// <summary>How examples for a training are made: steps that are done again for each row.</summary>
@@ -108,7 +110,7 @@ public sealed partial record Recipe(string Id, string Name, IReadOnlyList<Recipe
             {
                 case StepKind.Pick when Choices(step.Text).Count == 0: Say("Add at least one line to choose from."); break;
                 case StepKind.Number when step.Low > step.High: Say("The smallest number is larger than the largest."); break;
-                case StepKind.Write or StepKind.Score or StepKind.Join when string.IsNullOrWhiteSpace(step.Text): Say(step.Kind == StepKind.Write ? "Say what the model should write." : step.Kind == StepKind.Score ? "Say what the model should judge." : "Put something in here."); break;
+                case StepKind.Write or StepKind.Score or StepKind.Judge or StepKind.Join when string.IsNullOrWhiteSpace(step.Text): Say(step.Kind == StepKind.Write ? "Say what the model should write." : step.Kind == StepKind.Judge ? "Ask the model something that it can answer with yes or no." : step.Kind == StepKind.Score ? "Say what the model should judge." : "Put something in here."); break;
                 case StepKind.Fields:
                     if (step.Fields is not { Count: > 0 } fields || fields.Any(f => f.Name.Length == 0)) Say("Name everything that the model should write.");
                     else if (fields.FirstOrDefault(f => !GoodName().IsMatch(f.Name)) is { } bad) Say($"\"{bad.Name}\" can't be used as a name. Use letters, digits, spaces, - and _, and start with a letter.");
@@ -363,8 +365,12 @@ public sealed class RecipeRun(Recipe recipe, Func<double> chance, Func<RecipeSte
                     values[step.Name] = text;
                     break;
                 case StepKind.Score:
-                    if (await AskAsync(step, $"{Fill.In(step.Text, values)}\n\nGive a mark from 1 (very bad) to 5 (very good). Answer with the number only.", values, MarkIn, stop) is not { } mark) return new(values, $"{step.Name}: the model gave no mark.");
+                    if (await AskAsync(step, $"{Fill.In(step.Text, values)}\n\n{Mark}", values, MarkIn, stop) is not { } mark) return new(values, $"{step.Name}: the model gave no mark.");
                     values[step.Name] = mark;
+                    break;
+                case StepKind.Judge:
+                    if (await AskAsync(step, $"{Fill.In(step.Text, values)}\n\n{YesOrNo}", values, YesIn, stop) is not { } yes) return new(values, $"{step.Name}: the model said neither yes nor no.");
+                    values[step.Name] = yes;
                     break;
                 case StepKind.Fields:
                     var fields = step.Fields!;
@@ -389,13 +395,14 @@ public sealed class RecipeRun(Recipe recipe, Func<double> chance, Func<RecipeSte
 
     async Task<string?> AskAsync(RecipeStep step, string question, IReadOnlyDictionary<string, string> values, Func<string, string?> read, CancellationToken stop)
     {
-        List<AiChatMessage> messages = [new("user", question)];
+        List<AiChatMessage> messages = [.. step.Kind switch { StepKind.Judge => Judged, StepKind.Score => Marked, _ => [] }, new("user", question)];
         if (Fill.In(step.System, values).Trim() is { Length: > 0 } system) messages.Insert(0, new("system", system));
         for (var i = 0; i < Tries; i++)
         {
             // Asked again without any chance, it would say the same again.
-            var heat = step.Kind == StepKind.Score && i == 0 ? 0 : Math.Max(step.Temperature, i * 0.4);
-            var said = await ask(step, messages, new() { MaxOutputTokens = step.Kind == StepKind.Score ? 16 : step.Longest, Temperature = (float)heat, Strategy = heat > 0 ? "top_p" : "greedy", TopP = 0.95f }, stop);
+            var brief = step.Kind is StepKind.Score or StepKind.Judge;
+            var heat = brief && i == 0 ? 0 : Math.Max(step.Temperature, i * 0.4);
+            var said = await ask(step, messages, new() { MaxOutputTokens = brief ? 16 : step.Longest, Temperature = (float)heat, Strategy = heat > 0 ? "top_p" : "greedy", TopP = 0.95f }, stop);
             stop.ThrowIfCancellationRequested();
             if (read(said.Trim()) is { } good) return good;
         }
@@ -434,6 +441,21 @@ public sealed class RecipeRun(Recipe recipe, Func<double> chance, Func<RecipeSte
         return null;
     }
 
+    const string YesOrNo = "Answer with yes or no only.", Mark = "Give a mark from 1 (very bad) to 5 (very good). Answer with the number only.";
+
+    /// <summary>
+    /// What a model has judged before, or so it believes. Without this, small models say yes to everything. Measured on 2026-12-30 with ten answers to questions about two texts, half of them wrong: Qwen3 0.6B got
+    /// all ten right with these four, eight with three of them (one yes, two no). Marks from 1 to 5: Qwen3 1.7B got all ten right with these four and five without them (measured by Lore); 0.6B gave everything a 1 either way.
+    /// </summary>
+    static readonly AiChatMessage[] Judged = Before(YesOrNo, "yes", "no"), Marked = Before(Mark, "5", "1");
+
+    static AiChatMessage[] Before(string end, string good, string bad) => [.. new[]
+    {
+        ("What do cows eat?", "Cows are made of glass.", bad), ("What is 2 + 2?", "4", good), ("Which months are in spring?", "March and December.", bad), ("What is the capital of France?", "It is Paris.", good),
+    }.SelectMany(j => new AiChatMessage[] { new("user", $"Question: {j.Item1}\nAnswer: {j.Item2}\n\nIs the answer correct?\n\n{end}"), new("assistant", j.Item3) })];
+
+    static string? YesIn(string said) => Regex.Match(said, @"^\W*(yes|no)\b", RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value.ToLowerInvariant() : null;
+
     static string? MarkIn(string said) => Regex.Match(said, @"(?<![\d.,])[1-5](?![\d]|[.,]\d)") is { Success: true } m ? m.Value : null;
 
     string OneOf(List<(string Text, int Times)> all)
@@ -457,6 +479,7 @@ public sealed class RecipeRun(Recipe recipe, Func<double> chance, Func<RecipeSte
         switch (step.Test)
         {
             case CheckKind.Filled: return value.Length > 0 ? null : $"{step.Of} is empty.";
+            case CheckKind.Yes: return value.Equals("yes", StringComparison.OrdinalIgnoreCase) ? null : $"{step.Of} isn't yes.";
             case CheckKind.Length: return value.Length < step.Low ? $"{step.Of} is too short." : value.Length > step.High ? $"{step.Of} is too long." : null;
             case CheckKind.AtLeast: return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n >= step.Low ? null : $"{step.Of} is {(value.Length > 0 && value.Length < 20 ? value : "not a number")}, and not at least {step.Low.ToString(CultureInfo.InvariantCulture)}.";
             case CheckKind.Has: return words.FirstOrDefault(w => !value.Contains(w, StringComparison.OrdinalIgnoreCase)) is { } lacks ? $"{step.Of} doesn't contain \"{lacks}\"." : null;

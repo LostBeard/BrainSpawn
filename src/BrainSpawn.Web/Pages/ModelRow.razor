@@ -91,7 +91,7 @@
     HiveDevice? There => Here ? null : Brain.Shown;
     Fitting Fits => Weighing ? Fitting.Unknown : Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     bool MayNotFit => !Weighing && (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
-    internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
+    internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your computer. Save your work in other programs first.";
     /// <summary>On the Models page, for a chat model that is on this device.</summary>
     bool CanChoose => !Here && There is null && Brain.TakesChoices && State is { Complete: true, WhyNot: null } && !ModelCatalogue.NotForChat.Contains(Model);
     ModelState? State => Here ? Brain.StateOf(Model) : Brain.StateThere(Model);

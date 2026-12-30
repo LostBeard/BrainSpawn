@@ -28,9 +28,13 @@
         case StepKind.Write or StepKind.Fields:
             <label>What should the model write?<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
             break;
+        case StepKind.Judge:
+            <label>What should the model answer with yes or no?<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
+            <p class="note">For example: "Is the answer correct?" A check after this step can leave out every row that didn't get a yes.</p>
+            break;
         case StepKind.Score:
             <label>What should the model judge?<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
-            <p class="note">It gives a mark from 1 (very bad) to 5 (very good). A check after this step can leave out what got a low mark.</p>
+            <p class="note">It gives a mark from 1 (very bad) to 5 (very good). A check after this step can leave out what got a low mark. Small models often give everything the same mark. "A model says yes or no" works better with them.</p>
             break;
         case StepKind.Join:
             <label>Text<textarea data-text rows="3" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
@@ -79,7 +83,7 @@
             <summary>More</summary>
             <div class="form">
                 <label>Instructions for the model (optional)<textarea data-system rows="2" value="@Of.System" @onchange="e => Set(Of with { System = Text(e) })"></textarea></label>
-                @if (Of.Kind != StepKind.Score)
+                @if (Of.Kind is not (StepKind.Score or StepKind.Judge))
                 {
                     <div class="pair">
                         <label>Creativity (0 to 2)<input type="number" min="0" max="2" step="0.1" data-temperature value="@Plain(Of.Temperature)" @onchange="e => Set(Of with { Temperature = Math.Clamp(Number_(e, Of.Temperature), 0, 2) })" /></label>
@@ -120,17 +124,19 @@
         StepKind.Number => "Random number",
         StepKind.Write => "A model writes a text",
         StepKind.Fields => "A model writes several things",
+        StepKind.Judge => "A model says yes or no",
         StepKind.Score => "A model gives a mark",
         StepKind.Join => "Put texts together",
         _ => "Leave out bad rows",
     };
 
-    public static string FirstName(string kind) => kind switch { StepKind.Pick => "topic", StepKind.Number => "number", StepKind.Write => "text by model", StepKind.Fields => "item", StepKind.Score => "mark", _ => "together" };
+    public static string FirstName(string kind) => kind switch { StepKind.Pick => "topic", StepKind.Number => "number", StepKind.Write => "text by model", StepKind.Fields => "item", StepKind.Judge => "good", StepKind.Score => "mark", _ => "together" };
 
     static string Wants(string test) => test switch
     {
         CheckKind.Filled => "isn't empty",
         CheckKind.Length => "has the right length",
+        CheckKind.Yes => "is yes",
         CheckKind.AtLeast => "is at least this number",
         CheckKind.Has => "contains these words",
         CheckKind.HasNot => "doesn't contain these words",

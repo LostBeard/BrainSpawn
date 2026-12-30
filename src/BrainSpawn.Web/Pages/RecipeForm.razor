@@ -20,8 +20,8 @@
             <div class="labelled">
                 <strong>Something to go through (optional)</strong>
                 <span class="note">@(now.File is { Length: > 0 } file ? $"{file}: {(_reading ?? "each row starts with")}" : _reading ?? "A table or JSON Lines file is used row by row, a document piece by piece.")</span>
-                @if (_reading is null && now.Data is { } from) { <span class="note" id="recipe-data">Up to @from.Rows.ToString("N0") rows of the part "@from.Title". Check its license before you use it: <a href="@HubData.PageOf(from.Name)" target="_blank" rel="noopener">its page on Hugging Face</a></span> }
                 @if (_reading is null && now.Columns is { Count: > 0 } columns && now.File is { Length: > 0 }) { <Names All="columns" /> }
+                @if (_reading is null && now.Data is { } from) { <span class="note" id="recipe-data">Up to @from.Rows.ToString("N0") rows of the part "@from.Title". Check its license before you use it: <a href="@HubData.PageOf(from.Name)" target="_blank" rel="noopener">its page on Hugging Face</a></span> }
             </div>
             @foreach (var (_, what) in problems.Where(p => p.Step == Recipe.Beginning)) { <p class="note" role="alert">@what</p> }
             <div class="actions">

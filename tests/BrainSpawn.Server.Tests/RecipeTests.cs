@@ -1,11 +1,12 @@
 using System.Text;
 using BrainSpawn.Brain;
+using BrainSpawn.Server;
 using SpawnDev.AI;
 
 namespace BrainSpawn.Server.Tests;
 
 /// <summary>Examples for a training, made step by step.</summary>
-public sealed class RecipeTests
+public sealed class RecipeTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     static Recipe Of(params RecipeStep[] steps) => new(new string('a', 32), "Test", steps, "{{question}}", "{{answer}}");
 
@@ -92,11 +93,73 @@ public sealed class RecipeTests
     [InlineData("good", null)]
     public async Task A_model_gives_marks(string said, string? mark)
     {
-        var row = await Run(Of(new RecipeStep("mark", StepKind.Score, "Is {{topic}} good?")), new([said, said, said])).NextAsync(Values, null, default);
+        List<(string Asked, AiGenerationOptions With)> asked = [];
+        var row = await Run(Of(new RecipeStep("mark", StepKind.Score, "Is {{topic}} good?")), new([said, said, said]), asked).NextAsync(Values, null, default);
+        Assert.EndsWith(" | assistant: 5 | user: Is tea good?\n\nGive a mark from 1 (very bad) to 5 (very good). Answer with the number only.", asked[0].Asked);
         Assert.Equal((mark, mark is null ? "mark: the model gave no mark." : null), (row.Values.GetValueOrDefault("mark"), row.Left));
     }
 
     [Theory]
+    [InlineData("yes", "yes")]
+    [InlineData("**No**, it isn't. Yes would be wrong.", "no")]
+    [InlineData("Yes.", "yes")]
+    [InlineData("Not really", null)]
+    [InlineData("The answer is yes", null)]
+    [InlineData("", null)]
+    public async Task A_model_says_yes_or_no(string said, string? answer)
+    {
+        List<(string Asked, AiGenerationOptions With)> asked = [];
+        var row = await Run(Of(new RecipeStep("good", StepKind.Judge, "Is {{topic}} good?", System: "You are strict.")), new([said, said, said]), asked).NextAsync(Values, null, default);
+        Assert.Equal((answer, answer is null ? "good: the model said neither yes nor no." : null), (row.Values.GetValueOrDefault("good"), row.Left));
+        Assert.StartsWith("system: You are strict. | user: Question: What do cows eat?", asked[0].Asked);
+        Assert.EndsWith(" | assistant: yes | user: Is tea good?\n\nAnswer with yes or no only.", asked[0].Asked);
+        Assert.Equal((0f, 16), (asked[0].With.Temperature, asked[0].With.MaxOutputTokens));
+    }
+
+    /// <summary>With a real model, because the examples that it gets are only good for something if a small one judges better with them.</summary>
+    [ModelsFact]
+    public async Task A_small_model_tells_right_answers_from_wrong_ones()
+    {
+        const string Bees = "Honey bees tell each other where food is by dancing. A round dance means that the flowers are close. In winter the bees stay in the hive and keep the queen warm.";
+        const string Shop = "The bakery in Mill Street opens at six in the morning and closes at noon. On Mondays it is closed. Anna Berg has run it since her father retired in 2011.";
+        (string Text, string Question, string Right, string Wrong)[] all =
+        [
+            (Bees, "How do bees tell each other where food is?", "They dance.", "They sing."),
+            (Bees, "What does a round dance mean?", "The flowers are close.", "It means that the flowers are far away."),
+            (Bees, "What do the bees do in winter?", "They stay in the hive and keep the queen warm.", "They fly to the south."),
+            (Shop, "When does the bakery open?", "At six in the morning.", "At nine in the evening."),
+            (Shop, "On which day is the bakery closed?", "On Mondays.", "On Sundays."),
+            (Shop, "Who runs the bakery?", "Anna Berg runs it.", "The mayor of the town."),
+        ];
+        await using var rig = await ServerRig.StartAsync();
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, _ => { }, null, () => []);
+        await using var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, new ServerRig.Desktop(), brain: brain);
+        using var client = new HttpClient(new HttpClientHandler { CookieContainer = new() }) { Timeout = TimeSpan.FromMinutes(5), BaseAddress = new Uri(server.WindowAddress) };
+        client.DefaultRequestHeaders.Add("Origin", client.BaseAddress.GetLeftPart(UriPartial.Authority));
+        (await client.GetAsync("")).EnsureSuccessStatusCode();
+        var recipe = Of(new("good", StepKind.Judge, "Text:\n{{text}}\n\nQuestion: {{question}}\nAnswer: {{answer}}\n\nIs the answer right, going only by the text?"), new("", StepKind.Check, Of: "good", Test: CheckKind.Yes));
+        var run = new RecipeRun(recipe, () => 0, async (_, messages, options, stop) =>
+        {
+            using var answer = await client.PostAsync("/brain/ai/api/chat", new StringContent(OllamaWords.Question("qwen3:0.6b-q8_0", [.. messages], options, false, null), Encoding.UTF8, "application/json"), stop);
+            var said = await answer.Content.ReadAsStringAsync(stop);
+            Assert.True(answer.IsSuccessStatusCode, said);
+            return string.Concat(said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement.GetProperty("message").GetProperty("content").GetString()));
+        });
+        var (kept, caught) = (0, 0);
+        foreach (var (text, question, right, wrong) in all)
+        {
+            async Task<bool> StaysAsync(string answer) => (await run.NextAsync(new Dictionary<string, string> { ["text"] = text, ["question"] = question, ["answer"] = answer }, null, default)).Left is null;
+            var (stays, slips) = (await StaysAsync(right), await StaysAsync(wrong));
+            output.WriteLine($"{question} right: {(stays ? "kept" : "LEFT OUT")}, wrong: {(slips ? "KEPT" : "left out")}");
+            if (stays) kept++;
+            if (!slips) caught++;
+        }
+        Assert.True(kept >= 5 && caught >= 5, $"{kept} of 6 right answers kept, {caught} of 6 wrong ones caught"); // by chance it would be 3 and 3
+    }
+
+    [Theory]
+    [InlineData(CheckKind.Yes, "", 0, 0, "Yes", null)]
+    [InlineData(CheckKind.Yes, "", 0, 0, "no", "x isn't yes.")]
     [InlineData(CheckKind.Filled, "", 0, 0, "tea", null)]
     [InlineData(CheckKind.Filled, "", 0, 0, " ", "x is empty.")]
     [InlineData(CheckKind.Length, "", 2, 3, "tea", null)]
