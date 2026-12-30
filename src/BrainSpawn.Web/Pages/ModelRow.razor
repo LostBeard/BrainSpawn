@@ -10,6 +10,7 @@
         @if (Model.Terms is { } terms) { <span class="note">@terms.Words By downloading it, you agree to @if (terms.Second is { } second) { <text>both licenses (<a href="@terms.Address" target="_blank" rel="noopener">first</a>, <a href="@second" target="_blank" rel="noopener">second</a>)</text> } else { <a href="@terms.Address" target="_blank" rel="noopener">its license</a> }.</span> }
         <span class="note">@Facts</span>
         @if (Pictures is { } pictures) { <span class="note" data-pictures>@pictures</span> }
+        @if (Slower) { <span class="note" data-slower>@(Blind ? "That download also helps it write some answers faster, code most of all." : $"With another {Brain.SizeOfRest(Model)}, it can write some answers faster, code most of all.")</span> }
         @if (There is null && Brain.PaceOf(Model) is { } pace) { <span class="note" data-pace>@char.ToUpperInvariant(pace[0])@pace[1..]</span> }
         @if (There is null && MakingTime.Of(Model, Library.Made, Library.NeedsPage) is { } takes) { <span class="note" data-takes>@takes</span> }
         @if (There is null && State?.Run is { FromFile: true }) { <span class="note" role="alert" data-from-file>This model is slow right now because there wasn't enough free memory when it was loaded. Close other programs, then free the memory on the <a href="#/activity">Activity</a> page. The next answer loads it again.</span> }
@@ -35,7 +36,7 @@
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
-            @if (Blind) { <button type="button" class="button" data-eyes @onclick="() => DoAsync(DownloadAsync)">Download @Brain.SizeOfEyes(Model)</button> }
+            @if (Blind || Slower) { <button type="button" class="button" data-rest @onclick="() => DoAsync(DownloadAsync)">Download @Brain.SizeOfRest(Model)</button> }
             @if (State is not { Complete: true } || State.WhyNot is not null || _refused || ModelCatalogue.NotForChat.Contains(Model)) { }
             else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">Selected</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
@@ -101,8 +102,11 @@
     /// <summary>It is here, but came without the part that sees: before BrainSpawn knew that part.</summary>
     bool Blind => State is { Complete: true, Sees: false, Owner: null, WhyNot: null, Download: null } && Model.Eyes is not null;
 
+    /// <summary>It came without the small model that guesses ahead.</summary>
+    bool Slower => State is { Complete: true, LacksDrafts: true, Owner: null, WhyNot: null, Download: null };
+
     string? Pictures => ModelCatalogue.NotForChat.Contains(Model) || State?.WhyNot is not null ? null
-        : Blind ? $"To understand pictures, it needs another {Brain.SizeOfEyes(Model)}."
+        : Blind ? $"To understand pictures, it needs another {Brain.SizeOfRest(Model)}."
         : State is { Sees: true } || Model.Eyes is not null && State is not { Complete: true } ? "Understands pictures." : null;
 
     string Facts

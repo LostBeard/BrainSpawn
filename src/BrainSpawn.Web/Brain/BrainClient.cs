@@ -65,8 +65,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>The same for the device that is looked at.</summary>
     public string SizeThere(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(Shown is { Offer: { } offer } ? offer.Drafts : _drafts));
 
-    /// <summary>What comes when a model that is here gets the part that sees.</summary>
-    public string SizeOfEyes(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(_drafts) - model.Bytes);
+    /// <summary>What still comes for a model that is here already: the part that sees, the small one that guesses ahead, or both.</summary>
+    public string SizeOfRest(ModelInfo model) => ModelInfo.InWords(StateOf(model) is { } state ? (state.Sees ? 0 : model.EyesBytes) + (state.LacksDrafts ? model.DraftsBytes : 0) : 0);
 
     /// <summary>How large a picture may be for a model, in pixels. Each 1,024 of them are about one token: a picture must leave room for the chat, and on a small chip a large one takes minutes (GeForce 940MX, Qwen3.5 0.8B: 5 s for 0.3 megapixels, 27 s for 1.2).</summary>
     public int PixelsFor(ModelInfo model) => Math.Min((model.On is null ? _large : Place(model)?.Offer is { Memory: >= 4_000_000_000 }) ? 4 << 20 : 1 << 20, Math.Min(Grows(model) ? ModelCatalogue.ShortestChat : ReadsAtOnce(model), 1 << 20) / 4 * 1024);

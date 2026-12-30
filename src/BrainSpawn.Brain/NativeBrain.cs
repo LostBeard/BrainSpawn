@@ -337,7 +337,11 @@ public sealed class NativeBrain : IAsyncDisposable
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
             var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
             return !here.Complete && m.Taught is null && others.FirstOrDefault(o => o.WhyNot is null && IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner) with { Sees = m.Eyes is not null && file.VisionFiles.Count > 0 }
-                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.DownloadOn(IsForDrafts(chip)) - here.SizeBytes + SpareRoom) with { Sees = here.Complete && EyesOf(m) is { } eyes && files.GetValueOrDefault(eyes).Complete };
+                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.DownloadOn(IsForDrafts(chip)) - here.SizeBytes + SpareRoom) with
+                {
+                    Sees = here.Complete && EyesOf(m) is { } eyes && files.GetValueOrDefault(eyes).Complete,
+                    LacksDrafts = here.Complete && IsForDrafts(chip) && DraftsOf(m) is { } drafts && !files.GetValueOrDefault(drafts).Complete,
+                };
         }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot, Sees = o.Sees })], MemoryFor(chip)) { Ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Free = free, Drafts = IsForDrafts(chip) };
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>

@@ -130,6 +130,9 @@ pre { margin: 10px 0 0; padding: 14px; background: var(--card); border: 1px soli
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; }
 .switch + .switch { border-top: 1px solid var(--line); }
 .switch strong, .switch .note { display: block; }
+.switch .note { text-wrap: pretty; }
+[data-model]:has([data-rest]) { flex-wrap: wrap; } /* one button more than the others: they go under the text */
+[data-model]:has([data-rest]) > span:first-child, [data-model]:has([data-rest]) > .actions { flex: 1 0 100%; }
 .model-choices { margin: 0 0 12px; padding: 0 16px 12px; border-radius: 12px; background: var(--hover); }
 .model-choices + .switch { border-top: 1px solid var(--line); }
 .choices-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; padding-top: 12px; border-top: 1px solid var(--line); }

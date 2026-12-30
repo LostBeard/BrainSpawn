@@ -39,6 +39,9 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
     /// <summary>It can be shown pictures now: the part of it that sees is here, too.</summary>
     public bool Sees { get; init; }
 
+    /// <summary>It is here, but came without <see cref="ModelInfo.Drafts"/>, and would write faster with it on this chip.</summary>
+    public bool LacksDrafts { get; init; }
+
     /// <summary>What the user has chosen for it. Null: nothing, all of it is automatic.</summary>
     public ModelChoice? Choice { get; init; }
 

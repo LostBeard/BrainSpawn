@@ -4,11 +4,11 @@ namespace BrainSpawn.Server.Tests;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class WindowFactAttribute : FactAttribute
 {
-    public WindowFactAttribute()
-    {
-        if (!File.Exists(Path.Combine(Web, "index.html"))) Skip = "No web app in artifacts/web. Run tools/build-desktop.sh";
-        else if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") is not null) Skip = "Chromium is not installed where releases are built.";
-    }
+    public WindowFactAttribute() => Skip = WhyNot;
+
+    /// <summary>Why such a test cannot run here. Null: it can.</summary>
+    internal static string? WhyNot => !File.Exists(Path.Combine(Web, "index.html")) ? "No web app in artifacts/web. Run tools/build-desktop.sh"
+        : Environment.GetEnvironmentVariable("GITHUB_ACTIONS") is not null ? "Chromium is not installed where releases are built." : null;
 
     public static string Web
     {
@@ -19,4 +19,11 @@ public sealed class WindowFactAttribute : FactAttribute
             return Path.Combine(folder?.FullName ?? "", "artifacts", "web", "wwwroot");
         }
     }
+}
+
+/// <summary>The same with several cases.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class WindowTheoryAttribute : TheoryAttribute
+{
+    public WindowTheoryAttribute() => Skip = WindowFactAttribute.WhyNot;
 }
