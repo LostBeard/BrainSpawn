@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject AssistantList Assistants
-@inject DesktopClient Desktop
+@inject IWebPages Pages
+@inject IHive Hive
 @inject AppNav Nav
 @inject BrainClient Brain
 @inject Classroom Room
@@ -48,7 +49,7 @@
             <label class="tick"><input type="checkbox" id="assistant-reads" checked="@now.ReadsAloud" @onchange="e => _now = now with { ReadsAloud = e.Value is true }" />Read its answers aloud</label>
             <fieldset class="ticks" id="assistant-tools">
                 <legend>Tools it can use</legend>
-                @foreach (var tool in OwnTools.Here(Desktop.Available)) { @Tick(tool) }
+                @foreach (var tool in OwnTools.Here(Pages.Works)) { @Tick(tool) }
                 @foreach (var server in _servers)
                 {
                     var state = _states.GetValueOrDefault(server.Id);
@@ -60,7 +61,7 @@
                 }
                 @foreach (var missing in Missing)
                 {
-                    <label class="tick" @key="@($"missing {missing}")"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@missing<span class="note">Unavailable</span></span></label>
+                    <label class="tick" @key="@($"missing {missing}")"><input type="checkbox" checked="@true" @onchange="() => Give(missing, false)" /><span>@OwnTools.TitleOf(missing)<span class="note">Unavailable</span></span></label>
                 }
                 <p class="note">You can add more on the <a href="#/tools">Tools</a> page.</p>
                 @if (Ticked.Sum(t => Tools.Definition(t).Length) > MuchToRead) { <p class="note" id="much-to-read">That's a lot for a model on this device to read before it answers. Only select the tools you need.</p> }
@@ -119,6 +120,7 @@
     protected override async Task OnInitializedAsync()
     {
         Brain.Changed += OnChanged;
+        Hive.Changed += OnChanged; // a device that reads web pages comes and goes
         _ = Brain.LookAsync(); // which models there are
         await Assistants.LoadAsync();
         _ = LookForToolsAsync(); // a server may take its time
@@ -153,7 +155,7 @@
     }
 
     bool _lookedForTools;
-    IEnumerable<ToolInfo> Ticked => OwnTools.All.Concat(_states.Values.SelectMany(s => s.Tools)).Where(t => Has(t.Name));
+    IEnumerable<ToolInfo> Ticked => OwnTools.Here(Pages.Works).Concat(_states.Values.SelectMany(s => s.Tools)).Where(t => Has(t.Name));
 
     /// <summary>What it has and nobody offers now. It keeps them until the user takes them away.</summary>
     IEnumerable<string> Missing => _lookedForTools ? (_now?.Tools ?? []).Except(Ticked.Select(t => t.Name)) : [];
@@ -195,5 +197,9 @@
     static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
 
     void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Brain.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Hive.Changed -= OnChanged;
+    }
 }

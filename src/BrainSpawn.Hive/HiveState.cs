@@ -44,7 +44,8 @@ public sealed record HiveDevice(string Id, string Name, bool Owner, bool Me, boo
 /// <param name="Doubtful">Those of <paramref name="Models"/>, by name, that may need more memory than it has. Null: none, or it does not know.</param>
 /// <param name="Seeing">Those of <paramref name="Models"/>, by name, that can be shown pictures there. Null: none.</param>
 /// <param name="Drafts">See <see cref="BrainState.Drafts"/>.</param>
-public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null, List<string>? Doubtful = null, List<string>? Seeing = null, bool Drafts = false);
+/// <param name="Looks">What it looks up on the web for the others, by the names of the tools (<see cref="AssistantDesk.Look"/>). Null: nothing.</param>
+public sealed record DeviceOffer(string? Chip, bool Lends, List<ModelInfo> Models, List<LentAssistant>? Assistants = null, bool Takes = false, long Memory = 0, List<ComingModel>? Coming = null, List<string>? Makes = null, List<string>? Doubtful = null, List<string>? Seeing = null, bool Drafts = false, List<string>? Looks = null);
 
 /// <summary>Something that another device is to make.</summary>
 /// <param name="Job">Names the files that belong to this: number 0 is what is made, and the pictures or the recording it is made from count from 1.</param>

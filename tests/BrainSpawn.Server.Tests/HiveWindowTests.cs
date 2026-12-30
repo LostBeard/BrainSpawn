@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using BrainSpawn.Brain;
 using BrainSpawn.Hive;
 using BrainSpawn.TestTools;
 using BrainSpawn.Web.Tests;
@@ -50,7 +51,8 @@ public sealed class HiveWindowTests
         void Write(string line) { lock (log) log.Add(line); }
         await using var hub = await LocalHub.StartAsync(web);
         var models = new ModelsHost(data, Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } chip ? chip : null, () => []);
-        var assistants = new AssistantsHost(data.Path, Write);
+        var pages = new FerryPages();
+        var assistants = new AssistantsHost(data.Path, Write) { Pages = pages };
         var list = Path.Combine(folder, "list.txt");
         await assistants.Tools.SaveAsync(new("shop", "Shop", Program: ToolsRig.Program, Arguments: [], Secrets: new Dictionary<string, string> { ["NOTES"] = list }));
         await assistants.Assistants.SaveAsync(new(Guid.NewGuid().ToString("N"), "Rex", "Knows what is missing", new("Answer in one short sentence.", Temperature: 0), "qwen3:0.6b-q8_0", Color: 3, Tools: ["shop__add_note"]));
@@ -156,6 +158,31 @@ public sealed class HiveWindowTests
             }
             await Assertions.Expect(phone.Locator("#unseen, #chat-error")).ToHaveCountAsync(0);
             await ShotAsync(phone, "hive-real-seen-phone");
+
+            // An assistant of the phone reads a web page. A browser cannot, so this computer does it, and the phone's user is asked.
+            await phone.EvaluateAsync("location.hash = '#/assistants/new'");
+            await phone.Locator("#assistant-name").FillAsync("Ada");
+            await phone.Locator("#assistant textarea").First.FillAsync("Use your tools. Answer in one sentence.");
+            await phone.Locator("#temperature").FillAsync("0");
+            await phone.Locator($"#assistant-tools input[value={WebPage.Name}]").CheckAsync();
+            await phone.Locator("#assistant-save").ClickAsync();
+            await phone.GetByRole(AriaRole.Button, new() { Name = "Chat with Ada" }).ClickAsync();
+            await phone.Locator("#model").SelectOptionAsync(new SelectOptionValue { Label = asked });
+            await phone.Locator("#composer").FillAsync("When does the ferry leave? Look at https://ferries.example.com/times");
+            await phone.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(phone.Locator("#may-it")).ToContainTextAsync($"{Environment.MachineName} does it for this device.", new() { Timeout = 180_000 });
+            lock (pages.Asked) Assert.Empty(pages.Asked);
+            await ShotAsync(phone, "hive-real-page-asks-phone");
+            await phone.Locator("#allow").ClickAsync();
+            await Assertions.Expect(phone.Locator("#again")).ToBeVisibleAsync(Slow);
+            await Assertions.Expect(phone.Locator(".message.assistant > .prose").Last).ToContainTextAsync("7:45");
+            await Assertions.Expect(phone.Locator(".sources a").First).ToHaveTextAsync("Ferries");
+            lock (pages.Asked) Assert.NotEmpty(pages.Asked);
+            await ShotAsync(phone, "hive-real-page-phone");
+            await window.Locator("#lend-assistants").UncheckAsync(); // then nobody reads for the phone
+            await phone.EvaluateAsync("location.hash = '#/assistants'");
+            await phone.GetByRole(AriaRole.Link, new() { Name = "Edit Ada" }).ClickAsync();
+            await Assertions.Expect(phone.Locator("#assistant-tools .tick", new() { HasText = "Web reader" })).ToContainTextAsync("Unavailable", new() { Timeout = 30_000 });
             Assert.DoesNotContain(said, line => line.Contains(": error: "));
 
             // The page always waits for news of the hive. The app does not wait for that when it ends.

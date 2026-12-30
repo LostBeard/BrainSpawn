@@ -45,7 +45,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
 
     /// <summary>All that can be asked here. SpawnDev.AI lets nothing else through to it, and by itself only chats and what belongs to them.</summary>
     public static bool Knows(string method, string path) =>
-        IsOpen(method, path) || (method, path) is ("GET", HivePaths.Offer) or ("POST", AssistantDesk.Ask or AssistantDesk.Allow or HivePaths.Take or HivePaths.StopTaking or HivePaths.Make);
+        IsOpen(method, path) || (method, path) is ("GET", HivePaths.Offer) or ("POST", AssistantDesk.Ask or AssistantDesk.Allow or AssistantDesk.Look or HivePaths.Take or HivePaths.StopTaking or HivePaths.Make);
 
     readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _wishes = []; // tools that wait for the user over there
 
@@ -54,6 +54,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         if ((method, path) == ("GET", HivePaths.Offer)) await TellAsync(onFrame, ct);
         else if ((method, path) == ("POST", AssistantDesk.Allow)) Allow();
         else if ((method, path) == ("POST", AssistantDesk.Ask)) await AssistAsync();
+        else if ((method, path) == ("POST", AssistantDesk.Look)) await LookAsync();
         else if ((method, path) is ("POST", HivePaths.Take or HivePaths.StopTaking)) await TakeAsync();
         else if ((method, path) == ("POST", HivePaths.Make)) await MakeAsync();
         else if (!IsOpen(method, path)) Refuse(404, "This isn't available to other devices.");
@@ -65,6 +66,23 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         void Refuse(int status, string sentence) => onFrame(new() { T = "json", Status = status, Data = JsonSerializer.Serialize(new(sentence), CounterJson.Default.Refusal) });
 
         void Say(string json) => onFrame(new() { T = "json", Status = 200, Data = json });
+
+        async Task LookAsync()
+        {
+            if (await offer() is not { Looks: not null } || desk is null) { Refuse(403, "That device isn't looking things up for others right now."); return; }
+            if (Read(BrainJson.Default.ToolCall) is not { Name: not null, Arguments: not null } call) { Refuse(400, "This can't be looked up."); return; }
+            try
+            {
+                if (await desk.LookAsync(from, call, ct) is { } result) Say(JsonSerializer.Serialize(result, BrainJson.Default.ToolResult));
+                else Refuse(404, "That device can't do this.");
+            }
+            catch (Exception) when (ct.IsCancellationRequested) { } // nobody waits for it any more
+            catch (Exception ex)
+            {
+                log($"hive: nothing was looked up for {from}: {ex.Message}");
+                Refuse(500, "Something went wrong there.");
+            }
+        }
 
         async Task TakeAsync()
         {

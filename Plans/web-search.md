@@ -1,6 +1,6 @@
 # Web search and research
 
-State: steps 1 to 3 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
+State: steps 1 to 4 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
 
 ## What the user gets
 
@@ -34,5 +34,5 @@ State: steps 1 to 3 are on `warm` (Worf, 2026-12-30). It belongs to parity with 
 1. Search in Wikipedia and reading its articles, in both apps. With tests against a small server of our own, never against the real one.
 2. Reading any page, in the desktop app, with the limits above.
 3. Brave, Tavily, SearXNG.
-4. A browser has the desktop app of its hive search and read.
+4. A browser has the desktop app of its hive search and read. It does so while it shares its assistants, and only the desktop app offers it: two browsers that offered what they borrow would send each other round in circles.
 5. Research.

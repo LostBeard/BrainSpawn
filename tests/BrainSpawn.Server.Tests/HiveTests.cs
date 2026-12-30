@@ -93,6 +93,7 @@ public sealed partial class HiveTests
         readonly string _folder = Path.Combine(Path.GetTempPath(), "brainspawn-test-" + Guid.NewGuid().ToString("N"));
         readonly string _hub;
         readonly ILender? _lender;
+        readonly IWebPages? _pages;
         readonly IPortableCrypto _crypto;
         public string Name { get; }
         public DataFolder Data { get; }
@@ -108,9 +109,10 @@ public sealed partial class HiveTests
         /// <param name="real">With the models of <see cref="ModelsFactAttribute"/>.</param>
         /// <param name="lender">Lends this to the others, and nothing of its own.</param>
         /// <param name="crypto">Only with a lender.</param>
-        public Device(string name, LocalHub hub, bool toy = false, bool real = false, ILender? lender = null, IPortableCrypto? crypto = null)
+        /// <param name="pages">What reads the web there. Null: what the app has.</param>
+        public Device(string name, LocalHub hub, bool toy = false, bool real = false, ILender? lender = null, IPortableCrypto? crypto = null, IWebPages? pages = null)
         {
-            (_lender, _crypto) = (lender, crypto ?? new DotNetCrypto());
+            (_lender, _crypto, _pages) = (lender, crypto ?? new DotNetCrypto(), pages);
             if (real)
             {
                 Directory.CreateDirectory(Path.Combine(_folder, "data"));
@@ -130,7 +132,7 @@ public sealed partial class HiveTests
                 Heard?.Invoke(line);
             }
             Models = new ModelsHost(Data, Write, Chip, () => []);
-            People = new AssistantsHost(Data.Path, Write);
+            People = _pages is null ? new AssistantsHost(Data.Path, Write) : new AssistantsHost(Data.Path, Write) { Pages = _pages };
             Hive = _lender is null ? HiveHost.Create(Data, Models.Brain, Write, _hub, People, notesAfter: TimeSpan.FromSeconds(1))
                 : new HiveHome(_crypto, Kept, _lender, null, HiveHost.KeyFor(Data.Path), Name, Write, _hub, new BytesWire());
         }
@@ -937,6 +939,55 @@ public sealed partial class HiveTests
         await pc.Hive.LendAsync(false); // without a model there is nobody to talk with
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer is { Lends: false, Assistants: null }, "that nothing is lent");
         Assert.Equal(Refused, (await laptop.AskAssistantAsync(pc, rex.Id, "Hello")).Text);
+    }
+
+    /// <summary>A page in a browser cannot read other websites, and has the desktop app do it. Nothing else comes in that way.</summary>
+    [Fact]
+    public async Task Web_pages_are_read_for_another_device_only_when_the_user_wants_that()
+    {
+        await using var hub = await LocalHub.StartAsync();
+        var pages = new FerryPages();
+        await using var pc = new Device("The PC", hub, toy: true, pages: pages);
+        await using var laptop = new Device("The laptop", hub);
+        await LetInAsync(pc, laptop);
+        async Task<string> LookAsync(Device from, Device by, string? tool, string arguments)
+        {
+            var lines = new List<string>();
+            await from.Hive.AskAsync(from.Sees(by)!.Id, "POST", AssistantDesk.Look, JsonSerializer.Serialize(new(tool!, arguments), BrainJson.Default.ToolCall), lines.Add, default);
+            return Assert.Single(lines);
+        }
+        const string Wanted = """{"address":"ferries.example.com/times","looking_for":"the first one"}""", Refused = "looking things up for others right now";
+        Assert.Null(laptop.Sees(pc)!.Offer!.Looks);
+        Assert.Contains(Refused, await LookAsync(laptop, pc, WebPage.Name, Wanted));
+        Assert.Empty(pages.Asked);
+
+        await pc.Hive.LendAssistantsAsync(true);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Looks is [WebPage.Name], "a reader on the PC"); // no search: nobody has chosen a service there
+        var result = JsonSerializer.Deserialize(await LookAsync(laptop, pc, WebPage.Name, Wanted), BrainJson.Default.ToolResult)!;
+        Assert.Contains("7:45", result.Text);
+        Assert.Equal("Ferries", Assert.Single(result.Sources!).Title);
+        Assert.Equal(["ferries.example.com/times"], pages.Asked);
+
+        // Neither its other tools, nor one that does not work there, nor something else.
+        foreach (var other in new[] { "current_time", "draw_picture", WebSearch.Name, "shop__add_note" }) Assert.Contains("\"error\":\"That device can", await LookAsync(laptop, pc, other, "{}"));
+        Assert.Contains("\"error\":\"This can", await LookAsync(laptop, pc, null, "{}"));
+        Assert.True(JsonSerializer.Deserialize(await LookAsync(laptop, pc, WebPage.Name, "[]"), BrainJson.Default.ToolResult)!.Failed);
+        Assert.Single(pages.Asked);
+
+        await pc.People.Search.SaveAsync(new(SearchService.Tavily, "secret-1"));
+        pc.Hive.OfferChanged();
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Looks is { Count: 2 }, "a search on the PC");
+        Assert.DoesNotContain("secret-1", JsonSerializer.Serialize(laptop.Hive.State, HiveJson.Default.HiveState));
+
+        // The computer's own network stays closed for the others, too: this is the reader that the app really has.
+        await laptop.Hive.LendAssistantsAsync(true);
+        await pc.UntilAsync(_ => pc.Sees(laptop)!.Offer!.Looks is not null, "a reader on the laptop");
+        Assert.Contains("not on the open internet", await LookAsync(pc, laptop, WebPage.Name, """{"address":"http://127.0.0.1/"}"""));
+
+        await pc.Hive.LendAssistantsAsync(false);
+        await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Looks is null, "that it reads no more");
+        Assert.Contains(Refused, await LookAsync(laptop, pc, WebPage.Name, Wanted));
+        Assert.Single(pages.Asked);
     }
 
     [ModelsFact]

@@ -9,16 +9,6 @@ namespace BrainSpawn.Server.Tests;
 /// <summary>An assistant of the desktop app reads a page of the web, with a real model. The website is one of ours.</summary>
 public class WebPageWindowTests(ITestOutputHelper output)
 {
-    sealed class Pages : IWebPages
-    {
-        public List<string> Asked { get; } = [];
-        public Task<ToolResult> ReadAsync(string address, string lookingFor, CancellationToken stop)
-        {
-            lock (Asked) Asked.Add(address);
-            return Task.FromResult(new ToolResult($"The page {address}, \"Ferries\".\n\nThe ferry to the island leaves at 7:45 from pier four.", Sources: [new("Ferries", "https://ferries.example.com/times")]));
-        }
-    }
-
     [ModelsFact]
     public async Task It_asks_first_and_shows_what_it_read()
     {
@@ -30,7 +20,7 @@ public class WebPageWindowTests(ITestOutputHelper output)
             Directory.CreateDirectory(Path.Combine(folder, "assistants"));
             await File.WriteAllTextAsync(Path.Combine(folder, "assistants", new string('a', 32) + ".json"), JsonSerializer.Serialize(new { id = new string('a', 32), name = "Ann", about = "", model = "qwen3:0.6b-q8_0",
                 choices = new { instructions = "Use your tools. Answer in one sentence.", temperature = 0 }, tools = new[] { WebPage.Name }, permission = "AskWhenRisky" }));
-            var pages = new Pages();
+            var pages = new FerryPages();
             await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log);
             await using var people = new AssistantsHost(folder, Log) { Pages = pages };
             await using var server = await AppServer.StartAsync(WindowFactAttribute.Web, new DataFolder(folder), new ServerRig.Desktop(), brain: brain, assistants: people);
@@ -62,5 +52,16 @@ public class WebPageWindowTests(ITestOutputHelper output)
             }
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } } // the model may still hold a file for a moment
+    }
+}
+
+/// <summary>The web, as far as these tests go: it is always the same page.</summary>
+sealed class FerryPages : IWebPages
+{
+    public List<string> Asked { get; } = [];
+    public Task<ToolResult> ReadAsync(string address, string lookingFor, CancellationToken stop)
+    {
+        lock (Asked) Asked.Add(address);
+        return Task.FromResult(new ToolResult($"The page {address}, \"Ferries\".\n\nThe ferry to the island leaves at 7:45 from pier four.", Sources: [new("Ferries", "https://ferries.example.com/times")]));
     }
 }

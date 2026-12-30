@@ -640,7 +640,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
     {
         var (all, state) = (await AllAsync(), State);
         if (!state.Lends) return new(all.Chip, false, []);
-        if (!state.LendsAssistants) all = all with { Assistants = null };
+        if (!state.LendsAssistants) all = all with { Assistants = null, Looks = null };
         all = all with { Models = [.. all.Models.Where(m => !m.Private || all.Assistants?.Exists(a => a.Model == m.Name) == true)] }; // what an assistant has learned is lent with that assistant only
         all = all with { Doubtful = all.Doubtful?.FindAll(name => all.Models.Exists(m => m.Name == name)), Seeing = all.Seeing?.FindAll(name => all.Models.Exists(m => m.Name == name)) }; // and named nowhere else
         return state.TakesModels && all.Takes ? all : all with { Takes = false, Memory = 0, Coming = null };
@@ -664,7 +664,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 {
                     offer = await lender.OfferAsync();
                     if (wire is null || lender.Maker is null) offer = offer with { Makes = null };
-                    if (desk is not null) offer = offer with { Assistants = await desk.OfferAsync(offer) };
+                    if (desk is not null) offer = offer with { Assistants = await desk.OfferAsync(offer), Looks = await desk.LooksAsync() };
                 }
                 catch (Exception ex) { (offer, wrong) = (new(null, false, []), ex.Message); }
                 if (wrong is not null && wrong != _wrongLook) log($"hive: this device cannot say what it offers: {wrong}");

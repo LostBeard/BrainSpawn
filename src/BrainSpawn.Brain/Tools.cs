@@ -188,10 +188,22 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
     /// <summary>Those that work here.</summary>
     public static IEnumerable<ToolInfo> Here(bool readsPages) => All.Where(t => readsPages || t.Name != WebPage.Name);
 
+    /// <summary>As the user knows it.</summary>
+    public static string TitleOf(string name) => All.FirstOrDefault(t => t.Name == name)?.Title ?? name;
+
     public async Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null)
     {
-        List<ToolInfo> some = [.. Here(pages is not null).Where(t => only is null || only.Contains(t.Name))];
-        if (some.Contains(WebSearch.Info) && (search is null || (await search.SettingsAsync()).Service == SearchService.None)) some.Remove(WebSearch.Info); // nobody would search
+        var some = new List<ToolInfo>();
+        foreach (var tool in All.Where(t => only is null || only.Contains(t.Name)))
+        {
+            var (works, through) = tool.Name switch
+            {
+                WebPage.Name => (pages is { Works: true }, pages?.Through),
+                WebSearch.Name => search is null ? (false, null) : await search.WhoAsync(),
+                _ => (true, null),
+            };
+            if (works) some.Add(through is null ? tool : tool with { About = $"{tool.About} {through} does it for this device." });
+        }
         return some;
     }
 

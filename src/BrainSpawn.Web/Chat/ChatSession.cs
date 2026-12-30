@@ -675,7 +675,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var (given, tables) = await GivenAsync(who, model, chat);
             Times.Mark("tools");
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
-                Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(n => OwnTools.All.FirstOrDefault(t => t.Name == n)?.Title ?? n).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
+                Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
             var (first, lore, gist, files, heard) = ("", "", (string?)null, "", new List<GroupLine>());

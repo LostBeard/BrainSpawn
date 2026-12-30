@@ -69,6 +69,26 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
     /// <summary>Where another device asks an assistant, and where it says whether a tool may be used.</summary>
     public const string Ask = "/hive/assistant", Allow = "/hive/allow";
 
+    /// <summary>Where another device has something looked up on the web (<see cref="ToolCall"/>), because a page in a browser cannot. It gets a <see cref="ToolResult"/>.</summary>
+    public const string Look = "/hive/look";
+    static readonly string[] Looks = [WebPage.Name, WebSearch.Name];
+
+    /// <summary>
+    /// It does that for the others. Only the desktop app: a page in a browser has another device do it, and two that offered what they borrow would send each other round in circles.
+    /// </summary>
+    public bool LooksThingsUp { get; init; }
+
+    /// <summary>Which of these work here, by name. Null: none.</summary>
+    public async Task<List<string>?> LooksAsync() => LooksThingsUp && (await tools.ListAsync(Looks)).Where(t => Looks.Contains(t.Name)).Select(t => t.Name).ToList() is { Count: > 0 } some ? some : null;
+
+    /// <summary>The user was asked over there. Nothing but these is done for a call that comes from outside.</summary>
+    public async Task<ToolResult?> LookAsync(string from, ToolCall call, CancellationToken stop)
+    {
+        if (await LooksAsync() is not { } some || !some.Contains(call.Name)) return null;
+        log($"hive: {from} has used {call.Name}"); // not for what
+        return await tools.UseAsync(call.Name, call.Arguments, stop);
+    }
+
     /// <summary>
     /// Notes wait until nobody has asked anything for this long. The engine keeps one text in its memory: taking them at once would make it read the chat again for the next question.
     /// </summary>
@@ -106,7 +126,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         if (who.Tools is { Count: > 0 } names && model.KnowsTools)
         {
             given = [.. (await tools.ListAsync(names)).Where(t => names.Contains(t.Name))];
-            if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) write(new(Lost: lost));
+            if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) write(new(Lost: lost));
         }
         var first = who.Told();
         // What was noted from this chat is told only when its beginning is not in it any more.

@@ -11,6 +11,11 @@ public interface IWebPages
 {
     /// <param name="lookingFor">What of a long page is wanted. May be empty.</param>
     Task<ToolResult> ReadAsync(string address, string lookingFor, CancellationToken stop);
+
+    /// <summary>There is somebody now who reads.</summary>
+    bool Works => true;
+    /// <summary>The device of the hive that does it for this one, by name. Null: it is done here.</summary>
+    string? Through => null;
 }
 
 /// <summary>What the window asks the desktop app for.</summary>

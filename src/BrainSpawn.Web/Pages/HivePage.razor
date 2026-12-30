@@ -148,7 +148,7 @@
             @if (Now.Lends)
             {
                 <label class="switch">
-                    <span><strong>Share its assistants</strong><span class="note">Your other devices can chat with them. Their notes and tools stay here. Anything an assistant can do without asking you, it can also do for those devices. For everything else, you're asked on the device you're using.</span></span>
+                    <span><strong>Share its assistants</strong><span class="note">Your other devices can chat with them, and can read web pages and search through this device. Notes and tools stay here. Anything an assistant can do without asking you, it can also do for those devices. For everything else, you're asked on the device you're using.</span></span>
                     <input type="checkbox" id="lend-assistants" checked="@Now.LendsAssistants" @onchange="e => TryAsync(() => Hive.LendAssistantsAsync(e.Value is true))" />
                 </label>
                 <label class="switch">

@@ -40,6 +40,9 @@ public interface IWebSearch
     /// <exception cref="ArgumentException">Something is missing. The message says what, for the user.</exception>
     Task SaveAsync(SearchSettings settings);
     Task<ToolResult> SearchAsync(string query, CancellationToken stop);
+
+    /// <summary>Whether somebody searches now, and which device of the hive does it for this one, by name. Null: it is done here.</summary>
+    async Task<(bool Works, string? Through)> WhoAsync() => ((await SettingsAsync()).Service != SearchService.None, null);
 }
 
 /// <summary>Searches the web with the service that the user has chosen.</summary>
