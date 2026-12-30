@@ -369,6 +369,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-align: left; cursor: pointer; }
 .step { margin: 0 0 8px; font-size: 14px; color: var(--fg-2); }
 .step summary { cursor: pointer; overflow-wrap: anywhere; }
+.sources { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 14px; color: var(--fg-2); overflow-wrap: anywhere; }
 .step pre, .arguments { margin: 6px 0; padding: 10px 12px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .arguments { background: var(--bg); }
 .ticks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -644,4 +645,6 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #project > .title-row h2 { margin: 0; }
 #project > .title-row + .card { margin-top: 12px; }
 #project > .select { margin-top: 12px; }
+#project .list > .note { margin: 14px 0; }
+#project .notes { flex-wrap: wrap; align-items: center; }
 #project > .actions, #project-consent { margin-top: 28px; }

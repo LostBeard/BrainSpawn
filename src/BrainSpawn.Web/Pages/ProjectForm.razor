@@ -29,6 +29,10 @@
         <div class="form">
             <label>Name<input id="project-name" maxlength="@Project.LongestName" autocomplete="off" value="@now.Name" @onchange="e => SaveAsync(p => string.IsNullOrWhiteSpace((string?)e.Value) ? p : p with { Name = (string)e.Value! })" /></label>
             <label>Instructions<textarea id="project-instructions" rows="5" maxlength="@Project.LongestInstructions" placeholder="What every chat in this project should know. For example: We're planning a trip to Norway in June, with two children and a small budget." value="@now.Instructions" @onchange="e => SaveAsync(p => p with { Instructions = (string?)e.Value ?? string.Empty })"></textarea></label>
+            <div class="beside notes">
+                <label class="tick"><input type="checkbox" id="project-learns" checked="@now.Learns" @onchange="e => SaveAsync(p => p with { Learns = e.Value is true })" />Remember what I say in these chats, for this project only</label>
+                <a class="button" id="project-memory" href="@($"#/projects/{now.Id}/memory")">Notes</a>
+            </div>
         </div>
 
         <div class="title-row">
@@ -74,7 +78,7 @@
         @if (_deleting)
         {
             <div class="card row" id="project-consent" role="alertdialog" aria-labelledby="project-consent-title">
-                <div><strong id="project-consent-title">Delete @now.Name?</strong><p class="note">Its instructions and files are deleted. Its chats stay, without a project.</p></div>
+                <div><strong id="project-consent-title">Delete @now.Name?</strong><p class="note">Its instructions, files and notes are deleted. Its chats stay, without a project.</p></div>
                 <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="project-delete-agree" @onclick="() => DeleteAsync(now)">Delete</button></div>
             </div>
         }

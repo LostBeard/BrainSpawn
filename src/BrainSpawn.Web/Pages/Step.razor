@@ -3,6 +3,10 @@
     <pre>@Readable(Of.Arguments)</pre>
     <pre>@Of.Result</pre>
 </details>
+@if (Of.Sources?.Where(s => s.IsLink).ToList() is { Count: > 0 } sources)
+{
+    <p class="sources">Read: @foreach (var source in sources) { <a href="@source.Address" target="_blank" rel="noopener noreferrer">@source.Title</a> }</p>
+}
 @if (Of.Made is { } made) { <DrawnPicture Id="@made" Shown="Shown" /> }
 
 @code {

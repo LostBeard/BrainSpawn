@@ -1,16 +1,22 @@
 @implements IDisposable
 @inject AssistantList Assistants
+@inject ProjectList Projects
 @inject MemoryBook Book
 @inject AppNav Nav
 @inject ChatSession Chat
 
 <section class="page-body" id="memory" data-looked="@(_looked ? "yes" : "no")">
-    @if (_who is not null || All)
+    @if (_who is not null || All || Project is not null)
     {
         @if (_who is { } who)
         {
         <div class="title-row"><h1>What @who.Name remembers</h1><a class="button" href="@($"#/assistants/{who.Id}")">Edit @who.Name</a></div>
         <p class="lead">@who.Name sees these notes at the start of every chat. They stay on this device. @(who.Learns ? "New notes come from what you write in your chats, never from the answers." : "It doesn't take notes on its own.") @if (who.Shares) { <text>@(who.Learns ? " They're also added to" : " It can also see") <a id="to-shared" href="#/assistants/shared/memory">what your assistants share</a>@(who.Learns ? ", which it can see too." : ".")</text> }</p>
+        }
+        else if (Project is { } project)
+        {
+        <div class="title-row"><h1>What @project.Name remembers</h1><a class="button" href="@($"#/projects/{project.Id}")">Back to the project</a></div>
+        <p class="lead">Every chat in this project gets these notes at the start, and no other chat does. They stay on this device. @(project.Learns ? "New notes come from what you write in these chats, never from the answers." : "No notes are taken from its chats.")</p>
         }
         else
         {
@@ -66,13 +72,14 @@
     else if (Assistants.Loaded)
     {
         <h1>Not here</h1>
-        <p class="lead">This assistant isn't on this device.</p>
+        <p class="lead">These notes aren't on this device.</p>
         <a class="button" href="#/assistants">All assistants</a>
+        <a class="button" href="#/projects">All projects</a>
     }
 </section>
 
 @code {
-    /// <summary>Of the assistant. Or "shared", for what all know that share their notes.</summary>
+    /// <summary>Of the assistant or the project. Or "shared", for what all know that share their notes.</summary>
     [Parameter, EditorRequired] public string Id { get; set; } = "";
 
     Assistant? _who;
@@ -82,6 +89,7 @@
 
     IReadOnlyList<SpawnDev.AI.AiMemoryEntry> Entries => Book.Of(Place);
     bool All => Id == "shared";
+    Project? Project => Projects.Find(Id);
     string Place => All ? Memories.Shared : Id;
     List<string> Sharing => [.. Assistants.All.Where(a => a.Shares).Select(a => a.Name)];
     static string Listed(List<string> names) => names.Count > 1 ? string.Join(", ", names.SkipLast(1)) + " and " + names[^1] : names[0];
@@ -90,8 +98,9 @@
     {
         Book.Changed += OnChanged;
         await Assistants.LoadAsync();
+        await Projects.LoadAsync();
         _who = Assistants.Own(Id);
-        if (_who is not null || All) await TryAsync(() => Book.ReadAsync(Place));
+        if (_who is not null || All || Project is not null) await TryAsync(() => Book.ReadAsync(Place));
         _unreadable = _problem is not null;
         _looked = true;
     }

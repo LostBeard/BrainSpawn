@@ -86,7 +86,7 @@
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
-                        @if (!Chat.Busy && !Chat.Temporary && Chat.Members is { Count: > 0 } keepers && keepers.All(k => k.On is null)) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
+                        @if (!Chat.Busy && Chat.Keeper is { } keeper) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@keeper" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
                 else if (_editing == index)

@@ -55,6 +55,6 @@ public static class Turn
         begins(tool!);
         return Step(await box.UseAsync(call.Name, call.ArgumentsJson, stop));
 
-        ToolStep Step(ToolResult result) => new(call.Name, tool?.FullTitle ?? call.Name, call.ArgumentsJson, Tools.Tame(result.Text), result.Failed, before.Length > 0 ? before : null, result.Made);
+        ToolStep Step(ToolResult result) => new(call.Name, tool?.FullTitle ?? call.Name, call.ArgumentsJson, Tools.Tame(result.Text), result.Failed, before.Length > 0 ? before : null, result.Made, result.Sources);
     }
 }

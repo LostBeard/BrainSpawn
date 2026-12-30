@@ -86,7 +86,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await GoAsync(page, "#/assistants/new");
         await page.Locator("#assistant-name").FillAsync("Cal");
         await page.Locator("#assistant-model").SelectOptionAsync(Toy);
-        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user."]);
+        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user.", "WikipediaLooks something up in Wikipedia. What it looks for is sent to wikipedia.org."]);
         await Assertions.Expect(permission).ToHaveCountAsync(0); // nothing to ask about
         await calculator.CheckAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");
@@ -151,6 +151,63 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
         await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("7[, ]?006[, ]?652"));
         await app.ShotAsync("browser-tool-used");
+        app.AssertClean();
+    }
+
+    /// <summary>The real Wikipedia is not asked: the test answers in its form.</summary>
+    [RealChipFact]
+    public async Task It_looks_something_up_in_wikipedia_and_shows_where()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var (page, asked) = (app.Page, new List<string>());
+        await page.Context.RouteAsync(new System.Text.RegularExpressions.Regex("^https://[a-z]+\\.wikipedia\\.org/"), route =>
+        {
+            lock (asked) asked.Add(route.Request.Url);
+            return route.FulfillAsync(new()
+            {
+                ContentType = "application/json", Headers = new Dictionary<string, string> { ["access-control-allow-origin"] = "*" },
+                Body = """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"title":"Port Pelikan","index":1,"extract":"Port Pelikan is a village on an island. Its lighthouse was built in 1911 and is 37 metres tall.","fullurl":"https://en.wikipedia.org/wiki/Port_Pelikan"}]}}""",
+            });
+        });
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Wik");
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#assistant-tools input[value=wikipedia]").CheckAsync();
+        await page.Locator("#assistant-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Wik" }).ClickAsync();
+        await AskAsync(page, "How tall is the lighthouse of Port Pelikan?");
+        await page.Locator("#agree").ClickAsync();
+        await page.Locator("#allow-always").WaitForAsync(new() { Timeout = 900_000 });
+        lock (asked) Assert.Empty(asked); // nothing is sent before the user agrees
+        await app.ShotAsync("wikipedia-asks");
+        await page.Locator("#allow-always").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator(".sources a").First).ToHaveAttributeAsync("href", "https://en.wikipedia.org/wiki/Port_Pelikan");
+        await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToContainTextAsync("37");
+        await app.ShotAsync("wikipedia-used");
+        app.AssertClean();
+    }
+
+    /// <summary>A step may come from another device or out of a backup. What is no address of the web is no link.</summary>
+    [Fact]
+    public async Task Only_addresses_of_the_web_are_links()
+    {
+        await using var app = await OpenAsync(site);
+        await app.Page.EvaluateAsync("""
+            async () => {
+                const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
+                const file = await (await folder.getFileHandle('a'.repeat(32) + '.json', { create: true })).createWritable();
+                const sources = [{ title: 'Good', address: 'https://en.wikipedia.org/wiki/Good' }, { title: 'Bad', address: 'javascript:alert(1)' }, { title: 'Worse', address: 'file:///c:/secret' }];
+                await file.write(JSON.stringify({ id: 'a'.repeat(32), title: 'Hello', updated: '2026-12-20T10:00:00Z', messages: [{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hello!', steps: [{ tool: 'wikipedia', title: 'Wikipedia', arguments: '{"query":"x"}', result: 'From Wikipedia.', sources }] }] }));
+                await file.close();
+            }
+            """);
+        await app.ReloadAsync();
+        await app.Page.Locator(".chats a").ClickAsync();
+        await Assertions.Expect(app.Page.Locator(".sources a")).ToHaveTextAsync(["Good"]);
+        await Assertions.Expect(app.Page.Locator(".sources a")).ToHaveAttributeAsync("rel", "noopener noreferrer");
+        await app.ShotAsync("wikipedia-sources");
         app.AssertClean();
     }
 

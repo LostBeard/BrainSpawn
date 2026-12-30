@@ -67,7 +67,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             yield return new("assistants", one.Id, JsonSerializer.Serialize(one, BrainJson.Default.Assistant));
             progress(++done);
         }
-        foreach (var id in all.Select(a => a.Id).Append(Memories.Shared))
+        foreach (var id in all.Select(a => a.Id).Append(Memories.Shared).Concat((await texts.NamesAsync("projects")).Select(n => n[..^Texts.Ending.Length]).Where(Assistant.IsId)))
             if (await memories.ReadAsync(id) is { Count: > 0 } notes) yield return new("memories", id, JsonSerializer.Serialize(notes, BrainJson.Default.ListAiMemoryEntry));
     }
 

@@ -5,7 +5,7 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Chats about the same thing, with instructions and files that all of them know.</summary>
-public class ProjectsTests(Site site) : IClassFixture<Site>
+public class ProjectsTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
     static FilePayload Of(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
@@ -41,6 +41,7 @@ public class ProjectsTests(Site site) : IClassFixture<Site>
     static async Task CreateAsync(IPage page, string name)
     {
         await GoAsync(page, "#/projects");
+        await Assertions.Expect(page.Locator("#projects")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 60_000 });
         await page.Locator("#project-new-name").FillAsync(name);
         await page.Locator("#project-new-name").PressAsync("Enter");
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("#/projects/[0-9a-f]{32}$"));
@@ -153,6 +154,110 @@ public class ProjectsTests(Site site) : IClassFixture<Site>
         await StoredAsync(page, 0);
         await app.ReloadAsync();
         await Assertions.Expect(page.Locator("#project-add-chat option")).ToHaveCountAsync(3, new() { Timeout = 60_000 });
+        app.AssertClean();
+    }
+
+    /// <summary>At temperature 0 the same words in give the same words out, so the answers show what the model was told.</summary>
+    [Fact]
+    public async Task What_it_remembers_is_told_in_its_chats_only()
+    {
+        const string Question = "Tell me about a dog";
+        await using var app = await AppRig.OpenAsync(site, "projects");
+        var page = app.Page;
+        await Assertions.Expect(page.Locator("#projects")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 60_000 });
+        async Task<string> AskAsync(bool agree = false) => await AnswerAsync(page, async () =>
+        {
+            await page.Locator("#composer").FillAsync(Question);
+            await page.Locator("#composer").PressAsync("Enter");
+            if (agree) await page.Locator("#agree").ClickAsync();
+            else await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(1);
+        });
+        async Task BeginAsync()
+        {
+            await GoAsync(page, "#/projects");
+            await page.Locator("[data-project=Boat] a").ClickAsync();
+            await page.Locator("#project-chat").ClickAsync();
+            await Assertions.Expect(page.Locator("#in-project")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        }
+        await CreateAsync(page, "Boat");
+        await Assertions.Expect(page.Locator("#project-learns")).ToBeCheckedAsync();
+        await page.Locator("#project-chat").ClickAsync();
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k", new() { Timeout = 60_000 });
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#chat-settings-button").ClickAsync();
+        var before = await AskAsync(agree: true);
+        await page.Locator(".message.user .remember-button").ClickAsync();
+        await Assertions.Expect(page.Locator("#noted")).ToContainTextAsync("Noted for later: The user said: " + Question);
+
+        await BeginAsync();
+        Assert.NotEqual(before, await AskAsync());
+        await page.Locator(".sidebar .item[href='#/']").ClickAsync(); // a chat that belongs to no project
+        await Assertions.Expect(page.Locator("#in-project")).ToHaveCountAsync(0);
+        Assert.Equal(before, await AskAsync());
+        await Assertions.Expect(page.Locator(".remember-button")).ToHaveCountAsync(0); // nobody would
+
+        await GoAsync(page, "#/projects");
+        await page.Locator("[data-project=Boat] a").ClickAsync();
+        await app.ShotAsync("project-notes-switch");
+        await page.Locator("#project-memory").ClickAsync();
+        await Assertions.Expect(page.Locator("#memory h1")).ToHaveTextAsync("What Boat remembers");
+        await Assertions.Expect(page.Locator("#memories [data-memory]")).ToHaveCountAsync(1);
+        await app.ShotAsync("project-notes");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Forget: The user said: " + Question }).ClickAsync();
+        await Assertions.Expect(page.Locator("#memory-empty")).ToBeVisibleAsync();
+        await BeginAsync();
+        Assert.Equal(before, await AskAsync());
+
+        // A deleted project leaves no notes behind.
+        await GoAsync(page, "#/projects");
+        await page.Locator("[data-project=Boat] a").ClickAsync();
+        await page.Locator("#project-memory").ClickAsync();
+        await page.Locator("#memory-new").FillAsync("The user has a red boat.");
+        await page.Locator("#memory-new").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#memories [data-memory]")).ToHaveCountAsync(1);
+        const string Notes = "async () => { let n = 0; for await (const name of (await (await navigator.storage.getDirectory()).getDirectoryHandle('memories', { create: true })).keys()) if (name.endsWith('.json')) n++; return n; }";
+        Assert.Equal(1, await page.EvaluateAsync<int>(Notes));
+        await page.GetByRole(AriaRole.Link, new() { Name = "Back to the project" }).ClickAsync();
+        await page.Locator("#project-delete").ClickAsync();
+        await page.Locator("#project-delete-agree").ClickAsync();
+        for (var i = 0; await page.EvaluateAsync<int>(Notes) > 0; await Task.Delay(100)) Assert.True(++i < 50, "Its notes are still there.");
+        app.AssertClean();
+    }
+
+    /// <summary>The model takes the notes, without being asked.</summary>
+    [RealChipFact]
+    public async Task A_real_model_notes_what_is_said_and_knows_it_in_the_next_chat_of_the_project()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        async Task<string> AskAsync(string question, bool agree = false)
+        {
+            await page.Locator("#composer").FillAsync(question);
+            await page.Locator("#composer").PressAsync("Enter");
+            if (agree) await page.Locator("#agree").ClickAsync();
+            await VoiceTests.UntilAsync(app, "document.querySelectorAll('.message.assistant:not(.writing) .under').length === 1 || document.querySelector('#chat-error') !== null", 300_000);
+            var answer = await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+            output.WriteLine($"{question} \"{answer}\"");
+            return answer;
+        }
+        await CreateAsync(page, "Boat");
+        await page.Locator("#project-chat").ClickAsync();
+        await page.Locator("#model").SelectOptionAsync("qwen3:0.6b-q8_0", new() { Timeout = 60_000 });
+        if (await page.Locator("#think").GetAttributeAsync("aria-pressed") == "true") await page.Locator("#think").ClickAsync();
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await AskAsync("My boat is called Pelikan. It is red and has two masts.", agree: true);
+        await Assertions.Expect(page.Locator("#noted")).ToContainTextAsync("Pelikan", new() { Timeout = 180_000 });
+        output.WriteLine(await page.Locator("#noted").InnerTextAsync());
+        await GoAsync(page, "#/projects");
+        await page.Locator("[data-project=Boat] a").ClickAsync();
+        await page.Locator("#project-chat").ClickAsync();
+        Assert.Contains("Pelikan", await AskAsync("What is my boat called?"));
+        await page.Locator(".sidebar .item[href='#/']").ClickAsync();
+        Assert.DoesNotContain("Pelikan", await AskAsync("What is my boat called?"));
         app.AssertClean();
     }
 }

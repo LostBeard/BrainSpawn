@@ -5,7 +5,8 @@ namespace BrainSpawn.Web.Chat;
 /// <summary>What several chats are about. See Plans/projects.md.</summary>
 /// <param name="Instructions">Told to whoever answers in one of its chats.</param>
 /// <param name="Files">Looked up for every question in its chats. Their text is in the <see cref="FileShelf"/>.</param>
-public sealed record Project(string Id, string Name, string Instructions = "", List<AddedFile>? Files = null, DateTime Updated = default)
+/// <param name="Learns">What the user says in its chats is noted for it, in the place of the notes of an assistant. What is noted already is told either way, in its chats only.</param>
+public sealed record Project(string Id, string Name, string Instructions = "", List<AddedFile>? Files = null, DateTime Updated = default, bool Learns = false)
 {
     public const int LongestName = 60, LongestInstructions = 8000;
 
@@ -24,7 +25,7 @@ public sealed record Project(string Id, string Name, string Instructions = "", L
 }
 
 /// <summary>The projects of this device, in the browser's private storage of this site, in the desktop app too.</summary>
-public sealed class ProjectList(FileShelf shelf)
+public sealed class ProjectList(FileShelf shelf, MemoryBook book)
 {
     readonly JsonFolder<Project> _files = new("projects", ChatJson.Default.Project);
     Task? _loading;
@@ -73,12 +74,13 @@ public sealed class ProjectList(FileShelf shelf)
         await shelf.DeleteAsync(file);
     }
 
-    /// <summary>With its files. Its chats stay, and belong to no project then.</summary>
+    /// <summary>With its files and notes. Its chats stay, and belong to no project then.</summary>
     public async Task DeleteAsync(Project project)
     {
         await _files.DeleteAsync(project.Id);
         All = [.. All.Where(p => p.Id != project.Id)];
         Changed?.Invoke();
         foreach (var file in project.Files ?? []) await shelf.DeleteAsync(file);
+        await book.ForgetAllAsync(project.Id);
     }
 }

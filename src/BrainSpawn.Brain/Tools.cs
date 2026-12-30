@@ -21,13 +21,21 @@ public sealed record ToolInfo(string Name, string Title, string About, string Sc
 
 /// <summary>What came of it, as the model reads it.</summary>
 /// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
-public sealed record ToolResult(string Text, bool Failed = false, string? Made = null);
+/// <param name="Sources">Where the text is from, for the user to read on.</param>
+public sealed record ToolResult(string Text, bool Failed = false, string? Made = null, List<Source>? Sources = null);
+
+/// <summary>A page that a tool has read.</summary>
+public sealed record Source(string Title, string Address)
+{
+    /// <summary>It comes from outside, also from other devices and out of backups, and is made into a link.</summary>
+    [JsonIgnore] public bool IsLink => Uri.TryCreate(Address, UriKind.Absolute, out var to) && to.Scheme is "https" or "http";
+}
 
 /// <summary>A tool that was used for an answer.</summary>
 /// <param name="Arguments">As JSON.</param>
 /// <param name="Before">What the model wrote before it asked for the tool.</param>
 /// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
-public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null, string? Made = null);
+public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null, string? Made = null, List<Source>? Sources = null);
 
 public interface IToolBox
 {
@@ -144,8 +152,8 @@ public static class Tools
     }
 }
 
-/// <summary>What every assistant can be given without anything being installed. None of it changes anything or leaves the device.</summary>
-public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null) : IToolBox
+/// <summary>What every assistant can be given without anything being installed. None of it changes anything, and only Wikipedia is told something.</summary>
+public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wikipedia? wikipedia = null) : IToolBox
 {
     const string DrawSchema = """{"type":"object","properties":{"description":{"type":"string","description":"What the picture shows, in English, in one or two full sentences: the subject, the surroundings, the light and the style"},"shape":{"type":"string","enum":["square","wide","tall"]}},"required":["description"]}""";
 
@@ -155,6 +163,7 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null) : I
         new("calculate", "Calculator", "Calculates exactly.",
             """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
         new("draw_picture", "Draw a picture", "Draws a picture and shows it to the user.", DrawSchema, Hint: "Use it when the user wants a picture, a drawing or a photo."),
+        Wikipedia.Info,
     ];
 
     public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => Task.FromResult<IReadOnlyList<ToolInfo>>(only is null ? All : [.. All.Where(t => only.Contains(t.Name))]);
@@ -168,6 +177,7 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null) : I
                 "current_time" => new ToolResult(clock.GetLocalNow().ToString("dddd, MMMM d, yyyy, HH:mm (UTCzzz)", System.Globalization.CultureInfo.InvariantCulture)),
                 "calculate" => Calculate(arguments),
                 "draw_picture" => await DrawAsync(arguments, stop),
+                Wikipedia.Name when wikipedia is not null => await wikipedia.LookUpAsync(arguments, stop),
                 _ => new ToolResult($"There is no tool named {name}.", Failed: true),
             };
         }

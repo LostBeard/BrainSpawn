@@ -38,6 +38,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
         await PutAsync(page, "pictures", $"{Chat}-{Hash}", """{"type":"image/png","data":"iVBORw0KGgo="}""");
         await PutAsync(page, "assistants", Ann, AnnWith("NeverAsk"));
         await PutAsync(page, "memories", Shared, """[{"id":"n1","text":"The user has a boat."}]""");
+        await PutAsync(page, "memories", Summer, """[{"id":"n2","text":"The user sails in June."}]""");
         await page.EvaluateAsync("localStorage.setItem('brainspawn.theme', 'light'); localStorage.setItem('brainspawn.hive', 'WHO THIS DEVICE IS')");
     }
 
@@ -84,7 +85,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             var page = app.Page;
             await ReadyAsync(page);
             await page.Locator("#backup-file").SetInputFilesAsync(file);
-            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant and 1 note.");
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant and 2 notes.");
             Assert.Null(await ReadAsync(page, "chats", Chat)); // nothing yet
             await page.Locator("#backup-plan").ScrollIntoViewIfNeededAsync();
             await app.ShotAsync("backup-restore-" + look);
@@ -98,6 +99,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             Assert.Contains("Summer", await ReadAsync(page, "projects", Summer));
             Assert.Contains("iVBORw0KGgo=", await ReadAsync(page, "pictures", $"{Chat}-{Hash}"));
             Assert.Contains("The user has a boat.", await ReadAsync(page, "memories", Shared));
+            Assert.Contains("The user sails in June.", await ReadAsync(page, "memories", Summer));
             Assert.Contains("AskWhenRisky", await ReadAsync(page, "assistants", Ann)); // it asks again before risky tools
             Assert.Equal("light", await page.EvaluateAsync<string>("localStorage.getItem('brainspawn.theme')"));
             if (phone) await page.Locator(".topbar .only-small").ClickAsync();
