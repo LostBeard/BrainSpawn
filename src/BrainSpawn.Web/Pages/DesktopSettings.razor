@@ -19,7 +19,7 @@
                 @if (state.Chip is { Chosen: { } missing } && missing != state.Chip.Now) { <span class="note" role="alert" id="chip-problem">@Named(missing) isn't available right now. Until it's back, models run on @Named(state.Chip.Now).</span> }
             </span>
             <select id="chip" class="select" aria-label="Runs on" @onchange="e => ChangeAsync(new(Chip: e.Value?.ToString()))">
-                <option value="@string.Empty" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Listed(state.Chip.Now)}" : "Automatic")</option>
+                <option value="" selected="@(state.Chip.Chosen is null)">@(state.Chip.Chosen is null ? $"Automatic: {Listed(state.Chip.Now)}" : "Automatic")</option>
                 @foreach (var chip in state.Chip.All) { <option @key="chip" value="@chip" selected="@(state.Chip.Chosen == chip)">@Listed(chip)</option> }
                 @if (state.Chip.Chosen is { } gone && !state.Chip.All.Contains(gone)) { <option value="@gone" selected disabled>@Listed(gone)</option> }
             </select>

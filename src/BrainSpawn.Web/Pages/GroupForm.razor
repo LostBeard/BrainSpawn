@@ -11,7 +11,7 @@
     <p class="note" id="group-order">@(_in.Count switch { 0 => "Tick at least two.", 1 => $"{Names} and who else?", _ when _order is null => $"They answer in this order: {Names}.", _ => $"In the chat: {Names}." })</p>
     <label>Who answers?
         <select class="select" id="group-who" @onchange="e => _order = e.Value is string { Length: > 0 } order ? order : null">
-            <option value="@string.Empty" selected="@(_order is null)">Everyone, in this order</option>
+            <option value="" selected="@(_order is null)">Everyone, in this order</option>
             <option value="@GroupTalk.AnyOrder" selected="@(_order == GroupTalk.AnyOrder)">Everyone, in a different order each time</option>
             <option value="@GroupTalk.OneOfThem" selected="@(_order == GroupTalk.OneOfThem)">One of them each time</option>
         </select>

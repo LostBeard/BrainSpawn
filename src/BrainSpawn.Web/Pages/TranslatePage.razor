@@ -10,7 +10,7 @@
         <div class="pane">
             <header>
                 <select class="select" id="translate-from" aria-label="Translate from" disabled="@Translator.Busy" @onchange="e => Translator.From = Translation.Find((string?)e.Value)">
-                    <option value="@string.Empty" selected="@(Translator.From is null)">Detect language</option>
+                    <option value="" selected="@(Translator.From is null)">Detect language</option>
                     @foreach (var one in Translation.Languages) { <option @key="one.Code" value="@one.Code" selected="@(one == Translator.From)">@one.Title</option> }
                 </select>
                 <button type="button" class="icon-button" id="translate-swap" aria-label="Swap the languages" title="@(Translator.From is null ? "Choose both languages to swap them" : "Swap the languages")" disabled="@(Translator.Busy || Translator.From is null)" @onclick="Translator.Swap"><Icon Name="swap" /></button>
@@ -26,7 +26,7 @@
             @if (Translator.Busy) { <button type="button" class="button" id="translate-stop" @onclick="Translator.Stop">Stop</button> }
             else { <button type="button" class="button primary" id="translate-start" disabled="@(string.IsNullOrWhiteSpace(Translator.Text) || Brain.Finding || Translator.From == Translator.To)" @onclick="StartAsync">Translate</button> }
             <select class="select" id="translate-model" aria-label="Model" disabled="@(Translator.Busy || Brain.Finding)" @onchange="e => Choose((string?)e.Value)">
-                @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> } else { <ModelOptions Chosen="@Translator.Model.Name" /> }
+                @if (Brain.Finding) { <option value="" selected="@true">One moment...</option> } else { <ModelOptions Chosen="@Translator.Model.Name" /> }
             </select>
         </div>
         <div class="pane">

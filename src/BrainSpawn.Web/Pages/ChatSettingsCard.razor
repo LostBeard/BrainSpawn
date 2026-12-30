@@ -8,7 +8,7 @@
     <div class="pair">
         <label>Preset
             <select class="select" id="preset" @onchange="Choose">
-                @if (!IsDefault && Kept is null) { <option value="@string.Empty" selected="@true">Unsaved changes</option> }
+                @if (!IsDefault && Kept is null) { <option value="" selected="@true">Unsaved changes</option> }
                 <option value="@Defaults" selected="@IsDefault">Defaults</option>
                 @foreach (var preset in Settings.Presets) { <option @key="preset.Name" value="@preset.Name" selected="@(Kept == preset)">@preset.Name</option> }
             </select>

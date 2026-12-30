@@ -58,7 +58,7 @@
                     <ChoicesFields Value="now.Choices" ValueChanged="c => _now = _now! with { Choices = c }" Hint="Anything else the model should know or do" />
                     <label>Model
                         <select class="select" id="character-model" @onchange="e => _now = now with { Model = Text(e) is { Length: > 0 } name ? name : null }">
-                            <option value="@string.Empty" selected="@(now.Model is null)">Same as in chats</option>
+                            <option value="" selected="@(now.Model is null)">Same as in chats</option>
                             @if (now.Model is { } gone && Brain.Looked && Brain.Find(gone) is null) { <option value="@gone" selected="@true">@gone (not on this device)</option> }
                             <ModelOptions Chosen="@now.Model" Own="@_saved?.Model" />
                         </select>

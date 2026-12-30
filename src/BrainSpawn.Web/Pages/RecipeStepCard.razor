@@ -43,7 +43,7 @@
             <div class="pair">
                 <label>What to check
                     <select class="select" data-of @onchange="e => Set(Of with { Of = Text(e) })">
-                        <option value="@string.Empty" selected="@(Of.Of.Length == 0)">Choose...</option>
+                        <option value="" selected="@(Of.Of.Length == 0)">Choose...</option>
                         @foreach (var name in Known) { <option @key="name" value="@name" selected="@name.Equals(Of.Of, StringComparison.OrdinalIgnoreCase)">@name</option> }
                     </select>
                 </label>
@@ -94,7 +94,7 @@
                 {
                     <label>Model for this step
                         <select class="select" data-model @onchange="e => Set(Of with { Model = Text(e) is { Length: > 0 } name ? name : null })">
-                            <option value="@string.Empty" selected="@(Of.Model is null)">The same as for the recipe</option>
+                            <option value="" selected="@(Of.Model is null)">The same as for the recipe</option>
                             <ModelOptions Chosen="@(Of.Model ?? string.Empty)" />
                         </select>
                     </label>

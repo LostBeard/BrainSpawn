@@ -272,7 +272,7 @@
                 else { <button type="button" class="icon-button" id="chat-settings-button" aria-label="@(Chat.Group is null ? "Chat settings" : "Who is here")" title="@(Chat.Group is null ? "Chat settings" : "Who is here")" aria-expanded="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="sliders" /></button> }
                 <label class="picker" hidden="@(Chat.Group is not null && Chat.Members.All(m => Brain.Find(m.Model) is not null))"><span class="visually-hidden">Model</span>
                     <select id="model" value="@(Brain.Finding ? string.Empty : Brain.Model.Name)" disabled="@(Chat.Busy || Brain.Finding)" @onchange="e => ChooseModel((string)e.Value!)">
-                        @if (Brain.Finding) { <option value="@string.Empty" selected="@true">One moment...</option> }
+                        @if (Brain.Finding) { <option value="" selected="@true">One moment...</option> }
                         else { <ModelOptions Chosen="@Brain.Model.Name" Own="@Chat.With?.Model" On="@Chat.With?.On" /> }
                     </select>
                 </label>

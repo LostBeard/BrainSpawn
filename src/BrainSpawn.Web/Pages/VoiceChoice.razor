@@ -7,7 +7,7 @@ else
 {
     <div class="voice-choice">
         <select class="select" id="@Id" aria-label="@Label" @onchange="e => ValueChanged.InvokeAsync((string?)e.Value is { Length: > 0 } id ? id : null)">
-            <option value="@string.Empty" selected="@(Value is null)">@Otherwise</option>
+            <option value="" selected="@(Value is null)">@Otherwise</option>
             @if (Value is { } gone && Reader.Voices.All(v => v.Id != gone)) { <option value="@gone" selected="@true">A voice of another device</option> }
             @foreach (var kind in Reader.Voices.GroupBy(v => v.Natural is not null).ToList())
             {

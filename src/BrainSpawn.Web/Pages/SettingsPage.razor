@@ -41,7 +41,7 @@
             <p class="note">Use the microphone in the message box to dictate. Your speech is processed on this device. Choose the language you speak.</p>
         </div>
         <select class="select" id="dictation-language" aria-label="Dictation language" @onchange="e => Dictation.Chosen = (string?)e.Value">
-            <option value="@string.Empty" selected="@(Dictation.Chosen is null)">Your browser's language, or English</option>
+            <option value="" selected="@(Dictation.Chosen is null)">Your browser's language, or English</option>
             @foreach (var (tag, name) in Languages.All) { <option @key="tag" value="@tag" selected="@(tag == Dictation.Chosen)">@name</option> }
         </select>
     </div>

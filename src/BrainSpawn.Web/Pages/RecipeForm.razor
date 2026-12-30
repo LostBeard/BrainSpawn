@@ -52,7 +52,7 @@
         }
         <label id="recipe-add">Add a step
             <select class="select" id="recipe-add-kind" @key="_keys.Count" @onchange="e => Add(Text(e))">
-                <option value="@string.Empty" selected>Choose what it should do...</option>
+                <option value="" selected>Choose what it should do...</option>
                 @foreach (var kind in StepKind.All) { <option value="@kind">@RecipeStepCard.Title(kind)</option> }
             </select>
         </label>
@@ -72,7 +72,7 @@
             {
                 <label>Model
                     <select class="select" id="recipe-model" disabled="@(busy || Brain.Finding)" @onchange="e => Change(now with { Model = Text(e) })">
-                        @if (Brain.Finding) { <option value="@string.Empty" selected>One moment...</option> } else { <ModelOptions Chosen="@Kitchen.ModelOf(now).Name" /> }
+                        @if (Brain.Finding) { <option value="" selected>One moment...</option> } else { <ModelOptions Chosen="@Kitchen.ModelOf(now).Name" /> }
                     </select>
                 </label>
             }

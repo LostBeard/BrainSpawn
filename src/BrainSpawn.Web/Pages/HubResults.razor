@@ -138,7 +138,7 @@ else
 
     static string InWords(HubSearch.Wish wish) => wish switch { HubSearch.Wish.Works => "Works here", HubSearch.Wish.Fits => "Fits", HubSearch.Wish.Sees => "Can see pictures", HubSearch.Wish.Thinks => "Can think first", _ => "Can use tools" };
     static string InWords(HubSearch.Order order) => order switch { HubSearch.Order.Trending => "Trending", HubSearch.Order.Created => "Newest", HubSearch.Order.Likes => "Most liked", HubSearch.Order.Updated => "Recently updated", HubSearch.Order.Small => "Smallest first", HubSearch.Order.Large => "Largest first", HubSearch.Order.Name => "Name", _ => "Most downloaded" };
-    const string Any = "*"; // an empty value would arrive as "True": Razor takes it for an attribute that is only switched on
+    const string Any = "";
     const string NoLicense = "-";
     static string? LicenseOf(string said) => said switch { Any => null, NoLicense => "", _ => said };
     static string Said(ChangeEventArgs e) => e.Value?.ToString() ?? "";
