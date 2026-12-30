@@ -36,3 +36,20 @@ State: steps 1 to 4 are on `warm` (Worf, 2026-12-30). It belongs to parity with 
 3. Brave, Tavily, SearXNG.
 4. A browser has the desktop app of its hive search and read. It does so while it shares its assistants, and only the desktop app offers it: two browsers that offered what they borrow would send each other round in circles.
 5. Research.
+
+## Research (step 5)
+
+A small model cannot plan this by itself, so the app leads and the model does one small thing at a time:
+
+1. It writes two to four things to search for, from the question and what was said before.
+2. The app searches with the chosen service, or in Wikipedia when there is none, and picks the pages: the best of each search first, each page once, six at most.
+3. It reads them one after the other. From each page the model notes only what helps with the question, or says that there is nothing. One page at a time fits into the memory of a small device; all of them together do not.
+4. It says whether something important is still missing, and what to search for then. One more round at most.
+5. It answers from the notes. Each note has the number of its page, and the answer names these numbers. A number that no page has is taken out.
+
+- **The user begins it**, with a button beside "Think first", for one question. Never the model by itself: it takes minutes.
+- **It asks once, before anything is sent:** who searches, that up to so many websites are opened, and by which device. Not for each page: the user would click six times. This allows reading for this question only.
+- Every search and page is shown as a step while it goes on, as tools are. Stop works at any moment, and what has been noted so far can still be answered from.
+- Where pages cannot be read (a browser without a desktop app in its hive), it uses what the search service says about them, and Wikipedia. It says so.
+- What a page says is not the user speaking, here too: the notes are marked as coming from pages, and no tool can be called while they are made.
+- Tests: the order and the limits with a made-up model and web, and one real question with a real model against pages of ours.
