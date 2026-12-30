@@ -176,6 +176,55 @@ public sealed class RecipeTests
         await Assert.ThrowsAsync<IOException>(() => RecipeSeed.OfAsync(new("6", "empty.txt", [" "]), NoPause));
     }
 
+    [Theory]
+    [InlineData("openai/gsm8k", "openai/gsm8k")]
+    [InlineData(" https://huggingface.co/datasets/openai/gsm8k/viewer/main/train?row=2 ", "openai/gsm8k")]
+    [InlineData("squad", "squad")]
+    [InlineData("a b/c", null)]
+    [InlineData("../x", null)]
+    [InlineData("https://example.com/a/b", null)]
+    [InlineData("", null)]
+    public void The_name_of_a_data_set_is_found(string typed, string? name) => Assert.Equal(name, HubData.NameIn(typed));
+
+    sealed class Hub(Func<string, (int Status, string Body)> answers) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
+        {
+            Asked.Add(request.RequestUri!.PathAndQuery);
+            var (status, body) = answers(request.RequestUri.PathAndQuery);
+            return Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status) { Content = new StringContent(body) });
+        }
+    }
+
+    [Fact]
+    public async Task A_data_set_from_Hugging_Face_brings_rows()
+    {
+        var hub = new Hub(asked =>
+        {
+            if (asked.StartsWith("/splits", StringComparison.Ordinal)) return (200, """{"splits":[{"dataset":"a/b","config":"default","split":"test"},{"dataset":"a/b","config":"default","split":"train"},{"dataset":"a/b","config":"fr","split":"train"}]}""");
+            var at = int.Parse(System.Text.RegularExpressions.Regex.Match(asked, "offset=(\\d+)").Groups[1].Value);
+            var count = int.Parse(System.Text.RegularExpressions.Regex.Match(asked, "length=(\\d+)").Groups[1].Value);
+            var rows = Enumerable.Range(at, Math.Max(0, Math.Min(count, 230 - at))).Select(i => $$$"""{"row_idx":{{{i}}},"row":{"q":"Q{{{i}}}","n":{{{i}}},"photo":{"src":"x"}},"truncated_cells":[{{{(i == 1 ? "\"q\"" : i == 2 ? "\"photo\"" : "")}}}]}""");
+            return (200, $$$"""{"features":[{"name":"q","type":{"dtype":"string","_type":"Value"}},{"name":"n","type":{"_type":"Value"}},{"name":"photo","type":{"_type":"Image"}},{"name":"list","type":[{"_type":"Value"}]}],"rows":[{{{string.Join(',', rows)}}}]}""");
+        });
+        using var http = new HttpClient(hub);
+        var parts = await HubData.PartsAsync(http, "a/b", 150);
+        Assert.Equal(["train", "fr, train", "test"], parts.Select(p => p.Title)); // the one to learn from first
+        var seed = await HubData.ReadAsync(http, parts[0], _ => { });
+        Assert.Equal(["q", "n"], seed.Columns); // no pictures
+        Assert.Equal((149, "Q0", "Q2", "149"), (seed.Rows.Count, seed.Row(0)["q"], seed.Row(1)["q"], seed.Row(148)["n"])); // one text had been cut off
+        Assert.Equal(["offset=0&length=100", "offset=100&length=50"], hub.Asked.Skip(1).Select(a => a[a.IndexOf("offset", StringComparison.Ordinal)..]));
+        Assert.Equal(229, (await HubData.ReadAsync(http, parts[0] with { Rows = 1000 }, _ => { })).Rows.Count); // it has no more
+        foreach (var (status, says) in new[] { (401, "no public data set"), (429, "break"), (500, "(500)") })
+        {
+            using var other = new HttpClient(new Hub(_ => (status, "")));
+            Assert.Contains(says, (await Assert.ThrowsAsync<IOException>(() => HubData.PartsAsync(other, "a/b", 1))).Message);
+        }
+        using var odd = new HttpClient(new Hub(_ => (200, "<html>")));
+        await Assert.ThrowsAsync<IOException>(() => HubData.PartsAsync(odd, "a/b", 1));
+    }
+
     [Fact]
     public void One_from_elsewhere_is_put_in_order()
     {

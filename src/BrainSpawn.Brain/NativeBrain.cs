@@ -174,6 +174,7 @@ public sealed class NativeBrain : IAsyncDisposable
         _source = new(_http, _store);
         _provider = new(_source, _http, [.. Offered.Concat(_added.All).Select(Option), .. _learned.Values.Select(Option)])
         {
+            BringsDraftModels = false, // until the app says how much more that is before it downloads
             HuggingFace = new(_http),
             Ollama = _ollama,
             OnFound = found =>

@@ -18,16 +18,32 @@
         <h2>Steps</h2>
         <div class="card form" id="recipe-file">
             <div class="labelled">
-                <strong>A file to go through (optional)</strong>
+                <strong>Something to go through (optional)</strong>
                 <span class="note">@(now.File is { Length: > 0 } file ? $"{file}: {(_reading ?? "each row starts with")}" : _reading ?? "A table or JSON Lines file is used row by row, a document piece by piece.")</span>
+                @if (_reading is null && now.Data is { } from) { <span class="note" id="recipe-data">Up to @from.Rows.ToString("N0") rows of the part "@from.Title". Check its license before you use it: <a href="@HubData.PageOf(from.Name)" target="_blank" rel="noopener">its page on Hugging Face</a></span> }
                 @if (_reading is null && now.Columns is { Count: > 0 } columns && now.File is { Length: > 0 }) { <Names All="columns" /> }
             </div>
             @foreach (var (_, what) in problems.Where(p => p.Step == Recipe.Beginning)) { <p class="note" role="alert">@what</p> }
             <div class="actions">
                 <input type="file" id="recipe-files" class="visually-hidden" aria-label="Choose a file" accept=".csv,.tsv,.xlsx,.ods,.json,.jsonl,.ndjson,.pdf,.docx,.odt,.pptx,.txt,.md,text/*" @ref="_file" @onchange="BringAsync" disabled="@busy" />
                 <label class="button" for="recipe-files">@(now.File is { Length: > 0 } ? "Choose another file" : "Choose a file")</label>
-                @if (now.File is not null) { <button type="button" class="button" id="recipe-no-file" disabled="@busy" @onclick="WithoutFileAsync">Use no file</button> }
+                @if (now.File is not null) { <button type="button" class="button" id="recipe-no-file" disabled="@busy" @onclick="WithoutFileAsync">@(now.Data is null ? "Use no file" : "Use no data set")</button> }
             </div>
+            <details id="recipe-hub" open="@(now.Data is not null)">
+                <summary>Or a data set from Hugging Face</summary>
+                <div class="form">
+                    <label>Name or address<input id="hub-name" autocomplete="off" spellcheck="false" placeholder="For example: openai/gsm8k" value="@_hub" @oninput="e => (_hub, _parts) = (Text(e), null)" /></label>
+                    <label>Rows to get<input type="number" id="hub-rows" min="1" max="@HubData.MostRows" value="@_hubRows" @onchange="e => _hubRows = int.TryParse(Text(e), out var n) ? Math.Clamp(n, 1, HubData.MostRows) : _hubRows" /></label>
+                    @if (_parts is { Count: > 1 } parts)
+                    {
+                        <label>Part
+                            <select class="select" id="hub-part" @onchange="e => _part = int.Parse(Text(e))">@foreach (var (part, i) in parts.Select((p, i) => (p, i)).ToList()) { <option @key="i" value="@i" selected="@(i == _part)">@part.Title</option> }</select>
+                        </label>
+                    }
+                    <div class="actions"><button type="button" class="button" id="hub-get" disabled="@(busy || _reading is not null || HubData.NameIn(_hub) is null)" @onclick="GetAsync">@(_parts is { Count: > 1 } ? "Get this part" : "Get it")</button></div>
+                    <p class="note">Only the name is sent to Hugging Face, none of your texts.</p>
+                </div>
+            </details>
         </div>
         @foreach (var (step, i) in now.Steps.Select((s, i) => (s, i)).ToList())
         {
@@ -140,6 +156,9 @@
     ModelInfo? _wanted;
     string? _short, _error, _reading;
     bool _test, _deleting;
+    string _hub = "";
+    int _hubRows = 500, _part;
+    List<HubPart>? _parts; // of the data set whose name is in the field
 
     protected override async Task OnInitializedAsync()
     {
@@ -160,6 +179,7 @@
     void Take(Recipe? recipe)
     {
         _now = recipe;
+        if (recipe?.Data is { } data) (_hub, _hubRows) = (data.Name, data.Rows);
         while (_keys.Count < (recipe?.Steps.Count ?? 0)) _keys.Add(new());
     }
 
@@ -226,6 +246,26 @@
         catch (Exception ex) { _error = $"{file.Name} couldn't be used. Something went wrong: {ex.Message}"; }
         _reading = null;
         input!.Value = "";
+    }
+
+    /// <summary>Gets the first part at once. When there are others, they can be chosen after that.</summary>
+    async Task GetAsync()
+    {
+        if (HubData.NameIn(_hub) is not { } name) return;
+        (_error, _reading) = (null, "asking Hugging Face...");
+        StateHasChanged();
+        try
+        {
+            if (_parts is null) (_parts, _part) = (await Kitchen.PartsAsync(name, _hubRows), 0);
+            _now = await Kitchen.BringAsync(_now!, _parts[_part] with { Rows = _hubRows }, rows =>
+            {
+                _reading = $"{rows:N0} rows so far...";
+                StateHasChanged();
+            });
+        }
+        catch (IOException ex) { _error = $"{name} couldn't be used. {ex.Message}"; }
+        catch (Exception ex) { _error = $"{name} couldn't be used. Something went wrong: {ex.Message}"; }
+        _reading = null;
     }
 
     async Task WithoutFileAsync() => _now = await Kitchen.WithoutFileAsync(_now!);

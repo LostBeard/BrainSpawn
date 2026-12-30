@@ -10,7 +10,7 @@ namespace BrainSpawn.Web.Chat;
 /// The recipes of this device, and the run that is under way. It is no part of the page, because a run takes long, and the user may look at something else meanwhile.
 /// All of it is in the browser's private storage of this site, in the desktop app too.
 /// </summary>
-public sealed class Kitchen(BrainClient brain, SpawnJSRuntime js)
+public sealed class Kitchen(BrainClient brain, SpawnJSRuntime js, HttpClient http)
 {
     public const int Tested = 3;
     /// <summary>For each row that is wanted, so many are tried at most. A check that nothing passes would run forever otherwise.</summary>
@@ -87,18 +87,24 @@ public sealed class Kitchen(BrainClient brain, SpawnJSRuntime js)
     }
 
     /// <summary>The recipe goes through this file from now on.</summary>
-    public async Task<Recipe> BringAsync(Recipe recipe, TextFile file, Func<ValueTask> pause)
+    public async Task<Recipe> BringAsync(Recipe recipe, TextFile file, Func<ValueTask> pause) => await BringAsync(recipe, await RecipeSeed.OfAsync(file, pause), null);
+
+    /// <summary>The recipe goes through this data set from now on.</summary>
+    public async Task<Recipe> BringAsync(Recipe recipe, HubPart data, Action<int> progress) => await BringAsync(recipe, await HubData.ReadAsync(http, data, progress), data);
+
+    public Task<List<HubPart>> PartsAsync(string name, int rows) => HubData.PartsAsync(http, name, rows);
+
+    async Task<Recipe> BringAsync(Recipe recipe, RecipeSeed seed, HubPart? data)
     {
-        var seed = await RecipeSeed.OfAsync(file, pause);
         await _seeds.SaveAsync(recipe.Id, seed);
-        var now = recipe with { File = seed.File, Columns = seed.Columns, Rows = Math.Min(seed.Rows.Count, Recipe.MostRows) };
+        var now = recipe with { File = seed.File, Data = data, Columns = seed.Columns, Rows = Math.Min(seed.Rows.Count, Recipe.MostRows) };
         await SaveAsync(now);
         return Find(now.Id)!;
     }
 
     public async Task<Recipe> WithoutFileAsync(Recipe recipe)
     {
-        await SaveAsync(recipe with { File = null, Columns = null });
+        await SaveAsync(recipe with { File = null, Data = null, Columns = null });
         await _seeds.DeleteAsync(recipe.Id);
         return Find(recipe.Id)!;
     }
@@ -125,7 +131,7 @@ public sealed class Kitchen(BrainClient brain, SpawnJSRuntime js)
         var kept = 0;
         try
         {
-            var seed = recipe.File is null ? null : await _seeds.ReadAsync(recipe.Id) ?? throw new IOException($"{recipe.File} is no longer on this device. Choose the file again.");
+            var seed = recipe.File is null ? null : await _seeds.ReadAsync(recipe.Id) ?? await FetchAsync(recipe, stop.Token) ?? throw new IOException($"{recipe.File} is no longer on this device. Choose the file again.");
             var run = new RecipeRun(recipe, Random.Shared.NextDouble, async (step, messages, options, off) =>
             {
                 var (text, one) = (new System.Text.StringBuilder(), model = ModelOf(recipe, step));
@@ -181,6 +187,22 @@ public sealed class Kitchen(BrainClient brain, SpawnJSRuntime js)
         catch (Exception ex) { Error = "The examples couldn't be saved: " + ex.Message; }
         (_stop, Activity) = (null, null);
         Changed?.Invoke();
+    }
+
+    /// <summary>A recipe that came from somewhere else brings the name of its data set, not the rows.</summary>
+    async Task<RecipeSeed?> FetchAsync(Recipe recipe, CancellationToken stop)
+    {
+        if (recipe.Data is not { } data) return null;
+        Activity = ($"Getting {data.Name}", -1);
+        Changed?.Invoke();
+        try
+        {
+            var seed = await HubData.ReadAsync(http, data, _ => { }, stop);
+            await _seeds.SaveAsync(recipe.Id, seed);
+            return seed;
+        }
+        catch (IOException ex) { throw new IOException($"{data.Name} couldn't be used. {ex.Message}", ex); }
+        finally { Activity = null; }
     }
 
     async Task WatchAsync(ModelInfo model, CancellationToken stop)

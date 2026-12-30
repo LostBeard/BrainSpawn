@@ -5,7 +5,7 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Recipes: examples to learn from, made step by step.</summary>
-public class RecipesTests(Site site) : IClassFixture<Site>
+public class RecipesTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
 
@@ -132,6 +132,76 @@ public class RecipesTests(Site site) : IClassFixture<Site>
         await page.Locator("#recipe-stop").ClickAsync();
         await Assertions.Expect(page.Locator("#recipe-note")).ToContainTextAsync("What was made until then is kept.", new() { Timeout = 60_000 });
         await Assertions.Expect(page.Locator("#recipe [data-result]")).ToHaveCountAsync(1);
+        app.AssertClean();
+    }
+
+    /// <summary>The service is played here. The real one is asked in no test.</summary>
+    [Fact]
+    public async Task A_data_set_from_Hugging_Face_is_gone_through()
+    {
+        await using var app = await OpenAsync(site, false);
+        var page = app.Page;
+        Dictionary<string, string> free = new() { ["Access-Control-Allow-Origin"] = "*" };
+        var asked = 0;
+        await page.RouteAsync("https://datasets-server.huggingface.co/**", route => route.FulfillAsync(new() { Status = 401, Headers = free, Body = "{}" }));
+        await page.RouteAsync("https://datasets-server.huggingface.co/splits?dataset=some%2Friddles", route => route.FulfillAsync(new() { ContentType = "application/json", Headers = free, Body = """{"splits":[{"config":"easy","split":"train"},{"config":"hard","split":"train"}]}""" }));
+        await page.RouteAsync("https://datasets-server.huggingface.co/rows?dataset=some%2Friddles&**", route =>
+        {
+            Interlocked.Increment(ref asked);
+            var hard = route.Request.Url.Contains("config=hard");
+            return route.FulfillAsync(new() { ContentType = "application/json", Headers = free, Body = route.Request.Url.Contains("offset=0") ? $$"""{"features":[],"rows":[{"row":{"riddle":"{{(hard ? "Hard" : "Easy")}} one","solution":"A towel"},"truncated_cells":[]},{"row":{"riddle":"Two","solution":"A river"},"truncated_cells":[]}]}""" : """{"rows":[]}""" });
+        });
+        await page.Locator("#recipe-ideas a", new() { HasText = "Start from scratch" }).ClickAsync();
+        await page.Locator("#recipe-hub summary").ClickAsync();
+        await Assertions.Expect(page.Locator("#hub-get")).ToBeDisabledAsync();
+        await page.Locator("#hub-name").FillAsync("nobody/nothing");
+        await page.Locator("#hub-get").ClickAsync();
+        await Assertions.Expect(page.Locator("#recipe-error")).ToContainTextAsync("nobody/nothing couldn't be used. Hugging Face has no public data set with this name.");
+        await page.Locator("#hub-name").FillAsync("https://huggingface.co/datasets/some/riddles");
+        await page.Locator("#hub-get").ClickAsync();
+        await Assertions.Expect(page.Locator("#recipe-file code")).ToHaveTextAsync(["{{riddle}}", "{{solution}}"]);
+        await Assertions.Expect(page.Locator("#recipe-rows")).ToHaveValueAsync("2");
+        await page.Locator("#hub-part").SelectOptionAsync(new SelectOptionValue { Label = "hard, train" });
+        await page.Locator("#hub-get").ClickAsync();
+        await Assertions.Expect(page.Locator("#recipe-data")).ToContainTextAsync("hard, train");
+        await WriteAsync(page.Locator("#recipe-question"), "{{riddle}}");
+        await WriteAsync(page.Locator("#recipe-answer"), "{{solution}}");
+        await page.Locator("#recipe-test").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-tried='1'] p")).ToHaveTextAsync(["Hard one", "A towel"]);
+        await page.Locator("#recipe-file").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("recipe-hub");
+
+        var recipe = await SavedAsync(page, () => page.Locator("#recipe-export").ClickAsync());
+        await page.EvaluateAsync("location.hash = '#/recipes'");
+        var before = asked;
+        await page.Locator("#recipe-import").SetInputFilesAsync(new FilePayload { Name = "good.json", MimeType = "application/json", Buffer = System.Text.Encoding.UTF8.GetBytes(recipe) });
+        await page.Locator("#recipe-test").ClickAsync(); // it fetches the rows by itself
+        await Assertions.Expect(page.Locator("[data-tried='1'] p")).ToHaveTextAsync(["Hard one", "A towel"]);
+        Assert.True(asked > before);
+        app.AssertClean(problem => problem.Contains("401")); // the browser tells of it by itself
+    }
+
+    /// <summary>A small real model reads a document, asks and answers about it, and judges its own work.</summary>
+    [RealChipFact]
+    public async Task A_real_model_makes_examples_of_a_document()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("location.hash = '#/recipes/new/document'");
+        await page.Locator("#recipe-files").SetInputFilesAsync(new FilePayload { Name = "ship.txt", MimeType = "text/plain", Buffer = System.Text.Encoding.UTF8.GetBytes(
+            string.Join("\n\n", "The Blue Heron is a sailing ship. Mira built it in the harbor of Lund in 1931. It has two masts and a green hull.".PadRight(400), "The cook of the Blue Heron is called Tom. He rings the bell twice when dinner is ready, and nobody may be late.".PadRight(400), "In winter the ship lies in Oslo, where its sails are repaired by a workshop on the west pier.")) });
+        await Assertions.Expect(page.Locator("#recipe-problems")).ToHaveCountAsync(0);
+        await page.Locator("#recipe-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#recipe-test").ClickAsync();
+        await page.Locator("#agree").ClickAsync();
+        await VoiceTests.UntilAsync(app, "document.querySelectorAll('[data-tried]').length === 3 || document.querySelector('#recipe-error') !== null", 600);
+        foreach (var row in await page.Locator("[data-tried]").AllAsync())
+        {
+            await row.Locator("summary").ClickAsync();
+            output.WriteLine(await row.InnerTextAsync() + "\n");
+        }
+        await app.ShotAsync("recipe-real");
+        Assert.True(await page.Locator("[data-tried] mark").CountAsync() > 0, "every row was left out");
         app.AssertClean();
     }
 

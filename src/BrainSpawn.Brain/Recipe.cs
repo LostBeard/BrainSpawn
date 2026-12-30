@@ -59,9 +59,10 @@ public sealed record RecipeStep(string Name, string Kind, string Text = "", stri
 /// <param name="System">What it is told before. Empty: nothing.</param>
 /// <param name="Model">Who writes. Null: the model of the chats.</param>
 /// <param name="File">The name of the file that it goes through. Its rows are kept as a <see cref="RecipeSeed"/>.</param>
+/// <param name="Data">Where the rows are from, when they are no file but a data set on Hugging Face. <paramref name="File"/> is its name then.</param>
 /// <param name="Columns">What each row of that brings. The steps can use it like the result of a step.</param>
 public sealed partial record Recipe(string Id, string Name, IReadOnlyList<RecipeStep> Steps, string Question, string Answer, string System = "", int Rows = 50, DateTime Updated = default,
-    string? Model = null, string? File = null, IReadOnlyList<string>? Columns = null)
+    string? Model = null, string? File = null, IReadOnlyList<string>? Columns = null, HubPart? Data = null)
 {
     /// <summary>The places of what is no step, in <see cref="Problems"/>.</summary>
     public const int Beginning = -2, Ending = -1;
@@ -75,6 +76,7 @@ public sealed partial record Recipe(string Id, string Name, IReadOnlyList<Recipe
         {
             Name = Cut(of.Name, LongestName).Trim() is { Length: > 0 } name ? name : "Recipe", Question = Cut(of.Question), Answer = Cut(of.Answer), System = Cut(of.System), Rows = Math.Clamp(of.Rows, 1, MostRows),
             Columns = of.File is null ? null : [.. (of.Columns ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).Take(RecipeSeed.MostColumns)],
+            Data = of.File is null || of.Data is null || HubData.NameIn(of.Data.Name) != of.Data.Name || of.Data is { Config: null } or { Split: null } ? null : of.Data with { Rows = Math.Clamp(of.Data.Rows, 1, HubData.MostRows) },
             Steps = [.. of.Steps.Where(s => s is not null && StepKind.All.Contains(s.Kind)).Take(MostSteps).Select(s => s with
             {
                 Name = Cut(s.Name, LongestName).Trim(), Text = Cut(s.Text), System = Cut(s.System), Of = Cut(s.Of, 2 * LongestName).Trim(), Test = CheckKind.All.Contains(s.Test) ? s.Test : CheckKind.Filled,
@@ -250,7 +252,7 @@ public sealed record RecipeSeed(string File, List<string> Columns, List<List<str
 
     static async Task<RecipeSeed> OfJsonAsync(TextFile file, Func<ValueTask> pause)
     {
-        var (names, found) = (new List<string>(), new List<Dictionary<string, string>>());
+        var found = new Gathered();
         var text = string.Join('\n', file.Pages).Trim();
         var pieces = text.StartsWith('[') ? [text] : text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         foreach (var piece in text.StartsWith('{') && IsWhole(text) ? [text] : pieces)
@@ -260,26 +262,45 @@ public sealed record RecipeSeed(string File, List<string> Columns, List<List<str
                 using var read = JsonDocument.Parse(piece);
                 foreach (var one in read.RootElement.ValueKind == JsonValueKind.Array ? read.RootElement.EnumerateArray().ToList() : [read.RootElement])
                 {
-                    if (one.ValueKind != JsonValueKind.Object) continue;
-                    var row = new Dictionary<string, string>();
-                    foreach (var p in one.EnumerateObject())
-                    {
-                        if (!names.Contains(p.Name)) { if (names.Count == MostColumns) continue; names.Add(p.Name); }
-                        row[p.Name] = p.Value.ValueKind switch { JsonValueKind.String => p.Value.GetString()!, JsonValueKind.Null => "", _ => p.Value.GetRawText() };
-                    }
-                    if (row.Count > 0) found.Add(row);
+                    found.Add(one);
                     await pause();
                 }
             }
             catch (JsonException) { if (!file.Cut || pieces.Length == 1) throw new IOException(file.Cut ? "It's too long. Save it with one object in each line (JSON Lines)." : "It isn't valid JSON."); }
         }
-        return found.Count > 0 ? new(file.Name, Names(names), found.ConvertAll(r => names.ConvertAll(n => r.GetValueOrDefault(n, ""))), file.Cut) : throw new IOException("There are no objects with fields in it.");
+        return found.Count > 0 ? found.Seed(file.Name, file.Cut) : throw new IOException("There are no objects with fields in it.");
 
         static bool IsWhole(string text)
         {
             try { using var _ = JsonDocument.Parse(text); return true; }
             catch (JsonException) { return false; }
         }
+    }
+
+    /// <summary>Rows that come one by one, each with its own fields.</summary>
+    internal sealed class Gathered
+    {
+        readonly List<string> _names = [];
+        readonly List<Dictionary<string, string>> _rows = [];
+
+        /// <summary>Fields that are no texts.</summary>
+        public HashSet<string> Without { get; } = [];
+        public int Count => _rows.Count;
+
+        public void Add(JsonElement one)
+        {
+            if (one.ValueKind != JsonValueKind.Object) return;
+            var row = new Dictionary<string, string>();
+            foreach (var p in one.EnumerateObject())
+            {
+                if (Without.Contains(p.Name)) continue;
+                if (!_names.Contains(p.Name)) { if (_names.Count == MostColumns) continue; _names.Add(p.Name); }
+                row[p.Name] = p.Value.ValueKind switch { JsonValueKind.String => p.Value.GetString()!, JsonValueKind.Null => "", _ => p.Value.GetRawText() };
+            }
+            if (row.Count > 0) _rows.Add(row);
+        }
+
+        public RecipeSeed Seed(string file, bool cut) => new(file, Names(_names), _rows.ConvertAll(r => _names.ConvertAll(n => r.GetValueOrDefault(n, ""))), cut);
     }
 
     /// <summary>Without what would end a place in a text, and each of them once.</summary>
