@@ -52,7 +52,8 @@ public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = fal
 /// <param name="WaitingPictures">What each of those that wait shows. Null: none shows anything.</param>
 /// <param name="Weight">How many tokens the engine has counted for each one we did.</param>
 /// <param name="First">In tokens, as we count them: what the model was told before the chat, with its tools.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0)
+/// <param name="Project">The id of the one it belongs to. One that is not there any more counts as none.</param>
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0, string? Project = null)
 {
     /// <summary>All that were shown in it, and those that wait to be.</summary>
     [JsonIgnore] public IEnumerable<ChatPicture> Pictures => Messages.SelectMany(m => m.Pictures ?? []).Concat((WaitingPictures ?? []).SelectMany(p => p ?? []));
@@ -61,6 +62,7 @@ public sealed record SavedChat(string Id, string Title, DateTime Updated, List<C
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]
 [JsonSerializable(typeof(TextFile))]
+[JsonSerializable(typeof(Project))]
 [JsonSerializable(typeof(SavedPicture))]
 [JsonSerializable(typeof(List<PdfPiece>))]
 sealed partial class ChatJson : JsonSerializerContext;

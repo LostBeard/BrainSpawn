@@ -18,6 +18,7 @@
         </header>
         <main>
             @if (Nav.Current == AppNav.Chat) { <ChatPage /> }
+            else if (Nav.Current == AppNav.Projects) { <ProjectsPage Argument="@Nav.Argument" /> }
             else if (Nav.Current == AppNav.Assistants) { <AssistantsPage Argument="@Nav.Argument" /> }
             else if (Nav.Current == AppNav.Characters) { <CharactersPage Argument="@Nav.Argument" /> }
             else if (Nav.Current == AppNav.Models) { <ModelsPage /> }

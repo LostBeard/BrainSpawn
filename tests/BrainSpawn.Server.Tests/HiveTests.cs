@@ -911,7 +911,7 @@ public sealed partial class HiveTests
 
         await pc.Hive.LendAssistantsAsync(true);
         await laptop.UntilAsync(_ => laptop.Sees(pc)!.Offer!.Assistants is { Count: 1 }, "an assistant on the PC");
-        Assert.Equal(new LentAssistant(rex.Id, "Rex", "Knows the house", 2, Toy, TakesPictures: true), laptop.Sees(pc)!.Offer!.Assistants![0]);
+        Assert.Equal(new LentAssistant(rex.Id, "Rex", "Knows the house", 2, Toy, TakesPictures: true, Forgets: true), laptop.Sees(pc)!.Offer!.Assistants![0]);
         var known = JsonSerializer.Serialize(laptop.Hive.State, HiveJson.Default.HiveState) + await SavedAsync(laptop);
         Assert.DoesNotContain("pot", known);
         Assert.DoesNotContain("spiders", known);

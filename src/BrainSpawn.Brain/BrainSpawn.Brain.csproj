@@ -6,9 +6,9 @@
 
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
-    <PackageReference Include="SpawnDev.AI.Server" Version="1.8.1-local.4" />
+    <PackageReference Include="SpawnDev.AI.Server" Version="1.8.1-local.5" />
     <PackageReference Include="SpawnDev.Codecs" Version="1.1.23" />
-    <PackageReference Include="SpawnDev.ILGPU.ML" Version="5.8.89-local.6" />
+    <PackageReference Include="SpawnDev.ILGPU.ML" Version="5.8.89-local.7" />
   </ItemGroup>
 
 </Project>

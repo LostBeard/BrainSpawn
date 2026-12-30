@@ -235,6 +235,7 @@ public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper ou
             await pc.Page.Locator("#assistant-name").FillAsync("Rex");
             await pc.Page.Locator("#assistant-about").FillAsync("Tells stories");
             await pc.Page.Locator("#instructions").FillAsync("The key is under the third pot.");
+            await pc.Page.Locator("#temperature").FillAsync("0"); // the same answer each time, unless it is told something else
             await pc.Page.Locator("#assistant-model").SelectOptionAsync(Toy);
             await pc.Page.Locator("#assistant-save").ClickAsync();
             await pc.Page.Locator("[data-assistant=Rex]").WaitForAsync();
@@ -266,6 +267,27 @@ public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper ou
             await Assertions.Expect(phone.Page.Locator(".message.assistant")).ToContainTextAsync("Story toy on The PC");
             await Assertions.Expect(phone.Page.Locator(".remember-button")).ToHaveCountAsync(0);
             Assert.DoesNotContain("pot", await phone.Page.EvaluateAsync<string>("JSON.stringify(localStorage)"));
+
+            // A project of the phone: Rex is told its instructions, too.
+            var (answer, again) = (phone.Page.Locator(".message.assistant .prose"), phone.Page.Locator("#again"));
+            async Task<string> AgainAsync()
+            {
+                await again.ClickAsync();
+                await Assertions.Expect(again).ToHaveCountAsync(0);
+                await Assertions.Expect(again).ToBeVisibleAsync(Slow);
+                return await answer.Last.InnerTextAsync();
+            }
+            var plain = await answer.Last.InnerTextAsync();
+            Assert.Equal(plain, await AgainAsync());
+            await GoAsync(phone.Page, "#/projects");
+            await phone.Page.Locator("#project-new-name").FillAsync("Birds");
+            await phone.Page.Locator("#project-create").ClickAsync();
+            await phone.Page.Locator("#project-instructions").FillAsync("The bird is called Kiki. Kiki likes the sea.");
+            await phone.Page.Locator("#project-instructions").PressAsync("Tab");
+            await Assertions.Expect(phone.Page.Locator("#project-with option")).ToHaveTextAsync(["With a model", "With Rex on The PC"]);
+            await phone.Page.Locator("#project-add-chat").SelectOptionAsync(new SelectOptionValue { Label = "Tell me about a bird" });
+            await phone.Page.Locator("#project-chats a").ClickAsync();
+            Assert.NotEqual(plain, await AgainAsync());
             Assert.Contains("Rex", await phone.Page.EvaluateAsync<string>("JSON.stringify(localStorage)"));
 
             await GoAsync(phone.Page, "#/hive");

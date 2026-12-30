@@ -21,7 +21,7 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
 public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, LocalStore store)
 {
     /// <summary>In the storage of the page. Files before the chats they belong to: a restore that breaks off leaves no chat without its files, and can be repeated.</summary>
-    static readonly string[] Here = ["documents", "pictures", "chats", "recipe-files", "recipes", "recipe-results"];
+    static readonly string[] Here = ["documents", "pictures", "projects", "chats", "recipe-files", "recipes", "recipe-results"];
 
     /// <summary>The settings that go along. All others stay here, above all who this device is in the hive.</summary>
     static readonly string[] Settings =
@@ -79,6 +79,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             return item.Kind switch
             {
                 "chats" => JsonSerializer.Deserialize(item.Text, ChatJson.Default.SavedChat) is { Title: not null, Messages: not null } chat && chat.Id == item.Id && Assistant.IsId(chat.Id) && chat.Messages.All(m => m is { Role: "user" or "assistant", Text: not null }),
+                "projects" => Project.Checked(JsonSerializer.Deserialize(item.Text, ChatJson.Default.Project))?.Id == item.Id,
                 "documents" => JsonSerializer.Deserialize(item.Text, ChatJson.Default.TextFile) is { Name: not null, Pages: not null } file && file.Id == item.Id && Assistant.IsId(file.Id),
                 "pictures" => JsonSerializer.Deserialize(item.Text, ChatJson.Default.SavedPicture) is { Type: not null, Data: not null } picture && picture.Type.StartsWith("image/", StringComparison.Ordinal),
                 "recipes" => Recipe.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Recipe))?.Id == item.Id,
@@ -114,6 +115,10 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             chats[item.Id] = Backup.Compare(item, await texts.ReadAsync("chats", item.Id + Texts.Ending));
             if (chats[item.Id] != Restoring.Kept) foreach (var added in JsonSerializer.Deserialize(item.Text, ChatJson.Default.SavedChat)!.Files ?? []) wanted.Add(added.Id);
         }
+
+        foreach (var item in backup.Items.Where(i => i.Kind == "projects"))
+            if (Backup.Compare(item, await texts.ReadAsync("projects", item.Id + Texts.Ending)) != Restoring.Kept)
+                foreach (var added in Project.Checked(JsonSerializer.Deserialize(item.Text, ChatJson.Default.Project))!.Files ?? []) wanted.Add(added.Id);
 
         foreach (var kind in Here)
             foreach (var item in backup.Items.Where(i => i.Kind == kind))

@@ -76,7 +76,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
 | Scheduled tasks | no | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
-| Projects and folders for chats, with instructions, memory and files of their own | part: search in the files of a chat, by words | M6 |
+| Projects and folders for chats, with instructions, memory and files of their own | part: on `warm` since 12-30: projects with instructions and files that every chat in them knows, also with an assistant on another device, and in a backup. Missing: notes of its own for each project (Plans/projects.md); searching files goes by words | M6 |
 
 ## Create
 

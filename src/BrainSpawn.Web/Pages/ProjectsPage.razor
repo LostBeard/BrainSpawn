@@ -1,0 +1,71 @@
+@implements IDisposable
+@inject ProjectList Projects
+@inject ChatSession Chat
+@inject AppNav Nav
+
+@if (Argument.Length > 0) { <ProjectForm @key="Argument" Id="@Argument" /> }
+else
+{
+    <section class="page-body" id="projects" data-looked="@(Projects.Loaded ? "yes" : "no")">
+        <h1>Projects</h1>
+        <p class="lead">Keep chats about the same thing together. Every chat in a project knows its instructions and its files.</p>
+        @if ((_error ?? Projects.Problem) is { } problem) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@problem</p></div> }
+        <form class="field wide" id="new-project" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+            <input id="project-new-name" maxlength="@Project.LongestName" placeholder="Name of a new project" aria-label="Name of a new project" autocomplete="off" value="@_name" @oninput="e => _name = (string?)e.Value ?? string.Empty" />
+            <button type="submit" class="button primary" id="project-create" disabled="@(string.IsNullOrWhiteSpace(_name) || !Projects.Loaded)">Create</button>
+        </form>
+        @if (Projects.All.Count > 0)
+        {
+            <div class="card list" id="my-projects">
+                @foreach (var one in Projects.All)
+                {
+                    <div class="switch" @key="one.Id" data-project="@one.Name">
+                        <span><strong>@one.Name</strong><span class="note">@InShort(one)</span></span>
+                        <a class="button" href="@($"#/projects/{one.Id}")" aria-label="@($"Open {one.Name}")">Open</a>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>What follows the page in the address: the id of a project.</summary>
+    [Parameter] public string Argument { get; set; } = "";
+
+    string _name = "";
+    string? _error;
+
+    protected override void OnInitialized()
+    {
+        Projects.Changed += OnChanged;
+        Chat.Changed += OnChanged;
+        _ = Projects.LoadAsync();
+    }
+
+    string InShort(Project one)
+    {
+        var (chats, files) = (Chat.Saved.Count(c => c.Project == one.Id), one.Files?.Count ?? 0);
+        return $"{(chats == 1 ? "1 chat" : $"{chats} chats")}, {(files == 1 ? "1 file" : $"{files} files")}";
+    }
+
+    async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) return;
+        try
+        {
+            var made = await Projects.SaveAsync(new(Guid.NewGuid().ToString("N"), _name));
+            _name = "";
+            Nav.Go(AppNav.Projects, made.Id);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Projects.Changed -= OnChanged;
+        Chat.Changed -= OnChanged;
+    }
+}

@@ -35,7 +35,7 @@ public sealed partial class HiveTests
         var pixels = new byte[4 * 512 * 512];
         new Random(7).NextBytes(pixels); // so it cannot be packed: about a megabyte
         for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
-        var (picture, sound) = (PngEncoder.EncodeRgba(pixels, 512, 512), new byte[30_000_000]);
+        var (picture, sound) = (PngEncoder.EncodeRgba(pixels, 512, 512), new byte[60_000_000]);
         new Random(8).NextBytes(sound);
         var sent = new List<byte[]>();
         var lender = new TestLender(async (wish, sources, write, report, stop) =>
@@ -101,20 +101,20 @@ public sealed partial class HiveTests
             await page.EvaluateAsync("location.hash = '#/library'");
             await ShotAsync("library-elsewhere-phone");
 
-            // Ten minutes of sound.
+            // Twenty minutes of sound.
             await page.EvaluateAsync("location.hash = '#/create'");
             await page.Locator("#make-speech").ClickAsync();
             await Expect("#create-where").ToHaveTextAsync("Created on The PC. The audio is saved on this device.");
             await page.Locator("#create-text").FillAsync(string.Join(' ', Enumerable.Repeat("The sea is quiet in the evening.", 40)));
             var (before, clock) = (await page.EvaluateAsync<long>(Heap), Stopwatch.StartNew());
             await page.Locator("#create-start").ClickAsync();
-            await Expect(".made[data-kind=speech] .note").ToContainTextAsync("10:25, made by The PC", new() { Timeout = 90_000 });
+            await Expect(".made[data-kind=speech] .note").ToContainTextAsync("20:50, made by The PC", new() { Timeout = 90_000 });
             var grown = await page.EvaluateAsync<long>(Heap) - before;
             output.WriteLine($"{sound.Length / 1e6:0} MB in {clock.Elapsed.TotalSeconds:0.0} s; .NET's memory in the page: {before / 1e6:0} MB, and {grown / 1e6:0.0} MB more after it");
             byte[] whole = [.. Wave.Header(sound.Length), .. sound];
             string[] all = [LineOf(".mp4", film), LineOf(".png", picture), LineOf(".wav", whole)];
             Assert.Equal(all, await page.EvaluateAsync<string[]>(Hashes));
-            Assert.InRange(grown, 0, 10_000_000);
+            Assert.InRange(grown, 0, before / 5 + 65_536); // that memory grows by a fifth at a time, and one step says nothing. The sound would need two
 
             // What it has got stays without the PC.
             await pc.Hive.StopAsync();

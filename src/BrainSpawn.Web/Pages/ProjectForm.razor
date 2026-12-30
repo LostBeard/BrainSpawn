@@ -1,0 +1,155 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject ProjectList Projects
+@inject ChatSession Chat
+@inject AssistantList Assistants
+@inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="project" data-looked="@(Projects.Loaded ? "yes" : "no")">
+    @if (Projects.Find(Id) is { } now)
+    {
+        var chats = Chat.Saved.Where(c => c.Project == now.Id).ToList();
+        var others = Chat.Saved.Where(c => Projects.Find(c.Project) is null).ToList();
+        <a class="note" href="#/projects">All projects</a>
+        <div class="title-row">
+            <h1>@now.Name</h1>
+            <div class="actions">
+                @if (Assistants.All.Count + Assistants.Others.Count > 0)
+                {
+                    <select class="select" id="project-with" aria-label="Who answers in a new chat" @onchange="e => _with = (string?)e.Value">
+                        <option value="" selected="@(Assistants.Find(_with) is null)">With a model</option>
+                        @foreach (var one in Assistants.All.Concat(Assistants.Others)) { <option @key="one.Id" value="@one.Id" selected="@(one.Id == _with)">With @one.Name@(one.Place is { } place ? $" on {place}" : "")</option> }
+                    </select>
+                }
+                <button type="button" class="button primary" id="project-chat" @onclick="Begin">New chat</button>
+            </div>
+        </div>
+        @if (_error is { } problem) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@problem</p></div> }
+        <div class="form">
+            <label>Name<input id="project-name" maxlength="@Project.LongestName" autocomplete="off" value="@now.Name" @onchange="e => SaveAsync(p => string.IsNullOrWhiteSpace((string?)e.Value) ? p : p with { Name = (string)e.Value! })" /></label>
+            <label>Instructions<textarea id="project-instructions" rows="5" maxlength="@Project.LongestInstructions" placeholder="What every chat in this project should know. For example: We're planning a trip to Norway in June, with two children and a small budget." value="@now.Instructions" @onchange="e => SaveAsync(p => p with { Instructions = (string?)e.Value ?? string.Empty })"></textarea></label>
+        </div>
+
+        <div class="title-row">
+            <h2>Files</h2>
+            <input type="file" id="project-files" class="visually-hidden" multiple="@true" aria-label="Add files to the project" disabled="@(_reading is not null)" @ref="_input" @onchange="AddAsync" />
+            <label class="button" for="project-files">Add files</label>
+        </div>
+        <div class="card list">
+            @foreach (var file in now.Files ?? [])
+            {
+                <div class="switch" @key="file.Id" data-file="@file.Name">
+                    <span><strong>@file.Name</strong>@if (file.Cut) { <span class="note">Only the first part. The rest is too long.</span> } else if (file.Pages > 1) { <span class="note">@file.Pages @(file.Sheets ? "sheets" : "pages")</span> }</span>
+                    <button type="button" class="icon-button" aria-label="@($"Remove {file.Name}")" title="Remove" @onclick="() => TryAsync(() => Projects.RemoveAsync(now.Id, file))"><Icon Name="cross" /></button>
+                </div>
+            }
+            @if (_reading is { } name) { <p class="note" id="project-reading" role="status">Reading @name...</p> }
+            else if (now.Files is not { Count: > 0 }) { <p class="note">Every question in this project's chats is looked up in the files you add here.</p> }
+            @foreach (var (failed, why) in _failed) { <p class="note" role="alert"><strong>@failed</strong> couldn't be added. @why</p> }
+        </div>
+
+        <h2>Chats</h2>
+        <div class="card list" id="project-chats">
+            @foreach (var chat in chats)
+            {
+                <div class="switch" @key="chat.Id" data-chat="@chat.Title">
+                    <span><strong>@chat.Title</strong><span class="note">@chat.Updated.ToLocalTime().ToString("MMM d, yyyy")</span></span>
+                    <span class="actions">
+                        <a class="button" href="#/" aria-label="@($"Open {chat.Title}")" @onclick="() => Chat.Open(chat)">Open</a>
+                        <button type="button" class="icon-button" aria-label="@($"Take {chat.Title} out of the project")" title="Take it out of the project" @onclick="() => TryAsync(() => Chat.MoveAsync(chat, null))"><Icon Name="cross" /></button>
+                    </span>
+                </div>
+            }
+            @if (chats.Count == 0) { <p class="note">No chats yet.</p> }
+        </div>
+        @if (others.Count > 0)
+        {
+            <select class="select" id="project-add-chat" aria-label="Add a chat you have" @onchange="e => AddChatAsync((string?)e.Value)">
+                <option value="" selected="@true">Add a chat you have</option>
+                @foreach (var chat in others) { <option @key="chat.Id" value="@chat.Id">@chat.Title</option> }
+            </select>
+        }
+
+        @if (_deleting)
+        {
+            <div class="card row" id="project-consent" role="alertdialog" aria-labelledby="project-consent-title">
+                <div><strong id="project-consent-title">Delete @now.Name?</strong><p class="note">Its instructions and files are deleted. Its chats stay, without a project.</p></div>
+                <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="project-delete-agree" @onclick="() => DeleteAsync(now)">Delete</button></div>
+            </div>
+        }
+        else { <div class="actions"><button type="button" class="button" id="project-delete" @onclick="() => _deleting = true">Delete the project</button></div> }
+    }
+    else if (Projects.Loaded) { <h1>Projects</h1><div class="card"><strong>This project isn't on this device</strong><p class="note">It may have been deleted. <a href="#/projects">All projects</a></p></div> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    ElementRef<HTMLInputElement> _input;
+    readonly List<(string Name, string Why)> _failed = [];
+    string? _reading, _error, _with;
+    bool _deleting;
+
+    protected override void OnInitialized()
+    {
+        Projects.Changed += OnChanged;
+        Chat.Changed += OnChanged;
+        Assistants.Changed += OnChanged;
+        _ = Projects.LoadAsync();
+    }
+
+    void Begin()
+    {
+        if (Projects.Find(Id) is not { } now) return;
+        if (Assistants.Find(_with) is { } who) Chat.Begin(who, now); else Chat.Begin(now);
+        Nav.Go(AppNav.Chat);
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _error = null;
+        try { await work(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    Task SaveAsync(Func<Project, Project> change) => TryAsync(() => Projects.Find(Id) is { } now ? Projects.SaveAsync(change(now)) : Task.CompletedTask);
+
+    Task AddChatAsync(string? id) => TryAsync(() => Chat.Saved.Find(c => c.Id == id) is { } chat ? Chat.MoveAsync(chat, Projects.Find(Id)) : Task.CompletedTask);
+
+    async Task AddAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is null) return;
+        _failed.Clear();
+        foreach (var file in files.ToArray())
+            using (file)
+                try
+                {
+                    _reading = file.Name;
+                    StateHasChanged();
+                    if (file.Type.StartsWith("image/", StringComparison.Ordinal) && file.Type != "image/svg+xml") throw new IOException("Projects can't have pictures yet. You can add it to a chat.");
+                    await Projects.AddAsync(Id, await FileText.ReadAsync(JS, file, (_, _) => { }));
+                }
+                catch (IOException ex) { _failed.Add((file.Name, ex.Message)); }
+                catch (Exception ex) { _failed.Add((file.Name, "Something went wrong: " + ex.Message)); }
+        _reading = null;
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    async Task DeleteAsync(Project project)
+    {
+        await TryAsync(() => Projects.DeleteAsync(project));
+        if (_error is null) Nav.Go(AppNav.Projects);
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Projects.Changed -= OnChanged;
+        Chat.Changed -= OnChanged;
+        Assistants.Changed -= OnChanged;
+    }
+}
