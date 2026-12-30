@@ -164,6 +164,9 @@ public sealed partial class Passages
         return [.. chosen.OrderBy(p => p.Place)];
     }
 
+    /// <summary>A word of it is somewhere in here.</summary>
+    public bool Has(string asked) => Terms(asked).Keys.Any(_with.ContainsKey);
+
     /// <summary>The first two, and then those in the middle of ever smaller parts.</summary>
     static IEnumerable<int> Spread(int count)
     {

@@ -16,10 +16,11 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Gist">Sentences from everything up to this message, and with it. Models get those in the place of it when the chat is too long for them.</param>
 /// <param name="Read">What a question brought from the files of the chat.</param>
 /// <param name="Pictures">What a question shows.</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null, List<ChatPicture>? Pictures = null);
+/// <param name="Research">Of a question: the web is searched for it first (<see cref="Research"/>).</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null, List<ChatPicture>? Pictures = null, bool? Research = null);
 
 /// <summary>What the user has asked while another answer was being written.</summary>
-public sealed record WaitingQuestion(string Text, List<ChatPicture>? Pictures = null);
+public sealed record WaitingQuestion(string Text, List<ChatPicture>? Pictures = null, bool Research = false);
 
 /// <summary>What a model got besides the chat itself. Notes, tools and instructions change, and an answer is learned with those it was given with.</summary>
 /// <param name="First">Who it is, and what it knows of the user.</param>

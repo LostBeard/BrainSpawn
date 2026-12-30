@@ -1,11 +1,11 @@
 <details class="step" data-tool="@Of.Tool">
-    <summary>@(Of.Made is not null ? "Drew a picture" : Of.Failed ? $"Tried {Of.Title}" : $"Used {Of.Title}")@(Short.Length > 0 ? ": " + Short : "")</summary>
+    <summary>@(Of.Made is not null ? "Drew a picture" : Of.Tool == Research.Name ? Of.Failed ? "Researched without a result" : "Researched" : Of.Failed ? $"Tried {Of.Title}" : $"Used {Of.Title}")@(Short.Length > 0 ? ": " + Short : "")</summary>
     <pre>@Readable(Of.Arguments)</pre>
     <pre>@Of.Result</pre>
 </details>
 @if (Of.Sources?.Where(s => s.IsLink).ToList() is { Count: > 0 } sources)
 {
-    <p class="sources">Read: @foreach (var source in sources) { <a href="@source.Address" target="_blank" rel="noopener noreferrer">@source.Title</a> }</p>
+    <p class="sources">Read: @foreach (var source in sources) { <a href="@source.Address" target="_blank" rel="noopener noreferrer">@(Of.Tool == Research.Name ? $"[{Of.Sources.IndexOf(source) + 1}] " : "")@source.Title</a> }</p>
 }
 @if (Of.Made is { } made) { <DrawnPicture Id="@made" Shown="Shown" /> }
 
@@ -16,7 +16,7 @@
     /// <summary>Its picture is there, and takes its place on the page.</summary>
     [Parameter] public EventCallback Shown { get; set; }
 
-    string Short => ((Of.Made is not null ? Word("description") : Of.Sources is not null && (Word("query") + Word("address")) is { Length: > 0 } wanted ? wanted : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+    string Short => ((Of.Made is not null ? Word("description") : Of.Sources is not null && (Word("query") + Word("address") + Word("question")) is { Length: > 0 } wanted ? wanted : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
 
     /// <summary>What the model has asked for: the picture itself, or the pages it read, show what came of it.</summary>
     string Word(string name)

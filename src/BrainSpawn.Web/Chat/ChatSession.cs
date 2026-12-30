@@ -8,7 +8,8 @@ using SpawnDev.AI;
 namespace BrainSpawn.Web.Chat;
 
 /// <summary>May this assistant use this tool, with these arguments?</summary>
-public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments)
+/// <param name="Who">Null: no assistant, but the user has begun a research.</param>
+public sealed record ToolQuestion(Assistant? Who, ToolInfo Tool, string Arguments)
 {
     public TaskCompletionSource<bool> Answer { get; } = new();
     public bool ForThisChat { get; private set; }
@@ -23,7 +24,7 @@ public sealed record ToolQuestion(Assistant Who, ToolInfo Tool, string Arguments
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, Coaching coaching, Library library, ProjectList projects)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -87,6 +88,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         }
     }
     bool? _think;
+
+    /// <summary>The next question is to be answered with a research on the web. It counts for that one only.</summary>
+    public bool Researches { get => _researches && CanResearch; set { _researches = value; Changed?.Invoke(); } }
+    bool _researches;
+    /// <summary>What it finds is told in the words of a tool, so the model has to know those. An assistant of another device does everything there.</summary>
+    public bool CanResearch => Group is null && With?.On is null && brain.Model.KnowsTools;
+    bool TakeResearch() { var wanted = Researches; _researches = false; return wanted; }
+
     /// <summary>The chat as it is shown: one version of each message.</summary>
     public IReadOnlyList<ShownMessage> Messages => _chat.Tree.Shown;
     /// <summary>Asked while an answer was being written. They follow one by one, until an answer fails or is stopped.</summary>
@@ -272,7 +281,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
         _reading?.Cancel();
-        (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
+        (_chat, _think, _researches, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, false, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(FilesOf));
         pictures.Keep(_answering.Append(chat).Select(c => c.Id));
         Unseen = [];
@@ -355,9 +364,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         if (string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
         List<ChatPicture>? shows = _chat.Attached.Count > 0 ? [.. _chat.Attached] : null;
         _chat.Attached.Clear();
-        if (!Busy) return AskAsync(text, _chat.Tree.Last, shows);
-        if (_stop!.IsCancellationRequested) _chat.Waiting.Insert(_chat.Now++, new(text.Trim(), shows)); // that answer takes a moment to end, and may be another chat's
-        else _chat.Waiting.Add(new(text.Trim(), shows));
+        var research = TakeResearch();
+        if (!Busy) return AskAsync(text, _chat.Tree.Last, shows, research);
+        if (_stop!.IsCancellationRequested) _chat.Waiting.Insert(_chat.Now++, new(text.Trim(), shows, research)); // that answer takes a moment to end, and may be another chat's
+        else _chat.Waiting.Add(new(text.Trim(), shows, research));
         Changed?.Invoke();
         return Task.CompletedTask;
     }
@@ -367,9 +377,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (Busy || _chat.Waiting.Count == 0) return Task.CompletedTask;
         _chat.Now = 0;
-        var (text, shows) = _chat.Waiting[0];
+        var (text, shows, research) = _chat.Waiting[0];
         _chat.Waiting.RemoveAt(0);
-        return AskAsync(text, _chat.Tree.Last, shows);
+        return AskAsync(text, _chat.Tree.Last, shows, research);
     }
 
     public Task ForgetAsync(int waiting)
@@ -381,7 +391,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     }
 
     /// <summary>Asks something else in the place of a question, about the same pictures. The first one stays, with what followed it.</summary>
-    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(text, _chat.Tree.Before(index), _chat.Tree.All[index].Pictures);
+    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(text, _chat.Tree.Before(index), _chat.Tree.All[index].Pictures, _chat.Tree.All[index].Research == true);
 
     /// <summary>Shows another version of a message, and what followed that one.</summary>
     public Task TurnToAsync(int version)
@@ -403,10 +413,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         return SaveAsync(_chat, false);
     }
 
-    Task AskAsync(string text, int after, List<ChatPicture>? shows)
+    Task AskAsync(string text, int after, List<ChatPicture>? shows, bool research)
     {
         var last = LastSpeaker;
-        _chat.Tree.Add(new("user", text.Trim(), Pictures: shows), after);
+        _chat.Tree.Add(new("user", text.Trim(), Pictures: shows, Research: research ? true : null), after);
         Plan(Next(text, last, shows is { Count: > 0 }));
         return AnswerAsync();
     }
@@ -502,7 +512,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     async Task<bool> MayGoOnAsync()
     {
         if (_chat.Waiting.Count == 0) return false;
-        var (text, shows) = _chat.Waiting[0];
+        var (text, shows, _) = _chat.Waiting[0];
         foreach (var model in ModelsFor(text))
             if (!await brain.AgreedAsync(model) || (shows is not null || ShowsPictures(false)) && brain.LacksEyes(model) && !brain.AgreedToEyes(model)) return false;
         return true;
@@ -526,7 +536,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Told? told = null;
         var seen = false; // there is something to read
         using var one = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); // ends this answer, and the others still get their turn
-        string Own() => group is null ? text.ToString().Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
+        string Own() => group is null ? (steps is [{ Tool: Research.Name }, ..] ? Research.Cited(text.ToString(), steps[0].Sources?.Count ?? 0) : text.ToString()).Trim() : GroupTalk.Own(text.ToString(), who!, members).Trim();
         (Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (null, null, "", null, null, null, ("Starting", -1), []);
         Times.Begin();
         Changed?.Invoke();
@@ -677,6 +687,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
+            var found = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message is { Research: true } wanted && CanResearch ? await ResearchAsync(wanted.Text) : null;
+            List<AiChatMessage> notes = found is null ? [] : [.. Tools.Told(found)];
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
             var (first, lore, gist, files, heard) = ("", "", (string?)null, "", new List<GroupLine>());
             await PrepareAsync();
@@ -689,6 +701,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             while (true)
             {
                 var messages = group is null ? Character.WithLore(chat.Tree.Shown.Select(m => m.Message).After(first, shows), lore) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files, shows);
+                messages.AddRange(notes);
                 try
                 {
                     end = await Turn.RunAsync(messages, given,
@@ -720,13 +733,31 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 again = true;
             }
 
+            // Null: the user does not want it after all, and gets an answer without.
+            async Task<ToolStep?> ResearchAsync(string question)
+            {
+                var web = await toolBox.ListAsync([WebSearch.Name, Wikipedia.Name, WebPage.Name]);
+                var search = web.FirstOrDefault(t => t.Name == WebSearch.Name) ?? Wikipedia.Info;
+                var reader = search.Name == WebSearch.Name ? web.FirstOrDefault(t => t.Name == WebPage.Name) : null;
+                var about = $"{(search.Name == WebSearch.Name ? "A few searches made from your question go to your search service" : "A few searches made from your question go to wikipedia.org")}{(reader is null ? "" : $", and up to {Research.MostPages} websites are opened")}. This can take minutes.{(reader is not null && pages.Through is { } device ? $" {device} opens them for this device." : "")}";
+                if (!await AskUserAsync(chat, new(null, new(Research.Name, "Research", about, "{}"), question), one.Token)) return null;
+                var step = await Research.RunAsync(question, [.. chat.Tree.Shown.Where(m => m.Message.Role == "user").SkipLast(1).Select(m => m.Message.Text)], toolBox, search.Name, reader is not null, async (messages, most, over) =>
+                {
+                    var said = new StringBuilder();
+                    await brain.AskAsync(model, messages, new() { MaxOutputTokens = most, Strategy = "greedy", Temperature = 0 }, null, piece => said.Append(piece), _ => { }, over);
+                    return said.ToString();
+                }, line => Show(() => Activity = (doing = line, -1)), one.Token);
+                Took(step);
+                return step;
+            }
+
             async Task PrepareAsync()
             {
                 var reads = brain.ReadsAtOnce(model);
                 lore = group is null ? LoreOf(who, chat) : "";
-                await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + Gist.Tokens(lore) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), reads); // once more after shortening: what was noted from this chat is not in it any more then
+                await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + Gist.Tokens(lore) + given.Sum(t => Gist.Tokens(Tools.Definition(t))) + notes.Sum(m => Gist.Tokens(m.Content)), reads); // once more after shortening: what was noted from this chat is not in it any more then
                 chat.First = Gist.Tokens(first) + Gist.Tokens(lore) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
-                Measure(chat.First, reads);
+                Measure(chat.First + notes.Sum(m => Gist.Tokens(m.Content)), reads);
                 gist = chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Gist;
                 heard = Lines(chat, members);
                 files = string.Join("\n\n", chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Where(m => m.Read is { Count: > 0 }).Select(m => m.FromFiles()));
@@ -1052,7 +1083,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         try
         {
             var yes = await question.Answer.Task.WaitAsync(stop);
-            if (yes && question.ForThisChat) (chat.Agreed.TryGetValue(question.Who.Id, out var agreed) ? agreed : chat.Agreed[question.Who.Id] = []).Add(Tools.Agreement(question.Tool.Name, question.Arguments));
+            if (yes && question is { ForThisChat: true, Who: { } asker }) (chat.Agreed.TryGetValue(asker.Id, out var agreed) ? agreed : chat.Agreed[asker.Id] = []).Add(Tools.Agreement(question.Tool.Name, question.Arguments));
             return yes;
         }
         finally { Asking = null; }

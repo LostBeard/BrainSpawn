@@ -203,12 +203,12 @@
         @if (Chat.Asking is { } asking)
         {
             <div class="card" id="may-it" role="alertdialog" aria-labelledby="may-it-title">
-                <strong id="may-it-title">May @asking.Who.Name use @asking.Tool.FullTitle@(asking.Who.Place is { } its ? $" on {its}" : "")?</strong>
+                <strong id="may-it-title">@(asking.Who is { } asker ? $"May {asker.Name} use {asking.Tool.FullTitle}{(asker.Place is { } its ? $" on {its}" : "")}?" : "Search the web for this question?")</strong>
                 <p class="note">@asking.Tool.About</p>
                 <pre class="arguments">@Step.Readable(asking.Arguments)</pre>
                 <div class="actions">
                     <button type="button" class="button primary" id="allow" @onclick="() => asking.Allow(false)">Allow</button>
-                    <button type="button" class="button" id="allow-always" @onclick="() => asking.Allow(true)">@(asking.Tool.Name == WebPage.Name ? "Allow this website in this chat" : "Allow in this chat")</button>
+                    @if (asking.Who is not null) { <button type="button" class="button" id="allow-always" @onclick="() => asking.Allow(true)">@(asking.Tool.Name == WebPage.Name ? "Allow this website in this chat" : "Allow in this chat")</button> }
                     <button type="button" class="button" id="refuse" @onclick="asking.Refuse">No</button>
                 </div>
             </div>
@@ -297,6 +297,10 @@
                 @if (Brain.Model.Thinks && !Brain.Finding && Chat.Group is null)
                 {
                     <button type="button" class="chip" id="think" aria-label="Think first" aria-pressed="@(Chat.Think ? "true" : "false")" title="The model thinks before it answers. This takes longer but helps with harder questions." @onclick="() => Chat.Think = !Chat.Think"><span class="narrow"><Icon Name="bulb" /></span><span class="wide">Think first</span></button>
+                }
+                @if (Chat.CanResearch && !Brain.Finding)
+                {
+                    <button type="button" class="chip" id="research" aria-label="Research" aria-pressed="@(Chat.Researches ? "true" : "false")" title="Searches the web for your next question, reads several pages and answers with its sources. This can take minutes." @onclick="() => Chat.Researches = !Chat.Researches"><span class="narrow"><Icon Name="globe" /></span><span class="wide">Research</span></button>
                 }
                 <label class="icon-button" id="add-file" for="@FilesBar.Input" title="Add a picture or a file to ask about: PDF, Word, slides or text"><Icon Name="clip" /></label>
                 <DictateButton />

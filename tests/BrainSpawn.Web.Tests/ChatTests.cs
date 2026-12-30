@@ -145,6 +145,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await AskAsync(app, "Tell me about a dog");
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(page.Locator("#stop")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".chats a")).ToHaveCountAsync(1); // the question is stored
         await app.ReloadAsync(); // while it downloads and loads
         await Assertions.Expect(page.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
         await Assertions.Expect(unanswered).ToContainTextAsync("BrainSpawn started again before this was answered.");

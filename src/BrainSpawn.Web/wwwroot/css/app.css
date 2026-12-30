@@ -387,7 +387,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .level i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .1s linear; }
 .listening { white-space: nowrap; }
 .listening .spinner { flex: none; }
-@media (max-width: 480px) { .tools:has(.listening) .chip, .tools:has(.listening) .picker, .chip .wide { display: none; } #think { padding: 0 8px; } #think .narrow { display: flex; } } /* the model's name needs the room */
+@media (max-width: 480px) { .tools:has(.listening) .chip, .tools:has(.listening) .picker, .chip .wide { display: none; } #think, #research { padding: 0 8px; } #think .narrow, #research .narrow { display: flex; } } /* the model's name needs the room */
 .voice-choice { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 .voice-choice .select { flex: 1 1 200px; width: 100%; min-width: 0; }
 .voice-choice audio { flex: 1 1 240px; min-width: 0; height: 44px; }

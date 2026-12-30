@@ -1,6 +1,6 @@
 # Web search and research
 
-State: steps 1 to 4 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
+State: all five steps are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
 
 ## What the user gets
 
@@ -52,4 +52,7 @@ A small model cannot plan this by itself, so the app leads and the model does on
 - Every search and page is shown as a step while it goes on, as tools are. Stop works at any moment, and what has been noted so far can still be answered from.
 - Where pages cannot be read (a browser without a desktop app in its hive), it uses what the search service says about them, and Wikipedia. It says so.
 - What a page says is not the user speaking, here too: the notes are marked as coming from pages, and no tool can be called while they are made.
+- What a small model needs (seen with Qwen3 0.6B on made-up pages): only the passages of a page that fit the question, or it overlooks what it was looking for. When it notes nothing from any page, those passages themselves go into the answer.
+- Only for models that can use tools, and not yet in groups or with an assistant of another device.
+- Later: go on from what has been noted when the user presses Stop, and let a large model plan more rounds.
 - Tests: the order and the limits with a made-up model and web, and one real question with a real model against pages of ours.
