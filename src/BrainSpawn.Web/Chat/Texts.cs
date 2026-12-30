@@ -8,6 +8,8 @@ public abstract class Texts
 {
     /// <summary>What there is. The text is null when it cannot be read.</summary>
     public abstract Task<List<(string Name, string? Text)>> AllAsync(string folder);
+    /// <summary>What there is, without reading it.</summary>
+    public abstract Task<List<string>> NamesAsync(string folder);
     /// <summary>Null when it is not there.</summary>
     public abstract Task<string?> ReadAsync(string folder, string name);
     /// <summary>The old one is there until the new one is complete.</summary>
@@ -85,6 +87,14 @@ public abstract class Texts
             return found;
         }
 
+        public override async Task<List<string>> NamesAsync(string folder)
+        {
+            var found = new List<string>();
+            using var place = await FolderAsync(folder);
+            foreach (var (name, handle) in await place.EntriesList()) { using (handle) if (name.EndsWith(Ending, StringComparison.Ordinal)) found.Add(name); }
+            return found;
+        }
+
         /// <summary>While another tab replaces a file, browsers refuse to read it for a moment. Its old content is there until the new one is complete.</summary>
         static async Task<string> TextAsync(FileSystemDirectoryHandle folder, string name)
         {
@@ -133,8 +143,8 @@ public abstract class Texts
     {
         const string Database = "brainspawn";
         /// <summary>A database is made with all its tables. Whoever adds a folder adds it here, and counts the version up.</summary>
-        static readonly string[] Folders = ["chats", "documents", "assistants", "memories", "tools", "made", "pictures"];
-        const int Version = 2;
+        static readonly string[] Folders = ["chats", "documents", "assistants", "memories", "tools", "made", "pictures", "recipes", "recipe-files", "recipe-results"];
+        const int Version = 3;
 
         static async Task<T> InTableAsync<T>(string folder, bool writes, Func<IDBObjectStore<string, string>, Task<T>> work)
         {
@@ -177,6 +187,7 @@ public abstract class Texts
             return (await names).Zip(await texts, (name, text) => (name, (string?)text)).ToList();
         });
 
+        public override Task<List<string>> NamesAsync(string folder) => InTableAsync(folder, false, async table => (await table.GetAllKeysAsync()).ToList());
         public override Task<string?> ReadAsync(string folder, string name) => InTableAsync(folder, false, async table => (string?)await table.GetAsync<string?>(name));
         public override Task WriteAsync(string folder, string name, string text) => InTableAsync(folder, true, async table => { await table.PutAsync(text, name); return true; });
         public override Task DeleteAsync(string folder, string name) => InTableAsync(folder, true, async table => { await table.DeleteAsync(name); return true; });

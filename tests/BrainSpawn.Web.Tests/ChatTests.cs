@@ -133,6 +133,32 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    /// <summary>A browser ends a page that needs too much memory and starts it again: on an iPhone, when the user changes to a second model.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chat_opens_again_when_the_page_was_lost_before_the_answer(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, scheme: phone ? ColorScheme.Light : ColorScheme.Dark, width: phone ? 360 : 1280, height: phone ? 740 : 860, phone: phone);
+        var (page, unanswered) = (app.Page, app.Page.Locator("#unanswered"));
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k", new() { Timeout = 60_000 });
+        await AskAsync(app, "Tell me about a dog");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#stop")).ToBeVisibleAsync();
+        await app.ReloadAsync(); // while it downloads and loads
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveTextAsync("Tell me about a dog");
+        await Assertions.Expect(unanswered).ToContainTextAsync("BrainSpawn started again before this was answered.");
+        await app.ShotAsync("chat-lost-" + (phone ? "phone" : "desktop"));
+        await unanswered.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+        await Assertions.Expect(page.Locator(".bubble")).ToHaveCountAsync(1);
+
+        await app.ReloadAsync(); // with the answer there, a new chat is what everybody expects
+        await page.Locator("[data-looked=yes]").WaitForAsync();
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -847,7 +873,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(note).ToContainTextAsync("Your message may be too long for Story toy, which can read about 1,500 words at once.", new() { Timeout = 60_000 });
         await app.ShotAsync("chat-too-long");
-        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 180_000 });
+        await Assertions.Expect(answers).ToHaveCountAsync(1, new() { Timeout = 360_000 }); // 125 s alone on the software chip of PIGEON, more beside another test. How fast it is, test-stats compares
         await Assertions.Expect(note).ToBeVisibleAsync(); // it explains the answer, too
         await page.SetViewportSizeAsync(390, 780);
         await Task.Delay(400);

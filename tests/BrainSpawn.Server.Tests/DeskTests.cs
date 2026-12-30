@@ -55,7 +55,30 @@ public sealed class DeskTests : IDisposable
         var old = System.Text.Json.JsonSerializer.Deserialize("""{"assistant":"a","chat":"c","messages":[{"role":"user","text":"Hello"}]}""", DeskJson.Default.AssistantQuestion)!;
         Assert.Null(Assert.Single(old.Messages).Told().Pictures);
         Assert.False(System.Text.Json.JsonSerializer.Deserialize<LentAssistant>("""{"id":"a","name":"Ada","about":"","color":0,"model":"m"}""", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.TakesPictures);
+        Assert.False(old.Temporary);
         Assert.DoesNotContain("pictures", System.Text.Json.JsonSerializer.Serialize(old, DeskJson.Default.AssistantQuestion));
+    }
+
+    /// <summary>From a chat that is not kept, nothing is noted here either. The same words in another chat are.</summary>
+    [Fact]
+    public async Task No_notes_are_taken_from_a_temporary_chat()
+    {
+        var (people, book, model) = (new AssistantFiles(_data.CreateSubdirectory("people").FullName, _ => { }), new MemoryBook(new MemoryFiles(_data.CreateSubdirectory("notes").FullName)), new Script("The user is a vet by trade."));
+        var ada = new Assistant(Guid.NewGuid().ToString("N"), "Ada", "", new(), Learns: true);
+        await people.SaveAsync(ada);
+        var offer = new DeviceOffer("A chip", true, [ModelCatalogue.Default]);
+        var desk = new AssistantDesk(people, book, new OwnTools(TimeProvider.System), model, _ => { }) { NotesAfter = TimeSpan.Zero };
+        Assert.True(Assert.Single(await desk.OfferAsync(offer)).Forgets);
+        Task AskAsync(string chat, bool temporary) => desk.AnswerAsync("A phone", new(ada.Id, chat, [new("user", "I am a vet.")], Temporary: temporary), offer, _ => Task.FromResult(false), _ => { }, default);
+
+        await AskAsync("a temporary chat", true);
+        await Task.Delay(700); // a note of the other kind is there after a few milliseconds
+        Assert.Single(model.Asked); // the answer only
+        Assert.Empty(await book.ReadAsync(ada.Id));
+
+        await AskAsync("a chat", false);
+        for (var until = Environment.TickCount64 + 20_000; (await book.ReadAsync(ada.Id)).Count < 1; await Task.Delay(20)) Assert.True(Environment.TickCount64 < until, "Nothing was noted.");
+        Assert.All(await book.ReadAsync(ada.Id), n => Assert.Equal("a chat", n.Source));
     }
 
     /// <summary>A file says "I" and "my" as well. That is not about the user.</summary>

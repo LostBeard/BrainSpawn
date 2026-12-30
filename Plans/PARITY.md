@@ -26,7 +26,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Compare models side by side | yes | M5 |
 | Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
 | A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | meter: yes (`warm`), from a quarter full on, corrected by the engine's own count; compacting happens by itself, without a button or a threshold | M6 |
-| Temporary chats that are not kept | no | M6 |
+| Temporary chats that are not kept | yes: nothing of them is stored and no notes are taken, also by an assistant on another device of the hive; one can still be saved | M6 |
 | Follow-up questions with choices | no | open |
 | Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
 | Chats taken over from other apps | no | M6 |
@@ -113,7 +113,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
-| Backup and restore of chats, files, library and settings | no; a chat can be saved as a Markdown file | M6 |
+| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; not yet for what was made on the Create page and for tool servers | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | open |

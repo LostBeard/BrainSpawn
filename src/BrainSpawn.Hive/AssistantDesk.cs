@@ -9,8 +9,9 @@ namespace BrainSpawn.Hive;
 /// <summary>An assistant as the other devices see it. What it is told, what it has noted and what its tools are stays where it lives.</summary>
 /// <param name="Model">The model it answers with there.</param>
 /// <param name="Thinks">It reasons first, unless the user turns that off.</param>
+/// <param name="Forgets">It takes no notes from a question that asks for none (<see cref="AssistantQuestion.Temporary"/>). An older version does not know that, and would.</param>
 /// <param name="TakesPictures">Pictures can be sent with a question. An older version does not say so: it would leave them out and answer all the same.</param>
-public sealed record LentAssistant(string Id, string Name, string About, int Color, string Model, bool Thinks = false, bool TakesPictures = false);
+public sealed record LentAssistant(string Id, string Name, string About, int Color, string Model, bool Thinks = false, bool TakesPictures = false, bool Forgets = false);
 
 /// <param name="Role">"user" or "assistant".</param>
 /// <param name="Own">What the user has written, when the text has more than that, as from a file. Notes are taken only from this.</param>
@@ -35,7 +36,8 @@ public sealed record Said(string Role, string Text, string? Own = null, List<str
 /// <param name="Model">One of this device's models. Null: the assistant's own.</param>
 /// <param name="Agreed">The tools the user has allowed for the rest of this chat.</param>
 /// <param name="Gist">Sentences from what was said before these messages, when the chat is too long for the model (<see cref="BrainSpawn.Brain.Gist"/>).</param>
-public sealed record AssistantQuestion(string Assistant, string Chat, List<Said> Messages, bool Think = false, string? Model = null, List<string>? Agreed = null, string? Gist = null);
+/// <param name="Temporary">Nothing of this chat is to be kept, so no notes are taken from it.</param>
+public sealed record AssistantQuestion(string Assistant, string Chat, List<Said> Messages, bool Think = false, string? Model = null, List<string>? Agreed = null, string? Gist = null, bool Temporary = false);
 
 /// <summary>A tool that the user has to allow first.</summary>
 public sealed record ToolWish(string Id, ToolInfo Tool, string Arguments);
@@ -79,7 +81,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
     public async Task<List<LentAssistant>> OfferAsync(DeviceOffer offer)
     {
         if (offer.Models.Count == 0) return [];
-        try { return [.. (await assistants.ListAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).Select(a => new LentAssistant(a.Id, a.Name, a.About, a.Color, ModelFor(a, offer).Name, a.Choices.Think, TakesPictures: true))]; }
+        try { return [.. (await assistants.ListAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).Select(a => new LentAssistant(a.Id, a.Name, a.About, a.Color, ModelFor(a, offer).Name, a.Choices.Think, TakesPictures: true, Forgets: true))]; }
         catch (Exception ex) { log($"hive: the assistants could not be read: {ex.Message}"); return []; }
     }
 
@@ -127,7 +129,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
             });
         stop.ThrowIfCancellationRequested();
         write(new(Reason: end, Speed: speed, Read: read));
-        if (who.Learns && said[^1].Role == "user") lock (_heard) if (!_heard.Any(h => h.Chat == question.Chat && h.Said == last)) _heard.Add(new(who, model, last, question.Chat, from));
+        if (who.Learns && !question.Temporary && said[^1].Role == "user") lock (_heard) if (!_heard.Any(h => h.Chat == question.Chat && h.Said == last)) _heard.Add(new(who, model, last, question.Chat, from));
         _ = NoteAsync();
     }
 

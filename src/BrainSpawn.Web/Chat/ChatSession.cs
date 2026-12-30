@@ -33,6 +33,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         public List<string> Turns { get; } = []; // in a group: the ids of those who are still to speak
         public HashSet<string> Away { get; } = []; // and of those the others went on without, while their device is away
         public string Id { get; } = saved?.Id ?? Guid.NewGuid().ToString("N");
+        public bool Temporary { get; set; } // nothing of it is saved
         public ChatTree Tree { get; } = new(saved?.Messages, saved?.Last);
         public List<WaitingQuestion> Waiting { get; } = [.. (saved?.Waiting ?? []).Select((text, i) => new WaitingQuestion(text, saved!.WaitingPictures?.ElementAtOrDefault(i)))];
         public List<ChatPicture> Attached { get; } = []; // to the question that is being written
@@ -161,8 +162,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     public async Task LoadAsync()
     {
+        var lost = Underway.Take(); // before anything new is asked
         try { Saved = await store.ListAsync(); }
         catch (Exception ex) { Console.WriteLine($"[chats] could not be listed: {ex.Message}"); } // a private window may have no storage: chat still works
+        if (lost is not null && Messages.Count == 0 && !Busy && Saved.Find(c => c.Id == lost) is { } unanswered)
+        {
+            Open(unanswered);
+            if (Messages is [.., { Message.Role: "user" }]) _noAnswer = "BrainSpawn started again before this was answered. If you didn't do that, your device may have run out of memory. A smaller model needs less.";
+        }
         assistants.Changed += OnAssistants;
         await assistants.LoadAsync();
         OnAssistants();
@@ -192,6 +199,26 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>The user has not written anything in it yet. A character may have greeted them.</summary>
     public bool Fresh => _chat.Tree.All.All(m => m.Role != "user");
+
+    /// <summary>The open chat is not saved. It is not in the list either, so nobody takes notes from it, and it is gone with its files and pictures once another chat is open or the app is closed.</summary>
+    public bool Temporary => _chat.Temporary;
+
+    /// <summary>A new chat that is not saved.</summary>
+    public void BeginTemporary() { New(); _ = KeepAsync(false); }
+
+    /// <summary>Why this chat cannot be a temporary one. Null: it can.</summary>
+    public string? NoTemporary => Members.FirstOrDefault(m => m is { On: not null, Forgets: false }) is { } who ? TakesNotes(who) : null;
+
+    static string TakesNotes(Assistant who) => $"{who.Name} could take notes of a temporary chat on {who.Place}. That needs a newer version of BrainSpawn there.";
+
+    /// <summary>Whether the open chat is saved. One that is saved already stays so.</summary>
+    public Task KeepAsync(bool keep)
+    {
+        if (!keep && (!Fresh || NoTemporary is not null)) return Task.CompletedTask;
+        _chat.Temporary = !keep;
+        Changed?.Invoke();
+        return keep && !Busy ? SaveAsync(_chat) : Task.CompletedTask; // an answer saves it when it ends
+    }
 
     /// <summary>A new chat is a sign that somebody will ask something. But once there has been a chat, its model is loaded, and the engine still knows that chat: whoever goes back to it should not wait.</summary>
     void WarmUpFirst() { if (_engineHas is null) _ = WarmUpAsync(); }
@@ -426,6 +453,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         using var stop = _stop = new CancellationTokenSource();
         var (chat, complete) = (_chat, true);
         _answering.Add(chat);
+        if (!chat.Temporary) Underway.Set(chat.Id);
         chat.Noted.Clear();
         Lost = [];
         TooLong = null;
@@ -436,6 +464,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         }
         if (_stop == stop) _stop = null;
         _answering.Remove(chat);
+        Underway.Set(_answering.LastOrDefault(c => !c.Temporary)?.Id);
         Changed?.Invoke();
         if ((_chat.Now > 0 || complete && _chat == chat) && await MayGoOnAsync()) await NextAsync();
         NoteWhileIdle();
@@ -528,6 +557,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var sees = SeesWith(who!, model);
             Saw(!shows || sees);
             shows &= sees;
+            if (chat.Temporary && who is { On: not null, Forgets: false }) throw new IOException(TakesNotes(who)); // it has joined the group since
             const int Theirs = 600; // what it is told of itself there, about. How much was read says it more exactly for the next question
             await FitAsync(() => Task.FromResult(Theirs), model.On == who!.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
             Measure(Theirs, model.On == who.On ? brain.ReadsAtOnce(model) : ModelCatalogue.ShortestChat);
@@ -535,7 +565,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var own = since.SelectMany(m => m.Whole().Select(_ => m.Read is { Count: > 0 } ? m.Text : null)).ToList();
             await AskSeeingAsync([.. since.SelectMany(m => m.Whole(shows))], async told => { await AskThemAsync([.. told.Select((w, i) => new Said(w.Role, w.Content, own[i], Said.Of(w.Pictures)))]); return end; });
 
-            Task AskThemAsync(List<Said> said) => brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, said, choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist), line =>
+            Task AskThemAsync(List<Said> said) => brain.AskAssistantAsync(who, new(who.IdThere, chat.Id, said, choices.Thinks(model), model.On == who.On ? model.NameThere : null, [.. AgreedOf(chat, who)], gist, chat.Temporary), line =>
             {
                 if (line.Thought is { } thinking) OnThought(thinking);
                 if (line.Text is { } piece) OnText(piece);
@@ -1019,7 +1049,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <param name="moved">It becomes the newest in the list.</param>
     async Task SaveAsync(OpenChat open, bool moved = true)
     {
-        if (_deleted.Contains(open.Id) || open.Tree.All.All(m => m.Role != "user")) return; // nobody has said anything to the character yet
+        if (open.Temporary || _deleted.Contains(open.Id) || open.Tree.All.All(m => m.Role != "user")) return; // nobody has said anything to the character yet
         var (first, at) = ((open.Tree.Shown.FirstOrDefault(m => m.Message.Role == "user") ?? open.Tree.Shown[0]).Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
         var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null, open.Weight, open.First);
         if (at >= 0) Saved.RemoveAt(at);

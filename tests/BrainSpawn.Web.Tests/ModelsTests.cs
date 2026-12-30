@@ -343,7 +343,7 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await AreAsync("Delta");
         await app.Page.Locator("#show-all").ClickAsync();
         await AreAsync("alpha", "Beta", "Delta", "Gamma"); // sorted as before
-        await Assertions.Expect(app.Page.Locator("#only-maker")).ToHaveValueAsync("*");
+        await Assertions.Expect(app.Page.Locator("#only-maker")).ToHaveValueAsync("");
         await ChooseAsync("only-maker", "bob (2)");
         await AreAsync("alpha", "Gamma");
         await ChooseAsync("only-maker", "Anyone");

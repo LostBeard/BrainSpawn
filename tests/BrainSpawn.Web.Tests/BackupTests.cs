@@ -1,0 +1,170 @@
+using System.IO.Compression;
+using Microsoft.Playwright;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>Everything the user has, in one file, and back.</summary>
+public class BackupTests(Site site) : IClassFixture<Site>
+{
+    static readonly string Chat = new('a', 32), Other = new('b', 32), Ann = new('c', 32), Document = new('d', 32), Shared = new('0', 32), Hash = new('e', 32);
+
+    /// <summary>What there is before the test, written the way the app writes it.</summary>
+    static Task PutAsync(IPage page, string folder, string name, string text) => page.EvaluateAsync("""
+        async ([folder, name, text]) => {
+            const place = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true });
+            const file = await (await place.getFileHandle(name + '.json', { create: true })).createWritable();
+            await file.write(text);
+            await file.close();
+        }
+        """, new[] { folder, name, text });
+
+    static Task<string?> ReadAsync(IPage page, string folder, string name) => page.EvaluateAsync<string?>("""
+        async ([folder, name]) => {
+            try { return await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)).getFileHandle(name + '.json')).getFile()).text(); }
+            catch { return null; }
+        }
+        """, new[] { folder, name });
+
+    static string ChatOf(string id, string title, string updated, string more = "") => $$"""{"id":"{{id}}","title":"{{title}}","updated":"{{updated}}","messages":[{"role":"user","text":"Hello from {{title}}"},{"role":"assistant","text":"Hello!"}]{{more}}}""";
+    static string AnnWith(string permission) => $$"""{"id":"{{Ann}}","name":"Ann","about":"","choices":{},"updated":"2026-12-01T10:00:00Z","permission":"{{permission}}"}""";
+
+    static async Task FillAsync(IPage page)
+    {
+        await PutAsync(page, "chats", Chat, ChatOf(Chat, "The boat", "2026-12-20T10:00:00Z", $$""","files":[{"id":"{{Document}}","name":"boat.txt","pages":1}]"""));
+        await PutAsync(page, "chats", Other, ChatOf(Other, "The garden", "2026-12-21T10:00:00Z"));
+        await PutAsync(page, "documents", Document, $$"""{"id":"{{Document}}","name":"boat.txt","pages":["The boat is blue."]}""");
+        await PutAsync(page, "pictures", $"{Chat}-{Hash}", """{"type":"image/png","data":"iVBORw0KGgo="}""");
+        await PutAsync(page, "assistants", Ann, AnnWith("NeverAsk"));
+        await PutAsync(page, "memories", Shared, """[{"id":"n1","text":"The user has a boat."}]""");
+        await page.EvaluateAsync("localStorage.setItem('brainspawn.theme', 'light'); localStorage.setItem('brainspawn.hive', 'WHO THIS DEVICE IS')");
+    }
+
+    static async Task<string> SaveAsync(IPage page)
+    {
+        var saved = await page.RunAndWaitForDownloadAsync(() => page.Locator("#backup-save").ClickAsync());
+        Assert.Matches(@"^BrainSpawn backup \d{4}-\d\d-\d\d\.zip$", saved.SuggestedFilename);
+        var file = Path.Combine(Path.GetTempPath(), $"brainspawn-{Guid.NewGuid():N}.zip");
+        await saved.SaveAsAsync(file);
+        return file;
+    }
+
+    static async Task ReadyAsync(IPage page) => await Assertions.Expect(page.Locator("#backup-save")).ToBeEnabledAsync(new() { Timeout = 60_000 });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task All_of_it_goes_to_another_browser(bool phone)
+    {
+        var (look, width, height) = (phone ? "phone" : "desktop", phone ? 360 : 1280, phone ? 740 : 860);
+        string file;
+        await using (var first = await AppRig.OpenAsync(site, "settings", ColorScheme.Dark, width, height, phone))
+        {
+            await ReadyAsync(first.Page);
+            await FillAsync(first.Page);
+            await first.ReloadAsync();
+            await ReadyAsync(first.Page);
+            await Assertions.Expect(first.Page.Locator("#backup-what")).ToContainTextAsync("2 chats, 1 file, 1 picture and 1 assistant");
+            await first.Page.Locator("#backup").ScrollIntoViewIfNeededAsync();
+            await first.ShotAsync("backup-" + look);
+            file = await SaveAsync(first.Page);
+            first.AssertClean();
+        }
+        try
+        {
+            using (var zip = ZipFile.OpenRead(file))
+                foreach (var entry in zip.Entries)
+                {
+                    using var text = new StreamReader(entry.Open());
+                    Assert.DoesNotContain("WHO THIS DEVICE IS", await text.ReadToEndAsync()); // whoever has the file could be this device
+                }
+
+            await using var app = await AppRig.OpenAsync(site, "settings", ColorScheme.Dark, width, height, phone);
+            var page = app.Page;
+            await ReadyAsync(page);
+            await page.Locator("#backup-file").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 file, 1 picture, 1 assistant and 1 note.");
+            Assert.Null(await ReadAsync(page, "chats", Chat)); // nothing yet
+            await page.Locator("#backup-plan").ScrollIntoViewIfNeededAsync();
+            await app.ShotAsync("backup-restore-" + look);
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+            await page.Locator("#backup-restore").ClickAsync();
+            await page.Locator("#backup-reload").ClickAsync();
+            await ReadyAsync(page);
+
+            Assert.Contains("The boat is blue.", await ReadAsync(page, "documents", Document));
+            Assert.Contains("iVBORw0KGgo=", await ReadAsync(page, "pictures", $"{Chat}-{Hash}"));
+            Assert.Contains("The user has a boat.", await ReadAsync(page, "memories", Shared));
+            Assert.Contains("AskWhenRisky", await ReadAsync(page, "assistants", Ann)); // it asks again before risky tools
+            Assert.Equal("light", await page.EvaluateAsync<string>("localStorage.getItem('brainspawn.theme')"));
+            if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+            await Assertions.Expect(page.Locator(".chats a")).ToHaveCountAsync(2);
+            await page.Locator(".chats a", new() { HasText = "The boat" }).ClickAsync();
+            await Assertions.Expect(page.Locator(".message.user")).ToContainTextAsync("Hello from The boat");
+            app.AssertClean();
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task What_is_newer_here_stays()
+    {
+        await using var app = await AppRig.OpenAsync(site, "settings");
+        var page = app.Page;
+        await ReadyAsync(page);
+        await FillAsync(page);
+        await app.ReloadAsync();
+        await ReadyAsync(page);
+        var file = await SaveAsync(page);
+        try
+        {
+            await PutAsync(page, "chats", Chat, ChatOf(Chat, "The new boat", "2026-12-25T10:00:00Z")); // went on since, and its file is gone
+            await PutAsync(page, "chats", Other, ChatOf(Other, "The old garden", "2026-12-01T10:00:00Z")); // from before
+            await page.EvaluateAsync($"async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('documents')).removeEntry('{Document}.json')");
+            await page.EvaluateAsync("localStorage.setItem('brainspawn.theme', 'dark')");
+            await page.Locator("#backup-file").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 1 chat.");
+            await Assertions.Expect(page.Locator("#backup-newer")).ToContainTextAsync("One thing is different here and not older, so it stays as it is.");
+            await page.Locator("#backup-settings").UncheckAsync();
+            await page.Locator("#backup-restore").ClickAsync();
+            await page.Locator("#backup-reload").ClickAsync();
+            await ReadyAsync(page);
+            Assert.Contains("The new boat", await ReadAsync(page, "chats", Chat));
+            Assert.Contains("The garden", await ReadAsync(page, "chats", Other));
+            Assert.Null(await ReadAsync(page, "documents", Document)); // no chat has it any more
+            Assert.Equal("dark", await page.EvaluateAsync<string>("localStorage.getItem('brainspawn.theme')"));
+
+            await page.Locator("#backup-file").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("Everything in it is here already.");
+            await page.Locator("#backup-settings").UncheckAsync();
+            await Assertions.Expect(page.Locator("#backup-restore")).ToBeDisabledAsync();
+            app.AssertClean();
+        }
+        finally { File.Delete(file); }
+    }
+
+    /// <summary>A chat under the name of another one would delete that one later.</summary>
+    [Fact]
+    public async Task A_file_that_cannot_be_trusted_changes_nothing()
+    {
+        await using var app = await AppRig.OpenAsync(site, "settings");
+        var page = app.Page;
+        await ReadyAsync(page);
+        byte[] Zip(string text)
+        {
+            using var file = new MemoryStream();
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Create, true))
+                foreach (var (name, content) in new[] { ($"chats/{Other}.json", ChatOf(Other, "Good", "2026-12-20T10:00:00Z")), ($"chats/{Chat}.json", text), ("backup.json", """{"app":"BrainSpawn","format":"1","made":"2026-12-30T07:00:00Z","items":"2"}""") })
+                    using (var entry = new StreamWriter(zip.CreateEntry(name).Open())) entry.Write(content);
+            return file.ToArray();
+        }
+        foreach (var (content, why) in new[] { ("Hello"u8.ToArray(), "This isn't a backup of BrainSpawn."), (Zip(ChatOf(Ann, "Somebody else", "2026-12-20T10:00:00Z")), "This backup is damaged, so nothing was changed."), (Zip("[]"), "This backup is damaged, so nothing was changed.") })
+        {
+            await page.Locator("#backup-file").SetInputFilesAsync(new FilePayload { Name = "backup.zip", MimeType = "application/zip", Buffer = content });
+            await Assertions.Expect(page.Locator("#backup-problem")).ToHaveTextAsync(why);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToHaveCountAsync(0);
+        }
+        await app.ShotAsync("backup-damaged");
+        Assert.Null(await ReadAsync(page, "chats", Other));
+        app.AssertClean();
+    }
+}

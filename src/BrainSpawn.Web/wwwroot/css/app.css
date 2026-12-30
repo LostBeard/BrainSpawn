@@ -188,6 +188,10 @@ input.visually-hidden:focus-visible + label { outline: 2px solid var(--link); ou
 .chat.empty .transcript { flex: none; }
 .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .welcome h1 { max-width: 100%; overflow-wrap: anywhere; }
+.lasting { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: 14px auto; text-align: center; }
+.lasting .chip { display: inline-flex; align-items: center; gap: 8px; }
+.lasting .chip .icon { width: 17px; height: 17px; }
+.lasting .note { margin: 0; text-wrap: balance; }
 .message.user { display: flex; flex-direction: column; align-items: flex-end; }
 .transcript > .message.user { margin-bottom: 0; }
 .message.user .under { min-height: 36px; margin: 0; }
@@ -624,3 +628,12 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .row-values dt { color: var(--fg-2); } .row-values dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 #recipe-foot { margin-top: 24px; }
 #recipe-progress progress { width: 100%; accent-color: var(--accent); }
+
+#backup > p, #backup-plan { margin: 0; padding: 14px 0; border-top: 1px solid var(--line); }
+#backup-plan p { margin: 0 0 10px; }
+#backup-plan .actions { margin-top: 14px; }
+#backup .button { flex: none; white-space: nowrap; }
+#backup-busy { display: flex; align-items: center; gap: 10px; }
+#backup-busy .spinner { flex: none; }
+#backup .tick { display: flex; align-items: flex-start; gap: 10px; }
+#backup .tick input { margin: 3px 0 0; }

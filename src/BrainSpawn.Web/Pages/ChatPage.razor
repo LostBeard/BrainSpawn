@@ -37,6 +37,20 @@
                 @if (!Desktop.Available && Chat.Saved.Count == 0) { <FilmCard /> }
             </div>
         }
+        @if (Chat.Fresh)
+        {
+            <div class="lasting">
+                <button type="button" class="chip" id="temporary" aria-pressed="@(Chat.Temporary ? "true" : "false")" disabled="@(Chat.NoTemporary is not null)" title="@(Chat.NoTemporary ?? "A chat that isn't saved")" @onclick="() => Chat.KeepAsync(Chat.Temporary)"><Icon Name="clock" />Temporary chat</button>
+                @if (Chat.Temporary) { <p class="note" id="temporary-note">@Unsaved</p> }
+            </div>
+        }
+        else if (Chat.Temporary)
+        {
+            <div class="lasting" id="temporary-here">
+                <p class="note"><strong>Temporary chat.</strong> @Unsaved</p>
+                <button type="button" class="button" id="keep-chat" @onclick="() => Chat.KeepAsync(true)">Save this chat</button>
+            </div>
+        }
         @{ var summed = Chat.Messages.LastOrDefault(m => m.Message.Gist is not null)?.Index; }
         @foreach (var shown in Chat.Messages)
         {
@@ -68,7 +82,7 @@
                     <div class="under">
                         @versions
                         @if (!Chat.Busy) { <button type="button" class="icon-button edit-button" aria-label="Edit this message" title="Edit" @onclick="() => EditAsync(shown)"><Icon Name="edit" /></button> }
-                        @if (!Chat.Busy && Chat.Members is { Count: > 0 } keepers && keepers.All(k => k.On is null)) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
+                        @if (!Chat.Busy && !Chat.Temporary && Chat.Members is { Count: > 0 } keepers && keepers.All(k => k.On is null)) { <button type="button" class="icon-button remember-button" aria-label="Remember this message" title="@($"{(keepers.Count == 1 ? $"{keepers[0].Name} remembers" : "They remember")} it in later chats")" @onclick="() => Chat.RememberAsync(shown)"><Icon Name="pin" /></button> }
                     </div>
                 }
                 else if (_editing == index)
@@ -328,7 +342,10 @@
     string? _marksOf; // the assistant whose marks were read
 
     /// <summary>The one of this chat, if it learns from the answers that the user marks.</summary>
-    Assistant? Learner => Chat.With is { Coached: true, On: null } with && Coach.Available ? with : null;
+    const string Unsaved = "It isn't saved, and no notes are taken. It's gone when you open another chat or close BrainSpawn.";
+
+    // What it should learn from is kept, and nothing of a temporary chat is
+    Assistant? Learner => Chat.Temporary ? null : Chat.With is { Coached: true, On: null } with && Coach.Available ? with : null;
 
     protected override void OnInitialized()
     {

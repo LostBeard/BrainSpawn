@@ -1,0 +1,131 @@
+@* All that the user has here, in one file, and back. *@
+@using SpawnDev.SpawnJS.JSObjects
+@inject BackupDesk Desk
+@inject ChatSession Chat
+@inject Kitchen Kitchen
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<h2>Backup</h2>
+<div class="card list" id="backup">
+    <div class="switch">
+        <div>
+            <strong>Save a backup</strong>
+            <p class="note" id="backup-what">One file with @(_count is null ? "your chats, assistants and recipes" : InWords(_count)), and your settings. @Without</p>
+        </div>
+        <button type="button" class="button" id="backup-save" disabled="@(_busy is not null)" @onclick="SaveAsync">Save</button>
+    </div>
+    <div class="switch">
+        <div>
+            <strong>Restore a backup</strong>
+            <p class="note">You'll see what's in it before anything changes. Nothing here is deleted.</p>
+        </div>
+        <label class="button" for="backup-file" aria-disabled="@(_busy is not null ? "true" : "false")">Choose a file</label>
+        <input type="file" id="backup-file" class="visually-hidden" accept=".zip" disabled="@(_busy is not null)" @ref="_input" @onchange="ChosenAsync" />
+    </div>
+    @if (_busy is { } busy) { <p class="note" id="backup-busy" role="status"><span class="spinner"></span>@busy</p> }
+    @if (_problem is { } problem) { <p class="note" id="backup-problem" role="alert">@problem</p> }
+    @if (_plan is { } plan)
+    {
+        <div id="backup-plan">
+            <p><strong>Backup of @plan.Made.ToLocalTime().ToString("MMMM d, yyyy, h:mm tt")</strong></p>
+            @if (plan.Steps.Count == 0) { <p>Everything in it is here already.</p> }
+            else { <p>This will add or update @InWords(Changing(plan)).</p> }
+            @if (Newer(plan) is > 0 and var newer) { <p class="note" id="backup-newer">@(newer == 1 ? "One thing is" : $"{newer} things are") different here and not older, so @(newer == 1 ? "it stays" : "they stay") as @(newer == 1 ? "it is" : "they are").</p> }
+            @if (plan.Settings.Count > 0)
+            {
+                <label class="tick"><input type="checkbox" id="backup-settings" checked="@_settings" @onchange="e => _settings = e.Value is true" /> <span>Use the settings from the backup. They replace the ones here.</span></label>
+            }
+            @if (Chat.Busy || Kitchen.Busy) { <p class="note" id="backup-wait">Something is still being written. Wait until it's finished, or stop it.</p> }
+            <div class="actions">
+                <button type="button" class="button primary" id="backup-restore" disabled="@(_busy is not null || Chat.Busy || Kitchen.Busy || (plan.Steps.Count == 0 && !(_settings && plan.Settings.Count > 0)))" @onclick="RestoreAsync">Restore</button>
+                <button type="button" class="button" id="backup-cancel" disabled="@(_busy is not null)" @onclick="() => _plan = null">Cancel</button>
+            </div>
+        </div>
+    }
+    @if (_done)
+    {
+        <div class="switch" id="backup-done" role="status">
+            <span>Your backup is restored. BrainSpawn has to load again to show it.</span>
+            <button type="button" class="button primary" id="backup-reload" @onclick="Reload">Load again</button>
+        </div>
+    }
+</div>
+
+@code {
+    const string Without = "It doesn't include models, keys and passwords, connected tool servers, or what you made on the Create page.";
+    static readonly (string Kind, string One, string Many)[] Words =
+        [("chats", "chat", "chats"), ("documents", "file", "files"), ("pictures", "picture", "pictures"), ("assistants", "assistant", "assistants"), ("memories", "note", "notes"), ("recipes", "recipe", "recipes"), ("recipe-results", "recipe result", "recipe results")];
+
+    ElementRef<HTMLInputElement> _input;
+    Dictionary<string, int>? _count;
+    RestorePlan? _plan;
+    string? _busy, _problem;
+    bool _settings = true, _done;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _count = await Desk.CountAsync(); }
+        catch (Exception) { } // a private window may have no storage. Saving says so
+    }
+
+    static string InWords(IReadOnlyDictionary<string, int> count)
+    {
+        var parts = Words.Where(w => count.GetValueOrDefault(w.Kind) > 0).Select(w => count[w.Kind] is 1 ? $"1 {w.One}" : $"{count[w.Kind]:N0} {w.Many}").ToList();
+        return parts.Count switch { 0 => "what you have here", 1 => parts[0], _ => string.Join(", ", parts[..^1]) + " and " + parts[^1] };
+    }
+
+    static Dictionary<string, int> Changing(RestorePlan plan) => plan.Kinds.Keys.ToDictionary(k => k, k => plan.Of(k, Restoring.Added, Restoring.Renewed));
+    static int Newer(RestorePlan plan) => plan.Kinds.Keys.Sum(k => plan.Of(k, Restoring.Kept));
+
+    async Task WorkAsync(string what, Func<Task> work)
+    {
+        (_busy, _problem) = (what, null);
+        StateHasChanged();
+        await Task.Delay(30); // so that it can be seen before the work begins
+        try { await work(); }
+        catch (IOException ex) { _problem = ex.Message; }
+        catch (Exception ex) { _problem = "Something went wrong: " + ex.Message; }
+        _busy = null;
+    }
+
+    void Show(string what)
+    {
+        _busy = what;
+        StateHasChanged();
+    }
+
+    Task SaveAsync() => WorkAsync("Collecting what you have...", async () =>
+    {
+        var file = await Desk.SaveAsync(done => { if (done % 10 == 0) Show($"Collecting what you have... {done:N0}"); });
+        using var blob = new Blob([file], new BlobOptions { Type = "application/zip" });
+        ChatFile.Save(JS, $"BrainSpawn backup {DateTime.Now:yyyy-MM-dd}.zip", blob);
+    });
+
+    async Task ChosenAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is null || files.Length == 0) return;
+        (_plan, _done) = (null, false);
+        using var file = files.ToArray()[0];
+        await WorkAsync("Checking the backup...", async () =>
+        {
+            using var buffer = await file.ArrayBuffer();
+            _plan = await Desk.LookAsync(buffer.ReadBytes());
+        });
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    Task RestoreAsync() => WorkAsync("Restoring...", async () =>
+    {
+        var plan = _plan!;
+        await Desk.RestoreAsync(plan, _settings, done => { if (done % 10 == 0) Show($"Restoring... {done:N0} of {plan.Steps.Count:N0}"); });
+        (_plan, _done) = (null, true);
+    });
+
+    void Reload()
+    {
+        using var location = JS.WindowThis!.Location;
+        location.Reload();
+    }
+}

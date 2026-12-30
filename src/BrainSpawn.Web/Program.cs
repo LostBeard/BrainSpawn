@@ -57,6 +57,7 @@ builder.Services.AddSingleton<Kitchen>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<FileShelf>();
 builder.Services.AddSingleton<PictureShelf>();
+builder.Services.AddSingleton<BackupDesk>();
 builder.Services.AddSingleton<IAssistantStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserAssistants());
 builder.Services.AddSingleton<AssistantList>();
 builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserMemories());

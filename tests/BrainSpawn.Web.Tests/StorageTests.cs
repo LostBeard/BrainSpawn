@@ -61,6 +61,39 @@ public class StorageTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("[data-assistant=Zoë]")).ToBeVisibleAsync(new() { Timeout = 60_000 });
     }
 
+    /// <summary>Recipes came later than the database: it gets their tables, and what was in it stays.</summary>
+    [Fact]
+    public async Task A_recipe_stays_without_files_in_a_database_from_before()
+    {
+        await using var app = await AppRig.OpenAsync(site, "models");
+        var page = app.Page;
+        await page.Locator(".shell").WaitForAsync();
+        await page.EvaluateAsync("""
+            () => new Promise((yes, no) => {
+                const r = indexedDB.open('brainspawn', 2);
+                r.onupgradeneeded = () => { for (const one of ['chats', 'documents', 'assistants', 'memories', 'tools', 'made', 'pictures']) r.result.createObjectStore(one); };
+                r.onerror = () => no(r.error);
+                r.onsuccess = () => { r.result.close(); yes(); };
+            })
+            """);
+        await page.EvaluateAsync("localStorage.setItem('brainspawn.texts', 'table')"); // as an older Safari has chosen
+        await app.ReloadAsync();
+        await AddAsync(page, "Ann");
+        await GoAsync(page, "#/recipes");
+        await page.Locator("#recipe-ideas a", new() { HasText = "Start from scratch" }).ClickAsync();
+        await page.Locator("#recipe-name").FillAsync("Capitals");
+        await page.Locator("#recipe-name").PressAsync("Tab");
+        await page.Locator("#recipe-files").SetInputFilesAsync(new FilePayload { Name = "capitals.csv", MimeType = "text/csv", Buffer = "Country,Capital\nNorway,Oslo\nPortugal,Lisbon\nPeru,Lima\n"u8.ToArray() });
+        await Assertions.Expect(page.Locator("#recipe-file code")).ToHaveCountAsync(2);
+        await Task.Delay(500);
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator("#recipe-name")).ToHaveValueAsync("Capitals", new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#recipe-file code")).ToHaveCountAsync(2);
+        await GoAsync(page, "#/assistants");
+        await Assertions.Expect(page.Locator("[data-assistant=Ann]")).ToBeVisibleAsync();
+        app.AssertClean();
+    }
+
     /// <summary>While another tab saves, Chrome lists its own temporary files beside ours ("c1.json.crswap"), and most are gone before they can be opened. Nothing may wait for them. Here they are folders, which can never be opened as files.</summary>
     [Fact]
     public async Task What_is_not_ours_is_not_opened()
