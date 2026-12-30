@@ -120,7 +120,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
             Takes: true, Memory: state.Memory, Coming: [.. state.Models.Where(m => m.Download is not null).Select(m => (m.Other ?? ModelCatalogue.Known(m.Name)) is { } model ? new ComingModel(model, m.Download!) : null).OfType<ComingModel>()],
             Makes: [.. state.Models.Where(m => m is { Complete: true } && ModelCatalogue.Makers.Any(maker => maker.Name == m.Name)).Select(m => m.Name)],
             Doubtful: state.Models.Where(m => m is { Complete: true, TooLarge: true, Chat: > 0 }).Select(m => m.Name).ToList() is { Count: > 0 } doubtful ? doubtful : null,
-            Seeing: state.Models.Where(m => m is { Complete: true, Sees: true }).Select(m => m.Name).ToList() is { Count: > 0 } seeing ? seeing : null);
+            Seeing: state.Models.Where(m => m is { Complete: true, Sees: true }).Select(m => m.Name).ToList() is { Count: > 0 } seeing ? seeing : null, Drafts: state.Drafts);
     }
 
     public Task<DeviceWork> WorkAsync() => brain.WorkAsync();
@@ -132,7 +132,7 @@ sealed class BrainLender(NativeBrain brain) : ILender
         if (isNew) brain.Add(model);
         var why = await LookAsync() switch
         {
-            { Fits: false } => $"There isn't enough disk space on that device: {model.Title} needs {model.Size}.",
+            { Fits: false } => $"There isn't enough disk space on that device: {model.Title} needs {ModelInfo.InWords(model.DownloadOn((await brain.StateAsync()).Drafts))}.",
             _ => null,
         };
         if (why is not null)

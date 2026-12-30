@@ -99,7 +99,7 @@
                 <div class="labelled" id="consent" role="alertdialog" aria-labelledby="consent-title">
                     @if (_short is null)
                     {
-                        <strong id="consent-title">Download @wanted.Title (@wanted.Size)?</strong>
+                        <strong id="consent-title">Download @wanted.Title (@Brain.SizeOf(wanted))?</strong>
                         <p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p>
                         <div class="actions"><button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and start</button></div>
                     }

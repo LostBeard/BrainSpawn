@@ -164,14 +164,14 @@
                 @if (_eyes)
                 {
                     <div>
-                        <strong id="consent-title">Download another @ModelInfo.InWords(_wanted!.EyesBytes) so @_wanted.Title can see pictures?</strong>
+                        <strong id="consent-title">Download another @Brain.SizeOfEyes(_wanted!) so @_wanted.Title can see pictures?</strong>
                         <p class="note">You only have to do this once. It comes from models.spawndev.com or Hugging Face and is kept on this device. If you're using mobile data, this may cost you money.</p>
                     </div>
                 }
                 else if (_short is null)
                 {
                     <div>
-                        <strong id="consent-title">Download @_wanted!.Title (@_wanted.Size)?</strong>
+                        <strong id="consent-title">Download @_wanted!.Title (@Brain.SizeOf(_wanted))?</strong>
                         <p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p>
                     </div>
                 }

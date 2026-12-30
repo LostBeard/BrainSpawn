@@ -35,7 +35,7 @@
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
             else if (ModelCatalogue.NotForChat.Contains(Model)) { <span class="tag">Ready</span> }
-            @if (Blind) { <button type="button" class="button" data-eyes @onclick="() => DoAsync(DownloadAsync)">Download @ModelInfo.InWords(Model.EyesBytes)</button> }
+            @if (Blind) { <button type="button" class="button" data-eyes @onclick="() => DoAsync(DownloadAsync)">Download @Brain.SizeOfEyes(Model)</button> }
             @if (State is not { Complete: true } || State.WhyNot is not null || _refused || ModelCatalogue.NotForChat.Contains(Model)) { }
             else if (Brain.Model.Name == Brain.There(Model).Name) { <span class="tag">Selected</span> }
             else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(Brain.There(Model))">Use</button> }
@@ -102,7 +102,7 @@
     bool Blind => State is { Complete: true, Sees: false, Owner: null, WhyNot: null, Download: null } && Model.Eyes is not null;
 
     string? Pictures => ModelCatalogue.NotForChat.Contains(Model) || State?.WhyNot is not null ? null
-        : Blind ? $"To understand pictures, it needs another {ModelInfo.InWords(Model.EyesBytes)}."
+        : Blind ? $"To understand pictures, it needs another {Brain.SizeOfEyes(Model)}."
         : State is { Sees: true } || Model.Eyes is not null && State is not { Complete: true } ? "Understands pictures." : null;
 
     string Facts
@@ -123,7 +123,7 @@
             var needs = Weighing && State is not { Complete: true } ? ". Working out how much memory it needs" : State is { Complete: true } || Model is { CachePerToken: 0, Needs: 0 } ? "" : $", needs at least {ModelInfo.InWords(takes)} of {(Model.Outside > 0 ? $"graphics memory plus {ModelInfo.InWords(Model.Outside)} of regular memory" : "memory")}";
             // Browsers do not say how much graphics memory there is, so all we can tell is how far others got.
             var others = (There is null ? Brain.Memory : There.Offer!.Memory) == 0 && (ModelCatalogue.Painting(Model.NameThere) is not null || Model.NameThere == ModelCatalogue.Filming.Name || Model.NameThere == ModelCatalogue.ForObjects.Name) && Model.Bytes > 2_600_000_000;
-            var size = State is { Complete: true, Owner: not null, Bytes: > 0 } theirs ? ModelInfo.InWords(theirs.Bytes) : Blind ? ModelInfo.InWords(Model.Bytes) : Model.Size; // another program can have a larger file of it
+            var size = State is { Complete: true, Owner: not null, Bytes: > 0 } theirs ? ModelInfo.InWords(theirs.Bytes) : Blind ? ModelInfo.InWords(Model.Bytes) : Here ? Brain.SizeOf(Model) : Brain.SizeThere(Model); // another program can have a larger file of it
             return size + needs + place + chat + (others ? ". Tested in a browser on a Mac with 16 GB of memory" : "");
         }
     }

@@ -53,7 +53,7 @@
     @if (_wanted is { } wanted)
     {
         <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
-            @if (_short is null) { <div><strong id="consent-title">Download @wanted.Title (@wanted.Size)?</strong><p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p></div> }
+            @if (_short is null) { <div><strong id="consent-title">Download @wanted.Title (@Brain.SizeOf(wanted))?</strong><p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p></div> }
             else { <div><strong id="consent-title">Not enough room</strong><p class="note">@_short</p></div> }
             <div class="actions">
                 <a class="button" href="#/models">Other models</a>

@@ -57,7 +57,16 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public long Ram { get; private set; }
     public long Free { get; private set; }
 
-    bool _unknown, _large;
+    bool _unknown, _large, _drafts;
+
+    /// <summary>What a download of it brings to this device, in words.</summary>
+    public string SizeOf(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(_drafts));
+
+    /// <summary>The same for the device that is looked at.</summary>
+    public string SizeThere(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(Shown is { Offer: { } offer } ? offer.Drafts : _drafts));
+
+    /// <summary>What comes when a model that is here gets the part that sees.</summary>
+    public string SizeOfEyes(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(_drafts) - model.Bytes);
 
     /// <summary>How large a picture may be for a model, in pixels. Each 1,024 of them are about one token: a picture must leave room for the chat, and on a small chip a large one takes minutes (GeForce 940MX, Qwen3.5 0.8B: 5 s for 0.3 megapixels, 27 s for 1.2).</summary>
     public int PixelsFor(ModelInfo model) => Math.Min((model.On is null ? _large : Place(model)?.Offer is { Memory: >= 4_000_000_000 }) ? 4 << 20 : 1 << 20, Math.Min(Grows(model) ? ModelCatalogue.ShortestChat : ReadsAtOnce(model), 1 << 20) / 4 * 1024);
@@ -219,7 +228,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         try
         {
             var state = await engine.LookAsync();
-            (Missing, Device, Memory, _unknown, _large, Ram, Free) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free);
+            (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -234,7 +243,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         await LookAsync();
         var state = await engine.LookAsync();
-        (Missing, Device, Memory, _unknown, _large, Ram, Free) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free);
+        (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
         await OnDeviceAsync();
         Changed?.Invoke();
     }
@@ -310,7 +319,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             var shortage = await engine.ShortageAsync(model);
             if (shortage is null) return null;
-            return $"{model.Title} needs {model.Size}, but there isn't enough space left for BrainSpawn. Private windows get very little space. Otherwise, free up some disk space or choose a smaller model.";
+            return $"{model.Title} needs {SizeOf(model)}, but there isn't enough space left for BrainSpawn. Private windows get very little space. Otherwise, free up some disk space or choose a smaller model.";
         }
         catch (Chat.NoFilesException ex) { return ex.Message; }
         catch (Exception ex)

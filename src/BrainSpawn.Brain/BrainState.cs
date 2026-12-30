@@ -17,6 +17,9 @@ public sealed record BrainState(string Device, bool Large, List<ModelState> Mode
 
     /// <summary>What is free on the disk where the models are, in bytes.</summary>
     public long Free { get; init; }
+
+    /// <summary>A download brings <see cref="ModelInfo.Drafts"/> as well, because models write faster with it on this chip.</summary>
+    public bool Drafts { get; init; }
 }
 
 /// <param name="Bytes">How much of the model is on the disk.</param>

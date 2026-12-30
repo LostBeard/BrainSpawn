@@ -50,7 +50,7 @@ public sealed class HubTests(ITestOutputHelper output)
         Assert.True(model is { Title: "TinyStories-656K Q8_0", CachePerToken: > 0, LongestChat: 512 });
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(window, HttpMethod.Post, "/brain/models/download?name=" + Uri.EscapeDataString(Name))).StatusCode); // unknown so far
-        foreach (var wrong in new[] { model with { Name = "qwen3:0.6b-q8_0" }, model with { Repo = "../../etc" }, model with { File = "setup.exe" } })
+        foreach (var wrong in new[] { model with { Name = "qwen3:0.6b-q8_0" }, model with { Repo = "../../etc" }, model with { File = "setup.exe" }, model with { Eyes = "../../eyes.gguf" }, model with { Drafts = "C:/drafts.gguf" } })
             Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(window, HttpMethod.Post, "/brain/models", JsonContent.Create(wrong, BrainJson.Default.ModelInfo))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(window, HttpMethod.Post, "/brain/models", JsonContent.Create(model, BrainJson.Default.ModelInfo))).StatusCode);
         Assert.True(await StateAsync(window, Name) is { Bytes: 0, Complete: false, Fits: true, TooLarge: false, Owner: null, Chat: 512, Download: null } added && added.Other == model);

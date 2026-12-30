@@ -152,7 +152,7 @@ public sealed class NativeBrain : IAsyncDisposable
         _others = new(others ?? LocalModels.FindAll, () => _folder, log);
         _added = new(added, log);
         foreach (var m in _added.All.Where(ModelCatalogue.IsOurs).ToList()) _added.Remove(m.Name); // it has come onto our own list since
-        _downloads = new(m => m.Name, m => m.Download, async (model, report, stop) =>
+        _downloads = new(m => m.Name, m => m.DownloadOn(BringsDrafts), async (model, report, stop) =>
         {
             var both = await PullAsBothAsync(model, report, stop);
             await _provider.PullAsync(model.Name, p => { both.Take(p.Digest, p.CompletedBytes, p.TotalBytes); return Task.CompletedTask; }, stop);
@@ -164,7 +164,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     static readonly IReadOnlyList<ModelInfo> Offered = [.. ModelCatalogue.All, .. ModelCatalogue.NotForChat];
 
-    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? (m.IsFromOllama ? HubModelOption.FromOllama(m.Name, OllamaRegistry.Split(m.Name)!.Value.Model, m.File, m.Bytes, m.About) : new(m.Name, m.Repo, m.File, m.Bytes, m.About)) with { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes };
+    static HubModelOption Option(ModelInfo m) => m == ModelCatalogue.ForSearch ? AiEmbeddingEngine.AllMiniLm : m == ModelCatalogue.ForListening ? AiSpeechEngine.WhisperTiny : m == ModelCatalogue.ForSpeaking ? AiVoiceEngine.Kokoro : m == ModelCatalogue.ForOwnVoices ? AiVoiceEngine.ZipVoice : m == ModelCatalogue.ForVideo ? AiVideoEngine.LtxVideo : m == ModelCatalogue.ForObjects ? AiMeshEngine.Trellis2 : ModelCatalogue.Painting(m.Name)?.Download ?? (m.IsFromOllama ? HubModelOption.FromOllama(m.Name, OllamaRegistry.Split(m.Name)!.Value.Model, m.File, m.Bytes, m.About) : new(m.Name, m.Repo, m.File, m.Bytes, m.About)) with { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes, DraftFile = m.Drafts, DraftBytes = m.DraftsBytes };
 
     static HubModelOption Option((ModelInfo Model, string From, string Folder) learned) => Option(learned.Model) with { FilesOf = learned.From };
 
@@ -174,13 +174,13 @@ public sealed class NativeBrain : IAsyncDisposable
         _source = new(_http, _store);
         _provider = new(_source, _http, [.. Offered.Concat(_added.All).Select(Option), .. _learned.Values.Select(Option)])
         {
-            BringsDraftModels = false, // until the app says how much more that is before it downloads
+            BringsDraftModels = _chip is { } known && IsForDrafts(known.Chip), // see Chip
             HuggingFace = new(_http),
             Ollama = _ollama,
             OnFound = found =>
             {
                 if (ModelCatalogue.Known(found.Name) is not null) return; // only its part that sees was looked for
-                var file = new HubFile(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null) { VisionFile = found.VisionFile, VisionBytes = found.VisionBytes };
+                var file = new HubFile(found.Name, found.Repo, found.File, found.ApproxSizeBytes, "", null) { VisionFile = found.VisionFile, VisionBytes = found.VisionBytes, DraftFile = found.DraftFile, DraftBytes = found.DraftBytes };
                 _added.Put(_added.Find(found.Name) is { } known ? known.Seeing(file, null) : found.IsOllama ? ModelInfo.FromOllama(new OllamaFile(found.Name, found.OllamaModel!, found.OllamaTag!, "", found.ApproxSizeBytes), null) : ModelInfo.From(file, null));
             },
             OnDeleted = name => // by another program: our own way is DeleteAsync
@@ -294,10 +294,15 @@ public sealed class NativeBrain : IAsyncDisposable
                 if (_chip is { } known && known.For == wanted) return known.Chip;
                 var chip = ChooseChip(wanted);
                 _chip = (wanted, chip);
+                _provider.BringsDraftModels = IsForDrafts(chip);
                 return chip;
             }
         }
     }
+
+    /// <summary>Only with CUDA a model writes faster with the small one that guesses ahead (measured by Tuvok and Data on an RTX 4070: Gemma 4 E2B writes code at 298 instead of 171 tokens a second).</summary>
+    static bool IsForDrafts(Device chip) => chip.AcceleratorType == AcceleratorType.Cuda;
+    bool BringsDrafts => IsForDrafts(Chip);
 
     Device ChooseChip(string? wanted)
     {
@@ -332,8 +337,8 @@ public sealed class NativeBrain : IAsyncDisposable
             var parts = KeysOf(m).Select(k => files.GetValueOrDefault(k)).ToList();
             var here = (SizeBytes: parts.Sum(p => p.SizeBytes), Complete: parts.All(p => p.Complete));
             return !here.Complete && m.Taught is null && others.FirstOrDefault(o => o.WhyNot is null && IsSame(o.File.Name, m.Name)) is { File: { } file } ? State(m, file.SizeBytes, true, true, file.Owner) with { Sees = m.Eyes is not null && file.VisionFiles.Count > 0 }
-                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.Download - here.SizeBytes + SpareRoom) with { Sees = here.Complete && EyesOf(m) is { } eyes && files.GetValueOrDefault(eyes).Complete };
-        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot, Sees = o.Sees })], MemoryFor(chip)) { Ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Free = free };
+                : State(m, here.SizeBytes, here.Complete, here.Complete || free >= m.DownloadOn(IsForDrafts(chip)) - here.SizeBytes + SpareRoom) with { Sees = here.Complete && EyesOf(m) is { } eyes && files.GetValueOrDefault(eyes).Complete };
+        }), .. others.Where(o => !Offered.Concat(_added.All).Any(m => IsSame(o.File.Name, m.Name))).Select(o => State(o.Model, o.File.SizeBytes, o.WhyNot is null, true, o.File.Owner) with { WhyNot = o.WhyNot, Sees = o.Sees })], MemoryFor(chip)) { Ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Free = free, Drafts = IsForDrafts(chip) };
 
         ModelState State(ModelInfo m, long bytes, bool complete, bool fits, string? owner = null) =>
             new(m.Name, bytes, complete, fits, m.MemoryWith(ModelCatalogue.ShortestChat) > MemoryFor(chip), ModelCatalogue.NotForChat.Contains(m) ? 0 : ChatFor(m, chip, LongestChat), owner, ModelCatalogue.Known(m.Name) is null ? m : null, complete && m.Eyes is null ? null : _downloads.Of(m.Name)) { Choice = _choices.GetValueOrDefault(m.Name), Run = complete ? RunOf(m.Name) : null, NoRoomFor = _shorter.ContainsKey(m.Name) ? WishFor(m, chip, LongestChat) : 0 }; // it is listed for a moment longer
@@ -467,11 +472,14 @@ public sealed class NativeBrain : IAsyncDisposable
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);
     string? EyesOf(ModelInfo model) => model.Eyes is { } eyes ? _source.CacheKey(model.Repo, eyes) : null;
 
-    /// <summary>The model and its part that sees, counted as one download. Of a model that is here only the part is missing.</summary>
+    string? DraftsOf(ModelInfo model) => model.Drafts is { } drafts ? _source.CacheKey(model.Repo, drafts) : null;
+
+    /// <summary>The model and what belongs to it, counted as one download. Of a model that is here only that is missing.</summary>
     async Task<PullSum> PullAsBothAsync(ModelInfo model, JobReport report, CancellationToken stop)
     {
         var here = await _provider.InstalledAsync(model.Name, stop) is not null;
-        return new(report, here, EyesOf(model) is { } eyes && !await _store.ExistsAsync(eyes, stop) ? model.EyesBytes : 0);
+        return new(report, here, EyesOf(model) is { } eyes && !await _store.ExistsAsync(eyes, stop) ? model.EyesBytes : 0,
+            BringsDrafts && DraftsOf(model) is { } drafts && !await _store.ExistsAsync(drafts, stop) ? model.DraftsBytes : 0);
     }
 
     IEnumerable<string> KeysOf(ModelInfo model) => model.IsFromOllama ? [KeyOf(model)] : model.Files.Select(f => _source.CacheKey(f.Repo, f.File));
@@ -952,12 +960,13 @@ public sealed class NativeBrain : IAsyncDisposable
             await (model == ModelCatalogue.ForSearch ? running.Embeddings.ReleaseAsync(AiEmbeddingEngine.AllMiniLm) : model == ModelCatalogue.ForListening ? running.Ears.EvictAsync()
                 : model == ModelCatalogue.ForSpeaking ? running.Mouth.EvictBuiltInAsync() : model == ModelCatalogue.ForOwnVoices ? running.Mouth.EvictRecordedAsync() : ModelCatalogue.Painters.Contains(model) ? running.Hand.EvictAsync() : model == ModelCatalogue.ForVideo ? running.Camera.EvictAsync() : model == ModelCatalogue.ForObjects ? running.Chisel.EvictAsync() : running.Registry.EvictAsync());
         foreach (var key in KeysOf(model)) await _store.RemoveAsync(key);
-        // Other files of the same model see with the same part.
-        if (EyesOf(model) is { } eyes)
+        // Other files of the same model see and guess with the same parts.
+        foreach (var of in new[] { EyesOf, DraftsOf })
         {
+            if (of(model) is not { } part) continue;
             var there = false;
-            foreach (var other in ModelCatalogue.All.Concat(_added.All).Where(m => m.Name != model.Name && EyesOf(m) == eyes)) there |= await _provider.InstalledAsync(other.Name) is not null;
-            if (!there) await _store.RemoveAsync(eyes);
+            foreach (var other in ModelCatalogue.All.Concat(_added.All).Where(m => m.Name != model.Name && of(m) == part)) there |= await _provider.InstalledAsync(other.Name) is not null;
+            if (!there) await _store.RemoveAsync(part);
         }
         if (ModelCatalogue.Known(model.Name) is null)
         {

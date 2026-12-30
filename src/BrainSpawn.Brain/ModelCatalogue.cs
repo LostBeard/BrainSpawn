@@ -53,7 +53,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     /// <summary>It is one model of Hugging Face, and its name says so. What another program or device wants to have added is not always one.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsFromHub => Bytes > 0 && MoreFiles is null && File.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
-        && Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) && Plain(Repo) && Plain(File) && Repo.Split('/') is [{ Length: > 0 }, { Length: > 0 }];
+        && Name.StartsWith(HuggingFaceModels.Prefix, StringComparison.Ordinal) && Plain(Repo) && Plain(File) && (Eyes is null || Plain(Eyes)) && (Drafts is null || Plain(Drafts)) && Repo.Split('/') is [{ Length: > 0 }, { Length: > 0 }];
 
     /// <summary>It is one model of Ollama's registry, and its name says so: llama3.2:1b.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsFromOllama => Bytes > 0 && MoreFiles is null && Repo.StartsWith(AtOllama, StringComparison.Ordinal)
@@ -75,7 +75,17 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <summary>The exact size of <see cref="Eyes"/>.</summary>
     public long EyesBytes { get; init; }
 
-    /// <summary>Everything that its download brings.</summary>
+    /// <summary>A small model of the same repository that guesses the next words of this one, which then checks several at once (Gemma 4). Null: there is none. Where it helps, it comes with the download: see <see cref="DownloadOn"/>.</summary>
+    public string? Drafts { get; init; }
+
+    /// <summary>The exact size of <see cref="Drafts"/>.</summary>
+    public long DraftsBytes { get; init; }
+
+    /// <summary>What its download brings to a device.</summary>
+    /// <param name="drafts">That device brings <see cref="Drafts"/> as well: <see cref="BrainState.Drafts"/>.</param>
+    public long DownloadOn(bool drafts) => Download + (drafts ? DraftsBytes : 0);
+
+    /// <summary>Everything that its download brings everywhere.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public long Download => Bytes + EyesBytes;
 
     public string Size => InWords(Download);
@@ -135,11 +145,17 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     {
         var (owner, repo) = (file.Repo[..file.Repo.IndexOf('/')], file.Repo[(file.Repo.IndexOf('/') + 1)..]);
         return new ModelInfo(file.Name, $"{Gguf().Replace(repo, "")} {VariantOf(file.Name, file.Parts)}", $"By {owner}, from Hugging Face.", file.SizeBytes, file.Repo, file.File,
-            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools).Seeing(file, start);
+            start is null ? 0 : (int)ModelRegistry.EstimateKvBytes(start, 1), start is { ContextLength: > 0 } ? (int)Math.Min(start.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat, Thinks: thinks, KnowsTools: tools).Seeing(file, start).Drafting(file, start?.Architecture);
     }
 
     /// <summary>With the part that sees, when its repository has one and the engine can show pictures to a model of this kind.</summary>
     public ModelInfo Seeing(HubFile file, GGUFModel? start) => file.VisionFile is { } eyes && (start is null || GGUFGraphBuilder.TakesPictures(start)) ? this with { Eyes = eyes, EyesBytes = file.VisionBytes } : this with { Eyes = null, EyesBytes = 0 };
+
+    /// <summary>With the small model that guesses ahead. Other kinds may have such a file beside them too, but the engine has no use for it.</summary>
+    /// <param name="kind">What its file says it is. Null: that is not known yet, and then nothing is promised.</param>
+    public ModelInfo Drafting(HubFile file, string? kind) => file.DraftFile is { } drafts && TakesDrafts(kind) ? this with { Drafts = drafts, DraftsBytes = file.DraftBytes } : this with { Drafts = null, DraftsBytes = 0 };
+
+    static bool TakesDrafts(string? kind) => string.Equals(kind, "gemma4", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A model of Ollama's registry.</summary>
     /// <param name="header">All of what the file says about itself. Null: that is read when the file is here.</param>
@@ -155,6 +171,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
         LongestChat = header.ContextLength > 0 ? (int)Math.Min(header.ContextLength, int.MaxValue) : ModelCatalogue.ShortestChat,
         Thinks = ModelRegistry.CanThink(header), KnowsTools = ModelRegistry.KnowsTools(header), OtherFormat = !ModelKinds.KnowsFormat(header),
         Eyes = GGUFGraphBuilder.TakesPictures(header) ? Eyes : null, EyesBytes = GGUFGraphBuilder.TakesPictures(header) ? EyesBytes : 0, // a file beside it is not always for this
+        Drafts = TakesDrafts(header.Architecture) ? Drafts : null, DraftsBytes = TakesDrafts(header.Architecture) ? DraftsBytes : 0,
     };
 
     /// <summary>
@@ -225,7 +242,7 @@ public static class ModelCatalogue
         new("qwen3:1.7b-q8_0", "Qwen3 1.7B", "Clearly better answers. For a device with 4 GB of graphics memory or more.", 1_834_426_016, "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 114_688, Thinks: true, KnowsTools: true),
         new("qwen3:4b-q4_k_m", "Qwen3 4B", "Capable and quick. For a PC with a strong graphics card.", 2_497_280_256, "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 147_456, Thinks: true, KnowsTools: true),
         new("dory2:4b-q4_k_m", "Dory 2.0 4B", "Good answers for its size, but slower than Qwen3 4B, and it can think for several minutes. English only. For a PC with a strong graphics card.", 2_693_927_648, "niruai/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF", "Dory2.0-4B-Q4_K_M.gguf", 63_488, LongestChat: 262_144, Thinks: true, KnowsTools: true) { Least = 3_587_245_312 },
-        new("hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "Gemma 4 E4B", "Google's model for everyday questions, and quick at looking at pictures. For a PC with 6 GB of graphics memory or more.", 4_977_171_584, "unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", 59_392, LongestChat: 131_072, Thinks: true, KnowsTools: true) { Least = 3_622_210_728, Eyes = "mmproj-F16.gguf", EyesBytes = 990_372_672 },
+        new("hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "Gemma 4 E4B", "Google's model for everyday questions, and quick at looking at pictures. For a PC with 6 GB of graphics memory or more.", 4_977_171_584, "unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", 59_392, LongestChat: 131_072, Thinks: true, KnowsTools: true) { Least = 3_622_210_728, Eyes = "mmproj-F16.gguf", EyesBytes = 990_372_672, Drafts = "MTP/mtp-gemma-4-E4B-it-Q8_0.gguf", DraftsBytes = 98_653_248 },
         new("qwen2.5-coder:1.5b-instruct-q4_k_m", "Qwen2.5 Coder 1.5B", "Made for programming: writes and explains code.", 1_117_320_768, "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 28_672, LongestChat: 32768),
         new("tinystories:260k", "Story toy", "A 1 MB toy that just makes up children's stories. Useful for checking that chat works on this device.", 1_185_376, "ggml-org/models", "tinyllamas/stories260K.gguf", 640, LongestChat: 2048, LongestAnswer: 120),
     ];
