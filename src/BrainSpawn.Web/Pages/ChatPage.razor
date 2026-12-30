@@ -19,12 +19,12 @@
                 <p class="note">@(fresh.About.Length > 0 ? fresh.About : "They take turns answering, and each one sees what the others say.")</p>
             </div>
         }
-        else if (Chat.Messages.Count == 0 && Chat.With is { } with)
+        else if (Chat.Fresh && Chat.With is { } with)
         {
             <div class="welcome">
-                <Avatar Of="with" Large="@true" />
+                @if (with is { Plays: not null, Picture: { } portrait }) { <img class="portrait" src="@portrait" alt="" /> } else { <Avatar Of="with" Large="@true" /> }
                 <h1>@with.Name</h1>
-                @if (with.Place is null || with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on your fastest device." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, one of your devices." : "Runs on this device. What you write stays here.")</p> }
+                @if (with.Plays is null ? with.Place is null || with.About.Length > 0 : with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on your fastest device." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, one of your devices." : "Runs on this device. What you write stays here.")</p> }
                 @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, one of your devices. It answers from there, using its notes and tools.</p> }
             </div>
         }
@@ -95,7 +95,7 @@
                             var reading = ReferenceEquals(Reader.Reading, message);
                             <button type="button" class="icon-button read-button" aria-label="@(reading ? "Stop reading" : "Read the answer aloud")" title="@(reading ? "Stop reading" : "Read aloud")" @onclick="() => Read(message)"><Icon Name="@(reading ? "stop" : "speaker")" /></button>
                         }
-                        @if (last && !Chat.Busy) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
+                        @if (last && !Chat.Busy && !Chat.Fresh) { <button type="button" class="icon-button" id="again" aria-label="Answer again" title="Answer again" @onclick="AgainAsync"><Icon Name="again" /></button> }
                         @if (message.Told is { } told && !Chat.Busy && Learner is { } learner)
                         {
                             var mark = Coach.Find(learner.Id, Chat.Id, index);

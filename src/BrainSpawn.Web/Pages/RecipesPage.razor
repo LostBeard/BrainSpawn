@@ -1,0 +1,76 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject Kitchen Kitchen
+@inject Classroom Room
+@inject AppNav Nav
+
+@if (Argument.Length > 0) { <RecipeForm @key="Argument" Id="@Argument" /> }
+else
+{
+    <section class="page-body" id="recipes" data-looked="@(Kitchen.Loaded ? "yes" : "no")">
+        <div class="title-row">
+            <h1>Recipes</h1>
+            <div class="actions">
+                <input type="file" id="recipe-import" class="visually-hidden" accept=".json" aria-label="Import a recipe" @ref="_file" @onchange="ImportAsync" />
+                <label class="button" for="recipe-import">Import</label>
+            </div>
+        </div>
+        <p class="lead">Make examples to train a model on, step by step: a model writes them, another step judges them, and the bad ones are left out. Everything happens on your own devices.</p>
+        @if ((_error ?? Kitchen.Problem) is { } problem) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@problem</p></div> }
+        @if (Kitchen.All.Count > 0)
+        {
+            <h2>Your recipes</h2>
+            <div class="list" id="my-recipes">
+                @foreach (var one in Kitchen.All)
+                {
+                    <div class="switch" @key="one.Id" data-recipe="@one.Name">
+                        <span><strong>@one.Name</strong><span class="note">@(one.Steps.Count == 1 ? "1 step" : $"{one.Steps.Count} steps")@(one.File is { Length: > 0 } file ? $", goes through {file}" : "")@(Kitchen.Busy && Kitchen.Running == one.Id ? ", running" : "")</span></span>
+                        <a class="button" href="@($"#/recipes/{one.Id}")" aria-label="@($"Open {one.Name}")">Open</a>
+                    </div>
+                }
+            </div>
+        }
+        @if (Kitchen.Results.Count > 0)
+        {
+            <h2>Examples you made</h2>
+            <RecipeResults Of="@null" />
+        }
+        <h2>Start with one of these</h2>
+        <div class="ideas" id="recipe-ideas">
+            @foreach (var idea in RecipeIdea.All)
+            {
+                <a class="card idea" @key="idea.Key" href="@($"#/recipes/new/{idea.Key}")"><strong>@idea.Title</strong><span class="note">@idea.About@(idea.File is { } wants ? $" You need {wants}." : "")</span></a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    /// <summary>What follows the page in the address: the id of a recipe, or "new/" and an idea.</summary>
+    [Parameter] public string Argument { get; set; } = "";
+
+    ElementRef<HTMLInputElement> _file;
+    string? _error;
+
+    protected override void OnInitialized()
+    {
+        Kitchen.Changed += OnChanged;
+        _ = Kitchen.LoadAsync();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    async Task ImportAsync()
+    {
+        using var input = _file.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        _error = null;
+        try { Nav.Go(AppNav.Recipes, (await Kitchen.ImportAsync(file)).Id); }
+        catch (Exception ex) { _error = ex.Message; }
+        input!.Value = "";
+    }
+
+    public void Dispose() => Kitchen.Changed -= OnChanged;
+}

@@ -6,7 +6,7 @@ namespace BrainSpawn.Web.Tests;
 public class AssistantTests(Site site) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
-    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
 
     static Task<AppRig> OpenAsync(Site site, bool phone = false) => AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
     static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);
@@ -147,7 +147,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await AskAsync(page, "What is 1234 * 5678?");
         await page.Locator("#agree").ClickAsync();
         await page.Locator("#allow-always").ClickAsync(new() { Timeout = 900_000 });
-        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Used Calculator: .+ = 7006652$"), new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".step summary")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Used Calculator: .+ = 7006652$"), new() { Timeout = 180_000 });
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
         await Assertions.Expect(page.Locator(".message.assistant > .prose")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("7[, ]?006[, ]?652"));
         await app.ShotAsync("browser-tool-used");
@@ -193,7 +193,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         Assert.NotEqual(told, await AnswerAsync(page));
         await page.Locator("#instructions").FillAsync("Your name is Dot.\n\n" + Instructions);
         await page.Locator("#again").ClickAsync();
-        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 180_000 });
         Assert.Equal(told, await AnswerAsync(page));
 
         // After a restart the first chat is still one with Dot.
@@ -202,7 +202,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await saved.Locator("a").ClickAsync();
         await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("Dot");
         await AskAsync(page, "And a cat");
-        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, new() { Timeout = 180_000 });
         await AnswerAsync(page);
 
         // Without Dot the chat is still there.

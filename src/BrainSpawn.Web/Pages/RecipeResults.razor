@@ -1,0 +1,53 @@
+@* What recipes have made: to learn from, to save or to delete. *@
+@implements IDisposable
+@inject Kitchen Kitchen
+@inject Classroom Room
+@inject AppNav Nav
+
+<div class="list" id="recipe-results">
+    @foreach (var one in Kitchen.Results.Where(r => Of is null || r.Recipe == Of))
+    {
+        <div class="switch" @key="one.Id" data-result="@one.Name">
+            <span><strong>@(one.Lines.Count == 1 ? "1 example" : $"{one.Lines.Count:N0} examples")@(Of is null ? $": {one.Name}" : "")</strong><span class="note">@one.At.ToLocalTime().ToString("g")@Left(one)</span></span>
+            <div class="actions">
+                @if (_deleting == one.Id)
+                {
+                    <button type="button" class="button" @onclick="() => _deleting = null">Keep</button>
+                    <button type="button" class="button danger" id="result-agree" @onclick="() => Kitchen.DeleteAsync(one)">Delete</button>
+                }
+                else
+                {
+                    @if (Room.CanTeach) { <button type="button" class="button primary" data-learn @onclick="() => LearnAsync(one)">Train with these</button> }
+                    <button type="button" class="icon-button" aria-label="@($"Save the examples of {one.Name} as a file")" title="Save as a file (JSON Lines)" @onclick="() => Kitchen.Save(one)"><Icon Name="save" /></button>
+                    <button type="button" class="icon-button" aria-label="@($"Delete the examples of {one.Name}")" title="Delete" @onclick="() => _deleting = one.Id"><Icon Name="trash" /></button>
+                }
+            </div>
+        </div>
+    }
+</div>
+@if (_error is not null) { <p class="note" role="alert">@_error</p> }
+
+@code {
+    /// <summary>The id of a recipe. Null: those of all.</summary>
+    [Parameter, EditorRequired] public string? Of { get; set; }
+
+    string? _deleting, _error;
+
+    protected override void OnInitialized() => Kitchen.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    static string Left(RecipeResult of) => of.Left is { Count: > 0 } left ? $". Left out: {left.Values.Sum():N0}, mostly because: {left.MaxBy(l => l.Value).Key}" : "";
+
+    async Task LearnAsync(RecipeResult one)
+    {
+        _error = null;
+        try
+        {
+            await Kitchen.LearnAsync(one, Room);
+            Nav.Go(AppNav.Train);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose() => Kitchen.Changed -= OnChanged;
+}

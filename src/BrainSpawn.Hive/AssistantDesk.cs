@@ -112,7 +112,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
         if (given.Count > 0) first += "\n\n" + Tools.Rule;
         if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);
-        List<AiChatMessage> messages = [new("system", first), .. said.Select(m => m.Told())];
+        var messages = Character.WithLore([new("system", first), .. said.Select(m => m.Told())], who.Plays?.ToldOfLore([.. said.Select(m => m.Own ?? m.Text)], new()) ?? "");
         var (text, agreed, speed, read) = (new StringBuilder(), (question.Agreed ?? []).ToHashSet(), (double?)null, 0);
         var end = await Turn.RunAsync(messages, given,
             (offered, onCall) => AskModelAsync(from, model, messages, choices.For(model), choices.Thinks(model) ? thought => write(new(Thought: thought)) : null,

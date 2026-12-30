@@ -1,0 +1,266 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject Kitchen Kitchen
+@inject BrainClient Brain
+@inject AppNav Nav
+@inject FileShelf Shelf
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body wide" id="recipe" data-looked="@(Kitchen.Loaded ? "yes" : "no")">
+    @if (_now is { } now)
+    {
+        var problems = now.Problems();
+        var mine = Kitchen.Running == now.Id;
+        var busy = mine && Kitchen.Busy;
+        <h1><input class="title-input" id="recipe-name" aria-label="Name of the recipe" maxlength="@Recipe.LongestName" value="@now.Name" @onchange="e => Change(now with { Name = Text(e) })" /></h1>
+        <p class="note">Your changes are saved automatically. <a href="#/recipes">All recipes</a></p>
+        <div class="halves"><div>
+        <h2>Steps</h2>
+        <div class="card form" id="recipe-file">
+            <div class="labelled">
+                <strong>A file to go through (optional)</strong>
+                <span class="note">@(now.File is { Length: > 0 } file ? $"{file}: {(_reading ?? "each row starts with")}" : _reading ?? "A table or JSON Lines file is used row by row, a document piece by piece.")</span>
+                @if (_reading is null && now.Columns is { Count: > 0 } columns && now.File is { Length: > 0 }) { <Names All="columns" /> }
+            </div>
+            @foreach (var (_, what) in problems.Where(p => p.Step == Recipe.Beginning)) { <p class="note" role="alert">@what</p> }
+            <div class="actions">
+                <input type="file" id="recipe-files" class="visually-hidden" aria-label="Choose a file" accept=".csv,.tsv,.xlsx,.ods,.json,.jsonl,.ndjson,.pdf,.docx,.odt,.pptx,.txt,.md,text/*" @ref="_file" @onchange="BringAsync" disabled="@busy" />
+                <label class="button" for="recipe-files">@(now.File is { Length: > 0 } ? "Choose another file" : "Choose a file")</label>
+                @if (now.File is not null) { <button type="button" class="button" id="recipe-no-file" disabled="@busy" @onclick="WithoutFileAsync">Use no file</button> }
+            </div>
+        </div>
+        @foreach (var (step, i) in now.Steps.Select((s, i) => (s, i)).ToList())
+        {
+            <RecipeStepCard @key="_keys[i]" Of="step" Number="i + 1" Last="@(i == now.Steps.Count - 1)" Known="now.Known(i)" Problems="[.. problems.Where(p => p.Step == i).Select(p => p.What)]" Now="@(busy && Kitchen.Step == i)"
+                            OnChange="s => Change(i, s)" OnMove="by => Move(i, by)" OnRemove="() => Remove(i)" />
+        }
+        <label id="recipe-add">Add a step
+            <select class="select" id="recipe-add-kind" @key="_keys.Count" @onchange="e => Add(Text(e))">
+                <option value="@string.Empty" selected>Choose what it should do...</option>
+                @foreach (var kind in StepKind.All) { <option value="@kind">@RecipeStepCard.Title(kind)</option> }
+            </select>
+        </label>
+        </div><div>
+        <h2>The example</h2>
+        <div class="card form" id="recipe-example">
+            <p class="note">Each row becomes one example: what someone asks, and what the model should learn to answer.</p>
+            <Names All="now.Known(now.Steps.Count)" />
+            <label>Someone asks<textarea id="recipe-question" rows="2" value="@now.Question" @onchange="e => Change(now with { Question = Text(e) })"></textarea></label>
+            <label>The model answers<textarea id="recipe-answer" rows="2" value="@now.Answer" @onchange="e => Change(now with { Answer = Text(e) })"></textarea></label>
+            <label>Instructions for the model (optional)<textarea id="recipe-system" rows="2" value="@now.System" @onchange="e => Change(now with { System = Text(e) })"></textarea></label>
+            @foreach (var (_, what) in problems.Where(p => p.Step == Recipe.Ending)) { <p class="note" role="alert">@what</p> }
+        </div>
+        <h2>Make it</h2>
+        <div class="card form" id="recipe-make">
+            @if (now.Steps.Any(s => s.Asks))
+            {
+                <label>Model
+                    <select class="select" id="recipe-model" disabled="@(busy || Brain.Finding)" @onchange="e => Change(now with { Model = Text(e) })">
+                        @if (Brain.Finding) { <option value="@string.Empty" selected>One moment...</option> } else { <ModelOptions Chosen="@Kitchen.ModelOf(now).Name" /> }
+                    </select>
+                </label>
+            }
+            <label>Number of examples<input type="number" id="recipe-rows" min="1" max="@Recipe.MostRows" value="@now.Rows" disabled="@busy" @onchange="e => Change(now with { Rows = int.TryParse(Text(e), out var n) ? Math.Clamp(n, 1, Recipe.MostRows) : now.Rows })" /></label>
+            @if (busy)
+            {
+                <div class="labelled" id="recipe-progress" role="status">
+                    @if (!Kitchen.Testing) { <progress max="@Kitchen.Wanted" value="@Kitchen.Good" aria-label="Examples made"></progress> }
+                    <span class="note">@Said()</span>
+                </div>
+                <div class="actions"><button type="button" class="button" id="recipe-stop" @onclick="Kitchen.Stop">Stop</button></div>
+            }
+            else
+            {
+                @if (problems.Count > 0) { <p class="note" id="recipe-problems">@(problems.Count == 1 ? "One thing has to be fixed" : $"{problems.Count} things have to be fixed") before this can run.</p> }
+                else if (Kitchen.Busy) { <p class="note">Another recipe is running. Only one can run at a time.</p> }
+                <div class="actions">
+                    <button type="button" class="button" id="recipe-test" disabled="@(problems.Count > 0 || Kitchen.Busy || Brain.Finding)" @onclick="() => StartAsync(true)">Try @Kitchen.Tested rows</button>
+                    <button type="button" class="button primary" id="recipe-run" disabled="@(problems.Count > 0 || Kitchen.Busy || Brain.Finding)" @onclick="() => StartAsync(false)">Make @(now.Rows == 1 ? "1 example" : $"{now.Rows:N0} examples")</button>
+                </div>
+            }
+            @if (_wanted is { } wanted)
+            {
+                <div class="labelled" id="consent" role="alertdialog" aria-labelledby="consent-title">
+                    @if (_short is null)
+                    {
+                        <strong id="consent-title">Download @wanted.Title (@wanted.Size)?</strong>
+                        <p class="note">It's downloaded once from models.spawndev.com or Hugging Face and kept on this device. If you're using mobile data, this may cost you money.</p>
+                        <div class="actions"><button type="button" class="button primary" id="agree" @onclick="AgreeAsync">Download and start</button></div>
+                    }
+                    else { <strong id="consent-title">Not enough room</strong><p class="note">@_short</p> }
+                </div>
+            }
+            @if ((_error ?? (mine ? Kitchen.Error : null)) is { } error) { <p class="note" role="alert" id="recipe-error">@error</p> }
+            @if (mine && !busy && Kitchen.Note is { } note) { <p class="note" id="recipe-note" role="status">@note</p> }
+        </div>
+        @if (mine && Kitchen.Tried.Count > 0)
+        {
+            <h2>The test</h2>
+            <div class="lines" id="recipe-tried">
+                @foreach (var ((row, example), i) in Kitchen.Tried.Select((t, i) => (t, i)).ToList())
+                {
+                    <div class="seen" data-tried="@(i + 1)">
+                        <span class="note">@(row.Left is null ? $"Row {i + 1}: becomes an example" : $"Row {i + 1}: left out. {row.Left}")</span>
+                        @if (row.Left is null)
+                        {
+                            <p><strong>@Fill.In(now.Question, row.Values).Trim()</strong></p>
+                            <p><mark>@Fill.In(now.Answer, row.Values).Trim()</mark></p>
+                        }
+                        <details><summary>Everything in this row</summary><dl class="row-values">@foreach (var (name, value) in row.Values) { <dt>@name</dt><dd>@value</dd> }</dl></details>
+                    </div>
+                }
+            </div>
+        }
+        @if (Kitchen.Results.Any(r => r.Recipe == now.Id))
+        {
+            <h2>Made with this recipe</h2>
+            <RecipeResults Of="@now.Id" />
+        }
+        <div class="actions" id="recipe-foot">
+            <button type="button" class="button" id="recipe-export" title="To pass it on. Your file isn't in it." @onclick="() => Kitchen.Export(now)">Save the recipe as a file</button>
+            @if (_deleting)
+            {
+                <button type="button" class="button" @onclick="() => _deleting = false">Keep it</button>
+                <button type="button" class="button danger" id="delete-agree" @onclick="DeleteAsync">Delete the recipe</button>
+            }
+            else { <button type="button" class="button" id="recipe-delete" @onclick="() => _deleting = true">Delete</button> }
+        </div>
+        </div></div>
+    }
+    else if (Kitchen.Loaded) { <h1>Recipes</h1><div class="card"><strong>This recipe isn't on this device</strong><p class="note">It may have been deleted. <a href="#/recipes">All recipes</a></p></div> }
+</section>
+
+@code {
+    /// <summary>Of a recipe, or "new/" and the key of an idea.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    Recipe? _now;
+    readonly List<object> _keys = []; // so that each step keeps its fields when another one is moved
+    ElementRef<HTMLInputElement> _file;
+    ModelInfo? _wanted;
+    string? _short, _error, _reading;
+    bool _test, _deleting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Kitchen.Changed += OnChanged;
+        Brain.Changed += OnChanged;
+        _ = Brain.LookAsync();
+        await Kitchen.LoadAsync();
+        if (Id.StartsWith("new/") && RecipeIdea.All.FirstOrDefault(i => "new/" + i.Key == Id) is { } idea)
+        {
+            var made = idea.Recipe with { Id = Guid.NewGuid().ToString("N") };
+            await SaveAsync(made);
+            Nav.Go(AppNav.Recipes, made.Id); // or going back and forth would make another one each time
+            return;
+        }
+        Take(Kitchen.Find(Id));
+    }
+
+    void Take(Recipe? recipe)
+    {
+        _now = recipe;
+        while (_keys.Count < (recipe?.Steps.Count ?? 0)) _keys.Add(new());
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    static string Text(ChangeEventArgs e) => (string?)e.Value ?? "";
+
+    void Change(Recipe now)
+    {
+        (_now, _error, _wanted) = (now, null, null);
+        _ = SaveAsync(now);
+    }
+
+    async Task SaveAsync(Recipe now)
+    {
+        try { await Kitchen.SaveAsync(now); }
+        catch (Exception ex)
+        {
+            _error = "The recipe couldn't be saved: " + ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    void Change(int at, RecipeStep step)
+    {
+        var now = step.Name != _now!.Steps[at].Name ? _now.Renamed(at, step.Name) : _now;
+        Change(now with { Steps = [.. now.Steps.Select((s, i) => i == at ? step with { Name = step.Name.Trim() } : s)] });
+    }
+
+    void Move(int at, int by)
+    {
+        if (at + by < 0 || at + by >= _now!.Steps.Count) return;
+        var steps = _now.Steps.ToList();
+        (steps[at], steps[at + by]) = (steps[at + by], steps[at]);
+        (_keys[at], _keys[at + by]) = (_keys[at + by], _keys[at]);
+        Change(_now with { Steps = steps });
+    }
+
+    void Remove(int at)
+    {
+        _keys.RemoveAt(at);
+        Change(_now! with { Steps = [.. _now!.Steps.Where((_, i) => i != at)] });
+    }
+
+    void Add(string kind)
+    {
+        if (!StepKind.All.Contains(kind) || _now!.Steps.Count >= Recipe.MostSteps) return;
+        var known = _now.Known(_now.Steps.Count);
+        var name = kind == StepKind.Check ? "" : Enumerable.Range(1, 99).Select(n => RecipeStepCard.FirstName(kind) + (n == 1 ? "" : $" {n}")).First(n => !known.Contains(n, StringComparer.OrdinalIgnoreCase));
+        _keys.Add(new());
+        Change(_now with { Steps = [.. _now.Steps, new(name, kind, Fields: kind == StepKind.Fields ? [new("question"), new("answer")] : null, Low: kind == StepKind.Check ? 4 : 1, High: kind == StepKind.Check ? 2000 : 10)] });
+    }
+
+    async Task BringAsync()
+    {
+        using var input = _file.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        (_error, _reading) = (null, "reading...");
+        StateHasChanged();
+        try { _now = await Kitchen.BringAsync(_now!, await FileText.ReadAsync(JS, file, (_, _) => { }), Shelf.Pause); }
+        catch (IOException ex) { _error = $"{file.Name} couldn't be used. {ex.Message}"; }
+        catch (Exception ex) { _error = $"{file.Name} couldn't be used. Something went wrong: {ex.Message}"; }
+        _reading = null;
+        input!.Value = "";
+    }
+
+    async Task WithoutFileAsync() => _now = await Kitchen.WithoutFileAsync(_now!);
+
+    async Task StartAsync(bool test)
+    {
+        (_test, _wanted, _short, _error) = (test, null, null, null);
+        await Brain.LookAsync();
+        foreach (var model in Kitchen.ModelsOf(_now!))
+            if (!await Brain.AgreedAsync(model)) { (_short, _wanted) = (await Brain.ShortOfRoomAsync(model), model); return; }
+        await Kitchen.RunAsync(_now!, test);
+    }
+
+    Task AgreeAsync()
+    {
+        Brain.Agree(_wanted!);
+        return StartAsync(_test);
+    }
+
+    string Said()
+    {
+        var step = _now!.Steps.ElementAtOrDefault(Kitchen.Step);
+        var at = Kitchen.Testing ? $"Row {Math.Min(Kitchen.Good + Kitchen.LeftOut + 1, Kitchen.Tested)} of {Kitchen.Tested}" : $"{Kitchen.Good:N0} of {Kitchen.Wanted:N0} made{(Kitchen.LeftOut > 0 ? $", {Kitchen.LeftOut:N0} left out" : "")}";
+        return $"{at}. {(Kitchen.Activity is { } now ? now.Percent >= 0 ? $"{now.Text} ({now.Percent}%)" : now.Text + "..." : step is null ? "" : $"Step {Kitchen.Step + 1}{(step.Name.Length > 0 ? $": {step.Name}" : "")}")}";
+    }
+
+    async Task DeleteAsync()
+    {
+        await Kitchen.DeleteAsync(_now!);
+        Nav.Go(AppNav.Recipes);
+    }
+
+    public void Dispose()
+    {
+        Kitchen.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+    }
+}

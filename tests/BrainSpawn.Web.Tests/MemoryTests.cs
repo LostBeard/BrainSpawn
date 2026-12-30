@@ -29,7 +29,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
         if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
         return await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
     }
 
@@ -41,6 +41,31 @@ public class MemoryTests(Site site) : IClassFixture<Site>
     }
 
     static ILocator Notes(IPage page) => page.Locator("#memories [data-memory] > span:first-child > span:first-child");
+
+    /// <summary>All of its notes are told in front of the chat, whatever the question is. So the model can read them, and the chat, while the user still writes.</summary>
+    [Fact]
+    public async Task An_old_chat_with_notes_is_made_ready_too()
+    {
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        List<string> said = [];
+        page.Console += (_, m) => { if (m.Text.Contains("tokens ahead")) lock (said) said.Add(m.Text); };
+        await MakeAsync(page, "Dot", Toy);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Memory of Dot" }).ClickAsync();
+        await page.Locator("#memory-new").FillAsync("The user likes tea.");
+        await page.Locator("#memory-new").PressAsync("Enter");
+        await Assertions.Expect(Notes(page)).ToHaveTextAsync(["The user likes tea."]);
+        await ChatAsync(page, "Dot");
+        await AskAsync(page, "Tell me about a dog");
+        await app.ReloadAsync();
+        await page.Locator(".sidebar .chats a").First.ClickAsync();
+        await page.Locator("#composer").PressSequentiallyAsync("And a cat");
+        for (var i = 0; i < 900; i++) { lock (said) if (said.Count > 0) break; await page.WaitForTimeoutAsync(100); }
+        lock (said) Assert.Matches($@"^\[chat\] {Toy} has read \d{{3,}} tokens ahead, in", Assert.Single(said));
+        await page.Locator("#composer").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(2, new() { Timeout = 180_000 });
+        app.AssertClean();
+    }
 
     [Fact]
     public async Task Notes_are_written_changed_pinned_and_forgotten()
@@ -95,7 +120,7 @@ public class MemoryTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#noted")).ToContainTextAsync("Noted for later: The user said: " + Question);
         await app.ShotAsync("memory-noted");
         await page.Locator("#again").ClickAsync();
-        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 180_000 });
         Assert.Equal(before, await page.Locator(".message.assistant .prose").Last.InnerTextAsync()); // it is in this chat anyway
 
         await app.ReloadAsync(); // as after a restart

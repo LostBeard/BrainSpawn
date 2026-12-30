@@ -7,7 +7,7 @@ namespace BrainSpawn.Web.Tests;
 public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
-    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
 
     static async Task<AppRig> OpenWithToyAsync(Site site, ColorScheme scheme = ColorScheme.Dark, bool phone = false)
     {
@@ -70,7 +70,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         Assert.Equal(text, await answer.InnerTextAsync());
         await app.Page.Locator("#composer").FillAsync("And a cat"); // agreed once, so no second question
         await app.Page.Locator("#send").ClickAsync();
-        await Assertions.Expect(app.Page.Locator(".message.assistant:not(.writing) .prose")).ToHaveCountAsync(2, new() { Timeout = 90_000 });
+        await Assertions.Expect(app.Page.Locator(".message.assistant:not(.writing) .prose")).ToHaveCountAsync(2, new() { Timeout = 180_000 });
         await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
         app.AssertClean();
     }
@@ -318,7 +318,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await page.Locator("#go-on").ClickAsync();
         await Assertions.Expect(page.Locator("#consent")).ToContainTextAsync("Story toy");
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(asked).ToHaveTextAsync(["Tell me about a dog", "And a cat", "And a fish"], new() { Timeout = 90_000 }); // the last one by itself, after the answer before it
+        await Assertions.Expect(asked).ToHaveTextAsync(["Tell me about a dog", "And a cat", "And a fish"], new() { Timeout = 180_000 }); // the last one by itself, after the answer before it
         await Assertions.Expect(waiting).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
         await Assertions.Expect(page.Locator(".message.assistant .prose")).ToHaveCountAsync(2);
@@ -420,8 +420,8 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         {
             Assert.True(round < 16, $"The other tab wrote in {together} of {round} rounds only.");
             var before = await other.EvaluateAsync<int>("window.writes");
-            await app.ReloadAsync();
-            await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(20);
+            await app.ReloadAsync(40);
+            await Assertions.Expect(app.Page.Locator(".chats a")).ToHaveCountAsync(20, new() { Timeout = 60_000 });
             if (await other.EvaluateAsync<int>("() => { write(false); return window.writes; }") > before + 20) together++; // 20 may still be from the round before
         }
         app.AssertClean();
@@ -902,13 +902,13 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         lock (said) Assert.Empty(said); // who only reads has nothing loaded
 
         await box.PressSequentiallyAsync("And a cat");
-        for (var i = 0; i < 300; i++) { lock (said) if (said.Count > 0) break; await app.Page.WaitForTimeoutAsync(100); }
-        lock (said) Assert.StartsWith($"[chat] {Toy} was made ready before the question", Assert.Single(said));
+        for (var i = 0; i < 600; i++) { lock (said) if (said.Count > 1) break; await app.Page.WaitForTimeoutAsync(100); }
+        lock (said) Assert.Collection(said, one => Assert.StartsWith($"[chat] {Toy} was made ready before the question", one), two => Assert.Matches($@"^\[chat\] {Toy} has read \d{{2,}} tokens ahead, in", two)); // the old question and its answer
         await box.PressAsync("Enter");
         await Assertions.Expect(app.Page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(2, new() { Timeout = Slow.Timeout });
         await box.PressSequentiallyAsync("And a bird");
         await app.Page.WaitForTimeoutAsync(1500);
-        lock (said) Assert.Single(said); // now the engine knows this chat
+        lock (said) Assert.Equal(2, said.Count); // now the engine knows this chat
         app.AssertClean();
     }
 

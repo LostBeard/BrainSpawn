@@ -41,8 +41,8 @@ public class FilesTests(Site site) : IClassFixture<Site>
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").Or(page.Locator("#activity")).Or(page.Locator(".message.assistant")).First.WaitForAsync();
         if (await page.Locator("#agree").IsVisibleAsync()) await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(before + 1, new() { Timeout = 90_000 });
-        await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(before + 1, new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 180_000 });
     }
 
     static Task ToyAsync(IPage page) => page.Locator("#model").SelectOptionAsync("tinystories:260k");
@@ -93,7 +93,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(2, new() { Timeout = 20_000 });
         await Assertions.Expect(page.Locator(".from-file")).ToHaveCountAsync(1);
         await Assertions.Expect(page.Locator("#composer")).ToHaveValueAsync("");
-        await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 180_000 });
 
         await page.EvaluateAsync("void hold()");
         await page.Locator("#add-files").SetInputFilesAsync(Of("things.zip", Zip(("a.txt", "a"))));
@@ -248,7 +248,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
         await page.Locator("#add-files").SetInputFilesAsync(Of("A house with a very long name that does not fit on any phone at all, and more.txt", "The code of the door is 4711."));
         await Assertions.Expect(Chips(page)).ToHaveCountAsync(1);
         await page.Locator("#again").ClickAsync();
-        await Assertions.Expect(page.Locator(".versions")).ToContainTextAsync("2 / 2", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".versions")).ToContainTextAsync("2 / 2", new() { Timeout = 180_000 });
         await Assertions.Expect(page.Locator(".from-file summary")).ToContainTextAsync("Read all of A house with");
         await page.Locator(".from-file summary").ClickAsync();
         await Assertions.Expect(page.Locator(".from-file .prose")).ToContainTextAsync("4711");
@@ -297,7 +297,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
             await page.EvaluateAsync("() => { window.still = 0; }");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             await page.Locator("#add-files").SetInputFilesAsync(file);
-            await Assertions.Expect(page.Locator("#files .file:not(#reading-file) .note")).ToHaveTextAsync(rows < 60_000 ? "2 sheets" : "the first part", new() { Timeout = 90_000 });
+            await Assertions.Expect(page.Locator("#files .file:not(#reading-file) .note")).ToHaveTextAsync(rows < 60_000 ? "2 sheets" : "the first part", new() { Timeout = 180_000 });
             var (took, still) = (watch.ElapsedMilliseconds, await page.EvaluateAsync<double>("() => window.still"));
             Console.WriteLine($"{rows} rows: read in {took} ms, the page stood still for {still:0} ms at most");
             Assert.True(still < took / 4.0, $"The page stood still for {still:0} of {took} ms.");

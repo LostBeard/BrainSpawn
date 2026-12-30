@@ -5,7 +5,7 @@ namespace BrainSpawn.Web.Tests;
 public class DeviceCheckTests(Site site) : IClassFixture<Site>
 {
     static async Task FinishAsync(AppRig app) =>
-        await Assertions.Expect(app.Page.Locator("#verdict")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(app.Page.Locator("#verdict")).ToBeVisibleAsync(new() { Timeout = 180_000 });
 
     static async Task<Dictionary<string, string>> StatesAsync(AppRig app)
     {

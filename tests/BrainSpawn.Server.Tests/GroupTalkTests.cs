@@ -33,6 +33,33 @@ public sealed class GroupTalkTests
         Assert.Equal(All, GroupTalk.Round(All, "someone who has left"));
     }
 
+    [Theory]
+    [InlineData(null, "Hello", "Ann, Ann Marie, Ben")]
+    [InlineData(null, null, "Ann Marie, Ben, Ann")] // the round goes on after Ann
+    [InlineData("nonsense", "Hello", "Ann, Ann Marie, Ben")]
+    [InlineData("any", "Hello", "Ben, Ann Marie, Ann")] // chance takes the last of those there are, and Ann has just spoken
+    [InlineData("any", null, "Ben, Ann Marie, Ann")]
+    [InlineData("any", "@Ben and @Ann, what now?", "Ben, Ann")]
+    [InlineData("any", "@Ann, @Ann Marie and @Ben!", "Ann, Ann Marie, Ben")] // all by name, so in that order
+    [InlineData("one", "Hello", "Ben")]
+    [InlineData("one", null, "Ben")]
+    [InlineData("one", "Ann, and you?", "Ann")] // asked by name also twice in a row
+    [InlineData("one", "What did Ann Marie say about Ben?", "Ann Marie")]
+    public void The_group_decides_who_answers(string? order, string? message, string answer) =>
+        Assert.Equal(answer, string.Join(", ", GroupTalk.Next(message, All, order, Ann.Id, n => n - 1).Select(m => m.Name)));
+
+    [Fact]
+    public void Everyone_gets_a_turn_in_any_order_and_the_only_one_answers_always()
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var turns = GroupTalk.Next("Hello", All, GroupTalk.AnyOrder, Ben.Id, Random.Shared.Next);
+            Assert.Equal(All.OrderBy(m => m.Id), turns.OrderBy(m => m.Id));
+            Assert.NotEqual(Ben, turns[0]);
+        }
+        Assert.Equal([Ben], GroupTalk.Next(null, [Ben], GroupTalk.OneOfThem, Ben.Id, Random.Shared.Next));
+    }
+
     [Fact]
     public void Each_one_is_told_the_talk_first_then_who_it_is_and_last_the_question()
     {

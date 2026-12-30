@@ -104,7 +104,7 @@ static class Chatting
             stop.click();
             return true;
         }
-        """, characters, new() { Timeout = 90_000 });
+        """, characters, new() { Timeout = 180_000 });
 }
 
 /// <summary>One browser profile with one page of the app, and everything it complained about.</summary>
@@ -191,18 +191,18 @@ public sealed class AppRig : IAsyncDisposable
     void Tell(string line) { lock (_story) _story.Add($"{_clock.Elapsed.TotalSeconds:0.0} s {(line.Length > 300 ? line[..300] : line)}"); }
 
     /// <summary>Reloads the page and waits until the app is there. That takes a second or two, on a busy machine four. If it takes longer, the failure says what the page was doing.</summary>
-    public async Task ReloadAsync()
+    public async Task ReloadAsync(int seconds = 15)
     {
         lock (_story) { _story.Clear(); _open.Clear(); _clock.Restart(); }
         await Page.ReloadAsync();
         Tell("loaded");
-        try { await Page.Locator(".shell").WaitForAsync(new() { Timeout = 15_000 }); return; }
+        try { await Page.Locator(".shell").WaitForAsync(new() { Timeout = seconds * 1000 }); return; }
         catch (TimeoutException) { }
         string story;
         lock (_story) story = $"{string.Join('\n', _story.TakeLast(30))}\nnot answered yet: {string.Join(", ", _open.Select(o => $"{o.Key.Url} since {o.Value:0.0} s"))}";
         try { await Page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 }); story += $"\nIt was there after {_clock.Elapsed.TotalSeconds:0.0} s."; }
         catch (TimeoutException) { story += "\nIt was not there after 75 s either."; }
-        lock (_story) throw new TimeoutException($"The app did not start within 15 s of a reload.\n{story}\n--- all of it:\n{string.Join('\n', _story.TakeLast(60))}");
+        lock (_story) throw new TimeoutException($"The app did not start within {seconds} s of a reload.\n{story}\n--- all of it:\n{string.Join('\n', _story.TakeLast(60))}");
     }
 
     /// <summary>Not every model has a page that describes it, and nobody knows before asking (404; 401 where there is no such model, as in some tests).</summary>

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using SpawnDev.AI;
 
 namespace BrainSpawn.Brain;
 
@@ -16,13 +17,58 @@ public sealed record Lore(IReadOnlyList<string> Keys, string Text, IReadOnlyList
 /// <summary>Who a character is. Texts may have {{char}} and {{user}} in them, which stand for the two names.</summary>
 /// <param name="Greetings">How a chat with it can begin. The first is the usual one.</param>
 /// <param name="Examples">Pieces of talk that show how it speaks.</param>
-/// <param name="Told">Instructions of whoever made it, before everything else.</param>
-/// <param name="Reminder">Told once more after the last message.</param>
+/// <param name="Rules">Instructions of whoever made it, before everything else.</param>
+/// <param name="Reminder">What it should keep in mind above all.</param>
 /// <param name="Notes">Of whoever made it, for the user. The model is not told of them.</param>
 /// <param name="Depth">In so many of the last messages the words of <see cref="Lore"/> are looked for.</param>
-public sealed record Character(string Name, string Description, string Personality, string Scene, IReadOnlyList<string> Greetings, string Examples, string Told, string Reminder, string Notes, string Maker, IReadOnlyList<string> Tags,
+public sealed record Character(string Name, string Description, string Personality, string Scene, IReadOnlyList<string> Greetings, string Examples, string Rules, string Reminder, string Notes, string Maker, IReadOnlyList<string> Tags,
     IReadOnlyList<Lore> Lore, int Depth = 4)
 {
+    /// <summary>What another version or a curious user may have stored, brought back to what the app takes.</summary>
+    /// <param name="name">Of its assistant. It has no other.</param>
+    public Character Checked(string name) => this with
+    {
+        Name = name, Description = Description ?? "", Personality = Personality ?? "", Scene = Scene ?? "", Examples = Examples ?? "", Rules = Rules ?? "", Reminder = Reminder ?? "", Notes = Notes ?? "", Maker = Maker ?? "",
+        Greetings = [.. (Greetings ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(CharacterCard.MostGreetings)], Tags = Tags ?? [], Depth = Math.Clamp(Depth, 1, 100),
+        Lore = [.. (Lore ?? []).Where(l => l is { Text.Length: > 0 }).Select(l => l with { Keys = [.. (l.Keys ?? []).Where(k => !string.IsNullOrWhiteSpace(k))], Also = [.. (l.Also ?? []).Where(k => !string.IsNullOrWhiteSpace(k))] }).Take(CharacterCard.MostLore)],
+    };
+
+    /// <summary>What the model is told before every chat with it.</summary>
+    /// <param name="more">Instructions of the user.</param>
+    public string Told(Me me, string more)
+    {
+        var user = me.Called;
+        List<string> parts = [Filled(Rules, user), $"You are {Name}, a character in a conversation with {user}. Answer as {Name} would. Write only what {Name} says and does, and never speak or act for {user}.",
+            Filled(Description, user), Titled("Personality", Personality), Titled("Scene", Scene), me.About.Trim() is { Length: > 0 } about ? $"About {user}: {about}" : "",
+            Examples.Trim().Length > 0 ? $"This is how {Name} talks. These are only examples and not part of the conversation:\n{Filled(Regex.Replace(Examples, @"^\s*<START>\s*$", "", RegexOptions.Multiline | RegexOptions.IgnoreCase), user).Trim()}" : "",
+            more.Trim(), Filled(Reminder, user)];
+        return string.Join("\n\n", parts.Select(p => p.Trim()).Where(p => p.Length > 0));
+
+        string Titled(string title, string text) => text.Trim().Length > 0 ? $"{title}: {Filled(text, user)}" : "";
+    }
+
+    /// <summary>In characters: more of what it knows is left out, so that the chat itself has room.</summary>
+    public const int MostKnown = 6000;
+
+    /// <summary>What it is told of <see cref="Lore"/> for these messages, the newest last. Empty: nothing of it belongs to them.</summary>
+    public string ToldOfLore(IReadOnlyList<string> messages, Me me)
+    {
+        var (told, room) = (new List<string>(), MostKnown);
+        foreach (var one in Known(messages))
+            if (Filled(one.Text, me.Called) is var text && text.Length <= room) { told.Add(text); room -= text.Length; }
+        return told.Count == 0 ? "" : $"What {Name} knows about this:\n{string.Join('\n', told)}";
+    }
+
+    /// <summary>
+    /// Puts what it knows about a question in front of that question. It is another text each time: at the beginning of the chat, all that stands behind it would have to be read again.
+    /// </summary>
+    public static List<AiChatMessage> WithLore(List<AiChatMessage> messages, string lore)
+    {
+        if (lore.Length > 0 && messages.FindLastIndex(m => m.Role == "user") is >= 0 and var at)
+            messages[at] = new("user", $"{lore}\n\n{messages[at].Content}") { Pictures = messages[at].Pictures };
+        return messages;
+    }
+
     /// <summary>A text of it with the names in place.</summary>
     public string Filled(string text, string user) => Regex.Replace(text, @"\{\{\s*(char|user)\s*\}\}|<(BOT|USER)>", m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToLowerInvariant() is "user" ? user : Name, RegexOptions.IgnoreCase);
 
@@ -46,6 +92,14 @@ public sealed record Character(string Name, string Description, string Personali
     }
 }
 
+/// <summary>Who the user is for the characters.</summary>
+public sealed record Me(string Name = "", string About = "")
+{
+    public const int LongestAbout = 2000;
+    [System.Text.Json.Serialization.JsonIgnore] public string Called => Name.Trim() is { Length: > 0 } name ? name : "User";
+    public Me Checked() => new((Name ?? "").Trim() is var n && n.Length > Assistant.LongestName ? n[..Assistant.LongestName] : n, (About ?? "") is var a && a.Length > LongestAbout ? a[..LongestAbout] : a);
+}
+
 /// <summary>What was in the file of a character.</summary>
 /// <param name="Picture">Its picture, as it was in the file. Null: there is none.</param>
 public sealed record CharacterFile(Character Character, byte[]? Picture);
@@ -65,6 +119,99 @@ public static class CharacterCard
         if (file.AsSpan().StartsWith(Png)) return new(FromJson(InPicture(file) ?? throw new FormatException("There is no character in this picture. Some websites remove it: try to download the original file.")), file);
         if (file.AsSpan().StartsWith("PK\x3\x4"u8)) return FromZip(file);
         return new(FromJson(file), null);
+    }
+
+    /// <summary>The character as others read it, in the newest version of the format.</summary>
+    public static byte[] Write(Character of) => Write(of, false);
+
+    static byte[] Write(Character of, bool older)
+    {
+        using var to = new MemoryStream();
+        using (var json = new Utf8JsonWriter(to, new() { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartObject();
+            json.WriteString("spec", older ? "chara_card_v2" : "chara_card_v3");
+            json.WriteString("spec_version", older ? "2.0" : "3.0");
+            json.WriteStartObject("data");
+            foreach (var (name, text) in new[] { ("name", of.Name), ("description", of.Description), ("personality", of.Personality), ("scenario", of.Scene), ("first_mes", of.Greetings.FirstOrDefault() ?? ""), ("mes_example", of.Examples), ("system_prompt", of.Rules),
+                ("post_history_instructions", of.Reminder), ("creator_notes", of.Notes), ("creator", of.Maker), ("character_version", "") }) json.WriteString(name, text);
+            Texts("alternate_greetings", of.Greetings.Skip(1));
+            Texts("group_only_greetings", []);
+            Texts("tags", of.Tags);
+            json.WriteStartObject("extensions");
+            json.WriteEndObject();
+            if (of.Lore.Count > 0)
+            {
+                json.WriteStartObject("character_book");
+                json.WriteNumber("scan_depth", of.Depth);
+                json.WriteStartObject("extensions");
+                json.WriteEndObject();
+                json.WriteStartArray("entries");
+                foreach (var one in of.Lore)
+                {
+                    json.WriteStartObject();
+                    Texts("keys", one.Keys);
+                    Texts("secondary_keys", one.Also);
+                    json.WriteString("content", one.Text);
+                    foreach (var (name, value) in new[] { ("selective", one.Also.Count > 0), ("constant", one.Always), ("case_sensitive", one.CaseMatters), ("enabled", one.On), ("use_regex", false) }) json.WriteBoolean(name, value);
+                    json.WriteNumber("insertion_order", one.Order);
+                    json.WriteStartObject("extensions");
+                    json.WriteEndObject();
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+            json.WriteEndObject();
+            json.WriteEndObject();
+
+            void Texts(string name, IEnumerable<string> all)
+            {
+                json.WriteStartArray(name);
+                foreach (var one in all) json.WriteStringValue(one);
+                json.WriteEndArray();
+            }
+        }
+        return to.ToArray();
+    }
+
+    /// <summary>Its picture with the character in the text of the file, as characters are passed on. Programs that know only the older version of the format find that, too.</summary>
+    /// <exception cref="FormatException">The picture is no PNG file.</exception>
+    public static byte[] Write(Character of, byte[] png)
+    {
+        if (!png.AsSpan().StartsWith(Png)) throw new FormatException("This picture is not a PNG file.");
+        using var to = new MemoryStream();
+        to.Write(Png);
+        for (var rest = png.AsSpan(Png.Length); rest.Length >= 12;)
+        {
+            var whole = (int)Math.Min((uint)rest.Length, BinaryPrimitives.ReadUInt32BigEndian(rest) + 12L);
+            var kind = rest.Slice(4, 4);
+            if (!kind.SequenceEqual("tEXt"u8)) to.Write(rest[..whole]); // what it said before is somebody else's
+            if (kind.SequenceEqual("IHDR"u8)) { Add("chara", Write(of, true)); Add("ccv3", Write(of, false)); } // this part has to stay the first
+            rest = rest[whole..];
+        }
+        return to.ToArray();
+
+        void Add(string name, byte[] json)
+        {
+            byte[] part = [.. "tEXt"u8, .. Encoding.Latin1.GetBytes(name), 0, .. Encoding.Latin1.GetBytes(Convert.ToBase64String(json))];
+            Number((uint)part.Length - 4);
+            to.Write(part);
+            var sum = uint.MaxValue; // CRC-32
+            foreach (var one in part)
+            {
+                sum ^= one;
+                for (var i = 0; i < 8; i++) sum = (sum & 1) != 0 ? sum >> 1 ^ 0xEDB88320 : sum >> 1;
+            }
+            Number(~sum);
+        }
+
+        void Number(uint n)
+        {
+            Span<byte> four = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(four, n);
+            to.Write(four);
+        }
     }
 
     static ReadOnlySpan<byte> Png => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];

@@ -53,6 +53,7 @@ builder.Services.AddSingleton<Classroom>();
 builder.Services.AddSingleton<HubSearch>();
 builder.Services.AddSingleton<Favorites>();
 builder.Services.AddSingleton<Translator>();
+builder.Services.AddSingleton<Kitchen>();
 builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<FileShelf>();
 builder.Services.AddSingleton<PictureShelf>();

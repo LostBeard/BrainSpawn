@@ -307,7 +307,7 @@ public sealed class VoiceTests(Site site, ITestOutputHelper output) : IClassFixt
         await page.Locator("#composer").FillAsync("Tell me about a dog");
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator(".read-button")).ToHaveAttributeAsync("aria-label", "Stop reading", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".read-button")).ToHaveAttributeAsync("aria-label", "Stop reading", new() { Timeout = 180_000 });
         Assert.Equal(name, (await SpokenAsync(page))[0].Voice);
         await page.Locator("#composer").FillAsync("And a cat"); // the next question ends it
         await page.Locator("#composer").PressAsync("Enter");

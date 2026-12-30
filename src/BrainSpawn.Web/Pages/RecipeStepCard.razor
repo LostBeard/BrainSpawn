@@ -1,0 +1,147 @@
+@inject BrainClient Brain
+
+<fieldset class="card form step-card@(Now ? " now" : "")" data-step="@Number">
+    <legend class="visually-hidden">Step @Number: @Title(Of.Kind)</legend>
+    <header class="step-head">
+        <strong>@Number. @Title(Of.Kind)</strong>
+        <span class="actions">
+            <button type="button" class="icon-button" aria-label="@($"Move step {Number} up")" title="Move up" disabled="@(Number == 1)" @onclick="() => OnMove.InvokeAsync(-1)"><Icon Name="up" /></button>
+            <button type="button" class="icon-button" aria-label="@($"Move step {Number} down")" title="Move down" disabled="@Last" @onclick="() => OnMove.InvokeAsync(1)"><Icon Name="down" /></button>
+            <button type="button" class="icon-button" aria-label="@($"Remove step {Number}")" title="Remove" @onclick="OnRemove"><Icon Name="trash" /></button>
+        </span>
+    </header>
+    @if (Of.Kind != StepKind.Check) { <label>Name of the result<input data-name maxlength="@Recipe.LongestName" autocomplete="off" value="@Of.Name" @onchange="e => Set(Of with { Name = Text(e) })" /></label> }
+    @if (Known.Count > 0 && Of.Kind is not (StepKind.Number or StepKind.Check)) { <div class="labelled"><span class="note">You can use:</span><Names All="Known" /></div> }
+    @switch (Of.Kind)
+    {
+        case StepKind.Pick:
+            <label>One per line<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
+            <p class="note">One line is picked at random for each row. Write 3x in front of a line to have it picked three times as often.</p>
+            break;
+        case StepKind.Number:
+            <div class="pair">
+                <label>From<input type="number" step="any" data-low value="@Plain(Of.Low)" @onchange="e => Set(Of with { Low = Number_(e, Of.Low) })" /></label>
+                <label>To<input type="number" step="any" data-high value="@Plain(Of.High)" @onchange="e => Set(Of with { High = Number_(e, Of.High) })" /></label>
+            </div>
+            <label>Decimal places<input type="number" min="0" max="6" value="@Of.Decimals" @onchange="e => Set(Of with { Decimals = Math.Clamp((int)Number_(e, 0), 0, 6) })" /></label>
+            break;
+        case StepKind.Write or StepKind.Fields:
+            <label>What should the model write?<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
+            break;
+        case StepKind.Score:
+            <label>What should the model judge?<textarea data-text rows="4" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
+            <p class="note">It gives a mark from 1 (very bad) to 5 (very good). A check after this step can leave out what got a low mark.</p>
+            break;
+        case StepKind.Join:
+            <label>Text<textarea data-text rows="3" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label>
+            break;
+        case StepKind.Check:
+            <div class="pair">
+                <label>What to check
+                    <select class="select" data-of @onchange="e => Set(Of with { Of = Text(e) })">
+                        <option value="@string.Empty" selected="@(Of.Of.Length == 0)">Choose...</option>
+                        @foreach (var name in Known) { <option @key="name" value="@name" selected="@name.Equals(Of.Of, StringComparison.OrdinalIgnoreCase)">@name</option> }
+                    </select>
+                </label>
+                <label>A row stays if it
+                    <select class="select" data-test @onchange="e => Set(Of with { Test = Text(e) })">@foreach (var test in CheckKind.All) { <option @key="test" value="@test" selected="@(test == Of.Test)">@Wants(test)</option> }</select>
+                </label>
+            </div>
+            @if (Of.Test is CheckKind.Has or CheckKind.HasNot) { <label>@(Of.Test == CheckKind.Has ? "Words, one per line. All of them have to be there" : "Words, one per line. None of them may be there")<textarea data-text rows="2" value="@Of.Text" @onchange="e => Set(Of with { Text = Text(e) })"></textarea></label> }
+            @if (Of.Test == CheckKind.AtLeast) { <label>At least<input type="number" step="any" data-low value="@Plain(Of.Low)" @onchange="e => Set(Of with { Low = Number_(e, Of.Low) })" /></label> }
+            @if (Of.Test == CheckKind.Length)
+            {
+                <div class="pair">
+                    <label>Shortest, in characters<input type="number" min="0" data-low value="@Plain(Of.Low)" @onchange="e => Set(Of with { Low = Number_(e, Of.Low) })" /></label>
+                    <label>Longest, in characters<input type="number" min="0" data-high value="@Plain(Of.High)" @onchange="e => Set(Of with { High = Number_(e, Of.High) })" /></label>
+                </div>
+            }
+            break;
+    }
+    @if (Of.Kind == StepKind.Fields)
+    {
+        <fieldset class="lines">
+            <legend>What it writes</legend>
+            @foreach (var (field, i) in (Of.Fields ?? []).Select((f, i) => (f, i)).ToList())
+            {
+                <div class="field-row" @key="i">
+                    <input aria-label="@($"Name of part {i + 1}")" placeholder="Name" maxlength="@Recipe.LongestName" value="@field.Name" @onchange="e => Field(i, field with { Name = Text(e).Trim() })" />
+                    <input aria-label="@($"What part {i + 1} should be")" placeholder="What it should be" maxlength="1000" value="@field.About" @onchange="e => Field(i, field with { About = Text(e) })" />
+                    <button type="button" class="icon-button" aria-label="@($"Remove part {i + 1}")" title="Remove" @onclick="() => Set(Of with { Fields = [.. Of.Fields!.Where((_, at) => at != i)] })"><Icon Name="trash" /></button>
+                </div>
+            }
+            <div><button type="button" class="button" @onclick="() => Set(Of with { Fields = [.. Of.Fields ?? [], new(string.Empty)] })">Add a part</button></div>
+        </fieldset>
+    }
+    @if (Of.Asks)
+    {
+        <details>
+            <summary>More</summary>
+            <div class="form">
+                <label>Instructions for the model (optional)<textarea data-system rows="2" value="@Of.System" @onchange="e => Set(Of with { System = Text(e) })"></textarea></label>
+                @if (Of.Kind != StepKind.Score)
+                {
+                    <div class="pair">
+                        <label>Creativity (0 to 2)<input type="number" min="0" max="2" step="0.1" data-temperature value="@Plain(Of.Temperature)" @onchange="e => Set(Of with { Temperature = Math.Clamp(Number_(e, Of.Temperature), 0, 2) })" /></label>
+                        <label>Longest answer, in tokens<input type="number" min="16" max="8192" value="@Of.Longest" @onchange="e => Set(Of with { Longest = Math.Clamp((int)Number_(e, Of.Longest), 16, 8192) })" /></label>
+                    </div>
+                }
+                @if (!Brain.Finding)
+                {
+                    <label>Model for this step
+                        <select class="select" data-model @onchange="e => Set(Of with { Model = Text(e) is { Length: > 0 } name ? name : null })">
+                            <option value="@string.Empty" selected="@(Of.Model is null)">The same as for the recipe</option>
+                            <ModelOptions Chosen="@(Of.Model ?? string.Empty)" />
+                        </select>
+                    </label>
+                }
+            </div>
+        </details>
+    }
+    @foreach (var what in Problems) { <p class="note" role="alert">@what</p> }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public RecipeStep Of { get; set; } = null!;
+    [Parameter, EditorRequired] public int Number { get; set; }
+    [Parameter] public bool Last { get; set; }
+    /// <summary>What it can use.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Known { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> Problems { get; set; } = [];
+    /// <summary>It is being done.</summary>
+    [Parameter] public bool Now { get; set; }
+    [Parameter] public EventCallback<RecipeStep> OnChange { get; set; }
+    [Parameter] public EventCallback<int> OnMove { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    public static string Title(string kind) => kind switch
+    {
+        StepKind.Pick => "Pick from a list",
+        StepKind.Number => "Random number",
+        StepKind.Write => "A model writes a text",
+        StepKind.Fields => "A model writes several things",
+        StepKind.Score => "A model gives a mark",
+        StepKind.Join => "Put texts together",
+        _ => "Leave out bad rows",
+    };
+
+    public static string FirstName(string kind) => kind switch { StepKind.Pick => "topic", StepKind.Number => "number", StepKind.Write => "text by model", StepKind.Fields => "item", StepKind.Score => "mark", _ => "together" };
+
+    static string Wants(string test) => test switch
+    {
+        CheckKind.Filled => "isn't empty",
+        CheckKind.Length => "has the right length",
+        CheckKind.AtLeast => "is at least this number",
+        CheckKind.Has => "contains these words",
+        CheckKind.HasNot => "doesn't contain these words",
+        CheckKind.Json => "is valid JSON",
+        _ => "wasn't there before",
+    };
+
+    Task Set(RecipeStep now) => OnChange.InvokeAsync(now);
+    void Field(int at, RecipeField field) => _ = Set(Of with { Fields = [.. Of.Fields!.Select((f, i) => i == at ? field : f)] });
+
+    static string Text(ChangeEventArgs e) => (string?)e.Value ?? "";
+    static string Plain(double n) => n.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    static double Number_(ChangeEventArgs e, double otherwise) => double.TryParse(Text(e), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : otherwise;
+}

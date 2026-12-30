@@ -1,0 +1,206 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject AssistantList Assistants
+@inject AppNav Nav
+@inject BrainClient Brain
+@inject Classroom Room
+@inject MemoryBook Book
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="character">
+    @if (_now is { Plays: { } plays } now)
+    {
+        <h1>@(IsNew ? "New character" : $"Edit {_saved!.Name}")</h1>
+        <form class="card form" id="character-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="beside">
+                <Avatar Of="now" Large="@true" />
+                <label>Name<input id="character-name" maxlength="@Assistant.LongestName" autocomplete="off" placeholder="Name" value="@now.Name" @oninput="e => _now = now with { Name = Text(e) }" /></label>
+            </div>
+            <div class="actions">
+                <input type="file" id="character-picture" class="visually-hidden" accept="image/*" aria-label="Choose a picture" @ref="_input" @onchange="ShowAsync" />
+                <label class="button" for="character-picture">@(now.Picture is null ? "Add a picture" : "Change the picture")</label>
+                @if (now.Picture is not null) { <button type="button" class="button" @onclick="() => _now = now with { Picture = null }">Remove it</button> }
+            </div>
+            <label>Who they are<textarea id="character-description" rows="6" placeholder="Looks, past, what they want, how they speak. You can write {{user}} for yourself and {{char}} for the character." @oninput="e => Set(plays with { Description = Text(e) })">@plays.Description</textarea></label>
+            <label>Personality<textarea id="character-personality" rows="2" placeholder="For example: calm, curious, a little stubborn" @oninput="e => Set(plays with { Personality = Text(e) })">@plays.Personality</textarea></label>
+            <label>Scene<textarea id="character-scene" rows="2" placeholder="Where you meet and what is happening" @oninput="e => Set(plays with { Scene = Text(e) })">@plays.Scene</textarea></label>
+            <fieldset class="lines" id="greetings">
+                <legend>How they greet you</legend>
+                <p class="note">Each chat starts with the first one. In the chat, you can switch to the others.</p>
+                @for (var i = 0; i < _greetings.Count; i++)
+                {
+                    var at = i;
+                    <div class="beside" @key="_greetings[at]"><label><span class="visually-hidden">Greeting @(at + 1)</span><textarea rows="3" @oninput="e => _greetings[at].Text = Text(e)">@_greetings[at].Text</textarea></label><button type="button" class="icon-button" aria-label="@($"Remove greeting {at + 1}")" title="Remove" @onclick="() => _greetings.RemoveAt(at)"><Icon Name="trash" /></button></div>
+                }
+                <div class="actions"><button type="button" class="button" id="add-greeting" @onclick="() => _greetings.Add(new())">Add a greeting</button></div>
+            </fieldset>
+            <fieldset class="lines" id="lore">
+                <legend>What they know</legend>
+                <p class="note">Facts about people, places and things. The model only gets a fact when one of its words comes up in the chat, so there can be many.</p>
+                @for (var i = 0; i < _lore.Count; i++)
+                {
+                    var (at, one) = (i, _lore[i]);
+                    <div class="lore" @key="one">
+                        <div class="beside"><label>Words<input autocomplete="off" placeholder="lighthouse, lamp" disabled="@one.Always" value="@one.Keys" @oninput="e => one.Keys = Text(e)" /></label><button type="button" class="icon-button" aria-label="@($"Remove fact {at + 1}")" title="Remove" @onclick="() => _lore.RemoveAt(at)"><Icon Name="trash" /></button></div>
+                        <label>Fact<textarea rows="2" @oninput="e => one.Text = Text(e)">@one.Text</textarea></label>
+                        <label class="tick"><input type="checkbox" checked="@one.Always" @onchange="e => one.Always = e.Value is true" />Always tell the model</label>
+                    </div>
+                }
+                <div class="actions"><button type="button" class="button" id="add-lore" @onclick="() => _lore.Add(new())">Add a fact</button></div>
+            </fieldset>
+            <details>
+                <summary>More</summary>
+                <div class="form">
+                    <label>Line for the overview<input id="character-about" maxlength="@Assistant.LongestAbout" autocomplete="off" placeholder="Only for you. The model doesn't see this." value="@now.About" @oninput="e => _now = now with { About = Text(e) }" /></label>
+                    <label>Examples of how they talk<textarea id="character-examples" rows="4" placeholder="{{user}}: How was the night?&#10;{{char}}: Long. The sea wouldn't sleep, so neither did I." @oninput="e => Set(plays with { Examples = Text(e) })">@plays.Examples</textarea></label>
+                    <label>Rules<textarea rows="2" placeholder="Told to the model first" @oninput="e => Set(plays with { Rules = Text(e) })">@plays.Rules</textarea></label>
+                    <label>Reminder<textarea rows="2" placeholder="Told to the model last" @oninput="e => Set(plays with { Reminder = Text(e) })">@plays.Reminder</textarea></label>
+                    <ChoicesFields Value="now.Choices" ValueChanged="c => _now = _now! with { Choices = c }" Hint="Anything else the model should know or do" />
+                    <label>Model
+                        <select class="select" id="character-model" @onchange="e => _now = now with { Model = Text(e) is { Length: > 0 } name ? name : null }">
+                            <option value="@string.Empty" selected="@(now.Model is null)">Same as in chats</option>
+                            @if (now.Model is { } gone && Brain.Looked && Brain.Find(gone) is null) { <option value="@gone" selected="@true">@gone (not on this device)</option> }
+                            <ModelOptions Chosen="@now.Model" Own="@_saved?.Model" />
+                        </select>
+                    </label>
+                    <div class="labelled">Voice<VoiceChoice Id="character-voice" Value="@now.Voice" ValueChanged="v => _now = _now! with { Voice = v }" Otherwise="Same as in the settings" /></div>
+                    <label class="tick"><input type="checkbox" checked="@now.ReadsAloud" @onchange="e => _now = now with { ReadsAloud = e.Value is true }" />Read their answers aloud</label>
+                </div>
+            </details>
+            @if (plays.Notes.Length > 0 || plays.Maker.Length > 0) { <details id="character-notes"><summary>Notes@(plays.Maker.Length > 0 ? $" from {plays.Maker}" : "")</summary><p class="note">@plays.Notes</p></details> }
+            @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
+            @if (_deleting)
+            {
+                <div class="card row" id="delete-consent" role="alertdialog" aria-labelledby="delete-title">
+                    <div><strong id="delete-title">Delete @_saved!.Name?</strong><p class="note">Your chats with this character stay, and go on with the model chosen for chats.</p></div>
+                    <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="delete-agree" @onclick="DeleteAsync">Delete</button></div>
+                </div>
+            }
+            else
+            {
+                <div class="actions">
+                    <button type="submit" class="button primary" id="character-save" disabled="@(string.IsNullOrWhiteSpace(now.Name) || _busy)">Save</button>
+                    <a class="button" href="#/characters">Cancel</a>
+                    @if (!IsNew)
+                    {
+                        <button type="button" class="button" id="character-export" title="@(now.Picture is null ? "As a character card (JSON)" : "As a character card (PNG)")" @onclick="ExportAsync">Save as a file</button>
+                        <button type="button" class="button" id="character-delete" @onclick="() => _deleting = true">Delete</button>
+                    }
+                </div>
+            }
+        </form>
+    }
+    else if (Assistants.Loaded)
+    {
+        <h1>Not here</h1>
+        <p class="lead">This character isn't on this device.</p>
+        <a class="button" href="#/characters">All characters</a>
+    }
+</section>
+
+@code {
+    /// <summary>Of a character. Or "new".</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>What is being written. Objects, so that a line keeps its text box when another one goes.</summary>
+    sealed class Greeting { public string Text = ""; }
+    sealed class Fact
+    {
+        public string Keys = "", Text = "";
+        public bool Always;
+        public Lore? Of; // what the form does not show stays as it is
+    }
+
+    ElementRef<HTMLInputElement> _input;
+    Assistant? _saved, _now;
+    List<Greeting> _greetings = [];
+    List<Fact> _lore = [];
+    bool _deleting, _busy;
+    string? _problem;
+
+    bool IsNew => _saved is null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Brain.Changed += OnChanged;
+        _ = Brain.LookAsync(); // which models there are
+        await Assistants.LoadAsync();
+        _saved = Assistants.Own(Id) is { Plays: not null } found ? found : null;
+        _now = _saved ?? (Id == "new" ? new(Guid.NewGuid().ToString("N"), "", "", new(Temperature: 0.9), Plays: new("", "", "", "", [], "", "", "", "", "", [], [])) : null);
+        if (_now?.Plays is not { } plays) return;
+        _greetings = [.. plays.Greetings.DefaultIfEmpty("").Select(g => new Greeting { Text = g })];
+        _lore = [.. plays.Lore.Select(l => new Fact { Keys = string.Join(", ", l.Keys), Text = l.Text, Always = l.Always, Of = l })];
+    }
+
+    void Set(Character plays) => _now = _now! with { Plays = plays };
+
+    /// <summary>All of it as it is in the form now.</summary>
+    Assistant Whole() => _now! with
+    {
+        Plays = _now.Plays! with
+        {
+            Name = _now.Name.Trim(),
+            Greetings = [.. _greetings.Select(g => g.Text.Trim()).Where(g => g.Length > 0)],
+            Lore = [.. _lore.Where(f => f.Text.Trim().Length > 0).Select(f => (f.Of ?? new([], "", [])) with { Keys = [.. f.Keys.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)], Text = f.Text.Trim(), Always = f.Always })],
+        },
+    };
+
+    async Task ShowAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        _problem = null;
+        try { _now = _now! with { Picture = await PictureFile.SmallAsync(file) }; }
+        catch (IOException ex) { _problem = ex.Message; }
+        input!.Value = "";
+    }
+
+    async Task ExportAsync()
+    {
+        var one = Whole();
+        var name = ChatFile.Safe(one.Name, "Character");
+        _problem = null;
+        if (one.Picture is { } picture && picture.IndexOf(',') is > 5 and var comma)
+        {
+            try
+            {
+                using var small = new Blob([Convert.FromBase64String(picture[(comma + 1)..])], new BlobOptions { Type = picture[5..picture.IndexOf(';')] });
+                using var png = (await PictureFile.ReadAsync(small)).Png;
+                using var bytes = await png.ArrayBuffer();
+                using var card = new Blob([CharacterCard.Write(one.Plays!, bytes.ReadBytes())], new BlobOptions { Type = "image/png" });
+                ChatFile.Save(JS, name + ".png", card);
+            }
+            catch (Exception ex) when (ex is IOException or FormatException) { _problem = ex.Message; }
+        }
+        else ChatFile.Save(JS, name + ".json", System.Text.Encoding.UTF8.GetString(CharacterCard.Write(one.Plays!)), "application/json");
+    }
+
+    Task SaveAsync() => string.IsNullOrWhiteSpace(_now?.Name) ? Task.CompletedTask : TryAsync(() =>
+    {
+        if (_lore.Find(f => f.Text.Trim().Length > 0 && !f.Always && f.Keys.Trim(' ', ',').Length == 0) is { } lost) throw new FormatException($"The fact \"{(lost.Text.Length > 40 ? lost.Text[..40] + "..." : lost.Text)}\" needs a word that brings it up, or has to be told always.");
+        return Assistants.SaveAsync(Whole());
+    });
+
+    Task DeleteAsync() => TryAsync(async () => { await Book.ForgetAllAsync(_saved!.Id); await Assistants.DeleteAsync(_saved); await Room.LookAsync(); });
+
+    async Task TryAsync(Func<Task> work)
+    {
+        if (_busy) return;
+        (_busy, _problem) = (true, null);
+        try
+        {
+            await work();
+            Nav.Go(AppNav.Characters);
+        }
+        catch (FormatException ex) { _problem = ex.Message; }
+        catch (Exception ex) { _problem = "That didn't work: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Brain.Changed -= OnChanged;
+}

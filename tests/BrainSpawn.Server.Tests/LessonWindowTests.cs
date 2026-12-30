@@ -51,6 +51,23 @@ public sealed class LessonWindowTests(ITestOutputHelper output)
         await page.Locator("#examples-problems summary").ClickAsync();
         await Expect("#examples-problems li").ToHaveTextAsync(new Regex("^Line 8: "));
 
+        // A recipe makes some, too, and hands them over.
+        await page.Locator("#examples-other").ClickAsync();
+        await page.Locator("#examples-recipe").ClickAsync();
+        await page.Locator("#recipe-ideas a", new() { HasText = "Start from scratch" }).ClickAsync();
+        await Expect("#recipe-make").ToHaveCountAsync(1, new() { Timeout = soon });
+        async Task WriteAsync(string what, string text) { await page.Locator(what).FillAsync(text); await page.Locator(what).PressAsync("Tab"); }
+        await WriteAsync("#recipe-name", "Greetings");
+        await WriteAsync("#recipe-question", "Hello");
+        await WriteAsync("#recipe-answer", "Welcome on board.");
+        await WriteAsync("#recipe-rows", "2");
+        await page.Locator("#recipe-run").ClickAsync();
+        await page.Locator("[data-result=Greetings] [data-learn]").ClickAsync(new() { Timeout = soon });
+        await Expect("#train #examples-count").ToHaveTextAsync("2 examples", new() { Timeout = soon });
+        await page.Locator("#examples-other").ClickAsync();
+        await page.Locator("#examples-file").SetInputFilesAsync(new FilePayload { Name = "The ship.csv", MimeType = "text/csv", Buffer = System.Text.Encoding.UTF8.GetBytes(Table) });
+        await Expect("#examples-count").ToHaveTextAsync("6 examples", new() { Timeout = soon });
+
         // There is nobody to teach. The two that are offered are large for a test, so the toy comes another way.
         await Expect("#learners .switch").ToHaveCountAsync(2);
         await ShotAsync("train-nobody");

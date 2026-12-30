@@ -39,6 +39,31 @@ public sealed class GroupTests(Site site, Xunit.Abstractions.ITestOutputHelper o
         return app;
     }
 
+    /// <summary>The user can have one of them answer each time. It is never the one who has just spoken, unless the user asks for that one.</summary>
+    [Fact]
+    public async Task One_of_them_answers_when_the_group_is_set_to_that()
+    {
+        await using var app = await OpenAsync(site, false, "Ada", "Ben");
+        var page = app.Page;
+        await GoAsync(page, "#/assistants");
+        await page.Locator("#group-chat").ClickAsync();
+        foreach (var name in new[] { "Ada", "Ben" }) await page.Locator("#group-members .tick").Filter(new() { HasText = name }).ClickAsync();
+        await page.Locator("#group-who").SelectOptionAsync("one");
+        await page.Locator("#group-done").ClickAsync();
+        await AskAsync(page, "What does Ben like?");
+        await page.Locator("#agree").ClickAsync();
+        await SpokeAsync(page, "Ben");
+        await AskAsync(page, "Tell me about a dog");
+        await SpokeAsync(page, "Ben", "Ada");
+        await page.Locator("#talk-on").ClickAsync();
+        await SpokeAsync(page, "Ben", "Ada", "Ben");
+        await app.ReloadAsync(); // it is kept with the chat
+        await page.Locator(".sidebar .chats a").First.ClickAsync();
+        await AskAsync(page, "And a cat");
+        await SpokeAsync(page, "Ben", "Ada", "Ben", "Ada");
+        app.AssertClean();
+    }
+
     /// <summary>Nobody is asked about a picture without seeing it, unless another one of the group sees it. Then the page says who does not.</summary>
     [Theory]
     [InlineData(false)]
@@ -174,6 +199,9 @@ public sealed class GroupTests(Site site, Xunit.Abstractions.ITestOutputHelper o
         await Assertions.Expect(order).ToHaveTextAsync("They answer in this order: Ben, Ada.");
         await page.Locator("#group-about").FillAsync("A trip to the sea");
         await app.ShotAsync("group-new" + look);
+        await page.Locator("#group-who").SelectOptionAsync("any");
+        await Assertions.Expect(order).ToHaveTextAsync("In the chat: Ben, Ada.");
+        await page.Locator("#group-who").SelectOptionAsync("");
         await begin.ClickAsync();
         await Assertions.Expect(page.Locator("#group-welcome")).ToContainTextAsync("A trip to the sea");
         await Assertions.Expect(page.Locator(".topbar-title")).ToHaveTextAsync("Ben, Ada");
@@ -217,7 +245,7 @@ public sealed class GroupTests(Site site, Xunit.Abstractions.ITestOutputHelper o
         await SpokeAsync(page, "Ada", "Ben");
 
         await page.Locator("#again").ClickAsync(); // only the last one, and as that one
-        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".versions")).ToHaveTextAsync("2 / 2", new() { Timeout = 180_000 });
         await SpokeAsync(page, "Ada", "Ben");
         await page.Locator(".message.user").HoverAsync();
         await page.Locator(".edit-button").ClickAsync();

@@ -866,7 +866,11 @@ public sealed class NativeBrain : IAsyncDisposable
             Interlocked.Increment(ref _answering);
         }
         finally { _starting.Release(); }
-        try { return await use(engine); }
+        try
+        {
+            if (chip) MakeSureItIsFree(); // a lesson may have begun since; it waits for those that are counted by now
+            return await use(engine);
+        }
         finally { Interlocked.Decrement(ref _answering); }
     }
 

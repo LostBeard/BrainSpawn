@@ -1,6 +1,7 @@
 @using System.Globalization
 
-<span class="@($"avatar c{Of.Color}{(Large ? " large" : "")}")" aria-hidden="true">@Initial</span>
+@if (Of.Picture is { } picture) { <img class="@($"avatar{(Large ? " large" : "")}")" src="@picture" alt="" /> }
+else { <span class="@($"avatar c{Of.Color}{(Large ? " large" : "")}")" aria-hidden="true">@Initial</span> }
 
 @code {
     [Parameter, EditorRequired] public Assistant Of { get; set; } = null!;

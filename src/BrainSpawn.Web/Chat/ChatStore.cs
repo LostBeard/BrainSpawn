@@ -32,7 +32,7 @@ public sealed record Told(string First, List<string>? Tools = null, bool Think =
 /// <summary>Several assistants in one chat.</summary>
 /// <param name="Members">Their ids, in the order in which they speak.</param>
 /// <param name="About">What it is about. All of them are told.</param>
-public sealed record ChatGroup(List<string> Members, string About = "");
+public sealed record ChatGroup(List<string> Members, string About = "", string? Order = null);
 
 /// <summary>A file that the user has added to a chat. Its text is in the <see cref="FileShelf"/>.</summary>
 /// <param name="Cut">There was more in it than is kept.</param>

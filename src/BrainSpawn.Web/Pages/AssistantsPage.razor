@@ -33,7 +33,7 @@ else
         <p class="lead">Create an assistant for each task, with its own name, instructions and model. Like your chats, assistants stay on this device unless you share them with <a href="#/hive">your hive</a>.</p>
         @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>Couldn't load your assistants</strong><p class="note">@problem</p></div> }
         <div class="people">
-            @foreach (var one in Assistants.All)
+            @foreach (var one in Assistants.All.Where(a => a.Plays is null))
             {
                 <article class="card person" @key="one.Id" data-assistant="@one.Name">
                     <div class="who"><Avatar Of="one" /><span><strong>@one.Name</strong><span class="note">@one.About</span></span></div>

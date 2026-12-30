@@ -20,13 +20,44 @@ public static partial class GroupTalk
     /// <summary>
     /// Who answers a message. Those named with an @, in the order of their names there; or the one it begins with, as in "Ada, what do you think?"; otherwise everyone.
     /// </summary>
-    public static List<Assistant> Asked(string message, IReadOnlyList<Assistant> members)
+    public static List<Assistant> Asked(string message, IReadOnlyList<Assistant> members) => Named(message, members) is { Count: > 0 } named ? named : [.. members];
+
+    static List<Assistant> Named(string message, IReadOnlyList<Assistant> members)
     {
         var named = members.Select(m => (Member: m, At: At(message, "@" + m.Name))).Where(n => n.At >= 0).ToList();
         // "@Ann Marie" names Ann Marie and not Ann too: of those at the same place, the longest name counts
         if (named.Count > 0) return [.. named.GroupBy(n => n.At).OrderBy(g => g.Key).Select(g => g.MaxBy(n => n.Member.Name.Length).Member)];
         var start = message.TrimStart();
-        return members.Where(m => At(start, m.Name) == 0 && start[m.Name.Length..].TrimStart() is [',' or ':' or '?' or '!', ..]).MaxBy(m => m.Name.Length) is { } first ? [first] : [.. members];
+        return members.Where(m => At(start, m.Name) == 0 && start[m.Name.Length..].TrimStart() is [',' or ':' or '?' or '!', ..]).MaxBy(m => m.Name.Length) is { } first ? [first] : [];
+    }
+
+    /// <summary>What a group can be set to: everyone answers, in another order each time.</summary>
+    public const string AnyOrder = "any";
+    /// <summary>What a group can be set to: one of them answers each time.</summary>
+    public const string OneOfThem = "one";
+
+    /// <summary>
+    /// Who speaks next. Those the user asks by name, whatever the group is set to. Otherwise <paramref name="order"/> decides: null is everyone in the order of the group.
+    /// </summary>
+    /// <param name="message">Null: they talk on without the user.</param>
+    /// <param name="last">The id of who spoke last. Nobody comes twice in a row when there are others.</param>
+    /// <param name="chance">Something at random, at least 0 and less than the number it gets.</param>
+    public static List<Assistant> Next(string? message, IReadOnlyList<Assistant> members, string? order, string? last, Func<int, int> chance)
+    {
+        if (message is not null && Named(message, members) is { Count: > 0 } named) return named;
+        if (order is not (AnyOrder or OneOfThem) || members.Count < 2) return message is null ? Round(members, last) : [.. members];
+        if (order is OneOfThem && message is not null && members.Select(m => (Member: m, At: At(message, m.Name))).Where(n => n.At >= 0).ToList() is { Count: > 0 } about)
+            return [about.GroupBy(n => n.At).MinBy(g => g.Key)!.MaxBy(n => n.Member.Name.Length).Member]; // the one the user speaks about has most to say
+        var (left, turns) = (members.ToList(), new List<Assistant>());
+        while (left.Count > 0)
+        {
+            var from = turns.Count == 0 && left.Where(m => m.Id != last).ToList() is { Count: > 0 } others ? others : left;
+            var next = from[chance(from.Count)];
+            turns.Add(next);
+            left.Remove(next);
+            if (order is OneOfThem) break;
+        }
+        return turns;
     }
 
     /// <summary>Where a name stands in a text as a whole word. -1: nowhere.</summary>

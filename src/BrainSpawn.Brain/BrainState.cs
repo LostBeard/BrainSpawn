@@ -68,6 +68,10 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSerializable(typeof(Creation))]
 [JsonSerializable(typeof(SchoolState))]
 [JsonSerializable(typeof(LessonExamples))]
+[JsonSerializable(typeof(Recipe))]
+[JsonSerializable(typeof(RecipeSeed))]
+[JsonSerializable(typeof(RecipeResult))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(List<Mark>))]
 [JsonSerializable(typeof(List<SpawnDev.AI.Server.AiTrainingPreview>))]
 public sealed partial class BrainJson : JsonSerializerContext;

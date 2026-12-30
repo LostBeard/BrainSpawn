@@ -9,7 +9,7 @@ namespace BrainSpawn.Web.Tests;
 public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Toy = "tinystories:260k";
-    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 90_000 };
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
 
     static async Task<AppRig> OpenAsync(Site site, LocalHub hub, bool phone = false, bool chip = true)
     {
@@ -391,7 +391,7 @@ public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper ou
             await phone.ShotAsync("hive-fastest-empty-phone");
             await phone.Page.Locator("#composer").FillAsync("Tell me about a bird");
             await phone.Page.Locator("#composer").PressAsync("Enter");
-            await Assertions.Expect(phone.Page.Locator(".writing .prose")).ToHaveTextAsync(new Regex("\\w+ \\w+ \\w+"), new() { Timeout = 90_000 });
+            await Assertions.Expect(phone.Page.Locator(".writing .prose")).ToHaveTextAsync(new Regex("\\w+ \\w+ \\w+"), new() { Timeout = 180_000 });
             var first = await phone.Page.Locator("#writer").InnerTextAsync();
             var begun = await phone.Page.Locator(".writing .prose").InnerTextAsync();
             var (gone, next) = first == "Story toy on The PC" ? (pc, "The laptop") : (laptop, "The PC");

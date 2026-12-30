@@ -61,6 +61,28 @@ public static class PictureFile
         }
     }
 
+    /// <summary>A small one of it, as an address with everything in it: for the picture of a character.</summary>
+    /// <param name="side">In pixels, of the longer side at most.</param>
+    /// <exception cref="IOException">It is no picture that the browser can read.</exception>
+    public static async Task<string> SmallAsync(Blob file, int side = 512)
+    {
+        ImageBitmap picture;
+        try { picture = await SpawnJSRuntime.Instance.WindowThis!.CreateImageBitmap(file); }
+        catch (JSException) { throw new IOException("This browser can't open that picture. JPEG, PNG and WebP work in every browser."); }
+        using (picture)
+        {
+            var scale = Math.Min(1, side / (double)Math.Max(picture.Width, picture.Height));
+            var (width, height) = (Math.Max(1, (int)(picture.Width * scale)), Math.Max(1, (int)(picture.Height * scale)));
+            using var canvas = new OffscreenCanvas(width, height);
+            using var context = canvas.Get2DContext();
+            context.JSRef!.Set("imageSmoothingQuality", "high");
+            context.JSRef!.CallVoid("drawImage", picture, 0, 0, width, height);
+            using var made = await canvas.ConvertToBlob(new() { Type = "image/webp", Quality = 0.85f }); // a browser that can't write WebP makes a PNG
+            using var buffer = await made.ArrayBuffer();
+            return $"data:{made.Type};base64,{Convert.ToBase64String(buffer.ReadBytes())}";
+        }
+    }
+
     /// <summary>The pixels of several, one after the other, four bytes for each.</summary>
     public static async Task<(ArrayBuffer Pixels, List<(int Width, int Height)> Sizes)> PixelsAsync(IReadOnlyList<Blob> files)
     {

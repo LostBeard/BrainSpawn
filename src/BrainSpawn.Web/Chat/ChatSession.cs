@@ -116,7 +116,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public string? WouldBeTooLong(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var asked = Gist.Tokens(text) + Gist.Tokens(With?.Told() ?? settings.Choices.Instructions);
+        var asked = Gist.Tokens(text) + Gist.Tokens(With?.Told(settings.Me) ?? settings.Choices.Instructions);
         return Models.Where(m => brain.KnowsWhatItReads(m) && IsTooLong(asked, _chat, brain.ReadsAtOnce(m))).MinBy(brain.ReadsAtOnce) is { } model ? TooLongFor(model) : null;
     }
 
@@ -178,7 +178,20 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public void New() { Show(new()); WarmUpFirst(); }
 
     /// <summary>A new chat with an assistant.</summary>
-    public void Begin(Assistant with) { Show(new(assistant: with.Id)); WarmUpFirst(); }
+    public void Begin(Assistant with)
+    {
+        var chat = new OpenChat(assistant: with.Id);
+        if (with.Plays is { Greetings.Count: > 0 } plays)
+        {
+            foreach (var greeting in plays.Greetings) chat.Tree.Add(new("assistant", plays.Filled(greeting, settings.Me.Called)), -1); // the others are versions of the first
+            chat.Tree.EndAt(0);
+        }
+        Show(chat);
+        WarmUpFirst();
+    }
+
+    /// <summary>The user has not written anything in it yet. A character may have greeted them.</summary>
+    public bool Fresh => _chat.Tree.All.All(m => m.Role != "user");
 
     /// <summary>A new chat is a sign that somebody will ask something. But once there has been a chat, its model is loaded, and the engine still knows that chat: whoever goes back to it should not wait.</summary>
     void WarmUpFirst() { if (_engineHas is null) _ = WarmUpAsync(); }
@@ -203,6 +216,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     void Show(OpenChat chat)
     {
         Stop(); // an answer still ending keeps its own chat, and saves it
+        _reading?.Cancel();
         (_chat, _think, Error, _noAnswer, Writing, Writer, Thinking, ThoughtFor, Activity, Steps) = (chat, null, null, null, null, null, null, null, null, []);
         shelf.Keep(_answering.Append(chat).SelectMany(c => c.Files));
         pictures.Keep(_answering.Append(chat).Select(c => c.Id));
@@ -250,11 +264,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         var picture = pictures.Add(chat, name, read.File, read.Type, read.Width, read.Height);
         if (_chat.Attached.All(p => p.Id != picture.Id)) _chat.Attached.Add(picture);
         Changed?.Invoke();
+        _ = WarmUpAsync(); // to look at it takes a small chip a minute
     }
 
     public void RemovePicture(ChatPicture picture)
     {
         _chat.Attached.Remove(picture);
+        _reading?.Cancel();
         Changed?.Invoke();
     }
 
@@ -334,9 +350,20 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     Task AskAsync(string text, int after, List<ChatPicture>? shows)
     {
+        var last = LastSpeaker;
         _chat.Tree.Add(new("user", text.Trim(), Pictures: shows), after);
-        Plan(GroupTalk.Asked(text, Members));
+        Plan(Next(text, last, shows is { Count: > 0 }));
         return AnswerAsync();
+    }
+
+    string? LastSpeaker => Messages.LastOrDefault(m => m.Message.By is not null)?.Message.By;
+
+    /// <param name="shows">There are pictures. When one of them is to answer, it is one who can see them, if there is any.</param>
+    List<Assistant> Next(string? text, string? last, bool shows)
+    {
+        var (all, order) = (Members, Group?.Order);
+        if (order == GroupTalk.OneOfThem && all.Where(m => (!shows || brain.Sees(ModelOf(m))) && !IsGone(m)).ToList() is { Count: > 0 } able && (text is null || GroupTalk.Asked(text, all).Count == all.Count)) all = able;
+        return GroupTalk.Next(text, all, order, last, Random.Shared.Next);
     }
 
     void Plan(IEnumerable<Assistant> speakers)
@@ -357,7 +384,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     public Task TalkOnAsync()
     {
         if (Busy || Group is null || Messages.Count == 0) return Task.CompletedTask;
-        if (Speaker is null) Plan(GroupTalk.Round(Members, Messages[^1].Message.By));
+        if (Speaker is null) Plan(Next(null, LastSpeaker, false));
         return AnswerAsync();
     }
 
@@ -379,10 +406,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>Asks again for the last answer, or for the one that failed. The first answer stays beside the new one.</summary>
     public Task AgainAsync()
     {
-        if (Busy || Messages.Count == 0) return Task.CompletedTask;
+        if (Busy || Messages.Count == 0 || Fresh) return Task.CompletedTask; // a greeting is not an answer
         if (Messages[^1] is not { Message.Role: "assistant" } answer)
         {
-            if (Speaker is null) Plan(GroupTalk.Asked(Messages[^1].Message.Text, Members));
+            if (Speaker is null) Plan(Next(Messages[^1].Message.Text, LastSpeaker, Messages[^1].Message.Pictures is { Count: > 0 }));
             return AnswerAsync();
         }
         var waiting = Speaker?.Id == answer.Message.By ? _chat.Turns.Skip(1).ToList() : []; // it broke off, and the others have not had their turn yet
@@ -584,8 +611,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
-            async Task<string> FirstAsync() => Beginning(who, who is null ? "" : await RememberedAsync(who, chat), given);
-            var (first, gist, files, heard) = ("", (string?)null, "", new List<GroupLine>());
+            async Task<string> FirstAsync() => Beginning(who, who is null ? "" : await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
+            var (first, lore, gist, files, heard) = ("", "", (string?)null, "", new List<GroupLine>());
             await PrepareAsync();
             if (group is null && who is { Coached: true }) told = new(first, given.Count > 0 ? [.. given.Select(t => t.Name)] : null, choices.Thinks(model), model.Name);
             Times.Mark("length");
@@ -595,7 +622,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var again = false;
             while (true)
             {
-                var messages = group is null ? chat.Tree.Shown.Select(m => m.Message).After(first, shows) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files, shows);
+                var messages = group is null ? Character.WithLore(chat.Tree.Shown.Select(m => m.Message).After(first, shows), lore) : GroupTalk.Told(who!, first, members, group.About, heard, gist, files, shows);
                 try
                 {
                     end = await Turn.RunAsync(messages, given,
@@ -630,8 +657,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             async Task PrepareAsync()
             {
                 var reads = brain.ReadsAtOnce(model);
-                await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), reads); // once more after shortening: what was noted from this chat is not in it any more then
-                chat.First = Gist.Tokens(first) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
+                lore = group is null ? LoreOf(who, chat) : "";
+                await FitAsync(async () => Gist.Tokens(first = await FirstAsync()) + Gist.Tokens(lore) + given.Sum(t => Gist.Tokens(Tools.Definition(t))), reads); // once more after shortening: what was noted from this chat is not in it any more then
+                chat.First = Gist.Tokens(first) + Gist.Tokens(lore) + given.Sum(t => Gist.Tokens(Tools.Definition(t)));
                 Measure(chat.First, reads);
                 gist = chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Gist;
                 heard = Lines(chat, members);
@@ -749,7 +777,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>What it knows of the user, except from this chat: that is in the chat itself, unless its beginning is left out.</summary>
     /// <summary>What an assistant, or the model alone, is told before a chat.</summary>
-    string Beginning(Assistant? who, string remembered, List<ToolInfo> given) => (who?.Told() ?? settings.Choices.Instructions) + remembered + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
+    string Beginning(Assistant? who, string remembered, List<ToolInfo> given) => (who?.Told(settings.Me) ?? settings.Choices.Instructions) + remembered + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
 
     /// <summary>The tools for an answer, and the tables one of them works with.</summary>
     async Task<(List<ToolInfo> Given, List<Table> Tables)> GivenAsync(Assistant? who, ModelInfo model, OpenChat chat)
@@ -784,6 +812,63 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <summary>The user is about to write, or has chosen a model: it is loaded meanwhile. In a chat with messages only while nothing has been asked, because after that the engine knows a chat and would forget it. Whoever only opens the page has nothing loaded. It is only a help, so when it fails, the question will say what is wrong.</summary>
     public async Task WarmUpAsync()
     {
+        await LoadAheadAsync();
+        await ReadAheadAsync();
+    }
+
+    CancellationTokenSource? _reading;
+    (OpenChat Chat, string Model, bool Think, int Last, string Pictures)? _read;
+    Task _loading = Task.CompletedTask;
+
+    /// <summary>The model reads an old chat while the user writes, and looks at the pictures that are attached. It is only a help here, too.</summary>
+    async Task ReadAheadAsync()
+    {
+        var (chat, model) = (_chat, brain.Model);
+        var (who, shown) = (MembersOf(chat.Assistant, null).FirstOrDefault(), chat.Tree.Shown);
+        var pictured = chat.Attached.Count > 0 || shown.Any(m => m.Message.Pictures is { Count: > 0 });
+        if (!WarmsUp || Busy || Noting || chat.Group is not null || who?.On is not null || chat.Attached.Count == 0 && (shown.Count == 0 || _engineHas == chat) || pictured && !brain.Sees(model)) return;
+        var choices = (who?.Choices ?? settings.Choices) with { Think = Think };
+        var wish = (chat, model.Name, choices.Thinks(model), chat.Tree.Last, string.Join(' ', chat.Attached.Select(p => p.Id)));
+        if (_read == wish) return;
+        _read = wish;
+        _reading?.Cancel();
+        var stop = _reading = new CancellationTokenSource();
+        try
+        {
+            // The beginning has to be the one the question will have: with all of its notes, and with those that are still to be made from other chats.
+            if (who is { Learns: true } && NextToRead(model, chat, who) is not null || who is not null && !Memories.AllFit(await NotesAsync(who, chat))) return;
+            await _loading;
+            var (given, _) = await GivenAsync(who, model, chat);
+            if (stop.IsCancellationRequested || Busy || chat != _chat || model != brain.Model) { Again(); return; }
+            var messages = shown.Select(m => m.Message).After(Beginning(who, who is null ? "" : await RememberedAsync(who, chat), given), pictured);
+            if (chat.Attached.Count > 0) messages.Add(new("user", "") { Pictures = [.. chat.Attached.Select(p => AiChatPicture.FromId(p.Id))] });
+            var (pixels, looked) = (brain.PixelsFor(model), new HashSet<string>());
+            for (var i = 0; i < messages.Count; i++)
+            {
+                if (messages[i].Pictures is not { } here) continue;
+                var files = new List<AiChatPicture>();
+                foreach (var p in here)
+                {
+                    var picture = await pictures.ForModelAsync(chat.Id, chat.Attached.Concat(chat.Tree.All.SelectMany(t => t.Pictures ?? [])).First(t => t.Id == p.Id), pixels);
+                    files.Add(looked.Add(picture.Id) ? picture : AiChatPicture.FromId(picture.Id));
+                }
+                messages[i] = new(messages[i].Role, messages[i].Content) { Pictures = files };
+            }
+            if (stop.IsCancellationRequested) { Again(); return; }
+            var clock = Stopwatch.StartNew();
+            if (await brain.ReadAheadAsync(model, messages, choices.For(model), given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model), stop.Token) is not { } read) return;
+            if (read.Stopped) { Again(); return; } // something else went first
+            if (looked.Count > 0) (_seen.TryGetValue(model.Name, out var known) ? known : _seen[model.Name] = []).UnionWith(looked);
+            if (_engineHas is null || !Busy) _engineHas = chat;
+            Console.WriteLine($"[chat] {model.Name} has read {read.PromptTokens} tokens ahead{(looked.Count > 0 ? $", with {looked.Count} {(looked.Count == 1 ? "picture" : "pictures")}" : "")}, in {clock.Elapsed.TotalSeconds:0.0} s");
+        }
+        catch (Exception ex) { if (!stop.IsCancellationRequested && !Busy) Console.WriteLine($"[chat] {model.Name} did not read ahead: {ex.Message}"); } // the question will say what is wrong
+
+        void Again() { if (_read == wish) _read = null; }
+    }
+
+    async Task LoadAheadAsync()
+    {
         var chat = _chat;
         var said = chat.Tree.All.Count;
         if (!WarmsUp || Busy || Noting || said > 0 && _engineHas is not null || chat.Group is not null || chat.Attached.Count > 0 && brain.LacksEyes(brain.Model)) return; // without what it sees with, it would be loaded twice
@@ -792,16 +877,17 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         var wish = (chat, model.Name, choices.Thinks(model));
         if (who?.On is not null || _warmed == wish) return;
         _warmed = wish;
-        await Task.Delay(400); // with the arrow keys, somebody passes several models on the way to theirs
-        if (chat != _chat || model != brain.Model) { if (_warmed == wish) _warmed = null; return; }
         var over = new TaskCompletionSource<bool>();
+        _loading = over.Task;
         try
         {
+            await Task.Delay(400); // with the arrow keys, somebody passes several models on the way to theirs
+            if (chat != _chat || model != brain.Model) { if (_warmed == wish) _warmed = null; return; }
             var (given, _) = await GivenAsync(who, model, chat);
             if (Busy || chat != _chat) return;
             var system = Beginning(who, "", given).Trim(); // what it remembers depends on the question
             var clock = Stopwatch.StartNew();
-            if (await brain.WarmAsync(model, system.Length > 0 ? system : null, given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model), () => TellIfItTakesLongAsync(wish, over.Task)) && over.TrySetResult(true) && chat.Tree.All.Count == said) // else the question came first
+            if (await brain.WarmAsync(model, said == 0 && system.Length > 0 ? system : null, said == 0 && given.Count > 0 ? [.. given.Select(Tools.Definition)] : null, choices.Thinks(model), () => TellIfItTakesLongAsync(wish, over.Task)) && over.TrySetResult(true) && chat.Tree.All.Count == said) // else the question came first
                 Console.WriteLine($"[chat] {model.Name} was made ready before the question, in {clock.Elapsed.TotalSeconds:0.0} s");
         }
         catch (Exception ex)
@@ -814,9 +900,14 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     async Task<string> RememberedAsync(Assistant who, OpenChat chat)
     {
-        try { return Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != chat.Id || chat.Tree.Shown.Any(m => m.Message.Gist is not null))], chat.Tree.Shown.Last(m => m.Message.Role == "user").Message.Text) is { Length: > 0 } told ? "\n\n" + told : ""; }
+        try { return Memories.Told(await NotesAsync(who, chat), chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text ?? "") is { Length: > 0 } told ? "\n\n" + told : ""; }
         catch (Exception ex) { Console.WriteLine($"[memory] {who.Name} answers without it: {ex.Message}"); return ""; } // its page says what is wrong
     }
+
+    /// <summary>The notes it has for this chat. What was noted from the chat itself is told only when its beginning is not in it any more.</summary>
+    async Task<List<AiMemoryEntry>> NotesAsync(Assistant who, OpenChat chat) => [.. (await book.KnownAsync(who)).Where(e => e.Source != chat.Id || chat.Tree.Shown.Any(m => m.Message.Gist is not null))];
+
+    string LoreOf(Assistant? who, OpenChat chat) => who?.Plays?.ToldOfLore([.. chat.Tree.Shown.Select(m => m.Message.Text)], settings.Me) ?? "";
 
     /// <summary>The next message to go through for notes. Null when there is none.</summary>
     /// <param name="before">The others with its assistant only, because this one is about to be answered. Null: all, but a long one only after the user has left it.</param>
@@ -928,8 +1019,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     /// <param name="moved">It becomes the newest in the list.</param>
     async Task SaveAsync(OpenChat open, bool moved = true)
     {
-        if (_deleted.Contains(open.Id)) return;
-        var (first, at) = (open.Tree.Shown[0].Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
+        if (_deleted.Contains(open.Id) || open.Tree.All.All(m => m.Role != "user")) return; // nobody has said anything to the character yet
+        var (first, at) = ((open.Tree.Shown.FirstOrDefault(m => m.Message.Role == "user") ?? open.Tree.Shown[0]).Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
         var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null, open.Weight, open.First);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);

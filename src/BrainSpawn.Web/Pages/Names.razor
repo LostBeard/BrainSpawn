@@ -1,0 +1,4 @@
+@* What can be used in a text of a recipe. *@
+@if (All.Count > 0) { <p class="names">@foreach (var name in All) { <code @key="name">@($"{{{{{name}}}}}")</code> }</p> }
+
+@code { [Parameter, EditorRequired] public IReadOnlyList<string> All { get; set; } = []; }

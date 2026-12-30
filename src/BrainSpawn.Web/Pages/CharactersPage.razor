@@ -1,0 +1,133 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject AssistantList Assistants
+@inject AppNav Nav
+@inject ChatSession Chat
+@inject ChatSettings Settings
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+@if (Argument.Length > 0)
+{
+    <CharacterForm @key="Argument" Id="@Argument" />
+}
+else
+{
+    <section class="page-body wide" id="characters" data-looked="@(Assistants.Loaded ? "yes" : "no")">
+        <div class="title-row">
+            <h1>Characters</h1>
+            <div class="actions">
+                <input type="file" id="character-files" class="visually-hidden" multiple="@true" accept=".png,.json,.charx" aria-label="Import characters" @ref="_input" @onchange="ImportAsync" disabled="@(_reading is not null)" />
+                <label class="button" for="character-files">Import</label>
+                <a class="button primary" id="new-character" href="#/characters/new">New character</a>
+            </div>
+        </div>
+        <p class="lead">Create someone to talk or play a story with, or import a character card (PNG, JSON or CHARX). Your characters and chats stay on this device unless you share them with <a href="#/hive">your hive</a>.</p>
+        @if (_reading is not null) { <p class="note" role="status">Reading @_reading...</p> }
+        @foreach (var (name, why) in _failed) { <p class="note" role="alert"><strong>@name</strong> couldn't be imported. @why</p> }
+        @if (Assistants.Problem is { } problem) { <div class="card" role="alert"><strong>Couldn't load your characters</strong><p class="note">@problem</p></div> }
+        @if (Assistants.Loaded && Assistants.Problem is null && !All.Any()) { <div class="card" id="no-characters"><strong>No characters yet</strong><p class="note">Start with a name and a few sentences about who they are. The more you describe, the better a model can play them.</p></div> }
+        <div class="cast">
+            @foreach (var one in All)
+            {
+                <article class="card role" @key="one.Id" data-character="@one.Name">
+                    @if (one.Picture is { } picture) { <img class="portrait" src="@picture" alt="" /> } else { <div class="portrait none"><Avatar Of="one" Large="@true" /></div> }
+                    <strong>@one.Name</strong>
+                    <p class="note">@Short(one)</p>
+                    <div class="actions">
+                        <button type="button" class="button primary" aria-label="@($"Chat with {one.Name}")" @onclick="() => Begin(one)">Chat</button>
+                        <a class="button" href="@($"#/characters/{one.Id}")" aria-label="@($"Edit {one.Name}")">Edit</a>
+                    </div>
+                </article>
+            }
+        </div>
+        <details class="card" id="me">
+            <summary>You in these chats@(Settings.Me.Name.Length > 0 ? $": {Settings.Me.Name}" : "")</summary>
+            <div class="form">
+                @if (Settings.Mes.All.Count > 1)
+                {
+                    <label>You are
+                        <select class="select" id="me-now" @onchange="e => Settings.BeMe(int.Parse(Text(e)))">
+                            @for (var i = 0; i < Settings.Mes.All.Count; i++) { <option value="@i" selected="@(i == Settings.Mes.Now)">@Settings.Mes.All[i].Called</option> }
+                        </select>
+                    </label>
+                }
+                <label>Your name<input id="my-name" maxlength="@Assistant.LongestName" autocomplete="off" placeholder="User" @key="@($"name {Settings.Mes.Now} {Settings.Mes.All.Count}")" value="@Settings.Me.Name" @onchange="e => Settings.Me = Settings.Me with { Name = Text(e) }" /></label>
+                <label>About you<textarea id="about-me" @key="@($"about {Settings.Mes.Now} {Settings.Mes.All.Count}")" rows="3" maxlength="@Me.LongestAbout" placeholder="What characters should know about you. For example: A traveler who has just arrived in the village." @onchange="e => Settings.Me = Settings.Me with { About = Text(e) }">@Settings.Me.About</textarea></label>
+                <p class="note">Only characters are told this.</p>
+                <div class="actions">
+                    <button type="button" class="button" id="add-me" @onclick="Settings.AddMe">Be someone else</button>
+                    @if (Settings.Mes.All.Count > 1) { <button type="button" class="button" id="remove-me" @onclick="Settings.RemoveMe">Remove @Settings.Me.Called</button> }
+                </div>
+            </div>
+        </details>
+    </section>
+}
+
+@code {
+    /// <summary>What follows "characters" in the address: nothing, "new" or an id.</summary>
+    [Parameter] public string Argument { get; set; } = "";
+
+    ElementRef<HTMLInputElement> _input;
+    string? _reading;
+    List<(string Name, string Why)> _failed = [];
+
+    IEnumerable<Assistant> All => Assistants.All.Where(a => a.Plays is not null);
+
+    protected override void OnInitialized()
+    {
+        Assistants.Changed += OnChanged;
+        _ = Assistants.LoadAsync();
+    }
+
+    /// <summary>One line, or how it begins to describe itself.</summary>
+    static string Short(Assistant one)
+    {
+        var text = (one.About.Length > 0 ? one.About : one.Plays!.Filled(one.Plays.Description, "you")).ReplaceLineEndings(" ");
+        return text.Length > 140 ? text[..140].TrimEnd() + "..." : text;
+    }
+
+    async Task ImportAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        _failed = [];
+        foreach (var file in files.ToArray())
+            using (file)
+            {
+                _reading = file.Name;
+                StateHasChanged();
+                try
+                {
+                    if (file.Size > CharacterCard.LongestFile) throw new FormatException($"This file is too large. A character can have up to {CharacterCard.LongestFile >> 20} MB."); // before it is in memory
+                    using var buffer = await file.ArrayBuffer();
+                    var (character, picture) = CharacterCard.Read(buffer.ReadBytes());
+                    await Assistants.SaveAsync(new(Guid.NewGuid().ToString("N"), character.Name, "", new(Temperature: 0.9), Color: character.Name.Sum(c => c) % Assistant.Colors, Plays: character, Picture: await SmallAsync(picture)));
+                }
+                catch (Exception ex) when (ex is FormatException or IOException) { _failed.Add((file.Name, ex.Message)); }
+                catch (Exception ex) { _failed.Add((file.Name, "Something went wrong: " + ex.Message)); }
+            }
+        _reading = null;
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    /// <summary>A character is worth having without its picture, too.</summary>
+    static async Task<string?> SmallAsync(byte[]? picture)
+    {
+        if (picture is null) return null;
+        using var blob = new Blob([picture]);
+        try { return await PictureFile.SmallAsync(blob); }
+        catch (IOException) { return null; }
+    }
+
+    void Begin(Assistant one)
+    {
+        Chat.Begin(one);
+        Nav.Go(AppNav.Chat);
+    }
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Assistants.Changed -= OnChanged;
+}

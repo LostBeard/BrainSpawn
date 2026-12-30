@@ -28,6 +28,11 @@ public interface IEngine
     /// <param name="system">Exactly as the question will have it, like <paramref name="tools"/> and <paramref name="think"/>.</param>
     Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think) => Task.CompletedTask;
 
+    /// <summary>Lets a loaded model read a chat while the user still writes, pictures too, so that the question waits for its own words only. The question can come at any time and goes on behind it. Any other goes first and ends it.</summary>
+    /// <param name="messages">Exactly as the question will have them, like the rest. A picture that is not asked about yet is in a last message without words.</param>
+    /// <returns>Null: this engine does not do so.</returns>
+    Task<AiReadAhead?> ReadAheadAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool think, CancellationToken stop) => Task.FromResult<AiReadAhead?>(null);
+
     /// <summary>Writes down what is said, with <see cref="ModelCatalogue.ForListening"/>, which has to be here.</summary>
     /// <param name="sound">One channel, <see cref="Chat.Dictation.Rate"/> samples a second. It is handed over: nothing is left in it afterwards.</param>
     /// <param name="language">What is spoken, as Whisper's short code.</param>

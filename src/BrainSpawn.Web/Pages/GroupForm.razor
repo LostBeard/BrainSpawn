@@ -1,6 +1,6 @@
 @inject AssistantList Assistants
 
-<form class="form" id="group-form" @onsubmit="() => OnDone.InvokeAsync(new([.. _in], _about.Trim()))" @onsubmit:preventDefault>
+<form class="form" id="group-form" @onsubmit="() => OnDone.InvokeAsync(new([.. _in], _about.Trim(), _order))" @onsubmit:preventDefault>
     <fieldset class="ticks" id="group-members">
         <legend>Who's in the chat?</legend>
         @foreach (var one in Assistants.All)
@@ -8,7 +8,15 @@
             <label class="tick" @key="one.Id"><input type="checkbox" checked="@_in.Contains(one.Id)" @onchange="e => Tick(one.Id, e.Value is true)" /><Avatar Of="one" /><span>@one.Name<span class="note">@one.About</span></span></label>
         }
     </fieldset>
-    <p class="note" id="group-order">@(_in.Count switch { 0 => "Tick at least two.", 1 => $"{Names} and who else?", _ => $"They answer in this order: {Names}." })</p>
+    <p class="note" id="group-order">@(_in.Count switch { 0 => "Tick at least two.", 1 => $"{Names} and who else?", _ when _order is null => $"They answer in this order: {Names}.", _ => $"In the chat: {Names}." })</p>
+    <label>Who answers?
+        <select class="select" id="group-who" @onchange="e => _order = e.Value is string { Length: > 0 } order ? order : null">
+            <option value="@string.Empty" selected="@(_order is null)">Everyone, in this order</option>
+            <option value="@GroupTalk.AnyOrder" selected="@(_order == GroupTalk.AnyOrder)">Everyone, in a different order each time</option>
+            <option value="@GroupTalk.OneOfThem" selected="@(_order == GroupTalk.OneOfThem)">One of them each time</option>
+        </select>
+    </label>
+    <p class="note">If you ask someone by name, only they answer.</p>
     <label>Topic (optional)<textarea id="group-about" rows="3" maxlength="@GroupTalk.LongestAbout" placeholder="All of them see this. For example: We're planning a weekend in the mountains with two small children." value="@_about" @oninput="e => _about = (string?)e.Value ?? string.Empty"></textarea></label>
     <div class="actions">
         <button type="submit" class="button primary" id="group-done" disabled="@(_in.Count < 2)">@(Of is null ? "Start chat" : "Save")</button>
@@ -24,6 +32,7 @@
 
     readonly List<string> _in = [];
     string _about = "";
+    string? _order;
 
     string Names => string.Join(", ", _in.Select(id => Assistants.Find(id)!.Name));
 
@@ -31,6 +40,7 @@
     {
         _in.AddRange((Of?.Members ?? []).Where(id => Assistants.Find(id) is not null)); // not those that were deleted
         _about = Of?.About ?? "";
+        _order = Of?.Order is GroupTalk.AnyOrder or GroupTalk.OneOfThem ? Of!.Order : null;
     }
 
     void Tick(string id, bool on)

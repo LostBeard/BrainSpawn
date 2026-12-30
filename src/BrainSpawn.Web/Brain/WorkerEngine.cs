@@ -157,6 +157,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         if (failed.Length > 0) throw new IOException(failed[0].Error);
     }
 
+    public async Task<AiReadAhead?> ReadAheadAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool think, CancellationToken stop)
+    {
+        await IntroduceAsync(model);
+        using var turn = await Turns.EnterAsync(false, stop);
+        await SettleAsync(model);
+        return await worker.ReadAheadAsync(model.Name, messages, options, tools, think, AiLongPrompt.Refuse, stop); // as in a question that is not to be shortened
+    }
+
     /// <summary>What this page and the other devices of the hive have asked.</summary>
     public WorkLog Work { get; } = new();
 

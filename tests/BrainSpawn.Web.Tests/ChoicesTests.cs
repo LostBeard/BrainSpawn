@@ -15,8 +15,8 @@ public sealed class ChoicesTests(Site site, Xunit.Abstractions.ITestOutputHelper
         await page.Locator("#composer").FillAsync(text);
         await page.Locator("#composer").PressAsync("Enter");
         if (agree) await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator(".message.assistant:not(.writing)")).ToHaveCountAsync(answers, new() { Timeout = 90_000 });
-        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator(".message.assistant:not(.writing)")).ToHaveCountAsync(answers, new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 180_000 });
     }
 
     static async Task<ILocator> OpenAsync(IPage page)

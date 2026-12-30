@@ -45,6 +45,7 @@ for (const [, tag, body] of trx.matchAll(/<UnitTestResult\s([^>]*?)(?:\/>|>([\s\
     for (const [, what, value, unit] of text(/<StdOut>([\s\S]*?)<\/StdOut>/.exec(body ?? '')?.[1] ?? '').matchAll(/^\[bench\] (.+): ([\d.]+) (\S+)\s*$/gm)) speeds.push({ name: what, value: +value, unit });
 }
 if (!tests.length) { console.error('No test ran.'); process.exit(exit || 1); }
+const crashed = /Test host process crashed/.test(trx); // also after the last test: then all of them can have passed
 const times = /<Times\s[^>]*>/.exec(trx)[0], [start, finish] = ['start', 'finish'].map(w => new Date(attribute(times, w)));
 const count = status => tests.filter(t => t.status === status).length;
 const when = new Date(finish - finish.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
@@ -53,13 +54,14 @@ const durations = `durations/BrainSpawn-${commit}-${config.replace(/[^\w]+/g, '-
 const record = {
     kind: 'test', when, repo: 'BrainSpawn', commit, dirty, ...(release ? { release } : {}), command: `${project}.Tests${filter ? ' ' + filter : ', all'}`, config, machine, env: {}, total_seconds: Math.round((finish - start) / 1000),
     passed: count('Pass'), failed: count('Fail'), skipped: count('Skip'), total: tests.length, failed_tests: tests.filter(t => t.status === 'Fail').map(t => t.name),
-    slowest: tests.toSorted((a, b) => b.ms - a.ms).slice(0, 10).map(t => ({ name: t.name, seconds: +(t.ms / 1000).toFixed(1) })), durations_file: durations, ...(note ? { note } : {}),
+    slowest: tests.toSorted((a, b) => b.ms - a.ms).slice(0, 10).map(t => ({ name: t.name, seconds: +(t.ms / 1000).toFixed(1) })), durations_file: durations, ...(crashed ? { crashed } : {}), ...(note ? { note } : {}),
 };
 
 let slower = 0;
 const stats = process.env.BRAINSPAWN_STATS;
 console.log(`\n${config}, ${commit}${dirty ? ' with changes' : ''}: ${record.passed} passed, ${record.failed} failed, ${record.skipped} skipped, ${record.total_seconds} s`);
 for (const t of record.failed_tests) console.log(`  FAILED ${t}`);
+if (crashed) console.log('  CRASHED: the program that runs the tests broke down. Tests may be missing.');
 for (const s of record.slowest.slice(0, 5)) console.log(`  ${s.seconds} s  ${s.name}`);
 if (stats) {
     const log = path.join(stats, 'BrainSpawn.jsonl');
@@ -73,7 +75,7 @@ if (stats) {
     fs.writeFileSync(path.join(stats, durations), JSON.stringify(tests));
     fs.appendFileSync(log, [record, ...speeds.map(s => ({ kind: 'bench', when, repo: 'BrainSpawn', commit, dirty, ...(release ? { release } : {}), config, machine, ...s }))].map(r => JSON.stringify(r) + '\n').join(''));
 } else console.log('BRAINSPAWN_STATS is not set: this run is not kept.');
-process.exit(exit || (record.failed ? 1 : slower ? 3 : 0));
+process.exit(exit || (record.failed || crashed ? 1 : slower ? 3 : 0));
 
 /** A quarter more time for the same tests, or twice the time for one of them, has a cause that has to be found before a release. */
 function compare(before, rows) {

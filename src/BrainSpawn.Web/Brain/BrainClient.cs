@@ -334,6 +334,10 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         return true;
     }
 
+    /// <summary>Lets a model that is here read a chat before its question. See <see cref="IEngine.ReadAheadAsync"/>.</summary>
+    public async Task<AiReadAhead?> ReadAheadAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool think, CancellationToken stop) =>
+        Missing is not null || model.On is not null || model.IsAnywhere || StateOf(model) is not { Complete: true, WhyNot: null } ? null : await engine.ReadAheadAsync(model, messages, options, tools, think, stop);
+
     /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
     public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false) =>
         model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole);

@@ -12,8 +12,13 @@ public sealed record ChatPreset(string Name, ChatChoices Choices)
     public const int LongestName = 40;
 }
 
+/// <summary>Those the user can be for the characters.</summary>
+/// <param name="Now">The place in the list of the one they are.</param>
+public sealed record Mes(List<Me> All, int Now);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ChatChoices))]
+[JsonSerializable(typeof(Mes))]
 [JsonSerializable(typeof(List<ChatPreset>))]
 sealed partial class ChoicesJson : JsonSerializerContext;
 
@@ -38,6 +43,43 @@ public sealed class ChatSettings(LocalStore store)
     {
         try { return store.Get(Key) is { Length: > 0 } saved && JsonSerializer.Deserialize(saved, ChoicesJson.Default.ChatChoices) is { } choices ? choices.Checked() : new(); }
         catch (JsonException) { return new(); }
+    }
+
+    const string MeKey = "brainspawn.me";
+    public const int MostMes = 50;
+    Mes? _mes;
+
+    /// <summary>All the user can be for the characters. There is always one, which may have no name yet.</summary>
+    public Mes Mes
+    {
+        get => _mes ??= ReadMes();
+        private set
+        {
+            _mes = value;
+            store.Set(MeKey, value is { All: [var only] } && only == new Me() ? null : JsonSerializer.Serialize(value, ChoicesJson.Default.Mes));
+        }
+    }
+
+    /// <summary>Who the user is for the characters now.</summary>
+    public Me Me
+    {
+        get => Mes.All[Mes.Now];
+        set => Mes = Mes with { All = [.. Mes.All.Select((me, i) => i == Mes.Now ? value.Checked() : me)] };
+    }
+
+    public void BeMe(int which) => Mes = Mes with { Now = Math.Clamp(which, 0, Mes.All.Count - 1) };
+    public void AddMe() { if (Mes.All.Count < MostMes) Mes = new([.. Mes.All, new()], Mes.All.Count); }
+    public void RemoveMe() { if (Mes.All.Count > 1) Mes = new([.. Mes.All.Where((_, i) => i != Mes.Now)], 0); }
+
+    Mes ReadMes()
+    {
+        try
+        {
+            if (store.Get(MeKey) is { Length: > 0 } saved && JsonSerializer.Deserialize(saved, ChoicesJson.Default.Mes) is { All: { } all } mes && all.OfType<Me>().Take(MostMes).Select(m => m.Checked()).ToList() is { Count: > 0 } good)
+                return new(good, Math.Clamp(mes.Now, 0, good.Count - 1));
+        }
+        catch (JsonException) { }
+        return new([new()], 0);
     }
 
     /// <summary>In the order of their names.</summary>

@@ -152,6 +152,7 @@ label.switch { cursor: pointer; }
 .field.wide input { flex: 1; width: auto; min-width: 0; min-height: 42px; }
 .field input { width: 96px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; }
 
+input.visually-hidden:focus-visible + label { outline: 2px solid var(--link); outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sidebar .chats { flex: 0 1 auto; min-height: 118px; overflow-y: auto; } /* in a low window they roll by themselves, and what is below stays in sight */
 .chats > * { flex: none; }
@@ -349,6 +350,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 }
 
 .avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #6a4be0; color: #fff; font-size: 13px; font-weight: 650; line-height: 1; }
+img.avatar { object-fit: cover; object-position: top; background: none; }
 .avatar.large { width: 56px; height: 56px; font-size: 26px; }
 .avatar.c1 { background: #1d5fd1; } .avatar.c2 { background: #0f766e; } .avatar.c3 { background: #b4470f; } .avatar.c4 { background: #b8276b; } .avatar.c5 { background: #55606e; }
 .chats .avatar { width: 20px; height: 20px; margin-right: 8px; font-size: 11px; vertical-align: middle; }
@@ -429,6 +431,21 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .speaker { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #talk-on { margin-top: 4px; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin: 18px 0; }
+.cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; margin: 18px 0; }
+.role { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.role .note { margin: 0; }
+.role .actions { margin-top: auto; padding-top: 6px; }
+.portrait { width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover; object-position: top; }
+.cast .portrait { aspect-ratio: 4 / 5; }
+@media (max-width: 560px) { /* the picture beside the text, so that more than one is in sight */
+    .role { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 6px 14px; }
+    .role > .portrait { grid-row: 1 / span 3; }
+}
+.portrait.none { display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.welcome .portrait { width: min(220px, 60vw); }
+.lines { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lines > .note { margin: 0; }
+.lore { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 .person { display: flex; flex-direction: column; gap: 14px; }
 .person .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .person .who > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -584,3 +601,23 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .translate-bar .select { flex: 0 1 280px; min-width: 0; }
 .translate + * { margin-top: 16px; }
 @media (min-width: 800px) { .translate { grid-template-columns: repeat(2, minmax(0, 1fr)); } .translate-bar { grid-column: 1 / -1; order: 1; } .translate .pane textarea, .translate .pane .result { min-height: 340px; } }
+
+/* Recipes */
+.ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ideas > .card + .card { margin-top: 0; }
+#recipes h2, #recipe h2 { margin: 24px 0 10px; }
+.title-input { width: 100%; padding: 4px 8px; margin-left: -9px; border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.title-input:hover, .title-input:focus { border-color: var(--line); background: var(--card); }
+.step-card { min-width: 0; margin: 10px 0 0; }
+.step-card.now { border-color: var(--accent); }
+.step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.step-head .actions { flex: none; flex-wrap: nowrap; gap: 0; }
+.step-head .icon-button:disabled { opacity: .35; }
+#recipe-add { display: grid; gap: 6px; margin-top: 14px; font-size: 14.5px; }
+.names { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.names code { padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; overflow-wrap: anywhere; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: center; gap: 8px; }
+.row-values { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin-top: 8px; font-size: 14px; }
+.row-values dt { color: var(--fg-2); } .row-values dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+#recipe-foot { margin-top: 24px; }
+#recipe-progress progress { width: 100%; accent-color: var(--accent); }

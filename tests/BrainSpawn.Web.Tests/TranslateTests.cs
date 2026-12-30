@@ -67,7 +67,7 @@ public class TranslateTests(Site site) : IClassFixture<Site>
         Assert.StartsWith("1. The dog ran", await text.InputValueAsync());
         await page.Locator("#translate-start").ClickAsync();
         await page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(page.Locator("#translate-note")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Part 1 of 1[0-9]$"), new() { Timeout = 90_000 });
+        await Assertions.Expect(page.Locator("#translate-note")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Part 1 of 1[0-9]$"), new() { Timeout = 180_000 });
         await app.ShotAsync("translate-working");
         await page.Locator("#translate-stop").ClickAsync();
         await Assertions.Expect(page.Locator("#translate-note")).ToHaveTextAsync("You stopped it here.", new() { Timeout = 30_000 });

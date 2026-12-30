@@ -125,6 +125,9 @@ public static class Memories
         return text.ToString();
     }
 
+    /// <summary>Whether it is told all of them, whatever the question is.</summary>
+    public static bool AllFit(IReadOnlyList<AiMemoryEntry> all) => all.Where(e => e.SupersededBy is null).Sum(Cost) <= MostTold;
+
     /// <summary>What a model was told, without the notes that are not among these any more.</summary>
     public static string Without(string told, IReadOnlySet<string> known)
     {

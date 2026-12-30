@@ -30,11 +30,14 @@ public sealed record ChatChoices(string Instructions = "", double Temperature = 
 /// <param name="ReadsAloud">Its answers are read aloud as soon as they are written.</param>
 /// <param name="Learns">It takes notes of what the user says about themselves. What it knows already it is told either way.</param>
 /// <param name="Shares">It is told what all know that share their notes, and what it notes goes there.</param>
+/// <param name="Plays">It is a character, with a page of its own.</param>
+/// <param name="Picture">Its picture, small, as a data address.</param>
 /// <param name="Coached">Its answers can be marked as good or written better, and its model learns from those. In the desktop app.</param>
 public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false, IReadOnlyList<string>? Tools = null, ToolPermission Permission = ToolPermission.AskWhenRisky,
-    string? Voice = null, bool ReadsAloud = false, bool Coached = false, bool Shares = false)
+    string? Voice = null, bool ReadsAloud = false, bool Coached = false, bool Shares = false,
+    Character? Plays = null, string? Picture = null)
 {
-    public const int LongestName = 40, LongestAbout = 120, Colors = 6;
+    public const int LongestName = 40, LongestAbout = 120, Colors = 6, LongestPicture = 1 << 20;
 
     /// <summary>The device of the hive where it lives, by its id. Null: this one. Of another device's only the name and the look are known here.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? On { get; init; }
@@ -57,7 +60,8 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
     public static bool IsId(string? id) => id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower);
 
     /// <summary>What the model is told before every chat with it.</summary>
-    public string Told() => $"Your name is {Name}." + (Choices.Instructions.Trim() is { Length: > 0 } text ? "\n\n" + text : "");
+    /// <param name="me">Who the user is. Only characters are told.</param>
+    public string Told(Me? me = null) => Plays is { } plays ? plays.Told(me ?? new(), Choices.Instructions) : $"Your name is {Name}." + (Choices.Instructions.Trim() is { Length: > 0 } text ? "\n\n" + text : "");
 
     /// <summary>What another version or a curious user may have stored, brought back to what the app takes. Null when it is no assistant.</summary>
     public static Assistant? Checked(Assistant? read) => read is null || !IsId(read.Id) || read.Id == Memories.Shared || string.IsNullOrWhiteSpace(read.Name) ? null : read with
@@ -68,9 +72,14 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
         Model = string.IsNullOrWhiteSpace(read.Model) ? null : read.Model,
         Voice = string.IsNullOrWhiteSpace(read.Voice) ? null : read.Voice,
         Color = Math.Clamp(read.Color, 0, Colors - 1),
+        Plays = read.Plays?.Checked(Short(read.Name, LongestName)),
+        Picture = IsPicture(read.Picture) ? read.Picture : null,
         Tools = read.Tools is { Count: > 0 } tools ? [.. tools.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()] : null,
         Permission = Enum.IsDefined(read.Permission) ? read.Permission : ToolPermission.AskWhenRisky,
     };
+
+    /// <summary>A small picture as an address with everything in it. No other address: opening it would tell somebody.</summary>
+    static bool IsPicture(string? address) => address is { Length: < LongestPicture } && System.Text.RegularExpressions.Regex.IsMatch(address, @"^data:image/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$");
 
     static string Short(string text, int longest) => text.Trim() is var trimmed && trimmed.Length > longest ? trimmed[..longest] : trimmed;
 }

@@ -24,10 +24,13 @@ public static class ChatFile
     }
 
     /// <summary>The title without what file systems refuse.</summary>
-    public static string Name(SavedChat chat)
+    public static string Name(SavedChat chat) => Safe(chat.Title, "Chat") + ".md";
+
+    /// <summary>The same for any name.</summary>
+    public static string Safe(string name, string otherwise)
     {
-        var name = string.Concat(chat.Title.Select(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c) ? ' ' : c)).Trim(' ', '.');
-        return (name.Length > 0 ? name : "Chat") + ".md";
+        name = string.Concat(name.Select(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c) ? ' ' : c)).Trim(' ', '.');
+        return name.Length > 0 ? name : otherwise;
     }
 
     /// <summary>Hands the file to the browser, which saves it where downloads go.</summary>
@@ -37,6 +40,12 @@ public static class ChatFile
     public static void Save(SpawnJSRuntime js, string name, string text, string type)
     {
         using var blob = new Blob([text], new BlobOptions { Type = type });
+        Save(js, name, blob);
+    }
+
+    /// <inheritdoc cref="Save(SpawnJSRuntime, SavedChat)"/>
+    public static void Save(SpawnJSRuntime js, string name, Blob blob)
+    {
         var address = URL.CreateObjectURL(blob);
         using var document = js.Get<Document>("document");
         using var link = document.CreateElement<HTMLAnchorElement>("a");
