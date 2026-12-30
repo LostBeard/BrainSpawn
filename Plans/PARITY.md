@@ -69,7 +69,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth): yes, where a server takes new clients by itself; pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |
-| Skills | no | M6 |
+| Skills | no | next, planned in Plans/skills.md |
 | Web search, deep research | part: Wikipedia as a tool that asks before anything is sent and links what it read, in the browser too, and any web page in the desktop app and in a browser that has one in its hive (`warm` since 12-30). Search with a key of your own (Tavily, Brave in the desktop app) or your own SearXNG since 12-30, too. Research (a few searches, up to six pages, an answer with numbered sources) since 12-30 (Plans/web-search.md) | M6 |
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | open |
