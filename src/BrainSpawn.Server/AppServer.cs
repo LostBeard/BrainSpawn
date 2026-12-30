@@ -116,7 +116,7 @@ public sealed class AppServer : IAsyncDisposable
         if (coach is not null) app.MapCoach(coach);
         app.MapAssistants(assistants.Assistants, coach);
         app.MapMemories(assistants.Memories, coach);
-        app.MapTools(assistants.Tools, assistants.Pages);
+        app.MapTools(assistants.Tools, assistants.Pages, assistants.Search);
         app.MapWayBack(assistants.Back, new Uri(address + "/signed-in"));
         if (desktop is not null)
         {

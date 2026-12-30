@@ -67,7 +67,8 @@ builder.Services.AddSingleton<WayBack>();
 builder.Services.AddSingleton<TabWayBack>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop
     ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine, WayBackHere(services)));
-builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>(), new Wikipedia(new HttpClient(), services.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>().Get<string?>("navigator.language")), services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : null), services.GetRequiredService<IToolServers>()));
+builder.Services.AddSingleton<IWebSearch>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new WebSearch(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new BrowserSearch(services.GetRequiredService<LocalStore>())));
+builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>(), new Wikipedia(new HttpClient(), services.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>().Get<string?>("navigator.language")), services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : null, services.GetRequiredService<IWebSearch>()), services.GetRequiredService<IToolServers>()));
 builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();

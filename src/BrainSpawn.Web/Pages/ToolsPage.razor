@@ -3,11 +3,14 @@
 @inject AssistantList Assistants
 
 <section class="page-body wide" id="tools" data-looked="@(_servers is null ? "no" : "yes")">
-    <div class="title-row"><h1>Tools</h1>@if (_form is null) { <button type="button" class="button primary" id="add-server" @onclick="() => _form = New">Add tools</button> }</div>
-    <p class="lead">Programs and services that support MCP (Model Context Protocol) can give your assistants new abilities, such as reading files, searching or managing a calendar. Each assistant can only use the tools you select for it.</p>
+    <h1>Tools</h1>
+    <p class="lead">Tools let your assistants do more than write. Each assistant can only use the ones you select for it.</p>
+    <SearchCard />
+    <div class="title-row"><h2>More tools</h2>@if (_form is null) { <button type="button" class="button primary" id="add-server" @onclick="() => _form = New">Add tools</button> }</div>
+    <p class="note">Programs and services that support MCP (Model Context Protocol) can give your assistants new abilities, such as reading files or managing a calendar.</p>
     @if (_problem is not null) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@_problem</p></div> }
     @if (_form is { } form) { <ToolServerForm @key="@($"form {form.Id}")" Of="form" Taken="[.. (_servers ?? []).Select(s => s.Id)]" OnDone="DoneAsync" /> }
-    @if (_servers is { Count: 0 } && _form is null) { <div class="card narrow"><strong>None yet</strong><p class="note">A clock and a calculator are built in. To add more, follow the instructions a program or service gives for MCP clients. BrainSpawn is an MCP client.</p></div> }
+    @if (_servers is { Count: 0 } && _form is null) { <div class="card narrow"><strong>None yet</strong><p class="note">A few tools, such as a clock and a calculator, are built in. To add more, follow the instructions a program or service gives for MCP clients. BrainSpawn is an MCP client.</p></div> }
     <div class="servers">
     @foreach (var server in _servers ?? [])
     {

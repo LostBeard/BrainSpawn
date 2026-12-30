@@ -11,11 +11,13 @@ public sealed class AssistantsHost : IAsyncDisposable
         Assistants = new AssistantFiles(Path.Combine(data, "assistants"), log);
         Memories = new MemoryFiles(Path.Combine(data, "memories"));
         Tools = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log, Back);
+        Search = new WebSearch(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "local-ai-chat/1.0" } } }, new SearchFile(Path.Combine(data, "search.json"), log));
     }
 
     public IAssistantStore Assistants { get; }
     public IMemoryStore Memories { get; }
     public McpTools Tools { get; }
+    public IWebSearch Search { get; init; }
     /// <summary>For the window and for the other devices.</summary>
     public IWebPages Pages { get; init; } = new WebPage(WebPage.Client());
 

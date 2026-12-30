@@ -9,6 +9,55 @@ public class ToolsTests(Site site) : IClassFixture<Site>
 {
     static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("hash => location.hash = hash", hash);
 
+    /// <summary>The service itself is not asked: the test answers in its form, and once as it does to a wrong key.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_search_service_is_chosen_tried_and_removed(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "tools", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, kind, asked) = (app.Page, phone ? "-phone" : "", new List<string?>());
+        await page.RouteAsync("https://api.tavily.com/**", route =>
+        {
+            var headers = new Dictionary<string, string> { ["access-control-allow-origin"] = "*", ["access-control-allow-headers"] = "authorization,content-type" };
+            if (route.Request.Method == "OPTIONS") return route.FulfillAsync(new() { Status = 200, Headers = headers });
+            var key = route.Request.Headers.GetValueOrDefault("authorization");
+            lock (asked) asked.Add(key);
+            return key == "Bearer good-key"
+                ? route.FulfillAsync(new() { ContentType = "application/json", Headers = headers, Body = """{"results":[{"title":"Sunny","url":"https://weather.example.com/","content":"It is sunny."}]}""" })
+                : route.FulfillAsync(new() { Status = 401, ContentType = "application/json", Headers = headers, Body = "{}" });
+        });
+        var (service, key, save, problem, done) = (page.Locator("#search-service"), page.Locator("#search-key"), page.Locator("#search-save"), page.Locator("#search-problem"), page.Locator("#search-done"));
+        await Assertions.Expect(page.Locator("#web-search[data-looked=yes]")).ToBeVisibleAsync();
+        await Assertions.Expect(service).ToHaveValueAsync("None");
+        await Assertions.Expect(service.Locator("option[value=Brave]")).ToHaveCountAsync(0); // it answers no page in a browser
+        await app.ShotAsync("tools-search-none" + kind);
+        await service.SelectOptionAsync("Tavily");
+        await save.ClickAsync();
+        await Assertions.Expect(problem).ToHaveTextAsync("Enter your key for Tavily.");
+        await key.FillAsync("bad-key");
+        await save.ClickAsync();
+        await Assertions.Expect(done).ToContainTextAsync("Saved.");
+        await page.Locator("#search-try").ClickAsync();
+        await Assertions.Expect(problem).ToContainTextAsync("Tavily did not accept the key");
+        await key.FillAsync("good-key");
+        await save.ClickAsync();
+        await Assertions.Expect(done).ToContainTextAsync("Saved.");
+        await page.Locator("#search-try").ClickAsync();
+        await Assertions.Expect(done).ToHaveTextAsync("It works: 1 result for \"weather\".");
+        await app.ShotAsync("tools-search" + kind);
+        lock (asked) Assert.Equal(["Bearer bad-key", "Bearer good-key"], asked);
+
+        await app.ReloadAsync(); // kept, and the key is not shown
+        await Assertions.Expect(service).ToHaveValueAsync("Tavily");
+        await Assertions.Expect(key).ToHaveValueAsync("");
+        await Assertions.Expect(key).ToHaveAttributeAsync("placeholder", new Regex("^Saved"));
+        await service.SelectOptionAsync("None");
+        await save.ClickAsync();
+        await Assertions.Expect(done).ToContainTextAsync("don't search the web");
+        Assert.Null(await page.EvaluateAsync<string?>("localStorage.getItem('brainspawn.search')"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

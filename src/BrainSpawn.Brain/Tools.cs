@@ -170,7 +170,7 @@ public static class Tools
 
 /// <summary>What every assistant can be given without anything being installed. None of it changes anything, and only what counts as risky tells somebody something.</summary>
 /// <param name="pages">Null: web pages cannot be read here, so that is not offered.</param>
-public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wikipedia? wikipedia = null, IWebPages? pages = null) : IToolBox
+public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wikipedia? wikipedia = null, IWebPages? pages = null, IWebSearch? search = null) : IToolBox
 {
     const string DrawSchema = """{"type":"object","properties":{"description":{"type":"string","description":"What the picture shows, in English, in one or two full sentences: the subject, the surroundings, the light and the style"},"shape":{"type":"string","enum":["square","wide","tall"]}},"required":["description"]}""";
 
@@ -181,13 +181,19 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
             """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
         new("draw_picture", "Draw a picture", "Draws a picture and shows it to the user.", DrawSchema, Hint: "Use it when the user wants a picture, a drawing or a photo."),
         Wikipedia.Info,
+        WebSearch.Info,
         WebPage.Info,
     ];
 
     /// <summary>Those that work here.</summary>
     public static IEnumerable<ToolInfo> Here(bool readsPages) => All.Where(t => readsPages || t.Name != WebPage.Name);
 
-    public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => Task.FromResult<IReadOnlyList<ToolInfo>>([.. Here(pages is not null).Where(t => only is null || only.Contains(t.Name))]);
+    public async Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null)
+    {
+        List<ToolInfo> some = [.. Here(pages is not null).Where(t => only is null || only.Contains(t.Name))];
+        if (some.Contains(WebSearch.Info) && (search is null || (await search.SettingsAsync()).Service == SearchService.None)) some.Remove(WebSearch.Info); // nobody would search
+        return some;
+    }
 
     public async Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop)
     {
@@ -199,18 +205,18 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
                 "calculate" => Calculate(arguments),
                 "draw_picture" => await DrawAsync(arguments, stop),
                 Wikipedia.Name when wikipedia is not null => await wikipedia.LookUpAsync(arguments, stop),
-                WebPage.Name when pages is not null => await ReadAsync(pages, arguments, stop),
+                WebPage.Name when pages is not null => Text(arguments, "address") is { Length: > 0 } address ? await pages.ReadAsync(address, Text(arguments, "looking_for"), stop) : new("'address' is missing: which page to read.", Failed: true),
+                WebSearch.Name when search is not null => await search.SearchAsync(Text(arguments, "query"), stop),
                 _ => new ToolResult($"There is no tool named {name}.", Failed: true),
             };
         }
         catch (Exception ex) when (ex is FormatException or JsonException or DivideByZeroException or OverflowException) { return new ToolResult(ex.Message, Failed: true); }
     }
 
-    static async Task<ToolResult> ReadAsync(IWebPages pages, string arguments, CancellationToken stop)
+    static string Text(string arguments, string name)
     {
         using var json = JsonDocument.Parse(arguments);
-        string Text(string name) => json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var given) ? given.ToString().Trim() : "";
-        return Text("address") is { Length: > 0 } address ? await pages.ReadAsync(address, Text("looking_for"), stop) : new("'address' is missing: which page to read.", Failed: true);
+        return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var given) ? given.ToString().Trim() : "";
     }
 
     async Task<ToolResult> DrawAsync(string arguments, CancellationToken stop)

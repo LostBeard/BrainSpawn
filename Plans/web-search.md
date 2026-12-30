@@ -1,6 +1,6 @@
 # Web search and research
 
-State: steps 1 and 2 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
+State: steps 1 to 3 are on `warm` (Worf, 2026-12-30). It belongs to parity with Unsloth Desktop (PARITY.md, "Web search, deep research").
 
 ## What the user gets
 
@@ -13,11 +13,11 @@ State: steps 1 and 2 are on `warm` (Worf, 2026-12-30). It belongs to parity with
 | Source | Key | Browser | Desktop app |
 |---|---|---|---|
 | Wikipedia, in the user's language | none | yes, its official interface allows other sites | yes |
-| Brave Search | the user's own | to be tried: a browser needs the provider's permission (CORS) | yes |
-| Tavily | the user's own | to be tried | yes |
+| Brave Search | the user's own | no: it refuses the question a browser asks before (CORS, tried 2026-12-30) | yes |
+| Tavily | the user's own | yes (tried 2026-12-30) | yes |
 | A SearXNG address of the user | none | only if that server allows it | yes |
 
-- Wikipedia works at once, so the tool is useful before anything is set up. The others are chosen in Settings. A key stays on the device, is never in a backup or a log, and is never shown to a model.
+- Wikipedia works at once, so the tool is useful before anything is set up. The others are chosen on the Tools page, which also has a button to try them. A key stays on the device, is never in a backup or a log, and is never shown to a model.
 - Not planned: reading the result pages of search engines that are made for people. That is unofficial, and is said to be blocked at times. The user can still add any search as an MCP server.
 - Prices and free amounts change, so the app names none and links to the provider.
 

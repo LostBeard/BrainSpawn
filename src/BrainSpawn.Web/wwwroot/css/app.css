@@ -402,7 +402,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .server summary { cursor: pointer; }
 .server code { overflow-wrap: anywhere; }
 .signed-in { display: grid; place-content: center; min-height: 100vh; padding: 20px; text-align: center; }
-.form input[type=url] { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
+.form input:is([type=url], [type=password]) { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
 .form .segments { justify-self: start; }
 #create > p:not(.lead):not(.note) { margin: 0 0 8px; }
 .segments.kinds { width: fit-content; margin: 0 0 18px; }
@@ -641,8 +641,9 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #backup .tick input { margin: 3px 0 0; }
 
 #project > .form { margin-top: 18px; }
-#project > .title-row:has(h2) { margin-top: 24px; }
-#project > .title-row h2 { margin: 0; }
+#project > .title-row:has(h2), #tools > .title-row:has(h2) { margin-top: 32px; }
+#project > .title-row h2, #tools > .title-row h2 { margin: 0; }
+#tools > .title-row + .note { margin: 8px 0 14px; }
 #project > .title-row + .card { margin-top: 12px; }
 #project > .select { margin-top: 12px; }
 #project .list > .note { margin: 14px 0; }

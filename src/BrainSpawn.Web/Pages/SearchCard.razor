@@ -1,0 +1,72 @@
+@* Who searches the web for the user's assistants. *@
+@using SpawnDev.SpawnJS.JSObjects
+@inject IWebSearch Search
+@inject DesktopClient Desktop
+
+<form class="card form" id="web-search" data-looked="@(_now is null ? "no" : "yes")" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div><strong>Web search</strong><p class="note">Your assistants can search the internet with a service you choose. What they look for is sent there, and you're asked first. Wikipedia works without this.</p></div>
+    <label>Service
+        <select class="select" id="search-service" disabled="@(_now is null)" @onchange="e => Choose((string?)e.Value)">
+            <option value="None" selected="@(_service == SearchService.None)">None</option>
+            <option value="Tavily" selected="@(_service == SearchService.Tavily)">Tavily, with a key of your own</option>
+            @if (Desktop.Available || _service == SearchService.Brave) { <option value="Brave" selected="@(_service == SearchService.Brave)">Brave Search, with a key of your own</option> }
+            <option value="SearXNG" selected="@(_service == SearchService.SearXNG)">Your own SearXNG</option>
+        </select>
+    </label>
+    @if (_service is SearchService.Brave or SearchService.Tavily)
+    {
+        <label>Key<input type="password" id="search-key" autocomplete="off" spellcheck="false" placeholder="@(HasKey ? "Saved. Leave this empty to keep it." : "")" value="@_key" @oninput="e => _key = (string?)e.Value ?? string.Empty" /><span class="note">You get one at <a href="@(_service == SearchService.Brave ? "https://brave.com/search/api/" : "https://tavily.com")" target="_blank" rel="noopener noreferrer">@(_service == SearchService.Brave ? "brave.com/search/api" : "tavily.com")</a>, where you also see what searches cost. It stays on this device and is never in a backup.</span></label>
+    }
+    else if (_service == SearchService.SearXNG)
+    {
+        <label>Address<input type="url" id="search-address" autocomplete="off" placeholder="https://search.example.com" value="@_address" @oninput="e => _address = (string?)e.Value ?? string.Empty" /><span class="note">It has to give its results as JSON: "json" under search.formats in its settings.yml.@(Desktop.Available ? "" : " For a page in a browser it also has to allow requests from other websites.")</span></label>
+    }
+    @if (_problem is not null) { <p class="note" role="alert" id="search-problem">@_problem</p> }
+    else if (_done is not null) { <p class="note" role="status" id="search-done">@_done</p> }
+    <div class="actions">
+        <button type="submit" class="button primary" id="search-save" disabled="@(_now is null || _busy)">Save</button>
+        @if (_now is { Service: not SearchService.None } && _now.Service == _service) { <button type="button" class="button" id="search-try" disabled="@_busy" @onclick="TryAsync">Try it</button> }
+    </div>
+</form>
+
+@code {
+    SearchSettings? _now; // as it is saved
+    SearchService _service;
+    string _key = "", _address = "";
+    string? _problem, _done;
+    bool _busy;
+
+    bool HasKey => _now is { Key: not null } && _now.Service == _service;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Take(await Search.SettingsAsync()); }
+        catch (Exception ex) { _problem = ex.Message; }
+    }
+
+    void Take(SearchSettings now) => (_now, _service, _key, _address) = (now, now.Service, "", now.Address ?? "");
+
+    void Choose(string? service) => (_service, _key, _problem, _done) = (Enum.TryParse<SearchService>(service, out var one) ? one : SearchService.None, "", null, null);
+
+    Task SaveAsync() => WorkAsync(async () =>
+    {
+        await Search.SaveAsync(new(_service, _key, _address));
+        Take(await Search.SettingsAsync());
+        return _service == SearchService.None ? "Saved. Your assistants don't search the web." : "Saved. Tick \"Web search\" for the assistants that may use it.";
+    });
+
+    Task TryAsync() => WorkAsync(async () =>
+    {
+        var result = await Search.SearchAsync("weather", default);
+        return result.Failed ? throw new InvalidOperationException(result.Text) : $"It works: {(result.Sources is { Count: 1 } ? "1 result" : $"{result.Sources?.Count ?? 0} results")} for \"weather\".";
+    });
+
+    async Task WorkAsync(Func<Task<string>> work)
+    {
+        if (_busy) return;
+        (_busy, _problem, _done) = (true, null, null);
+        try { _done = await work(); }
+        catch (Exception ex) { _problem = ex.Message; }
+        _busy = false;
+    }
+}
