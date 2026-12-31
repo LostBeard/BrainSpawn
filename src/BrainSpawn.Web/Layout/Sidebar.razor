@@ -23,6 +23,7 @@
         @if (_more)
         {
             <div class="more-back" @onclick="Close"></div>
+            <div>@* a fixed box without a top begins where it stands only in a block, not in the flex column *@
             <div class="more-pages" id="more-pages">
                 @if (_editing)
                 {
@@ -41,6 +42,7 @@
                     }
                     <button type="button" class="item" id="more-edit" @onclick="() => _editing = true"><Icon Name="edit" /><span>Edit sidebar</span></button>
                 }
+            </div>
             </div>
         }
     </nav>

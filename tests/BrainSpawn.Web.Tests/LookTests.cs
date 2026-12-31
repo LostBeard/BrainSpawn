@@ -78,6 +78,14 @@ public class LookTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(Entry("skills")).ToHaveCountAsync(0);
         await page.Locator("#more").ClickAsync();
         await Assertions.Expect(Entry("skills")).ToBeInViewportAsync(new() { Ratio = 1 });
+        if (!phone)
+        {
+            await page.SetViewportSizeAsync(1280, 860);
+            var (more, pages) = (await page.Locator("#more").BoundingBoxAsync(), await page.Locator("#more-pages").BoundingBoxAsync());
+            Assert.InRange(pages!.Y - more!.Y, -12, 12); // beside it
+            Assert.True(pages.X >= more.X + more.Width, "It covers the sidebar.");
+            await page.SetViewportSizeAsync(1280, 651);
+        }
         await page.Keyboard.PressAsync("Escape");
         await Assertions.Expect(Entry("skills")).ToHaveCountAsync(0);
 
