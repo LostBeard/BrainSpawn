@@ -43,7 +43,7 @@ public sealed class ModelUpdateTests
     }
 
     [Fact]
-    public async Task A_newer_version_is_found_and_downloaded_over_the_old_one()
+    public async Task A_newer_version_is_found_and_comes_with_the_next_download()
     {
         await using var rig = await ServerRig.StartAsync(Device);
         using var window = await rig.WindowAsync();
@@ -51,12 +51,15 @@ public sealed class ModelUpdateTests
         Assert.Empty(await LookAsync()); // nothing is here
         await DownloadAsync(rig.Brain);
         var published = HashOf(FileOf(rig.Brain));
-        Assert.Equal((Toy, false, true), Assert.Single(await LookAsync()) is var same ? (same.Name, same.Newer, same.Known) : default);
+        var told = await LookAsync();
+        Assert.True(told.Count == 1, string.Join("; ", (await rig.Brain.StateAsync()).Models.Where(m => m.Name == Toy)) + " | files: " + string.Join(", ", Directory.GetFiles(rig.Brain.Folder).Select(Path.GetFileName)) + " | asked again: " + (await LookAsync()).Count);
+        Assert.Equal((Toy, false, true), told[0] is var same ? (same.Name, same.Newer, same.Known) : default);
 
         MakeOlder(rig.Brain);
         var update = Assert.Single(await LookAsync());
         Assert.Equal((true, true, ModelCatalogue.Find(Toy)!.Bytes), (update.Newer, update.Known, update.Bytes));
         Assert.NotEqual(published, HashOf(FileOf(rig.Brain))); // asking downloads nothing
+        Assert.True(await rig.Brain.DeleteAsync(Toy)); // a download alone changes nothing in SpawnDev.AI 1.8.1
         await DownloadAsync(rig.Brain);
         for (var i = 0; i < 100 && HashOf(FileOf(rig.Brain)) != published; i++) await Task.Delay(100);
         Assert.Equal(published, HashOf(FileOf(rig.Brain)));
@@ -73,6 +76,7 @@ public sealed class ModelUpdateTests
         var unknown = Assert.Single((await window.GetFromJsonAsync("/brain/models/updates", BrainJson.Default.ListModelUpdate))!);
         Assert.Equal((false, false, true), (unknown.Newer, unknown.Known, unknown.CanCheck));
         Assert.False(string.IsNullOrWhiteSpace(unknown.Why));
+        window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority));
         using (var response = await window.PostAsync("/brain/models/check?name=" + Uri.EscapeDataString(Toy), null))
             Assert.True((await response.Content.ReadFromJsonAsync(BrainJson.Default.ModelUpdate))!.Newer);
         Assert.True(Assert.Single((await window.GetFromJsonAsync("/brain/models/updates", BrainJson.Default.ListModelUpdate))!).Newer); // and it is remembered

@@ -19,7 +19,7 @@ public sealed class ModelUpdateWindowTests(ITestOutputHelper output)
         ModelUpdateTests.MakeOlder(app.Brain, recorded);
         await page.EvaluateAsync("location.hash = '#/models'");
         var row = page.Locator($"[data-model='{ModelUpdateTests.Toy}']").First;
-        var (note, button) = (row.Locator("[data-update]"), row.Locator("[data-get-update]"));
+        var note = row.Locator("[data-update]");
         await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
         if (!recorded)
         {
@@ -33,13 +33,16 @@ public sealed class ModelUpdateWindowTests(ITestOutputHelper output)
         }
         await Assertions.Expect(note).ToHaveCountAsync(1, Slow);
         await Assertions.Expect(note).ToContainTextAsync("A newer version");
-        await Assertions.Expect(button).ToContainTextAsync("Update, ");
-        await button.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(note).ToContainTextAsync("This one keeps working.");
+        await note.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync($"model-update-{(recorded ? "known" : "read")}-{width}");
         Assert.Equal(0, await page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))"));
-        await button.ClickAsync();
-        await Assertions.Expect(note).ToHaveCountAsync(0, Slow);
+        await row.GetByRole(AriaRole.Button, new() { NameRegex = new("^Delete ") }).ClickAsync(); // as the note says
+        await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "no", new() { Timeout = 60_000 });
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        await row.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
         await Assertions.Expect(row).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
+        await Assertions.Expect(note).ToHaveCountAsync(0);
         Assert.False(Assert.Single(await app.Brain.UpdatesAsync(default)).Newer);
         app.AssertClean();
     }

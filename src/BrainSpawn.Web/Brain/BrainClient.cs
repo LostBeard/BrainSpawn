@@ -538,7 +538,6 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         FindChosen();
         Changed?.Invoke();
         if (Downloading) _ = FollowAsync();
-        else if (_updates.Count > 0 && _askedForUpdates == default) _ = LookForUpdatesAsync(); // one has just come
         return _states;
     }
 
@@ -578,6 +577,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         if (await ShortOfRoomAsync(model) is { } shortage) { await OnDeviceAsync(); throw new IOException(shortage); }
         Agree(model);
         await engine.DownloadAsync(model);
+        _updates.Remove(model.Name); // what comes now is the newest
         await OnDeviceAsync();
     }
 
@@ -612,14 +612,6 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     {
         if (await engine.CheckStoredAsync(model, CancellationToken.None) is { } told) _updates[model.Name] = told;
         Changed?.Invoke();
-    }
-
-    /// <summary>Downloads the newer version. The one that is here answers until all of it has come.</summary>
-    public async Task UpdateAsync(ModelInfo model)
-    {
-        await engine.DownloadAsync(model);
-        _askedForUpdates = default; // whoever looks next asks anew
-        await OnDeviceAsync();
     }
 
     /// <inheritdoc cref="IEngine.TakesChoices"/>
