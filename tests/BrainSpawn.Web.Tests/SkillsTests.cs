@@ -186,6 +186,7 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         Assert.NotEqual(plain, with);
         await Assertions.Expect(page.Locator("#skill-chosen")).ToHaveCountAsync(0); // it counted for that question
         await Assertions.Expect(page.Locator(".message.user .bubble")).ToHaveTextAsync(Question);
+        await Assertions.Expect(page.Locator("[data-with='sea-story'] summary")).ToHaveTextAsync("With the skill Sea story");
         await page.Locator("[data-with='sea-story'] summary").ClickAsync();
         await Assertions.Expect(page.Locator("[data-with='sea-story'] .prose")).ToHaveTextAsync("The dog is called Max. Max likes the sea.");
         await app.ShotAsync("skill-used-" + look);

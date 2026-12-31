@@ -51,7 +51,7 @@ else
                 }
             </div>
         }
-        else if (Skills.Loaded && Skills.Problem is null) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
+        else if (Skills.Loaded && Skills.Problem is null && _found.Count == 0) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
     </section>
 }
 

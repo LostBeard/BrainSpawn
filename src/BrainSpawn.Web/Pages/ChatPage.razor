@@ -86,7 +86,7 @@
                     @if (message.Skill is { } skill)
                     {
                         <details class="thought from-file" data-with="@skill.Name">
-                            <summary>@(skill.Given is null ? "With the skill" : "With parts of the skill") @skill.Name</summary>
+                            <summary>@(skill.Given is null ? "With the skill" : "With parts of the skill") @Skill.TitleOf(skill.Name)</summary>
                             @if (skill.Given is not null) { <p class="note">The model can't read all of it at once, so it got the parts that fit your question best.</p> }
                             <div class="prose" tabindex="0" role="region" aria-label="@($"Skill {skill.Name}")">@(skill.Given ?? skill.Text)</div>
                         </details>
