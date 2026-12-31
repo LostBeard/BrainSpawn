@@ -76,6 +76,20 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     public bool Grows => true;
 
+    /// <summary>The worker knows our own models, and those it was told about.</summary>
+    public async Task<IReadOnlyList<ModelUpdate>> UpdatesAsync(CancellationToken stop)
+    {
+        var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
+        foreach (var m in Added) if (Here(m, files).Complete) await IntroduceAsync(m);
+        return [.. (await worker.GetModelUpdatesAsync(null, stop)).Select(ModelUpdate.From)];
+    }
+
+    public async Task<ModelUpdate?> CheckStoredAsync(ModelInfo model, CancellationToken stop)
+    {
+        await IntroduceAsync(model);
+        return await worker.CheckStoredModelAsync(model.Name, null, stop) is { } told ? ModelUpdate.From(told) : null;
+    }
+
     /// <summary>What a loaded model really runs with, and how long its chats can get. Null: it is not in memory, or the worker does not say.</summary>
     async Task<(ModelRun? Run, LengthJson? Length)> RunOfAsync(string name)
     {

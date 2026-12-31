@@ -538,6 +538,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         FindChosen();
         Changed?.Invoke();
         if (Downloading) _ = FollowAsync();
+        else if (_updates.Count > 0 && _askedForUpdates == default) _ = LookForUpdatesAsync(); // one has just come
         return _states;
     }
 
@@ -583,6 +584,41 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public async Task StopDownloadAsync(ModelInfo model)
     {
         await engine.StopDownloadAsync(model);
+        await OnDeviceAsync();
+    }
+
+    Dictionary<string, ModelUpdate> _updates = new(StringComparer.OrdinalIgnoreCase);
+    DateTime _askedForUpdates;
+
+    /// <summary>What is known about another version of a model on this device. Null: nobody has asked yet, or nobody can say anything.</summary>
+    public ModelUpdate? UpdateOf(ModelInfo model) => _updates.GetValueOrDefault(model.Name);
+
+    /// <summary>Asks where the models came from, at most once an hour. Without an answer the page simply says nothing: the models work as before.</summary>
+    public async Task LookForUpdatesAsync()
+    {
+        if (DateTime.UtcNow - _askedForUpdates < TimeSpan.FromHours(1)) return;
+        _askedForUpdates = DateTime.UtcNow;
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            _updates = (await engine.UpdatesAsync(limit.Token)).ToDictionary(u => u.Name, StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) { Console.WriteLine($"[models] nobody says whether there are newer versions: {ex.Message}"); _askedForUpdates = DateTime.UtcNow - TimeSpan.FromMinutes(55); } // again in five minutes
+        Changed?.Invoke();
+    }
+
+    /// <summary>Reads the files of a model once to find out which version they are.</summary>
+    public async Task CheckVersionAsync(ModelInfo model)
+    {
+        if (await engine.CheckStoredAsync(model, CancellationToken.None) is { } told) _updates[model.Name] = told;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Downloads the newer version. The one that is here answers until all of it has come.</summary>
+    public async Task UpdateAsync(ModelInfo model)
+    {
+        await engine.DownloadAsync(model);
+        _askedForUpdates = default; // whoever looks next asks anew
         await OnDeviceAsync();
     }
 

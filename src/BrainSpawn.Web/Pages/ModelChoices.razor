@@ -33,6 +33,13 @@
             <option value="2" selected="@(Now.Drafts == false)">Off</option>
         </select>
     </div>
+    @if (State is { Owner: null } && Brain.UpdateOf(Model) is { Known: false, CanCheck: true })
+    {
+        <div class="switch">
+            <span><strong>Newer version</strong><span class="note" role="status">@(_reading ? "Reading the model's files. Large ones take a few minutes." : "BrainSpawn doesn't know which version this is. It can find out by reading the model's files once. Nothing is downloaded.")</span></span>
+            <button type="button" class="button" data-check-version disabled="@_busy" @onclick="CheckVersionAsync">@(_reading ? "Checking" : "Check for updates")</button>
+        </div>
+    }
     <div class="choices-foot">
         <span class="note" role="status">@InWords</span>
         @if (Now != ModelChoice.Automatic) { <button type="button" class="button" data-choice="reset" disabled="@_busy" @onclick="() => ChooseAsync(ModelChoice.Automatic)">Reset all</button> }
@@ -42,7 +49,7 @@
 
 @code {
     string? _error;
-    bool _busy;
+    bool _busy, _reading;
     ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLElement> _card;
 
     [Parameter, EditorRequired] public ModelInfo Model { get; set; } = null!;
@@ -74,6 +81,13 @@
         if (!firstRender) return;
         using var card = _card.Get();
         card?.JSRef!.CallVoid("scrollIntoView", new Dictionary<string, string> { ["block"] = "nearest" });
+    }
+
+    async Task CheckVersionAsync()
+    {
+        _reading = true;
+        try { await DoAsync(() => Brain.CheckVersionAsync(Model)); }
+        finally { _reading = false; }
     }
 
     static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);

@@ -58,6 +58,8 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSerializable(typeof(List<ModelInfo>))]
 [JsonSerializable(typeof(Dictionary<string, RealSize>))]
 [JsonSerializable(typeof(ModelChoice))]
+[JsonSerializable(typeof(ModelUpdate))]
+[JsonSerializable(typeof(List<ModelUpdate>))]
 [JsonSerializable(typeof(List<Measured>))]
 [JsonSerializable(typeof(OllamaFind))]
 [JsonSerializable(typeof(ActivityState))]

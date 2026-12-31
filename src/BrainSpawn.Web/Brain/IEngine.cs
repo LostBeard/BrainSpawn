@@ -53,6 +53,12 @@ public interface IEngine
     /// <summary>Starts a download, or puts it behind the ones before it. <see cref="OnDeviceAsync"/> tells how far it is.</summary>
     Task DownloadAsync(ModelInfo model);
 
+    /// <summary>Which models here have another version where they came from. It asks those places, so only when somebody looks at the models.</summary>
+    Task<IReadOnlyList<ModelUpdate>> UpdatesAsync(CancellationToken stop) => Task.FromResult<IReadOnlyList<ModelUpdate>>([]);
+
+    /// <summary>Reads the files of a model once, to know which version they are. Null: it is not here.</summary>
+    Task<ModelUpdate?> CheckStoredAsync(ModelInfo model, CancellationToken stop) => Task.FromResult<ModelUpdate?>(null);
+
     /// <summary>What is here stays, and the next start goes on from there.</summary>
     Task StopDownloadAsync(ModelInfo model);
 

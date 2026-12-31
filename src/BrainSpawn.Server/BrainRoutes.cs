@@ -33,6 +33,8 @@ static class BrainRoutes
             catch (IOException ex) { return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict); }
         });
         app.MapPost("/brain/models/choice", (string name, ModelChoice choice) => BrainRoutes.TryAsync(() => { brain.Choose(name, choice); return Task.FromResult<IResult>(Results.NoContent()); }));
+        app.MapGet("/brain/models/updates", async (CancellationToken stop) => Results.Json(await brain.UpdatesAsync(stop), BrainJson.Default.ListModelUpdate));
+        app.MapPost("/brain/models/check", (string name, CancellationToken stop) => BrainRoutes.TryAsync(async () => await brain.CheckStoredAsync(name, stop) is { } told ? Results.Json(told, BrainJson.Default.ModelUpdate) : Results.NotFound()));
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
         // The sound as it is, 32-bit floats: as numbers in JSON a minute of it would be ten megabytes.

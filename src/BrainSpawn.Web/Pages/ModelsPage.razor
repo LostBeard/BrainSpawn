@@ -165,6 +165,7 @@
             {
                 await Brain.OnDeviceAsync();
                 _error = null;
+                _ = Brain.LookForUpdatesAsync(); // at most once an hour
                 if (Desktop.Available) Brain.Hear(await Desktop.ActivityAsync());
             }
             catch (Exception ex) { _error = "Couldn't check which models are here: " + ex.Message; StateHasChanged(); }

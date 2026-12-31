@@ -77,6 +77,16 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
     public Task StopDownloadAsync(ModelInfo model) => TellAsync(_http.DeleteAsync("brain/models/download?name=" + Uri.EscapeDataString(model.Name)));
     public Task DeleteAsync(ModelInfo model) => TellAsync(_http.DeleteAsync("brain/models?name=" + Uri.EscapeDataString(model.Name)));
 
+    public async Task<IReadOnlyList<ModelUpdate>> UpdatesAsync(CancellationToken stop) => await _http.GetFromJsonAsync("brain/models/updates", BrainJson.Default.ListModelUpdate, stop) ?? [];
+
+    public async Task<ModelUpdate?> CheckStoredAsync(ModelInfo model, CancellationToken stop)
+    {
+        using var response = await _http.PostAsync("brain/models/check?name=" + Uri.EscapeDataString(model.Name), null, stop);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync(stop) is { Length: > 0 } why ? why : $"The app returned an error ({(int)response.StatusCode}).");
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.ModelUpdate, stop);
+    }
+
     public bool TakesChoices => true;
     public bool HasLengthForAll => true;
     public Task ChooseAsync(ModelInfo model, ModelChoice choice) => TellAsync(_http.PostAsJsonAsync("brain/models/choice?name=" + Uri.EscapeDataString(model.Name), choice, BrainJson.Default.ModelChoice));

@@ -93,6 +93,17 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>Told when a choice has changed, so that it can be kept.</summary>
     public Action? Chosen { get; init; }
 
+    /// <summary>Which of our downloads have another version where they came from. Asks those places; nothing is downloaded. Files of other programs are theirs to update.</summary>
+    public async Task<List<ModelUpdate>> UpdatesAsync(CancellationToken stop)
+    {
+        var here = (await StateAsync()).Models.Where(m => m is { Complete: true, Owner: null, Download: null } && !_learned.ContainsKey(m.Name)).Select(m => m.Name).ToList();
+        return here.Count == 0 ? [] : [.. (await _provider.CheckUpdatesAsync(here, stop)).Select(ModelUpdate.From)];
+    }
+
+    /// <summary>Reads the files of a model once, to know which version they are. Null: it is not here.</summary>
+    public async Task<ModelUpdate?> CheckStoredAsync(string name, CancellationToken stop) =>
+        await _provider.CheckStoredAsync(name, _ => Task.CompletedTask, stop) is { } told ? ModelUpdate.From(told) : null;
+
     /// <summary>Counts from the next request: a model that is in memory is loaded again for it then.</summary>
     public void Choose(string name, ModelChoice choice)
     {
