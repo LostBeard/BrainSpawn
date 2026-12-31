@@ -186,7 +186,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     public async Task LoadAsync()
     {
-        var lost = Underway.Take(); // before anything new is asked
+        var (lost, again) = (Underway.Take(), Underway.TakeAgain()); // before anything new is asked
         await projects.LoadAsync(); // a chat that opens knows its files then
         try { Saved = await store.ListAsync(); }
         catch (Exception ex) { Console.WriteLine($"[chats] could not be listed: {ex.Message}"); } // a private window may have no storage: chat still works
@@ -199,6 +199,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         assistants.Changed += OnAssistants;
         await assistants.LoadAsync();
         OnAssistants();
+        if (again && _noAnswer is not null && !Busy && await brain.AgreedAsync(brain.Model)) await RetryAsync();
     }
 
     /// <summary>The one of the open chat may have been changed, or deleted.</summary>

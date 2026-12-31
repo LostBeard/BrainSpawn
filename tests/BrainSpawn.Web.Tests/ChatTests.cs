@@ -888,6 +888,50 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    /// <summary>
+    /// Safari on an iPhone does so when memory runs out, and a page gets no chip again then (WebKit bug 331190). Here the worker's devices are ended for real, and what is made up is only that the browser has no other.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_the_browser_takes_the_chip_away_the_page_starts_over_once_and_asks_again(bool again)
+    {
+        await using var app = await OpenWithToyAsync(site);
+        var page = app.Page;
+        await page.RouteAsync("**/main.classic.js", async route =>
+        {
+            var script = await route.FetchAsync();
+            await route.FulfillAsync(new() { Response = script, Body = """
+                if (typeof window === 'undefined') {
+                    const devices = [], make = GPUAdapter.prototype.requestDevice, ask = GPU.prototype.requestAdapter; let gone = false;
+                    GPU.prototype.requestAdapter = function (...a) { return gone ? Promise.resolve(null) : ask.apply(this, a); };
+                    GPUAdapter.prototype.requestDevice = async function (...a) { const d = await make.apply(this, a); devices.push(d); return d; };
+                    new BroadcastChannel('take').onmessage = () => { gone = true; devices.forEach(d => d.destroy()); };
+                }
+
+                """ + await script.TextAsync() });
+        });
+        await AskOfAddressAsync(app, "worker=dedicated");
+        await AskAsync(app, "Hello");
+        await page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+
+        await page.EvaluateAsync("again => { window.before = true; if (again) sessionStorage.setItem('brainspawn.answering.over', Math.floor(Date.now() / 1000)); new BroadcastChannel('take').postMessage(1); }", again);
+        await AskAsync(app, "Tell me about a dog");
+        if (again) // it has just done so
+        {
+            await Assertions.Expect(page.Locator("#chat-error")).ToContainTextAsync("Your browser took the graphics chip away", new() { Timeout = 60_000 });
+            await app.ShotAsync("chip-gone");
+            Assert.True(await page.EvaluateAsync<bool>("window.before === true"));
+            await page.Locator("#reload-page").ClickAsync();
+        }
+        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, Slow); // of the same chat, without another click
+        await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
+        Assert.False(await page.EvaluateAsync<bool>("window.before === true"));
+        await Assertions.Expect(page.Locator(".message.user").Last).ToContainTextAsync("Tell me about a dog");
+        await Assertions.Expect(page.Locator("#chat-error, #unanswered")).ToHaveCountAsync(0);
+    }
+
     /// <summary>For measurements: the same page with the engine in a worker of its own tab.</summary>
     [Theory]
     [InlineData(false)]

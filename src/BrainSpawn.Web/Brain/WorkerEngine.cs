@@ -184,6 +184,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     /// <summary>Chats and drawings, one after the other.</summary>
     public ChipTurns Turns { get; } = new();
+    public bool ChipGone => worker.DeviceGone;
 
     /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
     public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)

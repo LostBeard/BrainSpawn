@@ -28,6 +28,9 @@ public interface IEngine
     /// <param name="system">Exactly as the question will have it, like <paramref name="tools"/> and <paramref name="think"/>.</param>
     Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think) => Task.CompletedTask;
 
+    /// <summary>The browser has taken the graphics chip away and gives no new one: only a new page can go on.</summary>
+    bool ChipGone => false;
+
     /// <summary>Lets a loaded model read a chat while the user still writes, pictures too, so that the question waits for its own words only. The question can come at any time and goes on behind it. Any other goes first and ends it.</summary>
     /// <param name="messages">Exactly as the question will have them, like the rest. A picture that is not asked about yet is in a last message without words.</param>
     /// <returns>Null: this engine does not do so.</returns>
