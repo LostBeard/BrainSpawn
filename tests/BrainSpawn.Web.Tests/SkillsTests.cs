@@ -81,6 +81,12 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("skills-" + look);
         Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
 
+        for (var i = 0; i < 100 && !await page.EvaluateAsync<bool>("""
+            async () => {
+                try { for await (const file of (await (await navigator.storage.getDirectory()).getDirectoryHandle('skills')).values()) if (/"on":false/.test(await (await file.getFile()).text())) return true; } catch { }
+                return false;
+            }
+            """); i++) await Task.Delay(100); // a click is stored a moment later, and no user reloads that fast
         await app.ReloadAsync();
         await ReadyAsync(page);
         await Assertions.Expect(page.Locator("[data-skill='kind-reply'] input")).Not.ToBeCheckedAsync();

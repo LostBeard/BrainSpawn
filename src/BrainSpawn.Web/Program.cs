@@ -25,6 +25,7 @@ builder.Services.AddRazorRenderer();
 builder.Services.AddWebWorkerService();
 builder.Services.AddSingleton<LocalStore>();
 builder.Services.AddSingleton<AppNav>();
+builder.Services.AddSingleton<SidebarPins>();
 builder.Services.AddSingleton<ThemeService>();
 builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<DeviceCheck>();

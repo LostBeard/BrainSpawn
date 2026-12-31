@@ -47,7 +47,9 @@ jobs:
           name: screenshots
           path: shots
       - name: Prepare the site
-        run: touch artifacts/web/wwwroot/.nojekyll   # Jekyll would drop the _framework folder
+        run: |
+          touch artifacts/web/wwwroot/.nojekyll   # Jekyll would drop the _framework folder
+          bash tools/keep-live-files.sh https://brain.spawndev.com artifacts/web/wwwroot
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:

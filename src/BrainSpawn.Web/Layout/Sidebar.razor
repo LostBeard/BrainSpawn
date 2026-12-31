@@ -4,6 +4,7 @@
 @inject AssistantList Assistants
 @inject DesktopClient Desktop
 @inject NewerPage Newer
+@inject SidebarPins Pins
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
@@ -13,10 +14,34 @@
         <span class="tag">preview</span>
     </a>
     <button type="button" class="item" id="search-open" aria-haspopup="dialog" @onclick="SearchAsync"><Icon Name="search" /><span>Search</span><kbd>@Shortcuts.Shown("K")</kbd></button>
-    <nav aria-label="Main">
-        @foreach (var entry in AppNav.Main)
+    <nav aria-label="Main" @onkeydown="@(e => { if (e.Key == "Escape") Close(); })">
+        @foreach (var entry in AppNav.Main.Where(p => Pins.Has(p) || p == Nav.Current))
         {
             <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+        }
+        <button type="button" class="item" id="more" aria-expanded="@(_more ? "true" : "false")" aria-controls="more-pages" @onclick="() => (_more, _editing) = (!_more, false)"><Icon Name="more" /><span>More</span></button>
+        @if (_more)
+        {
+            <div class="more-back" @onclick="Close"></div>
+            <div class="more-pages" id="more-pages">
+                @if (_editing)
+                {
+                    <p class="note">Choose what stays in the sidebar.</p>
+                    @foreach (var entry in SidebarPins.Choices)
+                    {
+                        <label class="item" @key="entry.Path"><Icon Name="@entry.Icon" /><span>@entry.Title</span><input type="checkbox" checked="@Pins.Has(entry)" @onchange="e => Pins.Set(entry, e.Value is true)" /></label>
+                    }
+                    <button type="button" class="item" id="more-done" @onclick="Close"><Icon Name="check" /><span>Done</span></button>
+                }
+                else
+                {
+                    @foreach (var entry in SidebarPins.Choices.Where(p => !Pins.Has(p)))
+                    {
+                        <a @key="entry.Path" href="@($"#/{entry.Path}")" class="item" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+                    }
+                    <button type="button" class="item" id="more-edit" @onclick="() => _editing = true"><Icon Name="edit" /><span>Edit sidebar</span></button>
+                }
+            </div>
         }
     </nav>
     @if (Chat.Saved.Count > 0)
@@ -58,8 +83,12 @@
     string Class(AppPage page) => IsHere(page) ? "item active" : "item";
     string? Current(AppPage page) => IsHere(page) ? "page" : null;
 
+    bool _more, _editing;
+    void Close() => (_more, _editing) = (false, false);
+
     Task FollowAsync(AppPage page)
     {
+        Close();
         if (page == AppNav.Chat && Nav.Current == AppNav.Chat) Chat.New(); // from another page it leads back to the open chat
         return OnNavigate.InvokeAsync();
     }

@@ -43,6 +43,11 @@ public class LookTests(Site site) : IClassFixture<Site>
                 await app.Page.WaitForTimeoutAsync(250);
                 if (route == "") await app.ShotAsync($"{label}-menu");
             }
+            if (await app.Page.Locator($".sidebar .item[href='#/{route}']").CountAsync() == 0)
+            {
+                await app.Page.Locator("#more").ClickAsync();
+                if (route == "characters") await app.ShotAsync($"{label}-more");
+            }
             await app.Page.Locator($".sidebar .item[href='#/{route}']").ClickAsync();
             await Assertions.Expect(app.Page.Locator(".sidebar .item.active")).ToHaveAttributeAsync("href", "#/" + route);
             await Assertions.Expect(app.Page.Locator("main h1")).ToBeVisibleAsync();
@@ -55,6 +60,47 @@ public class LookTests(Site site) : IClassFixture<Site>
             await app.ShotAsync($"{label}-{(route == "" ? "home" : route)}");
         }
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        app.AssertClean();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_user_chooses_what_stays_in_the_sidebar(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, scheme: phone ? ColorScheme.Light : ColorScheme.Dark, width: phone ? 360 : 1280, height: phone ? 740 : 651, phone: phone);
+        var page = app.Page;
+        ILocator Entry(string to) => page.Locator($".sidebar .item[href='#/{to}']");
+        async Task MenuAsync() { if (phone) await page.GetByRole(AriaRole.Button, new() { Name = "Open the menu" }).ClickAsync(); }
+
+        await MenuAsync();
+        await Assertions.Expect(Entry("models")).ToBeVisibleAsync();
+        await Assertions.Expect(Entry("skills")).ToHaveCountAsync(0);
+        await page.Locator("#more").ClickAsync();
+        await Assertions.Expect(Entry("skills")).ToBeInViewportAsync(new() { Ratio = 1 });
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(Entry("skills")).ToHaveCountAsync(0);
+
+        await page.Locator("#more").ClickAsync();
+        await page.Locator("#more-edit").ClickAsync();
+        await app.ShotAsync("sidebar-edit-" + (phone ? "phone" : "desktop"));
+        await page.Locator("#more-pages label", new() { HasText = "Skills" }).ClickAsync();
+        await page.Locator("#more-pages label", new() { HasText = "Models" }).ClickAsync();
+        await page.Locator("#more-done").ScrollIntoViewIfNeededAsync();
+        await page.Locator("#more-done").ClickAsync();
+        await Assertions.Expect(page.Locator("#more-pages")).ToHaveCountAsync(0);
+        await Assertions.Expect(Entry("skills")).ToBeVisibleAsync();
+        await Assertions.Expect(Entry("models")).ToHaveCountAsync(0);
+
+        await app.ReloadAsync();
+        await MenuAsync();
+        await Assertions.Expect(Entry("skills")).ToBeVisibleAsync();
+        await page.Locator("#more").ClickAsync();
+        await Entry("models").ClickAsync();
+        await Assertions.Expect(page.Locator("main h1")).ToHaveTextAsync("Models");
+        await Assertions.Expect(page.Locator("#more-pages")).ToHaveCountAsync(0);
+        await MenuAsync();
+        await Assertions.Expect(page.Locator(".sidebar .item.active")).ToHaveTextAsync("Models"); // as long as it is open, it is there
         app.AssertClean();
     }
 
