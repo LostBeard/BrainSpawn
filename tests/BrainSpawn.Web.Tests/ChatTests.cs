@@ -925,7 +925,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
             Assert.True(await page.EvaluateAsync<bool>("window.before === true"));
             await page.Locator("#reload-page").ClickAsync();
         }
-        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, Slow); // of the same chat, without another click
+        await Assertions.Expect(page.Locator(".message.assistant")).ToHaveCountAsync(2, new() { Timeout = Slow.Timeout }); // of the same chat, without another click
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
         Assert.False(await page.EvaluateAsync<bool>("window.before === true"));
         await Assertions.Expect(page.Locator(".message.user").Last).ToContainTextAsync("Tell me about a dog");
