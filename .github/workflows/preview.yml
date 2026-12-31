@@ -44,6 +44,8 @@ jobs:
           mkdir artifacts/web/wwwroot/film
           cp docs/media/five-computers-one-chat.webm artifacts/web/wwwroot/film/
           mv "$RUNNER_TEMP/next/wwwroot" artifacts/web/wwwroot/next
+          bash tools/keep-live-files.sh https://brain.spawndev.com artifacts/web/wwwroot
+          bash tools/keep-live-files.sh https://brain.spawndev.com/next artifacts/web/wwwroot/next
           touch artifacts/web/wwwroot/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
