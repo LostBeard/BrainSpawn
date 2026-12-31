@@ -67,7 +67,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             await FillAsync(first.Page);
             await first.ReloadAsync();
             await ReadyAsync(first.Page);
-            await Assertions.Expect(first.Page.Locator("#backup-what")).ToContainTextAsync("2 chats, 1 project, 2 files, 1 picture and 1 assistant");
+            await Assertions.Expect(first.Page.Locator("#backup-what")).ToContainTextAsync("2 chats, 1 project, 2 files, 1 picture, 1 assistant and 1 skill");
             await first.Page.Locator("#backup").ScrollIntoViewIfNeededAsync();
             await first.ShotAsync("backup-" + look);
             file = await SaveAsync(first.Page);

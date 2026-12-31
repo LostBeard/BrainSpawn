@@ -338,6 +338,7 @@ public static class ModelCatalogue
     public static void Register(AiWorkerServerOptions options)
     {
         options.MaxSeqLen = ShortestChat;
+        SpawnDev.ILGPU.ML.Kernels.FusedAttentionKernel.ShortStepKeys = 1024; // until ILGPU.ML 5.8.89-local.17: without it, a software chip writes five times slower
         options.MaxOutputTokens = All.Max(m => m.LongestAnswer) + LongestThought;
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes });
