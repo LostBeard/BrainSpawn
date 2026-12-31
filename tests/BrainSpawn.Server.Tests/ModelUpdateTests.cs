@@ -22,10 +22,17 @@ public sealed class ModelUpdateTests
     {
         for (var i = 0; i < 600; i++)
         {
-            if ((await brain.StateAsync()).Models.FirstOrDefault(m => m.Name == Toy) is { Complete: true, Download: null }) return;
+            if ((await brain.StateAsync()).Models.FirstOrDefault(m => m.Name == Toy) is { Complete: true, Download: null } && Closed(FileOf(brain))) return;
             await Task.Delay(100);
         }
         Assert.Fail("The model did not arrive within a minute.");
+    }
+
+    /// <summary>The download lets go of the file a moment after it is complete.</summary>
+    static bool Closed(string file)
+    {
+        try { using var alone = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return true; }
+        catch (IOException) { return false; }
     }
 
     static string FileOf(NativeBrain brain) => Directory.GetFiles(brain.Folder, "*stories260K.gguf").Single();
@@ -51,9 +58,7 @@ public sealed class ModelUpdateTests
         Assert.Empty(await LookAsync()); // nothing is here
         await DownloadAsync(rig.Brain);
         var published = HashOf(FileOf(rig.Brain));
-        var told = await LookAsync();
-        Assert.True(told.Count == 1, string.Join("; ", (await rig.Brain.StateAsync()).Models.Where(m => m.Name == Toy)) + " | files: " + string.Join(", ", Directory.GetFiles(rig.Brain.Folder).Select(Path.GetFileName)) + " | asked again: " + (await LookAsync()).Count);
-        Assert.Equal((Toy, false, true), told[0] is var same ? (same.Name, same.Newer, same.Known) : default);
+        Assert.Equal((Toy, false, true), Assert.Single(await LookAsync()) is var same ? (same.Name, same.Newer, same.Known) : default);
 
         MakeOlder(rig.Brain);
         var update = Assert.Single(await LookAsync());
