@@ -7,9 +7,9 @@
   <ItemGroup>
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
     <PackageReference Include="SpawnDev.AI.Hive" Version="1.8.1-local.11" />
-    <PackageReference Include="SpawnDev.Hive" Version="0.3.18" />
-    <PackageReference Include="SpawnDev.Swarm" Version="0.3.26" />
-    <PackageReference Include="SpawnDev.RTC" Version="2.5.29" />
+    <PackageReference Include="SpawnDev.Hive" Version="0.3.19" />
+    <PackageReference Include="SpawnDev.Swarm" Version="0.3.27" />
+    <PackageReference Include="SpawnDev.RTC" Version="2.5.30" />
   </ItemGroup>
 
 </Project>
