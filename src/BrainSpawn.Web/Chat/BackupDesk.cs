@@ -196,7 +196,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             var what = !connected.TryGetValue(one.Id, out var ours) ? Restoring.Added : ours.WithoutKeys() is var plain && plain.Address == one.Address && plain.CommandLine == one.CommandLine ? Restoring.Same : Restoring.Kept;
             Count("tool-servers", what);
             // The file may be somebody else's, and a server may be any program: nothing is started or asked before the user has switched it on.
-            if (what == Restoring.Added) steps.Add(() => servers.SaveAsync(one with { On = false }));
+            if (what == Restoring.Added) steps.Add(() => servers.SaveAsync(one with { On = false, Secrets = null })); // a key without a value is none, and the page says that they are missing
         }
 
         var listed = (await AddedAsync()).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
