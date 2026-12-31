@@ -53,6 +53,27 @@ public sealed record ToolServer(string Id, string Name, string? Address = null, 
     /// <summary>As a page may see it.</summary>
     public ToolServer WithoutSecrets() => this with { Secrets = Secrets?.ToDictionary(s => s.Key, _ => ""), Pass = Pass is null ? null : new() };
 
+    /// <summary>
+    /// For a file that may leave this device. Keys are not only among the secrets: some servers want them in their address, and some programs behind a word like --api-key. The names of what is
+    /// missing stay, so that the user sees what to fill in.
+    /// </summary>
+    public ToolServer WithoutKeys()
+    {
+        var (address, arguments) = (Address, new List<string>());
+        if (address is not null && Uri.TryCreate(address, UriKind.Absolute, out var uri)) address = uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+        var next = false;
+        foreach (var argument in Arguments ?? [])
+        {
+            var name = argument.Split('=', 2);
+            if (next && !argument.StartsWith('-')) arguments.Add("");
+            else arguments.Add(name.Length == 2 && IsKey(name[0]) ? name[0] + "=" : argument);
+            next = name.Length == 1 && argument.StartsWith('-') && IsKey(argument);
+        }
+        return WithoutSecrets() with { Address = address, Arguments = Arguments is null ? null : arguments, Pass = null };
+
+        static bool IsKey(string name) => new[] { "key", "token", "secret", "password", "passwd", "auth", "credential", "bearer" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>It is asked with a key of the user's. Then there is no signing in.</summary>
     public bool HasKey => Secrets?.Keys.Any(k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase)) == true;
 

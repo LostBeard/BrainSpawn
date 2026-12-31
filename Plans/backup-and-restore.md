@@ -1,6 +1,6 @@
 # Backup and restore
 
-State: the first part is done on `warm` (Worf, 2026-12-30), tested in the browser: everything except what was made on the Create page, tool servers and the list of added models. It belongs to parity with Unsloth Desktop (PARITY.md, "Backup and restore").
+State: the first part is done on `warm` (Worf, 2026-12-30), tested in the browser: everything except what was made on the Create page. Tool servers and the list of added models were added on 12-31. It belongs to parity with Unsloth Desktop (PARITY.md, "Backup and restore").
 
 ## What the user gets
 
@@ -39,5 +39,5 @@ Chats, files, pictures and recipes are in the storage of the page in the desktop
 
 1. The file itself: writing, reading, checking and merging, with tests that need no page.
 2. The page's side in the browser.
-3. What was made on the Create page (large, with a switch), tool servers without their keys, and the list of added models.
+3. Tool servers without their keys, and the list of added models: **written on 12-31.** Keys are taken out of the address and the command line too. A server from a backup is switched off until the user switches it on, because it can be any program, and one that is here already stays as it is. **Open:** what was made on the Create page (large, with a switch).
 4. A test in both directions: browser to desktop and back, with chats, a picture, a character with notes and a recipe.
