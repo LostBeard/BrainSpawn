@@ -1,0 +1,67 @@
+using BrainSpawn.Brain;
+
+namespace BrainSpawn.Web.Chat;
+
+/// <summary>Skills in a browser's private storage of this site.</summary>
+public sealed class BrowserSkills : ISkillStore
+{
+    readonly JsonFolder<SavedSkill> _files = new("skills", BrainJson.Default.SavedSkill);
+
+    public async Task<List<SavedSkill>> ListAsync() => [.. (await _files.ListAsync()).Select(SavedSkill.Checked).OfType<SavedSkill>()];
+    public Task SaveAsync(SavedSkill skill) => _files.SaveAsync(skill.Id, skill);
+    public Task DeleteAsync(string id) => _files.DeleteAsync(id);
+}
+
+/// <summary>The skills of this device, as the app shows them. See Plans/skills.md.</summary>
+public sealed class SkillList(ISkillStore store)
+{
+    Task? _loading;
+
+    public event Action? Changed;
+
+    /// <summary>In the order of their names.</summary>
+    public IReadOnlyList<SavedSkill> All { get; private set; } = [];
+    public bool Loaded { get; private set; }
+
+    /// <summary>Why they could not be listed. Then none is shown, and none is lost.</summary>
+    public string? Problem { get; private set; }
+
+    public SavedSkill? Find(string? id) => id is null ? null : All.FirstOrDefault(s => s.Id == id);
+    public SavedSkill? Named(string name) => All.FirstOrDefault(s => s.Skill.Name == name);
+
+    /// <summary>Those that can be chosen in a chat, for what stands behind the "/" there: first those whose names begin with it.</summary>
+    public IReadOnlyList<SavedSkill> For(string typed) => [.. All.Where(s => s.On && (s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) || typed.Length > 2 && s.Skill.About.Contains(typed, StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(s => s.Skill.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) ? 1 : 2)];
+
+    public Task LoadAsync() => _loading ??= LoadOnceAsync();
+
+    async Task LoadOnceAsync()
+    {
+        try { Show(await store.ListAsync()); }
+        catch (Exception ex) { Problem = ex.Message; } // a private window may have no storage
+        Loaded = true;
+        Changed?.Invoke();
+    }
+
+    /// <exception cref="FormatException">With a sentence for the user.</exception>
+    public async Task<SavedSkill> SaveAsync(SavedSkill skill)
+    {
+        Skill.Checked(skill.Skill);
+        if (Named(skill.Skill.Name) is { } other && other.Id != skill.Id) throw new FormatException($"You already have a skill called \"{skill.Skill.Name}\". Choose another name.");
+        var good = skill with { Updated = DateTime.UtcNow };
+        await store.SaveAsync(good);
+        Show(All.Where(s => s.Id != good.Id).Append(good));
+        Changed?.Invoke();
+        return good;
+    }
+
+    /// <summary>Answers it was used for stay as they are.</summary>
+    public async Task DeleteAsync(SavedSkill skill)
+    {
+        await store.DeleteAsync(skill.Id);
+        Show(All.Where(s => s.Id != skill.Id));
+        Changed?.Invoke();
+    }
+
+    void Show(IEnumerable<SavedSkill> all) => All = [.. all.OrderBy(s => s.Skill.Name, StringComparer.Ordinal)];
+}

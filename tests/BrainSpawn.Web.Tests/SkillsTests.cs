@@ -1,0 +1,239 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+
+namespace BrainSpawn.Web.Tests;
+
+/// <summary>What the user teaches models once and chooses with "/" in a chat.</summary>
+public class SkillsTests(Site site) : IClassFixture<Site>
+{
+    static readonly LocatorAssertionsToBeVisibleOptions Slow = new() { Timeout = 180_000 };
+
+    static string Skill(string name, string about, string text) => $"---\nname: {name}\ndescription: {about}\nlicense: MIT\n---\n\n{text}\n";
+    static FilePayload File(string name, byte[] content) => new() { Name = name, MimeType = "application/octet-stream", Buffer = content };
+
+    static byte[] Zip(params (string Name, string Text)[] files)
+    {
+        using var whole = new MemoryStream();
+        using (var zip = new ZipArchive(whole, ZipArchiveMode.Create, true))
+            foreach (var (name, text) in files) { using var entry = new StreamWriter(zip.CreateEntry(name).Open()); entry.Write(text); }
+        return whole.ToArray();
+    }
+
+    static Task GoAsync(IPage page, string hash) => page.EvaluateAsync("h => { location.hash = h; }", hash);
+    static async Task ReadyAsync(IPage page) => await Assertions.Expect(page.Locator("#skills")).ToHaveAttributeAsync("data-looked", "yes", new() { Timeout = 60_000 });
+
+    static async Task WriteAsync(IPage page, string name, string about, string text)
+    {
+        await GoAsync(page, "#/skills/new");
+        await page.Locator("#skill-name").FillAsync(name);
+        await page.Locator("#skill-about").FillAsync(about);
+        await page.Locator("#skill-text").FillAsync(text);
+        await page.Locator("#skill-save").ClickAsync();
+    }
+
+    static async Task<string> AnswerAsync(IPage page, Func<Task> ask)
+    {
+        var again = page.Locator("#again");
+        await ask();
+        await Assertions.Expect(again).ToHaveCountAsync(0);
+        await Assertions.Expect(again).ToBeVisibleAsync(Slow);
+        return await page.Locator(".message.assistant .prose").Last.InnerTextAsync();
+    }
+
+    static async Task ToyAsync(IPage page)
+    {
+        await page.Locator("#model").SelectOptionAsync("tinystories:260k", new() { Timeout = 60_000 });
+        await page.Locator("#chat-settings-button").ClickAsync();
+        await page.Locator("#temperature").FillAsync("0");
+        await page.Locator("#chat-settings-button").ClickAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task They_are_written_changed_switched_off_and_deleted(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, look) = (app.Page, phone ? "phone" : "desktop");
+        await ReadyAsync(page);
+        await Assertions.Expect(page.Locator("#no-skills")).ToBeVisibleAsync();
+        await app.ShotAsync("skills-none-" + look);
+        await page.Locator("#skill-new").ClickAsync();
+        await page.Locator("#skill-name").FillAsync("Release Notes!");
+        await Assertions.Expect(page.Locator("#skill-called")).ToHaveTextAsync("In a chat, type /release-notes");
+        await page.Locator("#skill-save").ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-error")).ToContainTextAsync("The description is missing.");
+        await page.Locator("#skill-about").FillAsync("Writes release notes from a list of changes.");
+        await page.Locator("#skill-text").FillAsync("Group the changes under New, Better and Fixed.");
+        await app.ShotAsync("skill-new-" + look);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await page.Locator("#skill-save").ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill='release-notes']")).ToContainTextAsync("Release notes");
+
+        await WriteAsync(page, "release notes", "Another one.", "Do it.");
+        await Assertions.Expect(page.Locator("#skill-error")).ToContainTextAsync("You already have a skill called \"release-notes\".");
+        await page.Locator("#skill-name").FillAsync("Kind reply");
+        await page.Locator("#skill-save").ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(2);
+        await page.Locator("[data-skill='kind-reply'] input").UncheckAsync();
+        await app.ShotAsync("skills-" + look);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+
+        await app.ReloadAsync();
+        await ReadyAsync(page);
+        await Assertions.Expect(page.Locator("[data-skill='kind-reply'] input")).Not.ToBeCheckedAsync();
+        await Assertions.Expect(page.Locator("[data-skill='release-notes'] input")).ToBeCheckedAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Release notes" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-text")).ToHaveValueAsync("Group the changes under New, Better and Fixed.");
+        await Assertions.Expect(page.Locator("#skill-save")).ToBeDisabledAsync();
+        await page.Locator("#skill-text").FillAsync("Only what users notice.");
+        await page.Locator("#skill-save").ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-save")).ToHaveTextAsync("Saved");
+        var saved = await page.RunAndWaitForDownloadAsync(() => page.Locator("#skill-export").ClickAsync());
+        Assert.Equal("SKILL.md", saved.SuggestedFilename);
+        Assert.Equal("---\nname: release-notes\ndescription: \"Writes release notes from a list of changes.\"\n---\n\nOnly what users notice.\n", await System.IO.File.ReadAllTextAsync(await saved.PathAsync()));
+
+        await page.Locator("#skill-delete").ClickAsync();
+        await page.Locator("#skill-delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await app.ReloadAsync();
+        await ReadyAsync(page);
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task Those_of_other_programs_come_in_only_after_they_were_shown()
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills");
+        var page = app.Page;
+        await ReadyAsync(page);
+        async Task ImportAsync(string name, byte[] content) => await page.Locator("#skill-import").SetInputFilesAsync(File(name, content));
+        await ImportAsync("notes.md", "Hello"u8.ToArray());
+        await Assertions.Expect(page.Locator("#skill-problem")).ToContainTextAsync("begins with a line of three hyphens");
+        await ImportAsync("evil.zip", Zip(("a/SKILL.md", Skill("a", "b", "c")), ("../evil.md", "x")));
+        await Assertions.Expect(page.Locator("#skill-problem")).ToContainTextAsync("Nothing was imported");
+
+        await ImportAsync("skills.zip", Zip(("skills/pdf/SKILL.md", Skill("pdf-forms", "Fills forms.", "Look at the form first. <b>bold</b>")), ("skills/pdf/scripts/fill.py", "print(1)"), ("skills/pdf/more.md", "More"), ("skills/notes/SKILL.md", Skill("notes", "Takes notes.", "Write short lines."))));
+        await Assertions.Expect(page.Locator("#skill-problem")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#skill-found [data-found]")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.Locator("[data-found='pdf-forms']")).ToContainTextAsync("Comes with 2 other files, which models don't get. Its scripts aren't run.");
+        await page.Locator("[data-found='pdf-forms'] summary").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-found='pdf-forms'] .prose")).ToHaveTextAsync("Look at the form first. <b>bold</b>"); // as it is, and not as HTML
+        await Assertions.Expect(page.Locator("#my-skills")).ToHaveCountAsync(0); // nothing by itself
+        await app.ShotAsync("skills-import");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add Pdf forms" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-found [data-found]")).ToHaveCountAsync(1);
+        await page.Locator("#skill-found-close").ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+
+        await ImportAsync("SKILL.md", Encoding.UTF8.GetBytes(Skill("pdf-forms", "Fills forms better.", "New words.")));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Replace Pdf forms" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-found")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("[data-skill='pdf-forms']")).ToContainTextAsync("Fills forms better.");
+        app.AssertClean();
+    }
+
+    /// <summary>At temperature 0 the same words in give the same words out, so the answers show what the model was told.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_is_chosen_in_a_chat_and_counts_for_that_question(bool phone)
+    {
+        const string Question = "Tell me about a dog";
+        await using var app = await AppRig.OpenAsync(site, "skills", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, look) = (app.Page, phone ? "phone" : "desktop");
+        await ReadyAsync(page);
+        await WriteAsync(page, "sea-story", "Tells stories about the sea.", "The dog is called Max. Max likes the sea.");
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await WriteAsync(page, "short-answer", "Answers in one sentence.", "Be brief.");
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(2);
+        await WriteAsync(page, "sleeping", "Switched off.", "Sleep.");
+        await page.Locator("[data-skill='sleeping'] input").UncheckAsync();
+        await GoAsync(page, "#/");
+        await ToyAsync(page);
+        var box = page.Locator("#composer");
+        async Task PlainAsync() { await box.FillAsync(Question); await box.PressAsync("Enter"); }
+        var plain = await AnswerAsync(page, async () => { await PlainAsync(); await page.Locator("#agree").ClickAsync(); });
+
+        await GoAsync(page, "#/skills"); // a new chat begins from another page
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".sidebar .item[href='#/']").First.ClickAsync();
+        if (await page.Locator(".message").CountAsync() > 0) { if (phone) await page.Locator(".topbar .only-small").ClickAsync(); await page.Locator(".sidebar .item[href='#/']").First.ClickAsync(); }
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        await box.FillAsync("/");
+        await Assertions.Expect(page.Locator("#skill-options li")).ToHaveCountAsync(2); // without the one that is switched off
+        await app.ShotAsync("skill-menu-" + look);
+        await Assertions.Expect(box).ToHaveAttributeAsync("aria-activedescendant", "skill-option-0");
+        await box.PressAsync("ArrowDown");
+        await Assertions.Expect(page.Locator("#skill-options [aria-selected=true]")).ToHaveAttributeAsync("data-option", "short-answer");
+        await Assertions.Expect(box).ToHaveAttributeAsync("aria-activedescendant", "skill-option-1");
+        await box.PressAsync("Escape");
+        await Assertions.Expect(page.Locator("#skill-menu")).ToHaveCountAsync(0);
+        await box.FillAsync("");
+        await box.FillAsync("/sea");
+        await Assertions.Expect(page.Locator("#skill-options li")).ToHaveCountAsync(1);
+        await box.PressAsync("Enter"); // chooses, and sends nothing
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToContainTextAsync("Sea story");
+        await Assertions.Expect(box).ToHaveValueAsync("");
+        await Assertions.Expect(box).ToBeFocusedAsync();
+        Assert.Equal(0, await page.Locator(".message").CountAsync());
+        await app.ShotAsync("skill-chosen-" + look);
+        var with = await AnswerAsync(page, PlainAsync);
+        Assert.NotEqual(plain, with);
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToHaveCountAsync(0); // it counted for that question
+        await Assertions.Expect(page.Locator(".message.user .bubble")).ToHaveTextAsync(Question);
+        await page.Locator("[data-with='sea-story'] summary").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-with='sea-story'] .prose")).ToHaveTextAsync("The dog is called Max. Max likes the sea.");
+        await app.ShotAsync("skill-used-" + look);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        Assert.Equal(with, await AnswerAsync(page, () => page.Locator("#again").ClickAsync()));
+
+        // The question keeps its skill when it is edited, and after a restart, also when the skill is gone.
+        await GoAsync(page, "#/skills");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit Sea story" }).ClickAsync();
+        await page.Locator("#skill-delete").ClickAsync();
+        await page.Locator("#skill-delete-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(2);
+        await app.ReloadAsync();
+        await ReadyAsync(page);
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".chats a").First.ClickAsync();
+        await Assertions.Expect(page.Locator("[data-with='sea-story']")).ToHaveCountAsync(1);
+        await page.Locator(".edit-button").ClickAsync();
+        Assert.Equal(with, await AnswerAsync(page, () => page.Locator("#edit-send").ClickAsync()));
+        await Assertions.Expect(page.Locator("[data-with='sea-story']")).ToHaveCountAsync(1);
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task Its_name_can_be_typed_or_pasted_before_the_question()
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills");
+        var page = app.Page;
+        await ReadyAsync(page);
+        await WriteAsync(page, "short-answer", "Answers in one sentence.", "Be brief.");
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await GoAsync(page, "#/");
+        var box = page.Locator("#composer");
+        await box.PressSequentiallyAsync("/short-answer Why");
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToContainTextAsync("Short answer");
+        await Assertions.Expect(box).ToHaveValueAsync("Why");
+        await page.Locator("#skill-chosen button").ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToHaveCountAsync(0);
+        await box.FillAsync("/short-answer Two\nlines");
+        await Assertions.Expect(box).ToHaveValueAsync("Two\nlines");
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToBeVisibleAsync();
+        await page.Locator("#skill-chosen button").ClickAsync();
+        await box.FillAsync("/usr/bin is a folder"); // not everything with a "/" is one
+        await Assertions.Expect(box).ToHaveValueAsync("/usr/bin is a folder");
+        await Assertions.Expect(page.Locator("#skill-menu")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToHaveCountAsync(0);
+        await box.FillAsync("/nothing");
+        await Assertions.Expect(page.Locator("#skill-menu")).ToContainTextAsync("No skill like that.");
+        app.AssertClean();
+    }
+}

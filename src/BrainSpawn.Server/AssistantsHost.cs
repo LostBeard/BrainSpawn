@@ -2,7 +2,7 @@ using BrainSpawn.Brain;
 
 namespace BrainSpawn.Server;
 
-/// <summary>The assistants of this computer with their notes and tools: the same for the window and for the other devices of the hive.</summary>
+/// <summary>The assistants of this computer with their notes, skills and tools: the same for the window and for the other devices of the hive.</summary>
 public sealed class AssistantsHost : IAsyncDisposable
 {
     /// <param name="data">The data folder.</param>
@@ -10,12 +10,14 @@ public sealed class AssistantsHost : IAsyncDisposable
     {
         Assistants = new AssistantFiles(Path.Combine(data, "assistants"), log);
         Memories = new MemoryFiles(Path.Combine(data, "memories"));
+        Skills = new SkillFiles(Path.Combine(data, "skills"), log);
         Tools = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log, Back);
         Search = new WebSearch(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "local-ai-chat/1.0" } } }, new SearchFile(Path.Combine(data, "search.json"), log));
     }
 
     public IAssistantStore Assistants { get; }
     public IMemoryStore Memories { get; }
+    public ISkillStore Skills { get; }
     public McpTools Tools { get; }
     public IWebSearch Search { get; init; }
     /// <summary>For the window and for the other devices.</summary>

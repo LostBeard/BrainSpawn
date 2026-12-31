@@ -1,0 +1,87 @@
+@* The skills that fit what stands behind a "/" in the message box, above it. The box keeps the keyboard and tells this what was pressed. *@
+@implements IDisposable
+@inject SkillList Skills
+@inject ChatSession Chat
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+@if (Typed is { } typed && !_closed)
+{
+    <div class="card" id="skill-menu">
+        @if (Found.Count > 0)
+        {
+            <ul id="skill-options" role="listbox" aria-label="Skills">
+                @for (var i = 0; i < Found.Count; i++)
+                {
+                    var (place, one) = (i, Found[i]);
+                    <li id="@($"skill-option-{place}")" role="option" aria-selected="@(place == _at ? "true" : "false")" data-option="@one.Skill.Name" @onclick="() => OnChosen.InvokeAsync(one.Skill)"><strong>@one.Skill.Title</strong><span class="note">@one.Skill.About</span></li>
+                }
+            </ul>
+        }
+        else { <p class="note">@(Skills.All.Count == 0 ? "You don't have any skills yet." : typed.Length > 0 ? "No skill like that." : "All your skills are switched off.") <a href="#/skills">Skills</a></p> }
+    </div>
+}
+@if (Chat.Skill is { } chosen)
+{
+    <div class="lasting" id="skill-chosen"><span class="chip"><Icon Name="book" />@chosen.Title<button type="button" class="icon-button" aria-label="@($"Don't use {chosen.Title}")" title="Don't use it" @onclick="() => Chat.Skill = null"><Icon Name="cross" /></button></span></div>
+}
+
+@code {
+    /// <summary>All that is in the message box.</summary>
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public EventCallback<Skill> OnChosen { get; set; }
+
+    int _at;
+    bool _closed;
+    string? _before;
+
+    /// <summary>What was typed behind the "/". Null: the box has something else in it.</summary>
+    string? Typed => TypedIn(Text);
+    static string? TypedIn(string text) => text.StartsWith('/') && !text.Any(char.IsWhiteSpace) ? text[1..] : null;
+    IReadOnlyList<SavedSkill> Found => Typed is { } typed ? Skills.For(typed) : [];
+
+    /// <summary>There is something to choose from: the arrow keys and Enter belong to it.</summary>
+    public bool Open => !_closed && Found.Count > 0;
+
+    /// <summary>For those who can't see it: the one that Enter takes. The box is drawn before this is, so it says what is in it now.</summary>
+    public string? Active(string text) => text == Text ? Open ? $"skill-option-{_at}" : null : TypedIn(text) is { } typed && Skills.For(typed).Count > 0 ? "skill-option-0" : null;
+
+    protected override void OnInitialized()
+    {
+        Skills.Changed += OnChanged;
+        _ = Skills.LoadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Text == _before) return;
+        (_before, _at) = (Text, 0);
+        if (Typed is null) _closed = false; // closed with Escape, until the next "/"
+    }
+
+    /// <summary>True: it was meant for this, and not for the message.</summary>
+    public async Task<bool> TakesAsync(string key)
+    {
+        if (Typed is not null && !_closed && key == "Escape") _closed = true;
+        else if (!Open) return false;
+        else if (key is "Enter" or "Tab") await OnChosen.InvokeAsync(Found[Math.Min(_at, Found.Count - 1)].Skill);
+        else if (key is "ArrowDown" or "ArrowUp") Move(key == "ArrowDown" ? 1 : Found.Count - 1);
+        else return false;
+        StateHasChanged();
+        return true;
+    }
+
+    void Move(int by)
+    {
+        _at = (_at + by) % Found.Count;
+        using var document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
+        using var row = document.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>($"skill-option-{_at}");
+        using var list = document.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("skill-options");
+        if (row is null || list is null) return;
+        var (top, bottom) = ((int)row.OffsetTop, (int)(row.OffsetTop + row.OffsetHeight));
+        if (top < list.ScrollTop) list.ScrollTop = top; else if (bottom > list.ScrollTop + list.ClientHeight) list.ScrollTop = bottom - list.ClientHeight;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Skills.Changed -= OnChanged;
+}

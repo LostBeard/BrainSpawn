@@ -1,0 +1,110 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject SkillList Skills
+@inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="skill" data-looked="@(Skills.Loaded ? "yes" : "no")">
+    @if (_loaded)
+    {
+        <a class="note" href="#/skills">All skills</a>
+        <h1>@(_saved is null ? "New skill" : _saved.Skill.Title)</h1>
+        <form class="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <label>Name<input id="skill-name" maxlength="@Skill.LongestName" autocomplete="off" placeholder="Release notes" value="@_name" @oninput="e => Change(() => _name = (string?)e.Value ?? string.Empty)" />
+                <span class="note" id="skill-called">@(Name.Length > 0 ? $"In a chat, type /{Name}" : _name.Trim().Length > 0 ? "Use letters from a to z or digits, so that the skill works in other programs too." : "Letters from a to z and digits")</span></label>
+            <label>What it's for<textarea id="skill-about" rows="2" maxlength="@Skill.LongestAbout" placeholder="Writes release notes from a list of changes. Use it when a new version comes out." value="@_about" @oninput="e => Change(() => _about = (string?)e.Value ?? string.Empty)"></textarea></label>
+            <label>Instructions<textarea id="skill-text" rows="14" maxlength="@Skill.LongestText" placeholder="Group the changes under New, Better and Fixed. Write one short sentence for each, in words that users know. Leave out what users don't notice." value="@_text" @oninput="e => Change(() => _text = (string?)e.Value ?? string.Empty)"></textarea></label>
+            @if (_saved is not null && SkillsPage.Beside(_saved) is { } beside) { <p class="note" id="skill-beside">@beside</p> }
+            @if (_error is { } problem) { <p class="note" role="alert" id="skill-error"><strong>@problem</strong></p> }
+            <div class="actions">
+                <button type="submit" class="button primary" id="skill-save" disabled="@(!_changed)">@(_saved is not null && !_changed ? "Saved" : "Save")</button>
+                @if (_saved is { } saved)
+                {
+                    <button type="button" class="button" id="skill-export" disabled="@_changed" @onclick="() => Export(saved)">Export</button>
+                    @if (!_deleting) { <button type="button" class="button" id="skill-delete" @onclick="() => _deleting = true">Delete</button> }
+                }
+            </div>
+        </form>
+        @if (_deleting && _saved is { } doomed)
+        {
+            <div class="card row" id="skill-consent" role="alertdialog" aria-labelledby="skill-consent-title">
+                <div><strong id="skill-consent-title">Delete @doomed.Skill.Title?</strong><p class="note">Chats where you used it stay as they are.</p></div>
+                <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="skill-delete-agree" @onclick="() => DeleteAsync(doomed)">Delete</button></div>
+            </div>
+        }
+    }
+    else if (Skills.Loaded) { <h1>Skills</h1><div class="card"><strong>This skill isn't on this device</strong><p class="note">It may have been deleted. <a href="#/skills">All skills</a></p></div> }
+</section>
+
+@code {
+    public const string New = "new";
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    SavedSkill? _saved;
+    string _name = "", _about = "", _text = "";
+    string? _error;
+    bool _loaded, _changed, _deleting;
+
+    string Name => Skill.NameFrom(_name);
+
+    protected override void OnInitialized()
+    {
+        Skills.Changed += OnChanged;
+        _ = Skills.LoadAsync();
+        Take();
+    }
+
+    /// <summary>Only once: what the user is writing stays when something else has changed.</summary>
+    void Take()
+    {
+        if (_loaded || !Skills.Loaded) return;
+        _saved = Skills.Find(Id);
+        _loaded = _saved is not null || Id == New;
+        if (_saved is { Skill: var skill }) (_name, _about, _text) = (skill.Name, skill.About, skill.Text);
+    }
+
+    void Change(Action change)
+    {
+        change();
+        (_changed, _error) = (true, null);
+    }
+
+    async Task SaveAsync()
+    {
+        if (!_changed) return;
+        try
+        {
+            var made = await Skills.SaveAsync((_saved ?? new(Guid.NewGuid().ToString("N"), new("", "", ""))) with { Skill = new(Name, _about.Trim(), _text.Trim(), _saved?.Skill.Other) });
+            var first = _saved is null;
+            (_saved, _name, _changed) = (made, made.Skill.Name, false);
+            if (first) Nav.Go(AppNav.Skills); // to where it can be seen and switched off
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void Export(SavedSkill saved)
+    {
+        var (name, file) = SkillPack.Write(saved);
+        using var blob = new Blob([file], new BlobOptions { Type = name.EndsWith(".zip", StringComparison.Ordinal) ? "application/zip" : "text/markdown" });
+        ChatFile.Save(JS, name, blob);
+    }
+
+    async Task DeleteAsync(SavedSkill skill)
+    {
+        try
+        {
+            await Skills.DeleteAsync(skill);
+            Nav.Go(AppNav.Skills);
+        }
+        catch (Exception ex) { (_error, _deleting) = (ex.Message, false); }
+    }
+
+    void OnChanged()
+    {
+        Take();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Skills.Changed -= OnChanged;
+}

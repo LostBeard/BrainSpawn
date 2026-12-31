@@ -15,10 +15,10 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
 }
 
 /// <summary>
-/// Everything the user has here, in one file, and back. The same in a browser and in the desktop app: chats, files, pictures and recipes are in the storage of the page in both, and assistants and
-/// their notes come from wherever this one keeps them.
+/// Everything the user has here, in one file, and back. The same in a browser and in the desktop app: chats, files, pictures and recipes are in the storage of the page in both, and assistants,
+/// their notes and skills come from wherever this one keeps them.
 /// </summary>
-public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, LocalStore store)
+public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, LocalStore store)
 {
     /// <summary>In the storage of the page. Files before the chats they belong to: a restore that breaks off leaves no chat without its files, and can be repeated.</summary>
     static readonly string[] Here = ["documents", "pictures", "projects", "chats", "recipe-files", "recipes", "recipe-results"];
@@ -36,7 +36,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
     public async Task<Dictionary<string, int>> CountAsync()
     {
         var texts = await Texts.PlaceAsync();
-        var count = new Dictionary<string, int> { ["assistants"] = (await assistants.ListAsync()).Count };
+        var count = new Dictionary<string, int> { ["assistants"] = (await assistants.ListAsync()).Count, ["skills"] = (await skills.ListAsync()).Count };
         foreach (var kind in Here) count[kind] = (await texts.NamesAsync(kind)).Count;
         return count;
     }
@@ -61,6 +61,11 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
                 yield return new(kind, name[..^Texts.Ending.Length], text);
                 progress(++done);
             }
+        foreach (var one in await skills.ListAsync())
+        {
+            yield return new("skills", one.Id, JsonSerializer.Serialize(one, BrainJson.Default.SavedSkill));
+            progress(++done);
+        }
         var all = await assistants.ListAsync();
         foreach (var one in all)
         {
@@ -86,6 +91,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
                 "recipe-files" => JsonSerializer.Deserialize(item.Text, BrainJson.Default.RecipeSeed) is { File: not null, Columns: not null, Rows: not null } && Assistant.IsId(item.Id),
                 "recipe-results" => JsonSerializer.Deserialize(item.Text, BrainJson.Default.RecipeResult) is { Name: not null, Lines: not null } result && result.Id == item.Id && Assistant.IsId(result.Id),
                 "assistants" => Assistant.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Assistant))?.Id == item.Id,
+                "skills" => SavedSkill.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.SavedSkill))?.Id == item.Id,
                 "memories" => JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListAiMemoryEntry) is not null && Assistant.IsId(item.Id),
                 _ => false,
             };
@@ -144,10 +150,23 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             steps.Add(() => assistants.SaveAsync(one.Permission == ToolPermission.NeverAsk ? one with { Permission = ToolPermission.AskWhenRisky } : one));
         }
 
+        var known = (await skills.ListAsync()).ToDictionary(s => s.Id);
+        foreach (var item in backup.Items.Where(i => i.Kind == "skills"))
+        {
+            var one = SavedSkill.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.SavedSkill))!;
+            var what = Backup.Compare(item, known.TryGetValue(one.Id, out var ours) ? JsonSerializer.Serialize(ours, BrainJson.Default.SavedSkill) : null);
+            // Another one here has its name: two of the same name could not be told apart in a chat.
+            if (what is Restoring.Added or Restoring.Renewed && known.Values.Any(s => s.Id != one.Id && s.Skill.Name == one.Skill.Name)) what = Restoring.Kept;
+            Count("skills", what);
+            if (what is not (Restoring.Added or Restoring.Renewed)) continue;
+            letters += item.Text.Length;
+            steps.Add(() => skills.SaveAsync(one));
+        }
+
         foreach (var item in backup.Items.Where(i => i.Kind == "memories"))
         {
-            var known = (await memories.ReadAsync(item.Id)).Select(n => n.Text).ToHashSet();
-            var missing = Memories.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListAiMemoryEntry)).Where(n => !known.Contains(n.Text)).ToList();
+            var noted = (await memories.ReadAsync(item.Id)).Select(n => n.Text).ToHashSet();
+            var missing = Memories.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListAiMemoryEntry)).Where(n => !noted.Contains(n.Text)).ToList();
             foreach (var _ in missing) Count("memories", Restoring.Added);
             if (missing.Count > 0) steps.Add(() => memories.ChangeAsync(item.Id, new(Put: missing)));
         }

@@ -6,7 +6,7 @@ namespace BrainSpawn.Web.Tests;
 /// <summary>Everything the user has, in one file, and back.</summary>
 public class BackupTests(Site site) : IClassFixture<Site>
 {
-    static readonly string Chat = new('a', 32), Other = new('b', 32), Ann = new('c', 32), Document = new('d', 32), Shared = new('0', 32), Hash = new('e', 32), Summer = new('f', 32), Map = new('1', 32);
+    static readonly string Chat = new('a', 32), Other = new('b', 32), Ann = new('c', 32), Document = new('d', 32), Shared = new('0', 32), Hash = new('e', 32), Summer = new('f', 32), Map = new('1', 32), Notes = new('2', 32);
 
     /// <summary>What there is before the test, written the way the app writes it.</summary>
     static Task PutAsync(IPage page, string folder, string name, string text) => page.EvaluateAsync("""
@@ -37,6 +37,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
         await PutAsync(page, "documents", Map, $$"""{"id":"{{Map}}","name":"map.txt","pages":["The island is in the north."]}""");
         await PutAsync(page, "pictures", $"{Chat}-{Hash}", """{"type":"image/png","data":"iVBORw0KGgo="}""");
         await PutAsync(page, "assistants", Ann, AnnWith("NeverAsk"));
+        await PutAsync(page, "skills", Notes, $$"""{"id":"{{Notes}}","skill":{"name":"release-notes","about":"Writes them.","text":"Be brief."},"on":true,"updated":"2026-12-10T10:00:00Z"}""");
         await PutAsync(page, "memories", Shared, """[{"id":"n1","text":"The user has a boat."}]""");
         await PutAsync(page, "memories", Summer, """[{"id":"n2","text":"The user sails in June."}]""");
         await page.EvaluateAsync("localStorage.setItem('brainspawn.theme', 'light'); localStorage.setItem('brainspawn.hive', 'WHO THIS DEVICE IS')");
@@ -85,7 +86,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             var page = app.Page;
             await ReadyAsync(page);
             await page.Locator("#backup-file").SetInputFilesAsync(file);
-            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant and 2 notes.");
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant, 2 notes and 1 skill.");
             Assert.Null(await ReadAsync(page, "chats", Chat)); // nothing yet
             await page.Locator("#backup-plan").ScrollIntoViewIfNeededAsync();
             await app.ShotAsync("backup-restore-" + look);
@@ -98,6 +99,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             Assert.Contains("The island is in the north.", await ReadAsync(page, "documents", Map));
             Assert.Contains("Summer", await ReadAsync(page, "projects", Summer));
             Assert.Contains("iVBORw0KGgo=", await ReadAsync(page, "pictures", $"{Chat}-{Hash}"));
+            Assert.Contains("release-notes", await ReadAsync(page, "skills", Notes));
             Assert.Contains("The user has a boat.", await ReadAsync(page, "memories", Shared));
             Assert.Contains("The user sails in June.", await ReadAsync(page, "memories", Summer));
             Assert.Contains("AskWhenRisky", await ReadAsync(page, "assistants", Ann)); // it asks again before risky tools

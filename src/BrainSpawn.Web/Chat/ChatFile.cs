@@ -17,6 +17,7 @@ public static class ChatFile
             if (message.Thought is { } thought) text.Append($"<details><summary>Thoughts</summary>\n\n{thought.Trim()}\n\n</details>\n\n");
             text.Append(message.Text).Append('\n');
             foreach (var picture in message.Pictures ?? []) text.Append($"\n*Picture: {picture.Name}*\n");
+            if (message.Skill is { } skill) text.Append($"\n*Skill: {skill.Name}*\n");
             foreach (var read in message.Read ?? []) text.Append($"\n*{read.InShort()}*\n");
             if (message.Note is { Length: > 0 } note) text.Append($"\n*{note}*\n");
         }

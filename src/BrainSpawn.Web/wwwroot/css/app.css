@@ -649,3 +649,19 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #project .list > .note { margin: 14px 0; }
 #project .notes { flex-wrap: wrap; align-items: center; }
 #project > .actions, #project-consent { margin-top: 28px; }
+
+/* Skills */
+.found-skill { border-top: 1px solid var(--line); padding: 4px 0 8px; }
+.found-skill .prose { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#skill-found > .note { margin: 4px 0 12px; }
+#skill .form { margin-top: 18px; }
+#skill-menu { padding: 6px; }
+#skill-menu ul { position: relative; max-height: 264px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+#skill-menu li { padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+#skill-menu li:hover { background: var(--hover); }
+#skill-menu li[aria-selected=true] { background: var(--active); }
+#skill-menu li .note { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#skill-menu p { margin: 8px 12px; }
+#skill-chosen { justify-content: start; margin: 0 auto 8px; }
+#skill-chosen .chip { padding-right: 2px; cursor: default; color: var(--fg); }
+#skill-chosen .icon-button { width: 32px; height: 32px; }

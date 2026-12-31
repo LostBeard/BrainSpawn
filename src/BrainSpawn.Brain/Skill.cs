@@ -23,7 +23,7 @@ public sealed partial record Skill(string Name, string About, string Text, strin
     }
 
     /// <summary>"release-notes" is "Release notes", for people.</summary>
-    public string Title => Name.Length == 0 ? "" : char.ToUpperInvariant(Name[0]) + Name[1..].Replace('-', ' ');
+    [System.Text.Json.Serialization.JsonIgnore] public string Title => Name.Length == 0 ? "" : char.ToUpperInvariant(Name[0]) + Name[1..].Replace('-', ' ');
 
     /// <exception cref="FormatException">With a sentence for the user.</exception>
     public static Skill Read(string file)

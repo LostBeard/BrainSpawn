@@ -1,0 +1,114 @@
+@using SpawnDev.SpawnJS.JSObjects
+@implements IDisposable
+@inject SkillList Skills
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+@if (Argument.Length > 0) { <SkillForm @key="Argument" Id="@Argument" /> }
+else
+{
+    <section class="page-body" id="skills" data-looked="@(Skills.Loaded ? "yes" : "no")">
+        <div class="title-row">
+            <h1>Skills</h1>
+            <div class="actions">
+                <input type="file" id="skill-import" class="visually-hidden" accept=".md,.zip" aria-label="Import a skill" @ref="_file" @onchange="LookAsync" />
+                <label class="button" for="skill-import">Import</label>
+                <a class="button primary" id="skill-new" href="#/skills/new">New skill</a>
+            </div>
+        </div>
+        <p class="lead">Write down once how you want something done, such as release notes or replies to customers. In a chat, type / to choose a skill for your next question.</p>
+        @if ((_error ?? Skills.Problem) is { } problem) { <div class="card" role="alert" id="skill-problem"><strong>That didn't work</strong><p class="note">@problem</p></div> }
+        @if (_found.Count > 0)
+        {
+            <div class="card" id="skill-found">
+                <strong>@(_found.Count == 1 ? "Add this skill?" : $"This file has {_found.Count} skills. Which ones do you want?")</strong>
+                <p class="note">Models follow what a skill says, so read it first if somebody else wrote it.</p>
+                @foreach (var one in _found)
+                {
+                    var here = Skills.Named(one.Skill.Name);
+                    <div class="found-skill" @key="one.Id" data-found="@one.Skill.Name">
+                        <div class="switch">
+                            <span><strong>@one.Skill.Title</strong><span class="note">@one.Skill.About</span>@if (Beside(one) is { } beside) { <span class="note">@beside</span> }@if (here is not null) { <span class="note">You already have a skill with this name. The one from the file would replace it.</span> }</span>
+                            <button type="button" class="button primary" aria-label="@($"{(here is null ? "Add" : "Replace")} {one.Skill.Title}")" @onclick="() => AddAsync(one, here)">@(here is null ? "Add" : "Replace")</button>
+                        </div>
+                        <details class="thought"><summary>Read it</summary><div class="prose" tabindex="0" role="region" aria-label="@($"Text of {one.Skill.Title}")">@one.Skill.Text</div></details>
+                    </div>
+                }
+                <div class="actions"><button type="button" class="button" id="skill-found-close" @onclick="() => _found = []">@(_added ? "Done" : "Cancel")</button></div>
+            </div>
+        }
+        @if (Skills.All.Count > 0)
+        {
+            <div class="card list" id="my-skills">
+                @foreach (var one in Skills.All)
+                {
+                    <div class="switch" @key="one.Id" data-skill="@one.Skill.Name">
+                        <span><strong>@one.Skill.Title</strong><span class="note">@one.Skill.About</span>@if (Beside(one) is { } beside) { <span class="note">@beside</span> }</span>
+                        <span class="actions">
+                            <a class="button" href="@($"#/skills/{one.Id}")" aria-label="@($"Edit {one.Skill.Title}")">Edit</a>
+                            <input type="checkbox" role="switch" aria-label="@($"Offer {one.Skill.Title} in chats")" title="Offer it in chats" checked="@one.On" @onchange="e => TryAsync(() => Skills.SaveAsync(one with { On = e.Value is true }))" />
+                        </span>
+                    </div>
+                }
+            </div>
+        }
+        else if (Skills.Loaded && Skills.Problem is null) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
+    </section>
+}
+
+@code {
+    /// <summary>What follows the page in the address: the id of a skill, or "new".</summary>
+    [Parameter] public string Argument { get; set; } = "";
+
+    ElementRef<HTMLInputElement> _file;
+    List<SavedSkill> _found = [];
+    string? _error;
+    bool _added;
+
+    protected override void OnInitialized()
+    {
+        Skills.Changed += OnChanged;
+        _ = Skills.LoadAsync();
+    }
+
+    /// <summary>What is said about the other files of a skill. Null: it has none.</summary>
+    public static string? Beside(SavedSkill one)
+    {
+        var count = (one.Files?.Count ?? 0) + (one.Left?.Count ?? 0);
+        return count == 0 ? null : $"Comes with {(count == 1 ? "1 other file" : $"{count} other files")}, which models don't get.{(one.HasScripts ? " Its scripts aren't run." : "")}{(one.Left is { Count: > 0 and var left } ? $" {(left == 1 ? "One of them isn't text and wasn't" : $"{left} of them aren't text and weren't")} imported." : "")}";
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _error = null;
+        try { await work(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    async Task LookAsync()
+    {
+        using var input = _file.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        (_found, _added) = ([], false);
+        await TryAsync(async () =>
+        {
+            if (file.Size > SkillPack.LargestInAll) throw new FormatException("This file is too large for a skill.");
+            using var buffer = await file.ArrayBuffer();
+            _found = SkillPack.Read(buffer.ReadBytes(), DateTime.UtcNow);
+        });
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    /// <summary>The user has seen it and wants it, so it is switched on.</summary>
+    Task AddAsync(SavedSkill one, SavedSkill? here) => TryAsync(async () =>
+    {
+        await Skills.SaveAsync(one with { Id = here?.Id ?? one.Id, On = here?.On ?? true });
+        _found = [.. _found.Where(f => f.Id != one.Id)];
+        _added = true;
+    });
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Skills.Changed -= OnChanged;
+}

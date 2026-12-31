@@ -35,7 +35,7 @@ public sealed record BackupContent(DateTime Made, List<BackupItem> Items, Dictio
 public static partial class Backup
 {
     /// <summary>What there can be. Other folders in a file are refused.</summary>
-    public static readonly IReadOnlyList<string> Kinds = ["chats", "projects", "documents", "pictures", "assistants", "memories", "recipes", "recipe-files", "recipe-results"];
+    public static readonly IReadOnlyList<string> Kinds = ["chats", "projects", "documents", "pictures", "assistants", "memories", "skills", "recipes", "recipe-files", "recipe-results"];
 
     /// <summary>Counted up when an older version could not read the file any more.</summary>
     public const int Format = 1;

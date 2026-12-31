@@ -139,6 +139,14 @@ static class BrainRoutes
         }));
     }
 
+    /// <summary>What models are taught to do the user's way. For BrainSpawn's own window only.</summary>
+    public static void MapSkills(this WebApplication app, ISkillStore skills)
+    {
+        app.MapGet("/brain/skills", async () => Results.Json(await skills.ListAsync(), BrainJson.Default.ListSavedSkill));
+        app.MapPut("/brain/skills", (SavedSkill skill) => TryAsync(async () => { await skills.SaveAsync(skill); return Results.NoContent(); }));
+        app.MapDelete("/brain/skills", (string id) => TryAsync(async () => { await skills.DeleteAsync(id); return Results.NoContent(); }));
+    }
+
     /// <summary>What an assistant remembers. It is a page of text at most.</summary>
     public static void MapMemories(this WebApplication app, IMemoryStore memories, Coach? coach)
     {

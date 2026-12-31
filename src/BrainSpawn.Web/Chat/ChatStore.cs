@@ -17,10 +17,11 @@ namespace BrainSpawn.Web.Chat;
 /// <param name="Read">What a question brought from the files of the chat.</param>
 /// <param name="Pictures">What a question shows.</param>
 /// <param name="Research">Of a question: the web is searched for it first (<see cref="Research"/>).</param>
-public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null, List<ChatPicture>? Pictures = null, bool? Research = null);
+/// <param name="Skill">Of a question: how the user wants it done.</param>
+public sealed record ChatMessage(string Role, string Text, string? Note = null, string? Thought = null, int Seconds = 0, int? After = null, List<ToolStep>? Steps = null, string? By = null, string? Name = null, Told? Told = null, string? Gist = null, List<FileRead>? Read = null, List<ChatPicture>? Pictures = null, bool? Research = null, SkillUse? Skill = null);
 
 /// <summary>What the user has asked while another answer was being written.</summary>
-public sealed record WaitingQuestion(string Text, List<ChatPicture>? Pictures = null, bool Research = false);
+public sealed record WaitingQuestion(string Text, List<ChatPicture>? Pictures = null, bool Research = false, SkillUse? Skill = null);
 
 /// <summary>What a model got besides the chat itself. Notes, tools and instructions change, and an answer is learned with those it was given with.</summary>
 /// <param name="First">Who it is, and what it knows of the user.</param>
@@ -51,10 +52,11 @@ public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = fal
 /// <param name="Group">Those it is with, when there are several. Then there is no <paramref name="Assistant"/>.</param>
 /// <param name="Files">What each question is looked up in.</param>
 /// <param name="WaitingPictures">What each of those that wait shows. Null: none shows anything.</param>
+/// <param name="WaitingSkills">And what each of them is to be done with. Null: none has a skill.</param>
 /// <param name="Weight">How many tokens the engine has counted for each one we did.</param>
 /// <param name="First">In tokens, as we count them: what the model was told before the chat, with its tools.</param>
 /// <param name="Project">The id of the one it belongs to. One that is not there any more counts as none.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0, string? Project = null)
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0, string? Project = null, List<SkillUse?>? WaitingSkills = null)
 {
     /// <summary>All that were shown in it, and those that wait to be.</summary>
     [JsonIgnore] public IEnumerable<ChatPicture> Pictures => Messages.SelectMany(m => m.Pictures ?? []).Concat((WaitingPictures ?? []).SelectMany(p => p ?? []));

@@ -30,7 +30,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers, IWebPages, IWebSearch, IWorkshop, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, IToolServers, IWebPages, IWebSearch, IWorkshop, IDisposable
 {
     readonly SpawnJSRuntime _js;
     readonly HttpClient _http;
@@ -67,6 +67,11 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, IToolServers,
     async Task IAssistantStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/assistants?id=" + Uri.EscapeDataString(id)));
 
     event Action? IAssistantStore.Changed { add { } remove { } } // the app sees for itself what this page saves
+
+    // Skills as well.
+    async Task<List<SavedSkill>> ISkillStore.ListAsync() => await _http.GetFromJsonAsync("brain/skills", BrainJson.Default.ListSavedSkill) ?? [];
+    async Task ISkillStore.SaveAsync(SavedSkill skill) => await DoneAsync(_http.PutAsJsonAsync("brain/skills", skill, BrainJson.Default.SavedSkill));
+    async Task ISkillStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/skills?id=" + Uri.EscapeDataString(id)));
 
     // What they remember, too.
     async Task<List<AiMemoryEntry>> IMemoryStore.ReadAsync(string assistant)

@@ -5,6 +5,7 @@
 @inject DesktopClient Desktop
 @inject Reader Reader
 @inject Dictation Dictation
+@inject SkillList Skills
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="@(Chat.Messages.Count == 0 ? "chat empty" : "chat")" data-looked="@(Brain.Looked ? "yes" : "no")">
@@ -82,6 +83,14 @@
                 {
                     @if (message.Pictures is { Count: > 0 } pictures) { <div class="pictures">@foreach (var picture in pictures) { <PictureView @key="picture.Id" Of="picture" Chat="@Chat.Id" /> }</div> }
                     <div class="bubble">@message.Text</div>
+                    @if (message.Skill is { } skill)
+                    {
+                        <details class="thought from-file" data-with="@skill.Name">
+                            <summary>@(skill.Given is null ? "With the skill" : "With parts of the skill") @skill.Name</summary>
+                            @if (skill.Given is not null) { <p class="note">The model can't read all of it at once, so it got the parts that fit your question best.</p> }
+                            <div class="prose" tabindex="0" role="region" aria-label="@($"Skill {skill.Name}")">@(skill.Given ?? skill.Text)</div>
+                        </details>
+                    }
                     @foreach (var read in message.Read ?? []) { <FromFile @key="read.File" Of="read" /> }
                     <div class="under">
                         @versions
@@ -280,10 +289,11 @@
         }
         @if (Chat.Ready is { } ready) { <p class="note" id="getting-ready" role="status">@if (!ready) { <span class="spinner"></span> }<span>@(ready ? $"{Brain.Model.Title} is ready" : $"Getting {Brain.Model.Title} ready. You can already send your question.")</span></p> }
         <DictationCard />
+        <SkillMenu @ref="_menu" Text="@_text" OnChosen="Use" />
         <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
             <FilesBar @ref="_files" OnReading="ReadingAsync" />
             @if (WillSend) { <p class="note" id="send-soon" role="status">Sending as soon as it's ready</p> }
-            <textarea id="composer" rows="1" placeholder="@(Chat.Attached.Count > 0 || Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
+            <textarea id="composer" rows="1" placeholder="@(Chat.Attached.Count > 0 || Chat.Files.Count > 0 && Chat.Messages.Count == 0 ? "Ask something about it" : "Write a message")" aria-label="Message" aria-controls="@(_menu?.Active(_text) is null ? null : "skill-options")" aria-activedescendant="@_menu?.Active(_text)" @bind="_text" @bind:event="oninput" @bind:after="Begun" @onfocus="Chat.WarmUpAsync" @onkeydown="OnKeyAsync"></textarea>
             <div class="tools">
                 @if (Chat.With is { On: not null }) { }
                 else if (Chat.With is { } who) { <a class="icon-button" id="assistant-button" href="@($"#/assistants/{who.Id}")" aria-label="@($"Edit {who.Name}")" title="@($"Edit {who.Name}")"><Icon Name="sliders" /></a> }
@@ -319,7 +329,27 @@
     int? _copied, _editing; // places in the chat's list of messages
     string _text = "", _edited = "";
 
-    void Begun() { if (_text.Length > 0) _ = Chat.WarmUpAsync(); }
+    void Begun()
+    {
+        if (_text.Length > 0) _ = Chat.WarmUpAsync();
+        TakeSkill();
+    }
+
+    SkillMenu? _menu;
+
+    void Use(Skill skill)
+    {
+        (Chat.Skill, _text) = (skill, "");
+        using var box = _document?.GetElementById<SpawnDev.SpawnJS.JSObjects.HTMLElement>("composer");
+        box?.Focus();
+    }
+
+    /// <summary>"/release-notes These are the changes" names a skill, typed or pasted.</summary>
+    void TakeSkill()
+    {
+        if (!_text.StartsWith('/') || _text.IndexOfAny([' ', '\n']) is not (> 1 and var end) || Skills.Named(_text[1..end]) is not { On: true, Skill: var skill }) return;
+        (Chat.Skill, _text) = (skill, _text[(end + 1)..]);
+    }
     Func<Task>? _then; // what goes on once the user has agreed to a download
     ModelInfo? _wanted; // of what
     IReadOnlyList<ModelInfo>? _needs; // all that it takes
@@ -374,10 +404,16 @@
     /// <summary>Enter sends, so it must not also type a line break into the emptied box. Razor decides that per element and not per key.</summary>
     void KeepEnterOut(SpawnDev.SpawnJS.JSObjects.KeyboardEvent e)
     {
-        if (e.Key == "Enter" && !e.ShiftKey && !e.IsComposing && e.JSRef!.Get<string?>("target.id") is "composer" or "edit-box") e.PreventDefault();
+        var here = e.JSRef!.Get<string?>("target.id");
+        if (e.Key == "Enter" && !e.ShiftKey && !e.IsComposing && here is "composer" or "edit-box") e.PreventDefault();
+        else if (here == "composer" && !e.ShiftKey && _menu?.Open == true && e.Key is "Tab" or "ArrowUp" or "ArrowDown") e.PreventDefault(); // they move in the menu
     }
 
-    Task OnKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" && !e.ShiftKey && !e.IsComposing ? SendAsync() : Task.CompletedTask;
+    async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.IsComposing || e.ShiftKey || _menu is not null && await _menu.TakesAsync(e.Key)) return;
+        if (e.Key == "Enter") await SendAsync();
+    }
 
     FilesBar? _files;
     (string Chat, string Text)? _soon;

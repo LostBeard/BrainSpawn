@@ -131,8 +131,8 @@ public static class Telling
         return told;
     }
 
-    /// <summary>A message with the tools that were used for it, and with what it brought from files. That stands before the question: a small model answers what it has read last.</summary>
-    public static IEnumerable<AiChatMessage> Whole(this ChatMessage m, bool shows = false) => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, m.Read is { Count: > 0 } ? $"{m.FromFiles()}\n\n{m.Text}" : m.Text)
+    /// <summary>A message with the tools that were used for it, and with its skill and what it brought from files. That stands before the question: a small model answers what it has read last.</summary>
+    public static IEnumerable<AiChatMessage> Whole(this ChatMessage m, bool shows = false) => (m.Steps ?? []).SelectMany(Tools.Told).Append(new AiChatMessage(m.Role, string.Join("\n\n", new[] { m.Skill?.Told ?? "", m.FromFiles(), m.Text }.Where(t => t.Length > 0)))
         { Pictures = shows && m.Pictures is { Count: > 0 } pictures ? [.. pictures.Select(p => AiChatPicture.FromId(p.Id))] : null });
 
     public static string FromFiles(this ChatMessage m) => string.Join("\n\n", (m.Read ?? []).Select(r => r.Text));
