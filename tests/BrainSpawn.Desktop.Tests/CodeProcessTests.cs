@@ -13,6 +13,7 @@ public sealed class CodeProcessTests(ITestOutputHelper output)
     [Fact]
     public async Task It_runs_and_says_what_was_printed()
     {
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Code.Program)!, "Jint.dll")), $"{Code.Program} is from before programs could be run. Run tools/build-desktop.sh, or name another one in BRAINSPAWN_EXE.");
         var clock = Stopwatch.StartNew();
         Assert.Equal(new CodeResult("Grüße 世界 🎉 3 4.5"), await Code.RunAsync("console.log('Grüße 世界 🎉', 1 + 2, tables['Käse 🧀'][0].Preis)", """{"Käse 🧀":[{"Preis":4.5}]}""", default));
         output.WriteLine($"{clock.ElapsedMilliseconds} ms");

@@ -271,6 +271,7 @@ public static partial class CodeTool
 public sealed class CodeProcess(string program, params string[] arguments) : ICodeRunner
 {
     public const string Argument = "--run-code";
+    public string Program => program;
     const long MostMemory = 700_000_000; // with .NET itself
 
     /// <summary>What the process does: it reads the program, runs it, and says what came of it.</summary>
