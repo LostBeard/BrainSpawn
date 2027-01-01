@@ -7,6 +7,7 @@ static class DesktopLog
 {
     static readonly Lock Gate = new();
     static string? _file;
+    static StreamWriter? _open;
     static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     public static void Open(string folder)
@@ -24,8 +25,16 @@ static class DesktopLog
         {
             try
             {
-                if (File.Exists(_file) && new FileInfo(_file).Length > 1 << 20) File.Move(_file, _file + ".old", overwrite: true);
-                File.AppendAllText(_file, $"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
+                if (_open?.BaseStream.Length > 1 << 20 || _open is null && File.Exists(_file) && new FileInfo(_file).Length > 1 << 20)
+                {
+                    _open?.Dispose();
+                    _open = null;
+                    File.Move(_file, _file + ".old", overwrite: true);
+                }
+                // It stays open, because opening it took longer than writing a line, and others may read, move or delete it all the same.
+                _open ??= new StreamWriter(new FileStream(_file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };
+                _open.BaseStream.Seek(0, SeekOrigin.End); // a second BrainSpawn that is started for a moment may have written, too
+                _open.WriteLine($"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} {text}");
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
