@@ -282,7 +282,13 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
     {
         try { return [.. await worker.EmbedAsync(ModelCatalogue.ForSearch.Name, texts, stop)]; }
-        catch (AiRequestException ex) when (ex.Code == AiRequestException.NoRoom) { throw new InsufficientMemoryException($"There isn't enough memory for {ModelCatalogue.ForSearch.Title} beside your chat model. A smaller chat model leaves more room.", ex); }
+        catch (AiRequestException ex) when (ex.Code == AiRequestException.NoRoom)
+        {
+            var all = ""; // TEST PAGE ONLY: what Data needs to know from a phone
+            foreach (var path in new[] { "/ai/models", "/ai/models/settings?name=qwen3%3A0.6b-q8_0" })
+                try { await worker.SendAsync("GET", path, null, frame => all += frame.Data, stop); all += "]] [["; } catch (Exception other) { all += other.Message; }
+            throw new InsufficientMemoryException($"There isn't enough memory for {ModelCatalogue.ForSearch.Title} beside your chat model. A smaller chat model leaves more room. [[{ex.Message}]] [[{all}]]", ex);
+        }
     }
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
