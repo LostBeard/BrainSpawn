@@ -14,7 +14,6 @@ using SpawnDev.SpawnJS.RazorRenderer;
 using SpawnDev.SpawnJS.WebWorkers;
 
 // The same program runs in the page and in every worker; root components only render in the page.
-Environment.SetEnvironmentVariable("GGUF_UPLOAD_ROOM_MB", "0"); // TEST PAGE ONLY: is it the waiting for uploads that never ends in Safari when a model is loaded again?
 var builder = SpawnJSAppBuilder.CreateDefault(args, out var JS);
 if (JS.IsWindow && TabWayBack.Take(JS) is { } answer)
 {
