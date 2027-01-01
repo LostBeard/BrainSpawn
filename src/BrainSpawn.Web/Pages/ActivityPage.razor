@@ -104,6 +104,7 @@
         if (request.Read > 0) parts.Add($"read {request.Read:N0} tokens{Speed(request.ReadSpeed)}");
         if (request.Kept > 0) parts.Add($"{request.Kept:N0} known from before");
         if (request.Written > 0) parts.Add($"wrote {request.Written:N0}{Speed(request.WriteSpeed)}");
+        if (request.First is { } first) parts.Add($"first word after {(first < 10 ? first.ToString("N2") : first.ToString("N0"))} s");
         return parts.Count == 0 ? request.Route : $"{request.Route}: {string.Join(", ", parts)}";
         static string Speed(double? speed) => speed is { } s ? $" at {(s < 10 ? s.ToString("N1") : s.ToString("N0"))}/s" : "";
     }

@@ -21,7 +21,8 @@ public sealed class ActivityTests(ITestOutputHelper output)
         await using var api = await ApiTests.StartAsync(rig, ApiTests.FreePort());
         using var window = await rig.WindowAsync();
         window.DefaultRequestHeaders.Add("Origin", window.BaseAddress!.GetLeftPart(UriPartial.Authority)); // as a browser does
-        using var program = new HttpClient { BaseAddress = new Uri(api.State.Address!) };
+        // It hangs up at once. Otherwise .NET reads on for up to 2 seconds after a response is dropped, and the toy has written everything by then.
+        using var program = new HttpClient(new SocketsHttpHandler { ResponseDrainTimeout = TimeSpan.Zero, MaxResponseDrainSize = 0 }) { BaseAddress = new Uri(api.State.Address!) };
         program.DefaultRequestHeaders.UserAgent.ParseAdd("ollama/0.40.25 (amd64 windows) Go/go1.24");
         async Task<ActivityState> Look() => (await window.GetFromJsonAsync("/brain/activity", BrainJson.Default.ActivityState))!;
 
@@ -47,6 +48,19 @@ public sealed class ActivityTests(ITestOutputHelper output)
         var loaded = Assert.Single(state.Loaded);
         Assert.True(loaded.Name == Toy && loaded.Bytes > 0 && loaded.Chat > 0 && loaded.Bytes < state.Memory, loaded.ToString());
 
+        // The first word comes when the program sees it, and not with the first line, which may be empty.
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        double? seen = null;
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat") { Content = JsonContent.Create(Question(200, stream: true)) })
+        using (var response = await program.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
+        using (var reader = new StreamReader(await response.Content.ReadAsStreamAsync()))
+            while (await reader.ReadLineAsync() is { } line)
+                if (seen is null && JsonDocument.Parse(line).RootElement.TryGetProperty("message", out var said) && said.GetProperty("content").GetString() is { Length: > 0 }) seen = wait.Elapsed.TotalSeconds;
+        var told = (await Look()).Requests[0];
+        output.WriteLine($"first word: seen after {seen:0.000} s, told {told.First:0.000} s, all {told.Seconds:0.000} s");
+        Assert.InRange(told.First!.Value, 0.0001, told.Seconds);
+        Assert.InRange(Math.Abs(told.First.Value - seen!.Value), 0, 0.25);
+
         // One that somebody walks away from. The toy does not end by itself so soon.
         using (var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat") { Content = JsonContent.Create(Question(1500, stream: true)) })
         using (var response = await program.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
@@ -58,6 +72,7 @@ public sealed class ActivityTests(ITestOutputHelper output)
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while ((await Look()).Requests[0].State == "running" && clock.Elapsed.TotalSeconds < 20) await Task.Delay(100);
+        output.WriteLine($"walked away: {(await Look()).Requests[0]}");
         Assert.Equal("stopped", (await Look()).Requests[0].State);
 
         Assert.Equal(HttpStatusCode.NoContent, (await window.DeleteAsync("/brain/activity/loaded")).StatusCode);

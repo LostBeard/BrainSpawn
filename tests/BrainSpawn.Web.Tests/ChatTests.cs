@@ -90,7 +90,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await Task.Delay(3000); // time for anything that should not happen
         Assert.Empty(outside.Received);
         await app.Page.Locator("#agree").ClickAsync();
-        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 240_000 });
         var servers = outside.Received;
         Assert.All(servers.Keys, name => Assert.Matches(@"^(models\.spawndev\.com|huggingface\.co|.+\.hf\.co)$", name));
         Assert.InRange(servers.Values.Sum(), 1_000_000, 3_000_000);

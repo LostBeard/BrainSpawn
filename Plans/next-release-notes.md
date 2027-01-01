@@ -26,3 +26,5 @@ Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` 
 - Safari: a model that is loaded a second time hangs (fix comes with SpawnDev.AI).
 - Try the import with a real export of each app.
 - Rehearse web.yml and release.yml on `warm`.
+
+One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.
