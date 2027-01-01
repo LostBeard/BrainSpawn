@@ -97,6 +97,41 @@ public sealed class SkillPackTests
         Assert.Equal(large, cut.In(1_000_000, "What about word41?"));
     }
 
+    static SavedSkill With(params (string Path, string Text)[] files) => new(Guid.NewGuid().ToString("N"), new("a", "b", "Be brief."), Files: [.. files.Select(f => new SkillFile(f.Path, f.Text))]);
+    static async Task<SkillTexts> TextsAsync(SavedSkill skill) => (await SkillTexts.OfAsync(skill, () => default))!;
+
+    [Fact]
+    public async Task The_texts_that_came_with_it_are_given_whole_when_there_is_room()
+    {
+        var use = new SkillUse("a", "Be brief.");
+        var saved = With(("assets/letter.md", "Dear {name},\n\n    yours\n"), ("scripts/fill.py", "print(1)"), ("tools/run.sh", "echo"), ("LICENSE.txt", "MIT"), ("empty.md", " \n"));
+        Assert.Equal("assets/letter.md", Assert.Single(SkillTexts.Of(saved)).Path); // programs are not run, and a licence helps nobody
+        var given = use.In(1000, "Write to Ann", await TextsAsync(saved));
+        Assert.Equal("Follow these instructions for my request below:\n\nBe brief.\n\nThese texts belong to the instructions:\n\n[assets/letter.md]\nDear {name},\n\n    yours", given.Told); // no word in common with the question
+        Assert.Equal(given, given.In(1000, "Write to Ann")); // the skill was deleted: what it had then stays
+        Assert.Null(given.In(Gist.Tokens(use.Text) + 3, "Write to Ann").Beside); // but not in a model without the room
+        Assert.Null(await SkillTexts.OfAsync(With(("scripts/fill.py", "print(1)")), () => default));
+    }
+
+    [Fact]
+    public async Task Of_long_texts_a_question_gets_the_passages_that_fit()
+    {
+        static string Rules(string about) => string.Join("\n", Enumerable.Range(0, 30).Select(i => $"Rule {i} for {about}{i}. {string.Concat(Enumerable.Repeat("Then it goes on as usual. ", 22))}"));
+        var texts = await TextsAsync(With(("references/ships.md", Rules("harbour")), ("references/trains.md", Rules("station"))));
+        foreach (var room in new[] { 300, 700, 1500 })
+        {
+            var found = texts.Find("What about station17?", room);
+            Assert.InRange(found.Sum(t => t.Size), 50, room);
+            var one = Assert.Single(found, t => t.Path == "references/trains.md");
+            Assert.False(one.All);
+            Assert.Contains("station17", one.Text);
+            Assert.StartsWith("[Parts of references/trains.md]\n", one.Told);
+        }
+        Assert.Empty(texts.Find("Xylophone", 1500)); // nothing fits, so nothing is in the way
+        Assert.Empty(texts.Find("What about station17?", 20));
+        Assert.Equal(2, texts.Find("Xylophone", 1_000_000).Count(t => t.All));
+    }
+
     [Fact]
     public async Task The_window_keeps_changes_and_deletes_them()
     {

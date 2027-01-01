@@ -24,7 +24,7 @@ public sealed record ToolQuestion(Assistant? Who, ToolInfo Tool, string Argument
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder, SkillList skills)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -796,7 +796,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var most = Passages.Room(brain.ReadsNow(model)); // a file is no reason to load the model again
             if (chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user") is { Message.Skill: { } skill } asked)
             {
-                var given = skill.In(Passages.Room(context), asked.Message.Text); // a skill is: the user has chosen it
+                var given = skill.In(Passages.Room(context), asked.Message.Text, await skills.TextsAsync(skill, shelf.Pause)); // a skill is: the user has chosen it
                 if (given != skill) chat.Tree.Note(asked.Index, m => m with { Skill = given });
                 most = Math.Max(most / 2, most - Gist.Tokens(given.Told));
             }

@@ -90,6 +90,11 @@
                             @if (skill.Given is not null) { <p class="note">The model can't read all of it at once, so it got the parts that fit your question best.</p> }
                             @if (skill.Found == true) { <p class="note">BrainSpawn chose this skill because it fits your question.</p> }
                             <div class="prose" tabindex="0" role="region" aria-label="@($"Skill {skill.Name}")">@(skill.Given ?? skill.Text)</div>
+                            @foreach (var text in skill.Beside ?? [])
+                            {
+                                <p class="note">@(text.All ? $"The model also got all of {text.Path}:" : $"The model also got the parts of {text.Path} that fit your question best:")</p>
+                                <div class="prose" tabindex="0" role="region" aria-label="@text.Path" data-beside="@text.Path">@text.Text</div>
+                            }
                             @if (!Chat.Busy) { <div class="actions"><button type="button" class="button" data-plainly @onclick="() => Chat.AskPlainlyAsync(index)">Ask again without it</button></div> }
                         </details>
                     }
