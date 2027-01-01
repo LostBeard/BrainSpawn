@@ -23,6 +23,7 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Models = new("models", "Models", "models");
     public static readonly AppPage Create = new("create", "Create", "image");
     public static readonly AppPage Translate = new("translate", "Translate", "globe");
+    public static readonly AppPage Transcribe = new("transcribe", "Transcribe", "captions");
     public static readonly AppPage Train = new("train", "Train", "flask");
     public static readonly AppPage Recipes = new("recipes", "Recipes", "steps");
     public static readonly AppPage Library = new("library", "Library", "library");
@@ -34,7 +35,7 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Tools = new("tools", "Tools", "plug");
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
-    public static readonly IReadOnlyList<AppPage> Main = [Chat, Projects, Assistants, Characters, Skills, Models, Create, Translate, Train, Recipes, Scheduled, Library, Hive];
+    public static readonly IReadOnlyList<AppPage> Main = [Chat, Projects, Assistants, Characters, Skills, Models, Create, Translate, Transcribe, Train, Recipes, Scheduled, Library, Hive];
     static readonly IReadOnlyList<AppPage> All = [.. Main, Join, Tools, Activity, Device, Settings];
 
     /// <summary>A browser does not offer what it cannot do.</summary>

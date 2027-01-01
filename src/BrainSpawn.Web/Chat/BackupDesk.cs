@@ -35,7 +35,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
     static readonly string[] Settings =
     [
         "brainspawn.theme", SidebarPins.Key, "brainspawn.chat.settings", "brainspawn.chat.presets", "brainspawn.me", "brainspawn.voice", "brainspawn.voice.pace", "brainspawn.dictation.language",
-        "brainspawn.translate.from", "brainspawn.translate.to", "brainspawn.translate.model", "brainspawn.models.favorites",
+        "brainspawn.translate.from", "brainspawn.translate.to", "brainspawn.translate.model", Transcriber.LanguageKey, "brainspawn.models.favorites",
     ];
 
     /// <summary>The added models are one list: their names cannot be names of files.</summary>

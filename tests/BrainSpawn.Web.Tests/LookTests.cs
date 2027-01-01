@@ -4,7 +4,7 @@ namespace BrainSpawn.Web.Tests;
 
 public class LookTests(Site site) : IClassFixture<Site>
 {
-    static readonly string[] Routes = ["", "projects", "assistants", "characters", "skills", "models", "create", "translate", "train", "recipes", "library", "hive", "device", "settings"];
+    static readonly string[] Routes = ["", "projects", "assistants", "characters", "skills", "models", "create", "translate", "transcribe", "train", "recipes", "library", "hive", "device", "settings"];
 
     /// <summary>Texts, buttons and fields that lie on each other, in the page and in the sidebar.</summary>
     const string Overlap = """

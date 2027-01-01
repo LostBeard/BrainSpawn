@@ -1,0 +1,140 @@
+@implements IDisposable
+@inject BrainClient Brain
+@inject Transcriber Transcriber
+@inject AppNav Nav
+@inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+
+<section class="page-body" id="transcribe">
+    <h1>Transcribe</h1>
+    <p class="lead">Turn a recording or a video into text. It stays on this device.</p>
+    <div class="card">
+        <div class="row">
+            <div><strong id="transcribe-file">@(Transcriber.Name ?? "No file chosen")</strong><p class="note">MP3, M4A, WAV, FLAC and most videos</p></div>
+            <div class="actions">
+                <input type="file" id="transcribe-files" class="visually-hidden" aria-label="Choose a recording or a video" accept="audio/*,video/*" @ref="_input" @onchange="Chosen" disabled="@Transcriber.Busy" />
+                <button type="button" class="button" id="transcribe-choose" disabled="@Transcriber.Busy" @onclick="Choose">Choose a file</button>
+            </div>
+        </div>
+        @if (Transcriber.Address is { } address) { <audio id="transcribe-player" controls preload="metadata" src="@address" @ref="_player"></audio> }
+        <div class="row">
+            <label>Spoken language
+                <select class="select" id="transcribe-language" disabled="@Transcriber.Busy" @onchange="e => Transcriber.Language = (string)e.Value!">
+                    @foreach (var (tag, name) in Languages.All) { <option @key="tag" value="@tag" selected="@(tag == Transcriber.Language)">@name</option> }
+                </select>
+            </label>
+            <div class="actions">
+                @if (Transcriber.Busy) { <button type="button" class="button" id="transcribe-stop" @onclick="Transcriber.Stop">Stop</button> }
+                else { <button type="button" class="button primary" id="transcribe-start" disabled="@(Transcriber.Name is null || !Transcriber.Possible)" @onclick="() => StartAsync(false)">Transcribe</button> }
+            </div>
+        </div>
+        <p class="note" id="transcribe-state" role="status">@Now</p>
+    </div>
+    @if (Transcriber.Asking)
+    {
+        <div class="card row" id="consent" role="alertdialog" aria-labelledby="consent-title">
+            <div><strong id="consent-title">Download @Transcriber.Model.Title (@Brain.SizeOf(Transcriber.Model))?</strong><p class="note">It's downloaded once and kept on this device. Dictation uses it too.</p></div>
+            <div class="actions"><button type="button" class="button primary" id="agree" @onclick="() => StartAsync(true)">Download and transcribe</button></div>
+        </div>
+    }
+    @if (!Transcriber.Possible) { <div class="card" role="alert" id="transcribe-impossible"><strong>This device can't transcribe</strong><p class="note">@(Brain.Missing ?? "It needs a graphics chip that BrainSpawn can use. On the processor alone, each sentence would take minutes.")</p></div> }
+    @if (Transcriber.Error is { } error) { <div class="card" role="alert" id="transcribe-error"><strong>That didn't work</strong><p class="note">@error</p></div> }
+    @if (Transcriber.Parts.Count > 0)
+    {
+        <div class="row" id="transcribe-tools">
+            <label class="tick"><input type="checkbox" id="transcribe-times" checked="@_times" @onchange="e => { _times = e.Value is true; _copied = false; }" /> <span>Show times</span></label>
+            <div class="actions">
+                <button type="button" class="button" id="transcribe-ask" disabled="@Transcriber.Busy" @onclick="AskAsync">Ask about it</button>
+                <button type="button" class="icon-button" id="transcribe-copy" aria-label="Copy" title="@(_copied ? "Copied" : "Copy")" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /></button>
+                <button type="button" class="icon-button" id="transcribe-save" aria-label="Save as a file" title="Save as a file" @onclick="() => Transcriber.Save(_times)"><Icon Name="save" /></button>
+            </div>
+        </div>
+        <div id="transcribe-text" lang="@Transcriber.Language" dir="auto">
+            @if (_times)
+            {
+                @foreach (var part in Transcriber.Parts)
+                {
+                    <p class="said" @key="part"><button type="button" class="time" aria-label="@($"Play from {SoundPieces.Time(part.From)}")" @onclick="() => Play(part.From)">@SoundPieces.Time(part.From)</button><span>@part.Text</span></p>
+                }
+            }
+            else
+            {
+                @foreach (var paragraph in SoundPieces.Text(Transcriber.Parts, times: false).Split("\n\n")) { <p>@paragraph</p> }
+            }
+        </div>
+    }
+    <p class="note">Check names and numbers: they are often wrong. It doesn't tell speakers apart.</p>
+</section>
+
+@code {
+    ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLInputElement> _input;
+    ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLAudioElement> _player;
+    bool _times = true, _copied;
+
+    string? Now => Transcriber switch
+    {
+        { Busy: true, Part: { All: > 0 } part } => $"Part {part.Now} of {part.All}",
+        { Activity: { } now, Download: { Total: > 0 } load } => $"{now} ({load.Done * 100 / load.Total}%)",
+        { Activity: { } now } => now + "...",
+        _ => Transcriber.Note,
+    };
+
+    protected override void OnInitialized()
+    {
+        Brain.Changed += OnChanged;
+        Transcriber.Changed += OnChanged;
+        _ = Brain.LookAsync();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    void Choose()
+    {
+        using var input = _input.Get();
+        input?.Click();
+    }
+
+    void Chosen()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        _copied = false;
+        Transcriber.Take(file);
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    Task StartAsync(bool agreed)
+    {
+        _copied = false;
+        return Transcriber.StartAsync(agreed);
+    }
+
+    void Play(double from)
+    {
+        using var player = _player.Get();
+        if (player is null) return;
+        player.CurrentTime = from;
+        _ = player.Play();
+    }
+
+    async Task AskAsync()
+    {
+        await Transcriber.AskAboutAsync();
+        Nav.Go(AppNav.Chat);
+    }
+
+    async Task CopyAsync()
+    {
+        using var navigator = new SpawnDev.SpawnJS.JSObjects.Navigator();
+        using var clipboard = navigator.Clipboard;
+        await clipboard.WriteText(SoundPieces.Text(Transcriber.Parts, _times));
+        _copied = true;
+    }
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        Transcriber.Changed -= OnChanged;
+    }
+}

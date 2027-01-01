@@ -119,6 +119,7 @@ public sealed class AppServer : IAsyncDisposable
         app.MapMemories(assistants.Memories, coach);
         app.MapSkills(assistants.Skills);
         if (tasks is not null) app.MapTasks(tasks);
+        else app.MapGet("/brain/tasks", () => Results.Json([], BrainJson.Default.ListTaskState)); // the page asks in any case
         app.MapTools(assistants.Tools, assistants.Pages, assistants.Search);
         app.MapWayBack(assistants.Back, new Uri(address + "/signed-in"));
         if (desktop is not null)

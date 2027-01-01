@@ -1,0 +1,24 @@
+# Transcribe
+
+State: written (Worf, 2027-01-01), being tested. It belongs to parity with Unsloth Desktop (PARITY.md, "Transcribe a file").
+
+## What the user gets
+
+- A page **Transcribe**: choose a recording or a video, say which language is spoken, and read the text as it grows. It works in the desktop app and in a browser, and nothing leaves the device.
+- Each part has its time. A click on it plays the recording from there, so that a doubtful word can be checked.
+- The text can be copied, saved as a file, with or without times, and given to a new chat as a file ("Ask about it"), to have it summed up for example.
+- It goes on while the user looks at another page. A chat that is being answered comes first.
+
+## How it works
+
+- The browser reads the file (`decodeAudioData`), in the desktop window too. So all kinds that a browser plays work without code of our own, videos too. All channels are mixed: in an interview each person may have one.
+- Whisper hears 30 seconds at once. `SoundPieces` cuts the recording in long pauses, or else at the quietest place between two words, and leaves silence out, because Whisper makes words up when it gets nothing.
+- The model is the one for dictation (Whisper tiny). It is downloaded after a question.
+
+## Not yet
+
+1. Better models: tiny is often wrong with names and numbers. The engine has larger Whisper models and Parakeet, which is far better and needs about 2 GB. The user should be able to choose.
+2. Subtitles (SRT, WebVTT). They need the time of each sentence. Whisper can tell it, but the library does not ask for it yet.
+3. Who speaks. The engine can tell voices apart (`ReDimNet2`).
+4. Very long recordings: the browser unpacks all of the file into memory, about 230 MB for each hour and channel. Not measured above an hour.
+5. A recording in a chat.
