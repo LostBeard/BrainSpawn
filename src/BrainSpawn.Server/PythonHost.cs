@@ -15,8 +15,9 @@ public sealed class PythonHost : IDisposable
     /// <param name="kept">The folder for what is made of it for this processor.</param>
     public static PythonHost Open(string python, string kept)
     {
+        var own = Path.Combine(kept, $"{Path.GetFileNameWithoutExtension(python)}-{new FileInfo(python).Length}.compiled");
         using var file = File.OpenRead(python);
-        return new(PythonPack.ReadAsync(file).GetAwaiter().GetResult(), Path.Combine(kept, $"{Path.GetFileNameWithoutExtension(python)}-{file.Length}.compiled")); // another Python has another length
+        return new(PythonPack.ReadAsync(file).GetAwaiter().GetResult(), own); // another Python has another length
     }
 
     /// <param name="kept">Where the program is kept in the language of this processor, which takes seconds to make. Null: nowhere.</param>

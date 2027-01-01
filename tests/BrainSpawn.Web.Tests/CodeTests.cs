@@ -62,6 +62,30 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
         app.AssertClean();
     }
 
+    /// <summary>A chart is shown under the program in the colours of the theme, and every file can be saved.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Charts_and_files_of_a_program_are_shown(bool phone)
+    {
+        const string Code = "import matplotlib.pyplot as plt\nmonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']\nfor name, sold in {'Laptops': [30, 42, 38, 51, 60, 72], 'Phones': [55, 50, 52, 47, 49, 44]}.items():\n    plt.plot(months, sold, marker='o', label=name)\nplt.title('Units sold')\nplt.legend()\nplt.show()\nwith open('units.csv', 'w') as f: f.write('Month,Laptops\\nJan,30\\n')\nprint('Laptops have overtaken phones.')";
+        await using var app = await OpenAsync(site, $"```python\n{Code}\n```", phone);
+        var (page, piece) = (app.Page, app.Page.Locator(".message.assistant .code-piece"));
+        await piece.Locator(".run-code").ClickAsync();
+        await Assertions.Expect(piece.Locator(".code-output")).ToHaveTextAsync("Laptops have overtaken phones.", new() { Timeout = 180_000 });
+        var picture = piece.Locator(".made-file img");
+        await Assertions.Expect(picture).ToHaveAttributeAsync("alt", "Units sold");
+        Assert.Equal(phone ? 360 : 680, await picture.EvaluateAsync<int>("async i => { await i.decode(); return i.naturalWidth; }"));
+        await Assertions.Expect(piece.Locator(".made-file figcaption span")).ToHaveTextAsync(["chart-1.svg", "units.csv"]);
+        await picture.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("code-chart" + (phone ? "-phone" : ""));
+        var saved = await page.RunAndWaitForDownloadAsync(() => piece.GetByLabel("Save units.csv as a file").ClickAsync());
+        Assert.Equal("units.csv", saved.SuggestedFilename);
+        Assert.Equal("Month,Laptops\nJan,30\n", await File.ReadAllTextAsync(await saved.PathAsync()));
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"), "The page is wider than the window");
+        app.AssertClean();
+    }
+
     /// <summary>Python has nothing but what is given to it, in the browser as on the desktop (PythonTests): each call of its world goes through the page's own code.</summary>
     [Fact]
     public async Task Python_runs_in_the_browser_as_on_the_desktop()

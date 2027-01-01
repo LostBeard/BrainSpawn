@@ -11,7 +11,31 @@ using Jint.Runtime.Interop;
 namespace BrainSpawn.Brain;
 
 /// <summary>What a program has printed, or why it did not get to its end.</summary>
-public sealed record CodeResult(string Text, bool Failed = false);
+/// <param name="Files">What it has made for the user.</param>
+public sealed record CodeResult(string Text, bool Failed = false, List<MadeFile>? Files = null);
+
+/// <summary>A file out of a program. It is small, and stays with the answer.</summary>
+/// <param name="Text">What is in it: as it is, or in base64 when it is not text.</param>
+/// <param name="Narrow">A chart once more, for a narrow screen.</param>
+public sealed record MadeFile(string Name, string Text, bool Coded = false, string? Narrow = null)
+{
+    public const int Most = 8, Longest = 300_000;
+
+    /// <summary>It is shown as a picture. Nothing in it can act: a browser runs no scripts in a picture.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Picture => Path.GetExtension(Name).ToLowerInvariant() switch { ".svg" => "image/svg+xml", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp", _ => null };
+
+    [System.Text.Json.Serialization.JsonIgnore] public byte[] Bytes => Coded ? Convert.FromBase64String(Text) : Encoding.UTF8.GetBytes(Text);
+
+    public static MadeFile Of(string path, ReadOnlySpan<byte> bytes)
+    {
+        try { if (!bytes.Contains((byte)0)) return new(path, new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes)); }
+        catch (DecoderFallbackException) { }
+        return new(path, Convert.ToBase64String(bytes), Coded: true);
+    }
+}
+
+/// <summary>A result on its way out of a worker or a process.</summary>
+[System.Text.Json.Serialization.JsonSerializable(typeof(CodeResult))] public sealed partial class CodeJson : System.Text.Json.Serialization.JsonSerializerContext;
 
 public enum CodeLanguage { JavaScript, Python }
 
@@ -32,9 +56,9 @@ public static partial class CodeTool
 {
     public const string Name = "run_code";
 
-    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small Python program and returns what it prints. The program can't reach files, the internet or this app.",
+    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small Python program and returns what it prints. The user sees charts from matplotlib.pyplot and files that it writes. The program can't reach files, the internet or this app.",
         """{"type":"object","properties":{"code":{"type":"string","description":"Python. Print each result with print()"}},"required":["code"]}""",
-        Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, or to check code. Write every function that the program needs.");
+        Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, charts, or to check code. Write every function that the program needs.");
 
     /// <summary>Smaller models (in bytes) rather lose by it. Qwen3 0.6B printed the numbers of the question instead of calculating with them: 1 of 8 right with the tool, 3 without. Qwen3 1.7B: 6 with, 4 without (2027-01-01, CodeModelTests).</summary>
     public const long Programs = 1_000_000_000;
@@ -149,7 +173,8 @@ public static partial class CodeTool
             if (code.Length == 0) return new("'code' is missing: the program to run.", Failed: true);
             code = Bare(code);
             var result = await runner.RunAsync(LanguageOf(code), code, tables, stop);
-            return new(result.Text, result.Failed);
+            var seen = result.Files is { Count: > 0 } files ? $"(The user now sees: {string.Join(", ", files.Select(f => f.Name))})" : "";
+            return new(result.Text.Length > 0 && seen.Length > 0 ? $"{result.Text}\n{seen}" : result.Text + seen, result.Failed, Files: result.Files);
         }
         catch (JsonException ex) { return new(ex.Message, Failed: true); }
         catch (Exception ex) when (!stop.IsCancellationRequested) { return new("The program could not be run. " + ex.Message, Failed: true); }
@@ -158,7 +183,7 @@ public static partial class CodeTool
     /// <summary>Models write Python unless they are told otherwise, and some write JavaScript then as well. The two hardly look alike.</summary>
     public static CodeLanguage LanguageOf(string code) => JavaScript().Count(code) > Python().Count(code) ? CodeLanguage.JavaScript : CodeLanguage.Python;
 
-    [GeneratedRegex(@"^\s*(const|let|var|function|async function|\}|//)(\s|$|\()|console\.\w+\(|=>|;\s*$|===|\bnew [A-Z]|\)\s*\{\s*$|\b(undefined|null|Math\.\w+)\b", RegexOptions.Multiline)] private static partial Regex JavaScript();
+    [GeneratedRegex(@"^\s*(const|let|var|function|async function|\}|//)(\s|$|\()|console\.\w+\(|=>|;\s*$|===|\bnew [A-Z]|\)\s*\{|\b(undefined|null|Math\.\w+)\b", RegexOptions.Multiline)] private static partial Regex JavaScript();
     [GeneratedRegex(@"^\s*(def|class|import|from|for|while|if|elif|else|try|except|with)\b[^{]*:\s*(#.*)?$|^\s*(import|from)\s+\w[\w.]*(\s+import\b.*|\s+as\s+\w+)?\s*$|\bprint\(|^\s*#|\b(None|True|False|elif|not in|lambda|len\(|range\()", RegexOptions.Multiline)] private static partial Regex Python();
 
     /// <summary>Runs JavaScript right here. Never in a process that has anything else to do.</summary>

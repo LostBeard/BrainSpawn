@@ -91,7 +91,7 @@ Small models make mistakes. Always check anything important.
 ## How it's built
 
 BrainSpawn is written in C# on top of [SpawnDev.AI](https://github.com/LostBeard/SpawnDev.AI), [SpawnDev.ILGPU.ML](https://github.com/LostBeard/SpawnDev.ILGPU.ML) and
-[SpawnDev.Hive](https://github.com/LostBeard/SpawnDev.Hive). It uses no Python and no native inference binaries.
+[SpawnDev.Hive](https://github.com/LostBeard/SpawnDev.Hive). It needs no Python on your computer and has no native inference binaries.
 
 SpawnDev projects are built and maintained by the SpawnDev team, which uses AI agents in its daily work.
 

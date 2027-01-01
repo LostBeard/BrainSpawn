@@ -109,6 +109,7 @@ public sealed class CodeToolTests
     [InlineData("const a = [1, 2];\nconsole.log(a.length);", CodeLanguage.JavaScript)]
     [InlineData("[3, 1, 2].map(n => n * 2)", CodeLanguage.JavaScript)]
     [InlineData("function f(n) {\n  return n < 2 ? n : f(n - 1) + f(n - 2);\n}\nprint(f(10));", CodeLanguage.JavaScript)]
+    [InlineData("while (true) {}", CodeLanguage.JavaScript)]
     [InlineData("let total = 0;\nfor (let i = 0; i < 3; i++) {\n  total += i;\n}\ntotal;", CodeLanguage.JavaScript)]
     public void It_sees_which_language_it_is(string code, CodeLanguage language) => Assert.Equal(language, CodeTool.LanguageOf(code));
 
@@ -142,6 +143,20 @@ public sealed class CodeToolTests
         result = await CodeTool.With(new OwnTools(TimeProvider.System), new Here(), tables, NoPause).UseAsync(CodeTool.Name, """{"code":"typeof tables"}""", default);
         Assert.StartsWith("undefined\n(The tables are too long", result.Text);
     }
+
+    /// <summary>A model is told what the user sees now, and does not describe a chart that it cannot see.</summary>
+    [Theory]
+    [InlineData("done", "done\n(The user now sees: a.svg, b.csv)")]
+    [InlineData("", "(The user now sees: a.svg, b.csv)")]
+    public async Task What_a_program_made_goes_with_the_result(string printed, string told)
+    {
+        List<MadeFile> files = [new("a.svg", "<svg/>"), new("b.csv", "1,2")];
+        var result = await new OwnTools(TimeProvider.System, code: new Maker(new(printed, Files: files))).UseAsync(CodeTool.Name, """{"code":"print(1)"}""", default);
+        Assert.Equal(told, result.Text);
+        Assert.Same(files, result.Files);
+    }
+
+    sealed class Maker(CodeResult result) : ICodeRunner { public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.FromResult(result); }
 
     sealed class Here : ICodeRunner { public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.FromResult(CodeTool.Run(code, tables)); }
 }

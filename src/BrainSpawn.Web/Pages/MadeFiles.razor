@@ -1,0 +1,49 @@
+@using System.Text
+@using SpawnDev.SpawnJS
+@using SpawnDev.SpawnJS.JSObjects
+@using System.Net
+@using System.Text.RegularExpressions
+@inject ThemeService Theme
+@inject SpawnJSRuntime JS
+
+@foreach (var file in Of)
+{
+    <figure class="made-file" @key="file">
+        @if (file.Picture is { } kind)
+        {
+            <picture>
+                @if (file.Narrow is { } narrow) { <source media="(max-width: 640px)" srcset="@Address(kind, Encoding.UTF8.GetBytes(Themed(narrow)))" /> }
+                <img class="@(file.Narrow is null ? null : "chart")" src="@Address(kind, file.Picture == Svg ? Encoding.UTF8.GetBytes(Themed(file.Text)) : file.Bytes)" alt="@About(file)" @onload="() => Shown.InvokeAsync()" />
+            </picture>
+        }
+        <figcaption>
+            <span>@Short(file)</span>
+            <button type="button" class="icon-button" aria-label="@($"Save {Short(file)} as a file")" title="Save as a file" @onclick="() => Save(file)"><Icon Name="save" /></button>
+        </figcaption>
+    </figure>
+}
+
+@code {
+    /// <summary>What a program has made: pictures to look at, and every file to save. A browser runs no scripts in a picture.</summary>
+    [Parameter, EditorRequired] public List<MadeFile> Of { get; set; } = [];
+
+    /// <summary>A picture has loaded. Before that it has no height, and a chat cannot follow to its end.</summary>
+    [Parameter] public EventCallback Shown { get; set; }
+
+    const string Svg = "image/svg+xml";
+
+    static string Address(string kind, byte[] bytes) => $"data:{kind};base64,{Convert.ToBase64String(bytes)}";
+
+    static string Short(MadeFile file) => file.Name[(file.Name.LastIndexOf('/') + 1)..];
+
+    /// <summary>A picture knows the theme of the system only, and the user may have chosen the other one here.</summary>
+    string Themed(string svg) => Theme.Choice == ThemeChoice.System ? svg : svg.Replace("@media (prefers-color-scheme:dark)", Theme.Choice == ThemeChoice.Dark ? "@media all" : "@media not all");
+
+    static string About(MadeFile file) => file.Picture == Svg && Regex.Match(file.Text, "<title>(.*?)</title>") is { Success: true } title ? WebUtility.HtmlDecode(title.Groups[1].Value) : Short(file);
+
+    void Save(MadeFile file)
+    {
+        using var blob = file.Coded ? new Blob([file.Bytes]) : new Blob([file.Text]);
+        ChatFile.Save(JS, Short(file), blob);
+    }
+}

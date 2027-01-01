@@ -7,6 +7,7 @@
 {
     <p class="sources">Read: @foreach (var source in sources) { <a href="@source.Address" target="_blank" rel="noopener noreferrer">@(Of.Tool == Research.Name ? $"[{Of.Sources.IndexOf(source) + 1}] " : "")@source.Title</a> }</p>
 }
+@if (Of.Files is { Count: > 0 } files) { <MadeFiles Of="files" Shown="Shown" /> }
 @if (Of.Made is { } made) { <DrawnPicture Id="@made" Shown="Shown" /> }
 
 @code {
@@ -36,7 +37,7 @@
         {
             using var read = System.Text.Json.JsonDocument.Parse(json);
             if (read.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
-                return read.RootElement.EnumerateObject().ToList() is { Count: > 0 } all ? string.Join("\n", all.Select(p => $"{p.Name}: {p.Value}")) : "(no arguments)";
+                return read.RootElement.EnumerateObject().ToList() is { Count: > 0 } all ? all is [{ Value.ValueKind: System.Text.Json.JsonValueKind.String } only] ? only.Value.GetString()! : string.Join("\n", all.Select(p => $"{p.Name}: {p.Value}")) : "(no arguments)";
         }
         catch (System.Text.Json.JsonException) { }
         return json;

@@ -29,11 +29,9 @@ public sealed class CodeWorker(WebWorkerService workers, SpawnDev.SpawnJS.SpawnJ
             catch (TimeoutException) { wrong = "Python could not be loaded: the connection is too slow."; }
             if (wrong is { Length: > 0 }) return new(wrong, Failed: true);
         }
-        try { return Read(await worker.Run(() => Work(code, tables)).WaitAsync(CodeTool.Patience(tables), stop)); }
+        try { return System.Text.Json.JsonSerializer.Deserialize(await worker.Run(() => Work(code, tables)).WaitAsync(CodeTool.Patience(tables), stop), CodeJson.Default.CodeResult)!; }
         catch (TimeoutException) { return CodeTool.TooLong; }
     }
-
-    static CodeResult Read(string said) => new(said[1..], said[0] == '-');
 
     static BrowserPython? _python; // in the worker, which runs one program and is gone
 
@@ -43,9 +41,5 @@ public sealed class CodeWorker(WebWorkerService workers, SpawnDev.SpawnJS.SpawnJ
         catch (Exception ex) { return "Python could not be started. " + ex.Message; }
     }
 
-    static string Work(string code, string? tables)
-    {
-        var result = _python?.Run(code, tables) ?? CodeTool.Run(code, tables);
-        return (result.Failed ? "-" : "+") + result.Text;
-    }
+    static string Work(string code, string? tables) => System.Text.Json.JsonSerializer.Serialize(_python?.Run(code, tables) ?? CodeTool.Run(code, tables), CodeJson.Default.CodeResult);
 }
