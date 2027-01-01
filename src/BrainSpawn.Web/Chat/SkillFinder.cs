@@ -25,6 +25,9 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
     /// <summary>Why no skill could be looked for the last time. Null: it worked, or nobody has asked yet.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>Which skill was the closest to the last question, and how close. For tests: whether it was close enough is another matter.</summary>
+    public string? Last { get; private set; }
+
     public bool On { get => store.Get(Key) == "on"; set => store.Set(Key, value ? "on" : null); }
 
     /// <summary>The one that fits. Null: none does, or it could not be found out. That never stops an answer.</summary>
@@ -45,7 +48,7 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
             Problem = null;
             for (var i = 0; i < missing.Count; i++) _known[missing[i]] = made[i + 1];
             var close = words.ConvertAll(w => SkillChoice.Closeness(made[0], _known[w]));
-            Console.WriteLine($"[brainspawn] closest skill: {all[close.IndexOf(close.Max())].Name}, {close.Max().ToString("F4", System.Globalization.CultureInfo.InvariantCulture)}");
+            Last = $"{all[close.IndexOf(close.Max())].Name} {close.Max().ToString("F4", System.Globalization.CultureInfo.InvariantCulture)}";
             return SkillChoice.Closest(made[0], words.ConvertAll(w => _known[w])) is { } place ? new(all[place].Name, all[place].Text, Found: true) : null;
         }
         catch (Exception ex)

@@ -283,8 +283,13 @@ public class SkillsTests(Site site) : IClassFixture<Site>
     public async Task The_app_chooses_a_fitting_one()
     {
         await using var app = await AppRig.OpenAsync(site, "skills");
-        var (page, said) = (app.Page, new List<string>());
-        page.Console += (_, m) => { lock (said) if (m.Text.Contains("closest skill")) said.Add(m.Text); };
+        var page = app.Page;
+        async Task ClosestAsync(string skill)
+        {
+            await GoAsync(page, "#/skills");
+            await Assertions.Expect(page.Locator("#skill-finder")).ToHaveAttributeAsync("data-last", new Regex("^" + skill));
+            await GoAsync(page, "#/");
+        }
         await ReadyAsync(page);
         await Assertions.Expect(page.Locator("#skill-finder")).ToHaveCountAsync(0); // there is nothing to choose from
         await WriteAsync(page, "recipe-scaler", "Changes a cooking recipe to another number of people and converts cups and ounces to grams.", "Once there was a cook.");
@@ -299,11 +304,12 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         async Task AskAsync(string question) { await box.FillAsync(question); await box.PressAsync("Enter"); }
         await AnswerAsync(page, async () => { await AskAsync("This pancake recipe is for 2 people, I need it for 7."); await page.Locator("#agree").ClickAsync(); });
         await Assertions.Expect(with).ToHaveAttributeAsync("data-with", "recipe-scaler");
+        await ClosestAsync("recipe-scaler 0\\.3"); // as on a processor
         await AnswerAsync(page, async () => { await with.Locator("summary").ClickAsync(); await with.Locator("[data-plainly]").ClickAsync(); });
         await Assertions.Expect(with).ToHaveCountAsync(0);
         await AnswerAsync(page, () => AskAsync("Why is the sky blue?"));
         await Assertions.Expect(with).ToHaveCountAsync(0);
-        lock (said) Assert.True(said.Count == 2 && said[0].Contains("recipe-scaler, 0.3"), string.Join('\n', said)); // not for the one that was asked again without it
+        await ClosestAsync("[a-z-]+ 0\\.[01]"); // it was looked for, and was not close enough
         app.AssertClean();
     }
 }
