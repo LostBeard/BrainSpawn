@@ -447,6 +447,27 @@ public class ModelsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("models-too-much");
     }
 
+    /// <summary>Only of an iPhone and an iPad it is known how much a page gets. There, a model that is too large freezes the page or is refused, after a download of almost 2 GB (real iPhones, 2027-01-01). The small one works.</summary>
+    [Theory]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1", 5, true)]
+    [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", 5, true)] // an iPad says so
+    [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", 0, false)]
+    public async Task An_iPhone_is_told_what_is_too_large_for_it(string browser, int fingers, bool told)
+    {
+        await using var app = await AppRig.OpenAsync(site, "models", ColorScheme.Light, told && browser.Contains("iPhone") ? 390 : 1280, 860);
+        await app.Context.AddInitScriptAsync($"Object.defineProperty(Navigator.prototype, 'userAgent', {{ get: () => '{browser}' }}); Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {{ get: () => {fingers} }});");
+        await app.ReloadAsync();
+        var (small, large) = (app.Page.Locator("[data-model='qwen3:0.6b-q8_0']").First, app.Page.Locator("[data-model='qwen3:1.7b-q8_0']").First);
+        await Assertions.Expect(large).ToBeVisibleAsync();
+        if (told) await Assertions.Expect(large).ToContainTextAsync("more memory than an iPhone or iPad gives a page");
+        else await Assertions.Expect(large).Not.ToContainTextAsync("iPhone");
+        await Assertions.Expect(small).Not.ToContainTextAsync("iPhone");
+        await Assertions.Expect(large.GetByRole(AriaRole.Button, new() { Name = "Download" })).ToBeEnabledAsync(); // a warning forbids nothing
+        await large.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync($"models-apple-{fingers}-{(browser.Contains("iPhone") ? "phone" : "wide")}");
+        app.AssertClean();
+    }
+
     /// <summary>Hugging Face with one repository. Its files are only names and sizes.</summary>
     static async Task ImitateAsync(AppRig app, string repo, long parameters, params (string Name, long Size)[] files)
     {

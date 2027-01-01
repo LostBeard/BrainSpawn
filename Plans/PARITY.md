@@ -50,7 +50,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Unsloth Desktop | Engine today | When |
 |---|---|---|
 | OpenAI chat completions and responses, Anthropic messages | yes | M1 |
-| OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes (text only, without times) | M1 |
+| OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes, with the times of sentences and as subtitles (SRT, WebVTT) | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
 | Limits of tokens for each day, week or month | no | open |

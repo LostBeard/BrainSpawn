@@ -59,6 +59,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     bool _unknown, _large, _drafts;
 
+    /// <summary>The system gives a page no more than this, in bytes. 0: no such limit is known.</summary>
+    public long Most { get; private set; }
+
     /// <summary>What a download of it brings to this device, in words.</summary>
     public string SizeOf(ModelInfo model) => ModelInfo.InWords(model.DownloadOn(_drafts));
 
@@ -125,7 +128,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     public bool KnowsWhatItReads(ModelInfo model) => model.On is not null || Grows(model) || StateOf(model) is { Chat: > 0 } || model.LongestChat <= ModelCatalogue.ShortestChat;
 
     /// <summary>It is estimated to need more memory than there is for models. That is a warning and forbids nothing: the estimate can be wrong, and some drivers help out with ordinary memory.</summary>
-    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory));
+    public bool TooLarge(ModelInfo model) => model.On is null && (StateOf(model) is { } state && Memory > 0 ? state.TooLarge : IsTooLarge(model, Memory > 0 ? Memory : Most));
 
     static bool IsTooLarge(ModelInfo model, long memory) => memory > 0 && model.MemoryWith(ModelCatalogue.ShortestChat) > memory;
 
@@ -229,6 +232,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         {
             var state = await engine.LookAsync();
             (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
+            Most = state.Most;
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -244,6 +248,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         await LookAsync();
         var state = await engine.LookAsync();
         (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
+        Most = state.Most;
         await OnDeviceAsync();
         Changed?.Invoke();
     }
