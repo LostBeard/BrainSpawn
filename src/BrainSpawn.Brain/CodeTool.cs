@@ -24,7 +24,7 @@ public interface ICodeRunner
 }
 
 /// <summary>
-/// A model writes a small program and reads what it prints. The language is JavaScript, because its interpreter (Jint) is .NET through and through: it has no files, no network and
+/// A model writes a small program and reads what it prints, in Python (<see cref="Python.PythonProgram"/>) or in JavaScript. The interpreter for that (Jint) is .NET through and through: it has no files, no network and
 /// no page to give away, on the desktop and in a browser alike. It does not hold against everything, though: some programs take their whole process down (stack overflow), and one
 /// huge multiplication does not look at the clock. So <see cref="Run"/> is only called in a worker (browser) or a process of its own (desktop), see <see cref="ICodeRunner"/>.
 /// </summary>
@@ -32,8 +32,8 @@ public static partial class CodeTool
 {
     public const string Name = "run_code";
 
-    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small JavaScript program and returns what it prints. The program can't reach files, the internet or this app.",
-        """{"type":"object","properties":{"code":{"type":"string","description":"JavaScript. Print each result with console.log()"}},"required":["code"]}""",
+    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small Python program and returns what it prints. The program can't reach files, the internet or this app.",
+        """{"type":"object","properties":{"code":{"type":"string","description":"Python. Print each result with print()"}},"required":["code"]}""",
         Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, or to check code. Write every function that the program needs.");
 
     /// <summary>Smaller models (in bytes) rather lose by it. Qwen3 0.6B printed the numbers of the question instead of calculating with them: 1 of 8 right with the tool, 3 without. Qwen3 1.7B: 6 with, 4 without (2027-01-01, CodeModelTests).</summary>
@@ -67,7 +67,7 @@ public static partial class CodeTool
         var about = new StringBuilder($"{tool.Hint} The program has the user's tables in the variable tables, each as an array of rows. Never copy rows or numbers into the program:");
         foreach (var table in tables.Take(MostTables)) about.Append($" tables[{Quoted(table.Name)}] has {Enumerable.Range(0, table.Count).Count(r => !table.IsTotal(r))} rows like {First(table)}.");
         var (name, column) = (tables[0].Name, tables[0].Columns.FirstOrDefault(c => c.Kind == ColumnKind.Numbers)?.Title ?? tables[0].Columns[0].Title);
-        about.Append($" For example: const values = tables[{Quoted(name)}].map(row => row[{Quoted(column)}]);"); // without it, Qwen3 1.7B typed ninety numbers into its program
+        about.Append($" For example: values = [row[{Quoted(column)}] for row in tables[{Quoted(name)}]]"); // without it, Qwen3 1.7B typed ninety numbers into its program
         return tool with { Hint = about.ToString() };
 
         static string First(Table table)
@@ -236,7 +236,7 @@ public static partial class CodeTool
     {
         JavaScriptException wrong => $"Error{(wrong.Location.Start.Line is > 0 and var line ? $" in line {line}" : "")}: {wrong.Message}",
         PromiseRejectedException wrong => $"Error{(wrong.RejectedValue is Jint.Native.Object.ObjectInstance error && LineIn().Match(error.Get("stack").ToString()) is { Success: true } at ? $" in line {at.Groups[1].Value}" : "")}: {(wrong.RejectedValue is Jint.Native.Object.ObjectInstance said && said.Get("message") is { } message && !message.IsUndefined() ? message : wrong.RejectedValue)}",
-        ScriptPreparationException { InnerException: Acornima.ParseErrorException wrong } => $"Error in line {wrong.LineNumber}: {wrong.Description}{Place(code, wrong.LineNumber, wrong.Column)} The program has to be JavaScript.",
+        ScriptPreparationException { InnerException: Acornima.ParseErrorException wrong } => $"Error in line {wrong.LineNumber}: {wrong.Description}{Place(code, wrong.LineNumber, wrong.Column)}",
         ScriptPreparationException => Broke.Text, // nested too deep
         RegexMatchTimeoutException => "The program was stopped: a regular expression took too long.",
         TimeoutException => TooLong.Text,

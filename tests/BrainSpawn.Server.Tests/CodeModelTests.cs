@@ -2,12 +2,13 @@ using System.Diagnostics;
 using System.Text;
 using BrainSpawn.Brain;
 using SpawnDev.AI;
+using Xunit;
 using Xunit.Abstractions;
 
 namespace BrainSpawn.Server.Tests;
 
 /// <summary>Whether a real model gets further when it can run code. Tells how it does, with the tool and without; nothing is required of it.</summary>
-public sealed class CodeModelTests(ITestOutputHelper output)
+public sealed class CodeModelTests(Snake snake, ITestOutputHelper output) : IClassFixture<Snake>
 {
     static string Model => Environment.GetEnvironmentVariable("BRAINSPAWN_MODEL") is { Length: > 0 } name ? name : "qwen3:0.6b-q8_0";
 
@@ -33,7 +34,7 @@ public sealed class CodeModelTests(ITestOutputHelper output)
         await using var server = await AppServer.StartAsync(WindowFactAttribute.Web!, new DataFolder(folder), new ServerRig.Desktop(), brain: brain);
         using var window = new HttpClient { BaseAddress = new Uri(server.Address), Timeout = TimeSpan.FromMinutes(5) };
         await window.GetStringAsync(server.WindowAddress);
-        var box = new OwnTools(TimeProvider.System, code: new Here());
+        var box = new OwnTools(TimeProvider.System, code: new Here(snake.Host));
         foreach (var with in new[] { false, true })
         {
             var (right, used, clock) = (0, 0, Stopwatch.StartNew());
@@ -66,8 +67,8 @@ public sealed class CodeModelTests(ITestOutputHelper output)
         }
     }
 
-    sealed class Here : ICodeRunner
+    sealed class Here(PythonHost python) : ICodeRunner
     {
-        public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.Run(() => CodeTool.Run(code, tables), stop);
+        public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.Factory.StartNew(() => language == CodeLanguage.Python ? python.Run(code, tables) : CodeTool.Run(code, tables), stop, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 }

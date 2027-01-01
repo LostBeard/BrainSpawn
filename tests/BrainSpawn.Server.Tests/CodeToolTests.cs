@@ -94,8 +94,23 @@ public sealed class CodeToolTests
     {
         Assert.Equal("3", CodeTool.Run("""const a = { "b": [1, 2] }; console.log(a["b"]\.map(x => x)\.reduce((x, y) => x + y))""").Text);
         Assert.Equal("true", CodeTool.Run("""console.log(/[a]\.b/.test('a.b') && !/[a]\.b/.test('axb'))""").Text);
-        Assert.Equal("Error in line 1: Invalid or unexpected token It is here: \\.length; The program has to be JavaScript.", CodeTool.Run("let a = [1]\\.length;\nlet b \\ = 2;").Text);
+        Assert.Equal("Error in line 1: Invalid or unexpected token It is here: \\.length;", CodeTool.Run("let a = [1]\\.length;\nlet b \\ = 2;").Text);
     }
+
+    [Theory]
+    [InlineData("print(1 + 1)", CodeLanguage.Python)]
+    [InlineData("2 ** 10", CodeLanguage.Python)]
+    [InlineData("total = 0\nfor n in [1, 2]:\n    total += n\nprint(total)", CodeLanguage.Python)]
+    [InlineData("import math\nmath.pi", CodeLanguage.Python)]
+    [InlineData("x = 5; print(x);", CodeLanguage.Python)]
+    [InlineData("s = 'const a = 1;'\nprint(len(s))  # not => JavaScript", CodeLanguage.Python)]
+    [InlineData("d = {'a': None}\nif d:\n    print({k: v for k, v in d.items()})", CodeLanguage.Python)]
+    [InlineData("console.log(1 + 1)", CodeLanguage.JavaScript)]
+    [InlineData("const a = [1, 2];\nconsole.log(a.length);", CodeLanguage.JavaScript)]
+    [InlineData("[3, 1, 2].map(n => n * 2)", CodeLanguage.JavaScript)]
+    [InlineData("function f(n) {\n  return n < 2 ? n : f(n - 1) + f(n - 2);\n}\nprint(f(10));", CodeLanguage.JavaScript)]
+    [InlineData("let total = 0;\nfor (let i = 0; i < 3; i++) {\n  total += i;\n}\ntotal;", CodeLanguage.JavaScript)]
+    public void It_sees_which_language_it_is(string code, CodeLanguage language) => Assert.Equal(language, CodeTool.LanguageOf(code));
 
     [Fact]
     public async Task A_program_calculates_with_the_tables_of_the_chat()
@@ -103,7 +118,7 @@ public sealed class CodeToolTests
         var tables = await Table.OfAsync(new("1", "sales.csv", [Sales]), NoPause);
         var tool = CodeTool.For(CodeTool.Info, tables);
         Assert.Contains("""tables['sales.csv'] has 3 rows like {"Region":"North","Day":"2026-03-01","Amount":1200.50,"Note":null}.""", tool.Hint);
-        Assert.EndsWith("""const values = tables['sales.csv'].map(row => row['Amount']);""", tool.Hint);
+        Assert.EndsWith("""values = [row['Amount'] for row in tables['sales.csv']]""", tool.Hint);
         Assert.Equal(CodeTool.Info, CodeTool.For(CodeTool.Info, []));
         var box = CodeTool.With(new OwnTools(TimeProvider.System, code: new Here()), new Here(), tables, NoPause);
         async Task<string> SaysAsync(string code) => (await box.UseAsync(CodeTool.Name, System.Text.Json.JsonSerializer.Serialize(new { code }), default)).Text;
