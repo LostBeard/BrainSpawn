@@ -17,7 +17,7 @@
     </div>
     @if (_made is { Count: > 0 } things)
     {
-        <label class="tick"><input type="checkbox" id="backup-made" checked="@_withMade" disabled="@(_busy is not null)" @onchange="e => _withMade = e.Value is true" /> <span>Also save what you made on the Create page (@(things.Count == 1 ? "1 creation" : $"{things.Count:N0} creations"), @ModelCatalogue.InWords(things.Sum(m => m.Bytes)))</span></label>
+        <label class="tick"><input type="checkbox" id="backup-made" checked="@_withMade" disabled="@(_busy is not null)" @onchange="e => _withMade = e.Value is true" /> <span>Also save what you made on the Create page (@(things.Count == 1 ? "1 creation" : $"{things.Count:N0} creations"), @ModelInfo.InWords(things.Sum(m => m.Bytes)))</span></label>
     }
     <div class="switch">
         <div>
