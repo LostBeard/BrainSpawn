@@ -13,14 +13,15 @@ public static class Turn
     public static async Task<string> RunAsync(List<AiChatMessage> messages, IReadOnlyList<ToolInfo> given, Func<IReadOnlyList<string>?, Action<AiToolCall>, Task<string>> ask, Func<AiToolCall, Task<ToolStep>> use)
     {
         var made = new List<ToolStep>();
-        var reminded = false;
+        var (reminded, broken) = (false, 0);
         for (var round = 0; ; round++)
         {
             var calls = new List<AiToolCall>();
-            var offered = round < Tools.MostRounds && given.Count > 0 ? given.Select(Tools.Definition).ToList() : null; // at last it has to answer
+            var offered = round < Tools.MostRounds && broken < Tools.MostBroken && given.Count > 0 ? given.Select(Tools.Definition).ToList() : null; // at last it has to answer
             var end = await ask(offered, calls.Add);
             if (calls.Count == 0 || offered is null) return end;
             if (reminded && calls.TrueForAll(IsAgain)) return "stop"; // it does not come to an end by itself
+            broken += calls.Count(Tools.IsBroken);
             foreach (var call in calls)
             {
                 if (IsAgain(call))
@@ -34,7 +35,7 @@ public static class Turn
                 messages.AddRange(Tools.Told(step));
             }
 
-            bool IsAgain(AiToolCall call) => made.Exists(step => Tools.IsAgain(call, step));
+            bool IsAgain(AiToolCall call) => !Tools.IsBroken(call) && made.Exists(step => Tools.IsAgain(call, step));
         }
     }
 
@@ -47,6 +48,13 @@ public static class Turn
     public static async Task<ToolStep> UseAsync(IToolBox box, Assistant? who, IReadOnlyList<ToolInfo> given, IReadOnlySet<string> agreed, AiToolCall call, string before, Func<ToolInfo, Task<bool>> mayIt, Action<ToolInfo> begins,
         CancellationToken stop)
     {
+        if (Tools.IsBroken(call))
+        {
+            before = before.TrimEnd();
+            if (call.ArgumentsJson.Trim() is { Length: > 0 } written && before.EndsWith(written, StringComparison.Ordinal)) before = before[..^written.Length].TrimEnd();
+            var meant = given.FirstOrDefault(t => t.Name == call.Name);
+            return new(meant?.Name ?? call.Name, meant?.FullTitle ?? "a tool", "{}", "This call could not be read, because it is not complete or not valid JSON. Nothing was done. Write it once more, short and complete, or answer without it.", true, before.Length > 0 ? before : null);
+        }
         call = TableTool.Meaning(call, given);
         var tool = given.FirstOrDefault(t => t.Name == call.Name);
         var decision = Tools.Decide(call.Name, given, who?.Permission ?? ToolPermission.AskWhenRisky, agreed, Tools.Agreement(call.Name, call.ArgumentsJson));

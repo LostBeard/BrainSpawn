@@ -52,7 +52,7 @@ public enum ToolPermission { AskWhenRisky, AlwaysAsk, NeverAsk }
 public enum ToolDecision { Use, Ask, Refuse }
 
 /// <summary>What stands between a model and a tool, and how both read each other.</summary>
-public static class Tools
+public static partial class Tools
 {
     /// <summary>How often a model may ask for tools before it has to answer.</summary>
     public const int MostRounds = 8;
@@ -65,6 +65,21 @@ public static class Tools
 
     /// <summary>With <see cref="AskUser"/> alone there is nothing to look up: a model that is told to call it every time asks the user everything.</summary>
     public static string RuleFor(IReadOnlyList<ToolInfo> given) => given.All(t => t.Name == AskUser.Name) ? "" : Rule;
+
+    /// <summary>How often in one answer a model may write a call that nobody can read. After that it has to answer without tools.</summary>
+    public const int MostBroken = 2;
+
+    /// <summary>A call that could not be read, with all that the model wrote instead of its arguments.</summary>
+    public static AiToolCall Broken(string written) => new(NameIn().Match(written) is { Success: true } name ? name.Groups[1].Value : "", written);
+
+    /// <summary>Arguments are always a JSON object. What is none is what <see cref="Broken"/> has made.</summary>
+    public static bool IsBroken(AiToolCall call)
+    {
+        try { using var json = JsonDocument.Parse(call.ArgumentsJson); return json.RootElement.ValueKind != JsonValueKind.Object; }
+        catch (JsonException) { return true; }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("\"name\"\\s*:\\s*\"([\\w.-]{1,64})\"")] private static partial System.Text.RegularExpressions.Regex NameIn();
 
     /// <summary>What a model reads that wants to make the same thing once more in one answer.</summary>
     public const string MadeAlready = "This is made already, and the user sees it. Do not make it again. Say one short sentence about it.";
