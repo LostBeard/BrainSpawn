@@ -226,6 +226,12 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         using var ended = new Ends(watching);
         _ = WatchLoadAsync(model.Name, watching.Token);
         await SettleAsync(model);
+        if (store.Get("test.switch")?.Contains('a') == true) // TEST PAGE: load, wait, then ask
+        {
+            await worker.WarmAsync(["chat"], model.Name, null, null, false);
+            store.Set("test.load", "loaded, now waiting 3 s");
+            await Task.Delay(3000, stop);
+        }
         await worker.SendAsync("POST", path, body, frame =>
         {
             if (!began) { began = true; Times.Mark("engine began to answer"); }

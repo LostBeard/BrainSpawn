@@ -13,6 +13,21 @@ public sealed class TestConsole : TextWriter
     readonly Stopwatch _clock = Stopwatch.StartNew();
     static BroadcastChannel? _heard;
 
+    /// <summary>In the worker: asks the page what to try, before any model is loaded.</summary>
+    public TestConsole()
+    {
+        _channel.OnMessage += e =>
+        {
+            if (e.GetData<string>() is not { } said || !said.StartsWith(Try)) return;
+            SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.DeferPipelineBuilds = !said.Contains('b');
+            SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchBatching = !said.Contains('c');
+            WriteLine($"[switch] '{said[Try.Length..]}': DeferPipelineBuilds {SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.DeferPipelineBuilds}, EnableDispatchBatching {SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchBatching}");
+        };
+        _channel.PostMessage(Hello);
+    }
+
+    const string Try = "try ", Hello = "hello";
+
     public override Encoding Encoding => Encoding.UTF8;
     public override void Write(char value) => _before.Write(value);
     public override void Write(string? value) => _before.Write(value);
@@ -29,7 +44,9 @@ public sealed class TestConsole : TextWriter
         _heard = new(Name);
         _heard.OnMessage += e =>
         {
-            lines.Add((e.GetData<string>() ?? "").Replace('\n', ' '));
+            var said = e.GetData<string>() ?? "";
+            if (said == Hello) { _heard.PostMessage(Try + store.Get("test.switch")); return; }
+            lines.Add(said.Replace('\n', ' '));
             if (lines.Count > 120) lines.RemoveAt(0);
             store.Set("test.console", string.Join('\n', lines));
         };
