@@ -24,9 +24,26 @@ public sealed class CodeModelTests(Snake snake, ITestOutputHelper output) : ICla
         ("Who wrote Hamlet?", ["Shakespeare"], false),
     ];
 
+    static readonly (string Asked, string[] Right, bool Needs)[] Drawings =
+    [
+        ("Draw a bar chart of these sales: North 120, South 95, East 150, West 70.", ["North", "South", "East", "West"], true),
+        ("Plot the function y = x squared for x from -5 to 5.", ["<path"], true),
+        ("Make a pie chart: rent 45%, food 25%, travel 20%, other 10%.", ["45%", "25%", "20%", "10%"], true),
+        ("Show me a line chart of sine and cosine from 0 to 2 pi, with a legend.", ["sin", "cos"], true),
+        ("Draw a chart of the temperatures of this week: Mon 12, Tue 15, Wed 11, Thu 18, Fri 21, Sat 19, Sun 16.", ["Mon", "Wed", "Sun"], true),
+        ("Draw a histogram of 500 random numbers from a normal distribution.", ["<path"], true),
+    ];
+
     [ModelsFact]
-    public async Task A_model_runs_code_where_that_helps()
+    public Task A_model_runs_code_where_that_helps() => AskAsync(Requests, [false, true], (text, _) => text);
+
+    /// <summary>Right is what the chart has in it, not what the answer says of it.</summary>
+    [ModelsFact]
+    public Task A_model_draws_charts() => AskAsync(Drawings, [true], (_, steps) => steps.SelectMany(s => s.Files ?? []).LastOrDefault(f => f.Picture is not null)?.Text ?? "");
+
+    async Task AskAsync((string Asked, string[] Right, bool Needs)[] requests, bool[] ways, Func<string, List<ToolStep>, string> look)
     {
+        var every = requests == Drawings; // all of a chart has to be there, of an answer one way to write it
         var folder = Directory.CreateTempSubdirectory("brainspawn-code-").FullName;
         var tried = Environment.GetEnvironmentVariable("BRAINSPAWN_CODE_HINT"); // other words for the tool, without building
         var tool = tried is { Length: > 0 } ? CodeTool.Info with { Hint = tried } : CodeTool.Info;
@@ -35,10 +52,10 @@ public sealed class CodeModelTests(Snake snake, ITestOutputHelper output) : ICla
         using var window = new HttpClient { BaseAddress = new Uri(server.Address), Timeout = TimeSpan.FromMinutes(5) };
         await window.GetStringAsync(server.WindowAddress);
         var box = new OwnTools(TimeProvider.System, code: new Here(snake.Host));
-        foreach (var with in new[] { false, true })
+        foreach (var with in ways)
         {
             var (right, used, clock) = (0, 0, Stopwatch.StartNew());
-            foreach (var (asked, answers, needs) in Requests)
+            foreach (var (asked, answers, needs) in requests)
             {
                 var (steps, text) = (new List<ToolStep>(), new StringBuilder());
                 IReadOnlyList<ToolInfo> given = with ? [tool] : [];
@@ -57,13 +74,16 @@ public sealed class CodeModelTests(Snake snake, ITestOutputHelper output) : ICla
                     steps.Add(await Turn.UseAsync(box, null, given, new HashSet<string>(), call, text.ToString(), _ => Task.FromResult(true), _ => { }, default));
                     return steps[^1];
                 });
-                var good = answers.Any(a => text.ToString().Contains(a, StringComparison.OrdinalIgnoreCase));
+                var seen = look(text.ToString(), steps);
+                var found = answers.Count(a => seen.Contains(a, StringComparison.OrdinalIgnoreCase));
+                var good = every ? found == answers.Length : found > 0;
+                if (every && seen.Length > 0 && Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } shots) await File.WriteAllTextAsync(Path.Combine(shots, $"model-chart-{Array.FindIndex(requests, r => r.Asked == asked)}.svg"), seen);
                 if (good) right++;
                 if (steps.Count > 0) used++;
                 output.WriteLine($"{(good ? "ok  " : "MISS")} {(with ? "with" : "without")} {asked} => {text.ToString().ReplaceLineEndings(" ")}");
                 foreach (var step in steps) output.WriteLine($"       {step.Arguments} -> {step.Result.ReplaceLineEndings(" | ")}");
             }
-            output.WriteLine($"CODE: {Model}, {(with ? "with" : "without")} the tool {right} of {Requests.Length} right, used for {used}, {clock.Elapsed.TotalSeconds:0} s");
+            output.WriteLine($"CODE: {Model}, {(with ? "with" : "without")} the tool {right} of {requests.Length} right, used for {used}, {clock.Elapsed.TotalSeconds:0} s");
         }
     }
 

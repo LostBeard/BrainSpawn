@@ -56,9 +56,9 @@ public static partial class CodeTool
 {
     public const string Name = "run_code";
 
-    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small Python program and returns what it prints. The user sees charts from matplotlib.pyplot and files that it writes. The program can't reach files, the internet or this app.",
+    public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small Python program and returns what it prints. The program can't reach files, the internet or this app.",
         """{"type":"object","properties":{"code":{"type":"string","description":"Python. Print each result with print()"}},"required":["code"]}""",
-        Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, charts, or to check code. Write every function that the program needs.");
+        Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, charts, or to check code. Write every function that the program needs. The user sees charts drawn with matplotlib.pyplot, and files that it writes.");
 
     /// <summary>Smaller models (in bytes) rather lose by it. Qwen3 0.6B printed the numbers of the question instead of calculating with them: 1 of 8 right with the tool, 3 without. Qwen3 1.7B: 6 with, 4 without (2027-01-01, CodeModelTests).</summary>
     public const long Programs = 1_000_000_000;

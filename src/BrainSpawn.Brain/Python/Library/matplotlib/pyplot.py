@@ -338,12 +338,12 @@ class Axes:
             self._across(out, y0, top + height, pairs, other, scale, first, last, bars)
             return out
         side = 20 + max([_width(n) for _, n in pairs] + [0]) + 8
-        ends = [m for m in self._marks if m['kind'] == 'line' and m['line'] and m['label'] and m in told]
         y1 = top + height - (44 if self._x else 26)
         if self._y:
             out.append(f'<text x="20" y="{y0 + 8}" class="quiet">{_esc(_cut(self._y, _W - 40))}</text>')
             y0 += 22
-        if self._few(bars): y0 += 12  # for the values on the bars
+        alone = len(self._marks) == 1 and self._marks[0]['kind'] == 'line' and self._marks[0]['line']
+        if self._few(bars) or alone: y0 += 12  # for the values on the bars, and at the end of a line
         x1 = _W - 20
         px = lambda x: side + (x - first) / (last - first) * (x1 - side)
         py = lambda y: y1 - min(1.05, max(-0.05, scale(y))) * (y1 - y0)
@@ -388,12 +388,12 @@ class Axes:
                 out.append(f'<path d="{"".join(f"M{x:.1f} {y:.1f}h0" for x, y in dots)}" fill="none" {stroke} stroke-width="5" stroke-linecap="round" opacity="0.6"/>')
             elif m['kind'] == 'points':
                 out += [f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="4" {paint} class="ring"/>' for x, y in zip(m['x'], m['y']) if x is not None and y is not None]
-        if len(ends) == 1 and len(self._marks) == 1 or not told and sum(m['kind'] == 'line' for m in self._marks) == 1 == len(self._marks):
+        if alone:
             m = self._marks[0]
             good = [(x, y) for x, y in zip(m['x'], m['y']) if x is not None and y is not None]
-            if good and m['line']:
+            if good:
                 x, y = max(good)
-                out.append(f'<text x="{px(x):.1f}" y="{max(y0 + 4, py(y) - 10):.1f}" class="strong end halo">{_esc(_value(y))}</text>')
+                out.append(f'<text x="{px(x):.1f}" y="{py(y) - 10:.1f}" class="strong end halo">{_esc(_value(y))}</text>')
         for way, at, name in self._lines:
             words = ' '.join(filter(None, [None if name is None else str(name), _value(at) if way == 'y' else None]))
             if way == 'y':

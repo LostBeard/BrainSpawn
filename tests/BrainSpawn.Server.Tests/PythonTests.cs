@@ -70,7 +70,7 @@ public class PythonTests(Snake snake, ITestOutputHelper output) : IClassFixture<
     [InlineData("a = 1\nprint(a / 0)", "Error in line 2: ZeroDivisionError: division by zero It is here: print(a / 0)")]
     [InlineData("print('before')\ndef f(x):\n    return x['a']\nf({})", "before\nError in line 3: KeyError: 'a' It is here: return x['a']")]
     [InlineData("for i in range(3)\n    print(i)", "Error in line 1: SyntaxError: expected ':' It is here: for i in range(3)")]
-    [InlineData("import numpy as np", "ModuleNotFoundError: No module named 'numpy' It is here: import numpy as np\nOnly Python's own library is here")]
+    [InlineData("import pandas as pd", "ModuleNotFoundError: No module named 'pandas' It is here: import pandas as pd\nOnly Python's own library is here")]
     [InlineData("name = input('Your name? ')", "Nobody can type anything in")]
     [InlineData("import sys\nsys.exit('no such day')", "no such day")]
     [InlineData("import statistics\nstatistics.mean([])", "Error in line 2: StatisticsError")]
@@ -110,7 +110,7 @@ public class PythonTests(Snake snake, ITestOutputHelper output) : IClassFixture<
     public void It_sees_nothing_of_this_computer()
     {
         var result = Run("import os, sys\nfound = []\nfor at, folders, files in os.walk('/'): found += [at.rstrip('/') + '/' + f for f in files]\nprint(sorted(found), dict(os.environ), sys.argv, sys.platform)");
-        Assert.Equal("['/lib/python3.14/lib-dynload/.here', '/lib/python3.14/matplotlib/__init__.py', '/lib/python3.14/matplotlib/pyplot.py', '/lib/python3.14/os.py', '/lib/python314.zip', '/program.py'] {} ['-c'] wasi", result.Text);
+        Assert.Equal("['/lib/python3.14/lib-dynload/.here', '/lib/python3.14/matplotlib/__init__.py', '/lib/python3.14/matplotlib/pyplot.py', '/lib/python3.14/numpy/__init__.py', '/lib/python3.14/numpy/linalg.py', '/lib/python3.14/numpy/random.py', '/lib/python3.14/os.py', '/lib/python314.zip', '/program.py'] {} ['-c'] wasi", result.Text);
     }
 
     [Fact]
@@ -146,6 +146,93 @@ public class PythonTests(Snake snake, ITestOutputHelper output) : IClassFixture<
         Assert.Equal(("(2 of its files can't be shown: at most 8, each of 300 KB)", 8), (result.Text, result.Files!.Count));
     }
 
+    /// <summary>The small numpy counts as numpy does, and prints arrays as it does. (There is no real one here to compare with: what stands here is known from its use, or worked out by hand.) Single numbers are Python's own.</summary>
+    [Theory]
+    [InlineData("np.array([1, 2, 3])", "[1 2 3]")]
+    [InlineData("np.array([1.5, 2, 3])", "[1.5 2.  3. ]")]
+    [InlineData("np.linspace(2.0, 3.0, num=5)", "[2.   2.25 2.5  2.75 3.  ]")]
+    [InlineData("np.arange(6).reshape(2, 3)", "[[0 1 2]\n [3 4 5]]")]
+    [InlineData("np.arange(6).reshape(2, 3).T", "[[0 3]\n [1 4]\n [2 5]]")]
+    [InlineData("repr(np.arange(3.0))", "array([0., 1., 2.])")]
+    [InlineData("repr(np.arange(4).reshape(2, 2))", "array([[0, 1],\n       [2, 3]])")]
+    [InlineData("np.array([0.1, 1000.5])", "[1.0000e-01 1.0005e+03]")]
+    [InlineData("np.array([1/3, 2/3])", "[0.33333333 0.66666667]")]
+    [InlineData("np.array([True, False])", "[ True False]")]
+    [InlineData("np.array(['a', 'bcd'])", "['a' 'bcd']")]
+    [InlineData("np.array([np.nan, 1, -np.inf])", "[ nan   1. -inf]")]
+    [InlineData("np.zeros((2, 2))", "[[0. 0.]\n [0. 0.]]")]
+    [InlineData("np.arange(2000)", "[   0    1    2 ... 1997 1998 1999]")]
+    [InlineData("np.arange(30)", "[ 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23\n 24 25 26 27 28 29]")]
+    [InlineData("np.arange(8).reshape(2, 2, 2)", "[[[0 1]\n  [2 3]]\n\n [[4 5]\n  [6 7]]]")]
+    [InlineData("np.array([1, 2, 3]) * 2 + np.array([10, 20, 30])", "[12 24 36]")]
+    [InlineData("np.array([[1], [2]]) + np.array([10, 20])", "[[11 21]\n [12 22]]")]
+    [InlineData("2 ** np.arange(5), 1 / np.array([2, 4]), np.array([7, -7]) // 2, np.array([7, -7]) % 3", "(array([ 1,  2,  4,  8, 16]), array([0.5 , 0.25]), array([ 3, -4]), array([1, 2]))")]
+    [InlineData("np.array([1.0, -1.0, 0.0]) / 0", "[ inf -inf  nan]")]
+    [InlineData("np.mean([[1, 2], [3, 4]]), np.mean([[1, 2], [3, 4]], axis=0), np.mean([[1, 2], [3, 4]], axis=1)", "(2.5, array([2., 3.]), array([1.5, 3.5]))")]
+    [InlineData("np.std([1, 2, 3, 4]), np.std([1, 2, 3, 4], ddof=1), np.var([[1, 2], [3, 4]])", "(1.118033988749895, 1.2909944487358056, 1.25)")]
+    [InlineData("np.percentile([1, 2, 3, 4], 25), np.median([3, 1, 2]), np.percentile([1, 2, 3, 4, 5], [50, 90])", "(1.75, 2.0, array([3. , 4.6]))")]
+    [InlineData("np.arange(12).reshape(3, 4)[1:, ::2]", "[[ 4  6]\n [ 8 10]]")]
+    [InlineData("np.arange(12).reshape(3, 4)[:, 1], np.arange(12).reshape(3, 4)[-1], np.arange(12).reshape(3, 4)[2, 3]", "(array([1, 5, 9]), array([ 8,  9, 10, 11]), 11)")]
+    [InlineData("np.arange(6)[np.arange(6) % 2 == 0], np.arange(6)[[3, 0]], np.arange(6)[::-1]", "(array([0, 2, 4]), array([3, 0]), array([5, 4, 3, 2, 1, 0]))")]
+    [InlineData("np.array([[1, 2], [3, 4]]) @ np.array([[5, 6], [7, 8]]), np.dot([1, 2, 3], [4, 5, 6])", "(array([[19, 22],\n       [43, 50]]), 32)")]
+    [InlineData("np.cumsum([1, 2, 3]), np.diff([1, 4, 9]), np.prod([2, 3, 4]), np.cumsum([[1, 2], [3, 4]], axis=0).tolist()", "(array([1, 3, 6]), array([3, 5]), 24, [[1, 2], [4, 6]])")]
+    [InlineData("np.argsort([3, 1, 2]), np.sort([[3, 1], [2, 0]]), np.argmax([1, 9, 3]), np.sort([[3, 1], [2, 0]], axis=0).tolist()", "(array([1, 2, 0]), array([[1, 3],\n       [0, 2]]), 1, [[2, 0], [3, 1]])")]
+    [InlineData("np.unique([3, 1, 3, 2], return_counts=True)", "(array([1, 2, 3]), array([1, 1, 2]))")]
+    [InlineData("np.where(np.array([1, 5, 3]) > 2, 'big', 'small'), np.where([0, 1, 1])", "(array(['small', 'big', 'big']), (array([1, 2]),))")]
+    [InlineData("np.histogram([1, 2, 1], bins=[0, 1, 2, 3])", "(array([0, 2, 1]), array([0, 1, 2, 3]))")]
+    [InlineData("np.concatenate([[1, 2], [3]]), np.vstack([[1, 2], [3, 4]]).tolist(), np.hstack([[1], [2]]), np.column_stack([[1, 2], [3, 4]]).tolist()", "(array([1, 2, 3]), [[1, 2], [3, 4]], array([1, 2]), [[1, 3], [2, 4]])")]
+    [InlineData("[g.tolist() for g in np.meshgrid([1, 2, 3], [4, 5])]", "[[[1, 2, 3], [1, 2, 3]], [[4, 4, 4], [5, 5, 5]]]")]
+    [InlineData("np.round(np.polyfit([0, 1, 2, 3], [1, 3, 5, 7], 1), 6) + 0.0, np.polyval([2, 1], 10), np.interp(2.5, [1, 2, 3], [3, 2, 0])", "(array([2., 1.]), 21, 1.0)")]
+    [InlineData("np.round(np.linalg.solve([[3, 1], [1, 2]], [9, 8]), 9), round(np.linalg.det([[1, 2], [3, 4]]), 9), np.linalg.norm([3, 4])", "(array([2., 3.]), -2.0, 5.0)")]
+    [InlineData("np.round(np.linalg.eigh([[2, 1], [1, 2]])[0], 9), np.round(np.linalg.inv([[1, 2], [3, 4]]), 9).tolist()", "(array([1., 3.]), [[-2.0, 1.0], [1.5, -0.5]])")]
+    [InlineData("np.round(np.corrcoef([1, 2, 3], [2, 4, 7]), 4).tolist(), np.cov([1, 2, 3], [2, 4, 7]).tolist()", "([[1.0, 0.9934], [0.9934, 1.0]], [[1.0, 2.5], [2.5, 6.333333333333333]])")]
+    [InlineData("np.tile([1, 2], 2), np.repeat([1, 2], 2), np.outer([1, 2], [3, 4]).tolist(), np.eye(2).tolist(), np.roll([1, 2, 3], 1)", "(array([1, 2, 1, 2]), array([1, 1, 2, 2]), [[3, 4], [6, 8]], [[1.0, 0.0], [0.0, 1.0]], array([3, 1, 2]))")]
+    [InlineData("np.sin(np.pi / 2), np.sqrt([1, 4, 9]), np.log(0), np.sqrt(-1), np.exp(1)", "(1.0, array([1., 2., 3.]), -inf, nan, 2.718281828459045)")]
+    [InlineData("np.array([1, 2]).dtype, np.array([1.0]).dtype, np.array([1.7]).astype(int), np.array([[1, 2]]).shape, np.array([1, 2]).sum()", "(dtype('int64'), dtype('float64'), array([1]), (1, 2), 3)")]
+    [InlineData("np.array([1, 2]) == np.array([1, 3]), (np.array([1, 2]) == [1, 2]).all(), np.allclose([0.1 + 0.2], [0.3]), np.isnan([1, np.nan])", "(array([ True, False]), True, True, array([False,  True]))")]
+    [InlineData("np.sum(np.ones((2, 3, 4)), axis=(0, 2)), np.ones((2, 3, 4)).sum(axis=1).shape, np.arange(24).reshape(2, 3, 4).transpose(2, 0, 1)[3, 1, 2]", "(array([8., 8., 8.]), (2, 4), 23)")]
+    public void The_small_numpy_counts_and_prints_as_numpy(string code, string expected) => Assert.Equal(expected, Run($"import numpy as np\nprint(({code}))").Text);
+
+    /// <summary>A slice is the same numbers, a choice of places is a copy; and whole numbers stay whole.</summary>
+    [Fact]
+    public void The_small_numpy_shares_numbers_as_numpy()
+    {
+        var result = Run("""
+            import numpy as np
+            a = np.arange(10)
+            a[2:5] = 0
+            b = a[5:8]; b[0] = 99; b += 1
+            c = a[[0, 1]]; c[0] = -5
+            m = np.zeros((3, 3), dtype=int)
+            m[1, :] = [1, 2, 3]; m[:, 0] += 5; m.T[2, 0] = 8; m[m == 0] = -1
+            d = np.array([1, 2, 3]); d[0] = 2.9
+            e = d.reshape(3, 1); e[2, 0] = 7
+            print(a, m.tolist(), d)
+            rng = np.random.default_rng(1)
+            x = rng.normal(5, 2, size=20000)
+            print(abs(x.mean() - 5) < 0.1, abs(x.std() - 2) < 0.1, rng.integers(1, 7, size=(2, 3)).shape, sorted(rng.permutation(4).tolist()))
+            np.random.seed(0); y = np.random.rand(3); np.random.seed(0); print((y == np.random.rand(3)).all(), abs(np.random.poisson(900, 500).mean() - 900) < 10)
+            """);
+        Assert.Equal("[  0   1   0   0   0 100   7   8   8   9] [[5, -1, 8], [6, 2, 3], [5, -1, -1]] [2 2 7]\nTrue True (2, 3) [0, 1, 2, 3]\nTrue True", result.Text);
+    }
+
+    [Theory]
+    [InlineData("np.array([1, 2, 3]) + np.array([1, 2])", "ValueError: operands could not be broadcast together with shapes (3,) (2,)")]
+    [InlineData("np.arange(3)[5]", "IndexError: index 5 is out of bounds for axis 0 with size 3")]
+    [InlineData("np.arange(6).reshape(4, 2)", "ValueError: cannot reshape array of size 6 into shape (4,2)")]
+    [InlineData("np.array([[1, 2], [3]])", "ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions.")]
+    [InlineData("np.fft.fft([1, 2])", "AttributeError: This small numpy has no \"fft\".")]
+    [InlineData("np.array([1], dtype=np.uint8)", "AttributeError: This small numpy has no \"uint8\".")]
+    [InlineData("bool(np.array([1, 2]))", "ValueError: The truth value of an array with more than one element is ambiguous.")]
+    [InlineData("np.linalg.inv([[1, 2], [2, 4]])", "LinAlgError: Singular matrix")]
+    [InlineData("np.arange(3).__iadd__(0.5)", "TypeError: Cannot cast the result from")]
+    public void What_the_small_numpy_cannot_do_it_says(string code, string why)
+    {
+        var result = Run($"import numpy as np\nprint({code})");
+        Assert.True(result.Failed);
+        Assert.Contains(why, result.Text);
+    }
+
     public static TheoryData<string, string> Charts => new()
     {
         { "columns", "import matplotlib.pyplot as plt\nregions = ['North', 'South', 'East', 'West']\nsales = [12500, 9800.5, 15250, 7300]\nplt.figure(figsize=(8, 5))\nplt.bar(regions, sales, color='skyblue')\nplt.title('Sales by region')\nplt.xlabel('Region')\nplt.ylabel('Sales in dollars')\nplt.show()" },
@@ -159,6 +246,9 @@ public class PythonTests(Snake snake, ITestOutputHelper output) : IClassFixture<
         { "pie", "import matplotlib.pyplot as plt\nplt.pie([45, 25, 20, 10], labels=['Rent', 'Food', 'Travel', 'Other'], autopct='%1.1f%%', startangle=90)\nplt.axis('equal')\nplt.title('Where the money goes')\nplt.show()" },
         { "two", "import matplotlib.pyplot as plt\nfig, axes = plt.subplots(1, 2, figsize=(12, 5))\naxes[0].plot([1, 2, 3, 4], [1, 4, 9, 16])\naxes[0].set_title('Squares')\naxes[1].bar(['a', 'b'], [3000000, 1250000])\naxes[1].set_title('Millions')\nfig.suptitle('Two at once')\nplt.show()" },
         { "crowd", "import matplotlib.pyplot as plt, random\nrandom.seed(3)\nplt.scatter([random.gauss(0, 1) for _ in range(4000)], [random.gauss(0, 1) for _ in range(4000)])\nplt.plot([i / 10000 - 3 for i in range(60000)], [random.gauss(-5, 0.3) for _ in range(60000)])\nplt.title('Four thousand points')\nplt.show()" },
+        { "waves", "import numpy as np\nimport matplotlib.pyplot as plt\nx = np.linspace(0, 2 * np.pi, 100)\nplt.plot(x, np.sin(x), label='sin(x)')\nplt.plot(x, np.cos(x), label='cos(x)')\nplt.axhline(0, color='black', linewidth=0.5)\nplt.legend()\nplt.title('Sine and cosine')\nplt.grid(True)\nplt.show()" },
+        { "square", "import numpy as np\nimport matplotlib.pyplot as plt\nx = np.linspace(-5, 5, 1000)\nplt.plot(x, x ** 2)\nplt.title('y = x squared')\nplt.ylabel('y')\nplt.show()" },
+        { "bell", "import numpy as np\nimport matplotlib.pyplot as plt\nnp.random.seed(42)\ndata = np.random.normal(0, 1, 500)\nplt.hist(data, bins=30, alpha=0.7, color='blue', edgecolor='black')\nplt.title('Normal distribution')\nplt.show()" },
         { "many", "import matplotlib.pyplot as plt\nplt.bar([f'Product {i}' for i in range(40)], [(i * 37) % 23 + 1 for i in range(40)])\nplt.xticks(rotation=90)\nplt.title('Forty products')\nplt.show()" },
     };
 

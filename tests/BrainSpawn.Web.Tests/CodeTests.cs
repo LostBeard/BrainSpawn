@@ -11,11 +11,11 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
     const string Good = "const prices = [12.5, 7, 30];\nconst total = prices.reduce((a, b) => a + b, 0);\nconsole.log('Total:', total);\nconsole.log(prices.toSorted((a, b) => a - b));";
 
     /// <summary>A chat that is there already, with this answer.</summary>
-    static async Task<AppRig> OpenAsync(Site site, string answer, bool phone = false)
+    static async Task<AppRig> OpenAsync(Site site, string answer, bool phone = false, object[]? steps = null)
     {
         var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
         await app.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
-        var chat = JsonSerializer.Serialize(new { id = new string('c', 32), title = "Code", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "Show me" }, new { role = "assistant", text = answer } } });
+        var chat = JsonSerializer.Serialize(new { id = new string('c', 32), title = "Code", updated = "2026-12-20T10:00:00Z", messages = new[] { new { role = "user", text = "Show me", steps = (object[]?)null }, new { role = "assistant", text = answer, steps } } });
         await app.Page.EvaluateAsync("""
             async chat => {
                 const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chats', { create: true });
@@ -82,6 +82,31 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
         var saved = await page.RunAndWaitForDownloadAsync(() => piece.GetByLabel("Save units.csv as a file").ClickAsync());
         Assert.Equal("units.csv", saved.SuggestedFilename);
         Assert.Equal("Month,Laptops\nJan,30\n", await File.ReadAllTextAsync(await saved.PathAsync()));
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"), "The page is wider than the window");
+        app.AssertClean();
+    }
+
+    /// <summary>What a model has drawn with a program stands in its answer, and is still there when the chat is opened again. The program itself is folded away.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chart_stays_with_its_answer(bool phone)
+    {
+        const string Wide = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 680 300' width='680' height='300'><title>Sales &amp; more</title><style>:root{--paper:#ffffff;--bar:#257de0}@media (prefers-color-scheme:dark){:root{--paper:#191919;--bar:#338ced}}</style><rect width='680' height='300' fill='var(--paper)'/><rect x='60' y='80' width='24' height='200' fill='var(--bar)'/></svg>";
+        object[] steps = [new { tool = "run_code", title = "Run code", arguments = """{"code":"plt.bar(['a'], [1])\nplt.show()"}""", result = "(The user now sees: sales/chart-1.svg)", failed = false, files = new[] { new { name = "sales/chart-1.svg", text = Wide, coded = false, narrow = (string?)Wide.Replace("680", "360") }, new { name = "raw.bin", text = "AAH/", coded = true, narrow = (string?)null } } }];
+        await using var app = await OpenAsync(site, "Here are your sales.", phone, steps);
+        var (page, answer) = (app.Page, app.Page.Locator(".message.assistant"));
+        var picture = answer.Locator(".made-file img");
+        await Assertions.Expect(picture).ToHaveAttributeAsync("alt", "Sales & more");
+        await Assertions.Expect(picture).ToBeVisibleAsync();
+        Assert.Equal(phone ? 360 : 680, await picture.EvaluateAsync<int>("async i => { await i.decode(); return i.naturalWidth; }"));
+        await Assertions.Expect(answer.Locator(".made-file figcaption span")).ToHaveTextAsync(["chart-1.svg", "raw.bin"]);
+        await Assertions.Expect(answer.Locator(".step pre").First).ToHaveTextAsync("plt.bar(['a'], [1])\nplt.show()"); // without "code:" before it
+        await Assertions.Expect(answer.Locator(".step pre").First).ToBeHiddenAsync();
+        await Assertions.Expect(answer.Locator(".step summary")).ToHaveTextAsync("Used Run code: made chart-1.svg, raw.bin");
+        var saved = await page.RunAndWaitForDownloadAsync(() => answer.GetByLabel("Save raw.bin as a file").ClickAsync());
+        Assert.Equal([0, 1, 255], await File.ReadAllBytesAsync(await saved.PathAsync()));
+        await app.ShotAsync("chart-in-answer" + (phone ? "-phone" : ""));
         Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"), "The page is wider than the window");
         app.AssertClean();
     }
