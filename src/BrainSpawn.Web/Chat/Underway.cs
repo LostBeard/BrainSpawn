@@ -22,7 +22,35 @@ public static class Underway
         catch (Exception) { } // then the chat is only in the list
     }
 
-    const string AgainKey = "brainspawn.answering.again", OverKey = "brainspawn.answering.over";
+    const string AgainKey = "brainspawn.answering.again", OverKey = "brainspawn.answering.over", EngineKey = "brainspawn.engine";
+    static int _engine;
+
+    /// <summary>
+    /// The name of the engine that all tabs share. Safari keeps a shared engine alive while a page is loaded again, and one that has lost its chip gets no other. So this number is raised then, and all
+    /// pages loaded from then on share a new engine.
+    /// </summary>
+    public static string NameOf(string engine)
+    {
+        try
+        {
+            using var storage = SpawnJSRuntime.Instance.Get<Storage>("localStorage");
+            _ = int.TryParse(storage.GetItem(EngineKey), out _engine);
+        }
+        catch (Exception) { } // the first one, then
+        return _engine > 0 ? $"{engine} {_engine}" : engine;
+    }
+
+    /// <summary>For when the engine has lost its chip: the next page gets a new engine, no matter who loads it. Another tab may have done so already: then its new engine is taken.</summary>
+    public static void LeaveEngine()
+    {
+        try
+        {
+            using var storage = SpawnJSRuntime.Instance.Get<Storage>("localStorage");
+            _ = int.TryParse(storage.GetItem(EngineKey), out var now);
+            if (now <= _engine) storage.SetItem(EngineKey, (_engine + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception) { }
+    }
 
     /// <summary>
     /// The page starts over and asks the last question of this chat again: a browser that has taken the graphics chip away may give a new one only to a new page (WebKit bug 331190).
@@ -36,8 +64,7 @@ public static class Underway
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (!wished && long.TryParse(storage.GetItem(OverKey), out var last) && now - last < 600) return false;
             storage.SetItem(OverKey, now.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            storage.SetItem(Key, chat);
-            storage.SetItem(AgainKey, "yes");
+            storage.SetItem(AgainKey, chat); // not under the other key: the answer that has just failed still clears that one before the page is gone
         }
         catch (Exception) { if (!wished) return false; } // it could not remember that it has done so
         using var location = SpawnJSRuntime.Instance.WindowThis!.Location;
@@ -45,17 +72,17 @@ public static class Underway
         return true;
     }
 
-    /// <summary>Whether the question is to be asked again without the user. It is told once.</summary>
-    public static bool TakeAgain()
+    /// <summary>The chat whose last question is to be asked again without the user. It is told once.</summary>
+    public static string? TakeAgain()
     {
         try
         {
             using var storage = SpawnJSRuntime.Instance.Get<Storage>("sessionStorage");
-            var again = storage.GetItem(AgainKey) is not null;
+            var again = storage.GetItem(AgainKey);
             storage.RemoveItem(AgainKey);
             return again;
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return null; }
     }
 
     /// <summary>The chat whose answer the page did not live to see. It is told once.</summary>

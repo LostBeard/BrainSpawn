@@ -39,7 +39,7 @@ const string NoExperts = "BrainSpawnNoExperts", AllExperts = "BrainSpawnAllExper
 builder.Services.AddSpawnDevAI(options =>
 {
     ModelCatalogue.Register(options);
-    if (!JS.IsWindow) options.PopularExpertsFrom = JS.Get<string?>("self.name") switch { NoExperts => 2, AllExperts => 0, _ => options.PopularExpertsFrom };
+    if (!JS.IsWindow) options.PopularExpertsFrom = JS.Get<string?>("self.name")?.Split(' ')[0] switch { NoExperts => 2, AllExperts => 0, _ => options.PopularExpertsFrom };
 });
 builder.Services.AddSingleton<SpawnDev.AI.Server.IAiVideoEncoder, VideoFile>(); // for the worker
 builder.Services.AddSingleton<DeviceFit>();
@@ -99,6 +99,11 @@ foreach (var (what, name, does) in new[] { ("experts=off", NoExperts, "not loade
     if (!JS.IsWindow || !Asked(what)) continue;
     app.Services.GetRequiredService<AiWorkerClient>().SharedWorkerName = name;
     Console.WriteLine(Asked("worker=dedicated") ? $"[brainspawn] ?{what} does nothing together with ?worker=dedicated" : $"[brainspawn] ?{what}: the experts that most texts use are {does}. Close the other tabs of BrainSpawn: they have an engine of their own");
+}
+if (JS.IsWindow && app.Services.GetRequiredService<AiWorkerClient>() is { } shared)
+{
+    shared.SharedWorkerName = BrainSpawn.Web.Chat.Underway.NameOf(shared.SharedWorkerName);
+    shared.OnDeviceGone += BrainSpawn.Web.Chat.Underway.LeaveEngine;
 }
 if (JS.IsWindow && Asked("times=on"))
 {

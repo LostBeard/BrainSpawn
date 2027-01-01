@@ -898,7 +898,7 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
     {
         await using var app = await OpenWithToyAsync(site);
         var page = app.Page;
-        await page.RouteAsync("**/main.classic.js", async route =>
+        await app.Context.RouteAsync("**/main.classic.js", async route =>
         {
             var script = await route.FetchAsync();
             await route.FulfillAsync(new() { Response = script, Body = """
@@ -911,7 +911,6 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
 
                 """ + await script.TextAsync() });
         });
-        await AskOfAddressAsync(app, "worker=dedicated");
         await AskAsync(app, "Hello");
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(Slow);
