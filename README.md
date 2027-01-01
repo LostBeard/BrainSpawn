@@ -106,7 +106,7 @@ turn the server off. By default, only programs on your computer can use it, and 
 | Programs made for OpenAI | Base URL `http://127.0.0.1:11434/v1`, with any text as the API key |
 | Claude Code | `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`, any text as `ANTHROPIC_API_KEY`, and a model in `ANTHROPIC_MODEL`, such as `qwen3:4b-q4_k_m` |
 
-In the desktop app you can also start **Claude Code** with a local model from *Settings, Other programs*: choose a model and a folder, and nothing needs to be set up. It sends about 12,000 tokens of instructions, so your graphics card needs enough memory for a longer chat (*Settings, Longest chat*). On a slow graphics card, reading them takes minutes. The small
+In the desktop app you can also start **Claude Code** with a local model from *Settings, Other programs*: choose a model and a folder, and nothing needs to be set up. It sends about 13,000 tokens of instructions, so your graphics card needs enough memory for a longer chat (*Settings, Longest chat*). On a slow graphics card, reading them takes minutes. The small
 models currently on offer aren't good enough for the work Claude Code does.
 
 ### Downloading models

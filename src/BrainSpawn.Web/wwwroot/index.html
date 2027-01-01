@@ -8,7 +8,7 @@
     <base href="/" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <!-- A fixed theme choice, applied before the first paint. Without one the stylesheet follows the system. -->
-    <script>try { const t = localStorage.getItem("brainspawn.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { }</script>
+    <script>try { const t = localStorage.getItem("brainspawn.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; const a = localStorage.getItem("brainspawn.accent"); if (a) document.documentElement.dataset.accent = a; } catch { }</script>
     <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>

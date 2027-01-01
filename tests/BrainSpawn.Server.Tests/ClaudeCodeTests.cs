@@ -5,6 +5,12 @@ using Xunit.Abstractions;
 
 namespace BrainSpawn.Server.Tests;
 
+/// <summary>Needs Claude Code itself, a real model and minutes: BRAINSPAWN_CLAUDE=1.</summary>
+public sealed class ClaudeFactAttribute : FactAttribute
+{
+    public ClaudeFactAttribute() { if (Environment.GetEnvironmentVariable("BRAINSPAWN_CLAUDE") is not "1" || ModelsFactAttribute.Folder is not { Length: > 0 } || ClaudeCode.Find() is null) Skip = "Needs Claude Code, BRAINSPAWN_TEST_MODELS and BRAINSPAWN_CLAUDE=1"; }
+}
+
 /// <summary>Claude Code on a model of this computer.</summary>
 public sealed class ClaudeCodeTests(ITestOutputHelper output)
 {
@@ -37,20 +43,49 @@ public sealed class ClaudeCodeTests(ITestOutputHelper output)
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>The real program, told the same as in the window, asks once and ends. It has settings of its own here, so that nothing of the user's is read or changed.</summary>
+    [ClaudeFact]
+    public async Task The_real_one_gets_its_answer_from_our_model()
+    {
+        var folder = Directory.CreateTempSubdirectory("brainspawn-claude-").FullName;
+        var model = Environment.GetEnvironmentVariable("BRAINSPAWN_MODEL") is { Length: > 0 } name ? name : "qwen3:0.6b-q8_0";
+        void Log(string line) { try { output.WriteLine(line); } catch (InvalidOperationException) { } }
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = 16_384 };
+        await using var api = await ApiServer.StartAsync(brain, ApiTests.FreePort());
+        var told = ClaudeCode.Command(ClaudeCode.Find()!, folder, api.Address, model);
+        var start = new ProcessStartInfo(ClaudeCode.Find()!, ["-p", "What is the capital of France? Answer in one word.", "--model", model, "--output-format", "json"]) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment.Clear();
+        foreach (var (key, value) in told.Environment) if (!key.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase) || key == "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") start.Environment[key] = value;
+        start.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(folder, "settings");
+        var clock = Stopwatch.StartNew();
+        using var run = Process.Start(start)!;
+        run.StandardInput.Close();
+        var (said, wrong) = (run.StandardOutput.ReadToEndAsync(), run.StandardError.ReadToEndAsync());
+        try { await run.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromMinutes(25)).Token); }
+        finally { if (!run.HasExited) run.Kill(true); }
+        output.WriteLine($"{clock.Elapsed.TotalSeconds:0} s, {run.ExitCode}: {await said} {await wrong}");
+        Assert.Equal(0, run.ExitCode);
+        using var answer = System.Text.Json.JsonDocument.Parse(await said);
+        Assert.Contains("Paris", answer.RootElement.GetProperty("result").GetString());
+    }
+
     [WindowFact]
     public async Task The_settings_offer_it_when_it_is_there()
     {
         var desktop = new ServerRig.Desktop();
         desktop.HasClaudeCode("http://127.0.0.1:11434");
         const string Small = "qwen3:0.6b-q8_0", Large = "qwen3:4b-q4_k_m";
-        await using var app = await ToyWindow.OpenAsync(output, "settings", desktop: desktop, instead: state => state with { Models = [.. state.Models.Where(m => m.Name is not (Small or Large)), new(Small, 600_000_000, true, true), new(Large, 2_500_000_000, true, true)] });
+        await using var app = await ToyWindow.OpenAsync(output, "settings", desktop: desktop, instead: state => state with { Models = [.. state.Models.Where(m => m.Name is not (Small or Large)), new(Small, 600_000_000, true, true, Chat: 8192), new(Large, 2_500_000_000, true, true, Chat: 32_768)] });
         var (model, start) = (app.Page.Locator("#claude-code-model"), app.Page.Locator("#claude-code-start"));
         await Assertions.Expect(model).ToHaveValueAsync(Large); // the best there is
         await Assertions.Expect(model.Locator("option")).ToHaveCountAsync(2); // the toy has never learned to use tools
         await start.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("claude-code");
         await start.ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#claude-code-short")).ToHaveCountAsync(0);
         await model.SelectOptionAsync(Small);
+        await Assertions.Expect(app.Page.Locator("#claude-code-short")).ToContainTextAsync("can see 8,192 tokens of a chat here. That isn't enough");
+        await app.ShotAsync("claude-code-short");
         await start.ClickAsync();
         for (var i = 0; desktop.Coding.Count < 2 && i < 100; i++) await Task.Delay(50);
         Assert.Equal([Large, Small], desktop.Coding);
