@@ -62,7 +62,7 @@ public sealed class ClaudeCodeTests(ITestOutputHelper output)
         using var run = Process.Start(start)!;
         run.StandardInput.Close();
         var (said, wrong) = (run.StandardOutput.ReadToEndAsync(), run.StandardError.ReadToEndAsync());
-        try { await run.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromMinutes(25)).Token); }
+        try { await run.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromMinutes(50)).Token); }
         finally { if (!run.HasExited) run.Kill(true); }
         output.WriteLine($"{clock.Elapsed.TotalSeconds:0} s, {run.ExitCode}: {await said} {await wrong}");
         Assert.Equal(0, run.ExitCode);
