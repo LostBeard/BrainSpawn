@@ -63,6 +63,31 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     }
 
     /// <summary>Tells the worker how the model is to be loaded. The same again costs nothing, and after a restart it knows nothing any more: so before each question.</summary>
+    sealed class Ends(CancellationTokenSource source) : IDisposable { public void Dispose() => source.Cancel(); }
+
+    /// <summary>TEST PAGE ONLY: what the engine holds, every 200 ms while it loads and answers. For Data, 2027-01-01.</summary>
+    async Task WatchLoadAsync(string model, CancellationToken stop)
+    {
+        var (clock, lines) = (System.Diagnostics.Stopwatch.StartNew(), new List<string>());
+        void Note(string line) { lines.Add(line); if (lines.Count > 150) lines.RemoveAt(0); store.Set("test.load", string.Join('\n', lines)); }
+        store.Set("test.load", "");
+        while (!stop.IsCancellationRequested)
+        {
+            var (began, all) = (clock.ElapsedMilliseconds, "");
+            try
+            {
+                var asking = worker.SendAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(model), null, frame => all += frame.Data, CancellationToken.None);
+                while (await Task.WhenAny(asking, Task.Delay(500, CancellationToken.None)) != asking) Note($"{clock.ElapsedMilliseconds} no answer since {began}");
+                await asking;
+                using var json = JsonDocument.Parse(all);
+                long Of(string name) => json.RootElement.TryGetProperty("budget", out var budget) && budget.ValueKind == JsonValueKind.Object && budget.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt64() / 1_000_000 : -1;
+                Note($"{began}+{clock.ElapsedMilliseconds - began} {Of("allocated")} {Of("highest")} {Of("stillHeld")}");
+            }
+            catch (Exception ex) { Note($"{began} {ex.Message}"); }
+            await Task.Delay(200, CancellationToken.None);
+        }
+    }
+
     async Task SettleAsync(ModelInfo model)
     {
         var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
@@ -197,6 +222,9 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         var measured = new OllamaWords.Answer(null, _ => { }, usage => { Work.Measured(model.Name, usage); Times.Engine(usage); }, null);
         var began = false;
         Times.Mark("turn");
+        using var watching = new CancellationTokenSource(); // TEST PAGE
+        using var ended = new Ends(watching);
+        _ = WatchLoadAsync(model.Name, watching.Token);
         await SettleAsync(model);
         await worker.SendAsync("POST", path, body, frame =>
         {
