@@ -11,6 +11,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` 
 
 - **Chats from other apps:** import your chats from ChatGPT, Claude or Open WebUI in Settings.
 - **Questions back:** an assistant can ask you what you mean, with answers to choose from. Larger models do this better than small ones.
+- **Running code:** an assistant can write a small JavaScript program and use its result, for counting, dates and sums. Code in an answer has a button to copy it, and JavaScript one to run it. Programs can't reach your files or the internet. Needs a model like Qwen3 1.7B or larger.
 - **Skills:** the desktop app can choose a fitting skill for your question, finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
 
 **Everything else**

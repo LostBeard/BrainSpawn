@@ -76,6 +76,7 @@
                         </select>
                     </label>
                     @if (now.Permission == ToolPermission.NeverAsk && Ticked.Any(t => t.Risky)) { <p class="note" role="alert" id="never-asked">Models make mistakes, and text they read can trick them. Without asking you, this assistant could do things that can't be undone or share what you wrote.</p> }
+                    @if (Has(CodeTool.Name) && Uses is { KnowsTools: true, Bytes: < CodeTool.Programs } small) { <p class="note" id="code-small">@small.Title is a small model. Small models often write code that doesn't work. A larger one, such as Qwen3 1.7B, does better.</p> }
                     @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title can't use tools. Choose a different model for this assistant, such as Qwen3.</p> }
                 }
             </fieldset>

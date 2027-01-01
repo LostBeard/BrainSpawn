@@ -38,7 +38,7 @@ public static class HiveHost
     }
 
     static AssistantDesk DeskOf(AssistantsHost assistants, ILender lender, IPictures? pictures, Action<string> log) =>
-        new(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name), assistants.Pages, assistants.Search), assistants.Tools), lender, log) { LooksThingsUp = true };
+        new(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name), assistants.Pages, assistants.Search, code: assistants.Code), assistants.Tools), lender, log) { LooksThingsUp = true };
 
     /// <summary>The scheduled tasks of this computer. They need no hive: what answers other devices answers them, too.</summary>
     /// <param name="clock">Null: the one of this computer.</param>

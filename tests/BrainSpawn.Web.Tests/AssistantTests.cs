@@ -86,7 +86,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await GoAsync(page, "#/assistants/new");
         await page.Locator("#assistant-name").FillAsync("Cal");
         await page.Locator("#assistant-model").SelectOptionAsync(Toy);
-        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user.", "Ask you a questionAsks the user one question, with answers to choose from.", "WikipediaLooks something up in Wikipedia. What it looks for is sent to wikipedia.org.", "Web searchSearches the internet. What it looks for is sent to the search service you chose on the Tools page."]);
+        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user.", "Ask you a questionAsks the user one question, with answers to choose from.", "Run codeRuns a small JavaScript program and returns what it prints. The program can't reach files, the internet or this app.", "WikipediaLooks something up in Wikipedia. What it looks for is sent to wikipedia.org.", "Web searchSearches the internet. What it looks for is sent to the search service you chose on the Tools page."]);
         await Assertions.Expect(permission).ToHaveCountAsync(0); // nothing to ask about
         await calculator.CheckAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");
@@ -128,6 +128,24 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await AnswerAsync(page);
         await app.ShotAsync("assistant-tools-off" + (phone ? "-phone" : ""));
         await Assertions.Expect(page.Locator(".step")).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
+    [Fact]
+    public async Task It_says_that_small_models_are_no_good_at_writing_code()
+    {
+        await using var app = await OpenAsync(site);
+        var (page, note) = (app.Page, app.Page.Locator("#code-small"));
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#assistant-tools input[value=calculate]").CheckAsync();
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        await page.Locator("#assistant-tools input[value=run_code]").CheckAsync();
+        await Assertions.Expect(note).ToContainTextAsync("Qwen3 0.6B is a small model.");
+        await note.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("assistant-code");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:1.7b-q8_0");
+        await Assertions.Expect(note).ToHaveCountAsync(0);
         app.AssertClean();
     }
 

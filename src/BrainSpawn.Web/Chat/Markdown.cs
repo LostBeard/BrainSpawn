@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Markdig;
+using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -21,7 +22,45 @@ public static partial class Markdown
 
     public static MarkupString Render(string text) => (MarkupString)Known.GetValue(text, static t => Read(t));
 
-    static MarkupString Read(string text)
+    /// <summary>A part of a text: a whole block of code with its language ("" when none is named), or everything between two of them.</summary>
+    public sealed record Piece(MarkupString Html, string? Code = null, string Language = "");
+
+    static readonly ConditionalWeakTable<string, List<Piece>> KnownPieces = [];
+
+    /// <summary>The same as <see cref="Render"/>, with the blocks of code apart, so that they can have buttons. Code within a list or a quotation stays where it is.</summary>
+    public static IReadOnlyList<Piece> Pieces(string text) => KnownPieces.GetValue(text, static t =>
+    {
+        var document = Safe(t);
+        if (!document.Any(block => block is FencedCodeBlock)) return [new(Render(t))];
+        var (pieces, between) = (new List<Piece>(), new StringWriter());
+        var renderer = Writer(between);
+        foreach (var block in document)
+        {
+            if (block is not FencedCodeBlock code) { renderer.Render(block); continue; }
+            Close();
+            pieces.Add(new(default, code.Lines.ToString(), code.Info ?? ""));
+        }
+        Close();
+        return pieces;
+
+        void Close()
+        {
+            renderer.Writer.Flush();
+            if (between.ToString() is { Length: > 0 } html) pieces.Add(new(new MarkupString(html)));
+            renderer = Writer(between = new());
+        }
+
+        static HtmlRenderer Writer(StringWriter into)
+        {
+            var renderer = new HtmlRenderer(into);
+            Pipeline.Setup(renderer);
+            return renderer;
+        }
+    });
+
+    static MarkupString Read(string text) => new(Safe(text).ToHtml(Pipeline));
+
+    static MarkdownDocument Safe(string text)
     {
         var document = Markdig.Markdown.Parse(text, Pipeline);
         foreach (var link in document.Descendants<LinkInline>().ToList())
@@ -35,7 +74,7 @@ public static partial class Markdown
         foreach (var link in document.Descendants<AutolinkInline>().ToList())
             if (link.IsEmail || !IsWebsite(link.Url)) link.ReplaceBy(new LiteralInline(link.Url));
             else { link.GetAttributes().AddPropertyIfNotExist("target", "_blank"); link.GetAttributes().AddPropertyIfNotExist("rel", "noopener noreferrer"); }
-        return new MarkupString(document.ToHtml(Pipeline));
+        return document;
     }
 
     /// <summary>Whether there is anything to see of it yet. An answer often begins with the mark of a heading or of bold text, and the word comes later.</summary>

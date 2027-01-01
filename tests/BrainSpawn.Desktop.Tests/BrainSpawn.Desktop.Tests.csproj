@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <!-- An MCP server to test with: built, started as a program, never referenced. -->
+    <ProjectReference Include="..\..\src\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
     <ProjectReference Include="..\BrainSpawn.TestTools\BrainSpawn.TestTools.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <Compile Include="..\BrainSpawn.TestTools\ToolsRig.cs" Link="ToolsRig.cs" />
     <Compile Include="..\BrainSpawn.TestTools\DriverWatch.cs" Link="DriverWatch.cs" />
