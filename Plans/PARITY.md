@@ -31,6 +31,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
 | Chats taken over from other apps | no | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
+| Sidebar: pages pinned or under "More", chosen by the user | yes (`warm` since 12-31) | M6 |
 | Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |
 
 ## Models
@@ -42,7 +43,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Models by their Ollama names | yes, desktop: `llama3.2:1b` on the Models page and with `ollama pull` | M6 |
 | Finds models already downloaded by other apps | yes: Ollama, LM Studio, Hugging Face's cache (0.2.0, desktop) | M1 |
 | Delete models, manage cache | yes: delete, with a question from 1 GB on, also while the model is loaded; asking what to delete when there is no room: planned with the team | M1 |
-| Says when a downloaded model has a newer version | no; not found in Unsloth's documentation either. Agreed with the team | M1 |
+| Says when a downloaded model has a newer version | yes: the Models page says so, and the user decides (`warm` since 12-31). Not found in Unsloth's documentation | M1 |
 
 ## Serve
 
@@ -113,7 +114,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
-| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; not yet for what was made on the Create page and for tool servers | M6 |
+| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, and the list of added models, since 12-31; not yet for what was made on the Create page (Plans/backup-and-restore.md) | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | open |
