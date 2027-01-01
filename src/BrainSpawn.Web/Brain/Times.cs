@@ -25,7 +25,7 @@ public static class Times
     {
         if (!Wanted || !Clock.IsRunning) return;
         var now = Clock.Elapsed.TotalSeconds;
-        Said.Add($"{what} {now - _last:0.00}");
+        Said.Add($"{what} {now - _last:0.000}");
         _last = now;
     }
 
@@ -34,7 +34,7 @@ public static class Times
         if (!Wanted || !Clock.IsRunning) return;
         Mark(what);
         Clock.Stop();
-        Console.WriteLine($"[times] {_last:0.00} s to the first word: {string.Join(", ", Said)}");
+        Console.WriteLine($"[times] {_last:0.000} s to the first word: {string.Join(", ", Said)}");
     }
 
     /// <summary>What the engine says about an answer that is complete. It has no figure for pictures: what is left of the whole is mostly for them, with loading the part that sees.</summary>

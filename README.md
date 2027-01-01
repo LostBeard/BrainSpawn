@@ -190,3 +190,5 @@ free code signing provided by [SignPath.io](https://about.signpath.io), certific
 ## License
 
 [MIT](LICENSE.txt). AI models have their own licenses, and some don't allow commercial use. BrainSpawn tells you on the *Models* page.
+
+One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.

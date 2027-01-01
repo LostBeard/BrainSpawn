@@ -13,8 +13,9 @@ namespace BrainSpawn.Brain;
 /// <param name="Written">Tokens of the answer.</param>
 /// <param name="ReadSpeed">In tokens per second. Null when nothing was read.</param>
 /// <param name="WriteSpeed">In tokens per second. Null when nothing was written.</param>
+/// <param name="First">Seconds from the request to the first word, or the first thought: with loading the model, when it was not there yet. Null when nothing was written.</param>
 /// <param name="State">"running", "done", "stopped" or "failed".</param>
-public sealed record ServedRequest(int Id, DateTime At, string From, string Route, string? Model, string State, double Seconds, int Read = 0, int Kept = 0, int Written = 0, double? ReadSpeed = null, double? WriteSpeed = null);
+public sealed record ServedRequest(int Id, DateTime At, string From, string Route, string? Model, string State, double Seconds, int Read = 0, int Kept = 0, int Written = 0, double? ReadSpeed = null, double? WriteSpeed = null, double? First = null);
 
 /// <param name="Bytes">Of memory it takes now.</param>
 /// <param name="Chat">How much of a chat it can hold, in tokens. 0 when it is not for chat.</param>
@@ -43,6 +44,7 @@ public sealed class Activity
         public string State = "running";
         public int Read, Kept, Written, Passes;
         public double ReadMs, WriteMs;
+        public double? First;
     }
 
     /// <summary>Passes everything on, and remembers how it was answered.</summary>
@@ -94,6 +96,7 @@ public sealed class Activity
         lock (_lock)
         {
             entry.Passes++;
+            if (written > 0) entry.First ??= Math.Max(0, entry.Clock.Elapsed.TotalSeconds - (timings.EvalMs ?? 0) / 1000); // this is told at the end of a pass: what it wrote for began with the first word
             entry.Read += Math.Max(0, prompt - kept);
             entry.Kept += kept;
             entry.Written += written;
@@ -107,7 +110,7 @@ public sealed class Activity
         get
         {
             lock (_lock)
-                return [.. _entries.Select(e => new ServedRequest(e.Id, e.At, e.From, e.Route, e.Model, e.State, e.Clock.Elapsed.TotalSeconds, e.Read, e.Kept, e.Written, Speed(e.Read, e.ReadMs), Speed(e.Written, e.WriteMs)))];
+                return [.. _entries.Select(e => new ServedRequest(e.Id, e.At, e.From, e.Route, e.Model, e.State, e.Clock.Elapsed.TotalSeconds, e.Read, e.Kept, e.Written, Speed(e.Read, e.ReadMs), Speed(e.Written, e.WriteMs), e.First))];
             static double? Speed(int tokens, double ms) => tokens > 1 && ms > 0 ? tokens / ms * 1000 : null;
         }
     }
