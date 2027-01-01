@@ -25,7 +25,8 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
     public bool On { get => store.Get(Key) == "on"; set => store.Set(Key, value ? "on" : null); }
 
     /// <summary>The one that fits. Null: none does, or it could not be found out. That never stops an answer.</summary>
-    public async Task<SkillUse?> FindAsync(string question, CancellationToken stop)
+    /// <param name="who">The assistant that is asked, if it is one alone.</param>
+    public async Task<SkillUse?> FindAsync(string question, Assistant? who, CancellationToken stop)
     {
         if (!On || !Possible || !Ready) return null;
         using var soon = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -33,7 +34,7 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
         try
         {
             await skills.LoadAsync();
-            var all = skills.All.Where(s => s.On).Select(s => s.Skill).ToList();
+            var all = skills.With(who).Select(s => s.Skill).ToList();
             if (all.Count == 0) return null;
             var words = all.ConvertAll(SkillChoice.Words);
             var missing = words.Where(w => !_known.ContainsKey(w)).Distinct().ToList();

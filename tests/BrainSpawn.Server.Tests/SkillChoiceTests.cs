@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BrainSpawn.Brain;
 using Xunit.Abstractions;
 
@@ -120,6 +121,16 @@ public sealed class SkillChoiceTests(ITestOutputHelper output)
         Assert.Null(SkillChoice.Closest(question, []));
         Assert.Throws<ArgumentException>(() => SkillChoice.Closest(question, [[1, 0, 0]]));
         Assert.Equal("release notes: Writes release notes.", SkillChoice.Words(new("release-notes", "Writes release notes.", "Do it.")));
+    }
+
+    [Fact]
+    public void An_assistant_keeps_the_ids_of_its_skills_and_nothing_else()
+    {
+        string one = new('a', 32), two = new('b', 32);
+        Assistant? Read(IReadOnlyList<string>? skills) => Assistant.Checked(JsonSerializer.Deserialize(JsonSerializer.Serialize(new Assistant(new('c', 32), "Cook", "", new(), Skills: skills), BrainJson.Default.Assistant), BrainJson.Default.Assistant));
+        Assert.Equal([one, two], Read([one, "../settings", two, one])!.Skills!);
+        Assert.Null(Read(null)!.Skills);
+        Assert.Null(Read([])!.Skills);
     }
 
     [Fact]

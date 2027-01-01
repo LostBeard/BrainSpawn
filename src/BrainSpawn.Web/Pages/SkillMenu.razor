@@ -17,7 +17,7 @@
                 }
             </ul>
         }
-        else { <p class="note">@(Skills.All.Count == 0 ? "You don't have any skills yet." : typed.Length > 0 ? "No skill like that." : "All your skills are switched off.") <a href="#/skills">Skills</a></p> }
+        else { <p class="note">@(Skills.All.Count == 0 ? "You don't have any skills yet." : typed.Length > 0 ? "No skill like that." : Chat.With?.Skills is not null ? "The skills of this assistant aren't here any more." : "All your skills are switched off.") <a href="#/skills">Skills</a></p> }
     </div>
 }
 @if (Chat.Skill is { } chosen)
@@ -37,13 +37,13 @@
     /// <summary>What was typed behind the "/". Null: the box has something else in it.</summary>
     string? Typed => TypedIn(Text);
     static string? TypedIn(string text) => text.StartsWith('/') && !text.Any(char.IsWhiteSpace) ? text[1..] : null;
-    IReadOnlyList<SavedSkill> Found => Typed is { } typed ? Skills.For(typed) : [];
+    IReadOnlyList<SavedSkill> Found => Typed is { } typed ? Skills.For(typed, Chat.With) : [];
 
     /// <summary>There is something to choose from: the arrow keys and Enter belong to it.</summary>
     public bool Open => !_closed && Found.Count > 0;
 
     /// <summary>For those who can't see it: the one that Enter takes. The box is drawn before this is, so it says what is in it now.</summary>
-    public string? Active(string text) => text == Text ? Open ? $"skill-option-{_at}" : null : TypedIn(text) is { } typed && Skills.For(typed).Count > 0 ? "skill-option-0" : null;
+    public string? Active(string text) => text == Text ? Open ? $"skill-option-{_at}" : null : TypedIn(text) is { } typed && Skills.For(typed, Chat.With).Count > 0 ? "skill-option-0" : null;
 
     protected override void OnInitialized()
     {

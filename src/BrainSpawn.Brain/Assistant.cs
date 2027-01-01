@@ -32,10 +32,11 @@ public sealed record ChatChoices(string Instructions = "", double Temperature = 
 /// <param name="Shares">It is told what all know that share their notes, and what it notes goes there.</param>
 /// <param name="Plays">It is a character, with a page of its own.</param>
 /// <param name="Picture">Its picture, small, as a data address.</param>
+/// <param name="Skills">The ids of those it is offered with, also of ones that are switched off for other chats. Null: all that are switched on.</param>
 /// <param name="Coached">Its answers can be marked as good or written better, and its model learns from those. In the desktop app.</param>
 public sealed record Assistant(string Id, string Name, string About, ChatChoices Choices, string? Model = null, int Color = 0, DateTime Updated = default, bool Learns = false, IReadOnlyList<string>? Tools = null, ToolPermission Permission = ToolPermission.AskWhenRisky,
     string? Voice = null, bool ReadsAloud = false, bool Coached = false, bool Shares = false,
-    Character? Plays = null, string? Picture = null)
+    Character? Plays = null, string? Picture = null, IReadOnlyList<string>? Skills = null)
 {
     public const int LongestName = 40, LongestAbout = 120, Colors = 6, LongestPicture = 1 << 20;
 
@@ -78,6 +79,7 @@ public sealed record Assistant(string Id, string Name, string About, ChatChoices
         Plays = read.Plays?.Checked(Short(read.Name, LongestName)),
         Picture = IsPicture(read.Picture) ? read.Picture : null,
         Tools = read.Tools is { Count: > 0 } tools ? [.. tools.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()] : null,
+        Skills = read.Skills is { Count: > 0 } skills ? [.. skills.Where(IsId).Distinct()] : null,
         Permission = Enum.IsDefined(read.Permission) ? read.Permission : ToolPermission.AskWhenRisky,
     };
 

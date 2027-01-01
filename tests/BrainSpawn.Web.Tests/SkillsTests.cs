@@ -241,4 +241,40 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#skill-menu")).ToContainTextAsync("No skill like that.");
         app.AssertClean();
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_assistant_has_those_that_were_chosen_for_it(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, look) = (app.Page, phone ? "phone" : "desktop");
+        await ReadyAsync(page);
+        await WriteAsync(page, "short-answer", "Answers in one sentence.", "Be brief.");
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await WriteAsync(page, "sea-story", "Tells stories about the sea.", "The dog is called Max.");
+        await page.Locator("[data-skill='sea-story'] input").UncheckAsync(); // for other chats
+        var (options, box) = (page.Locator("#skill-options li"), page.Locator("#composer"));
+
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Sailor");
+        await Assertions.Expect(page.Locator("#assistant-skills")).ToContainTextAsync("All that are switched on.");
+        await page.Locator("#assistant-skills input[value='sea-story']").CheckAsync();
+        await Assertions.Expect(page.Locator("#assistant-skills")).ToContainTextAsync("Only these, even if they're switched off for other chats.");
+        await page.Locator("#assistant-skills").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("assistant-skills-" + look);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await page.Locator("#assistant-save").ClickAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Sailor" }).ClickAsync();
+        await box.FillAsync("/");
+        await Assertions.Expect(options).ToHaveCountAsync(1);
+        await Assertions.Expect(options).ToHaveAttributeAsync("data-option", "sea-story");
+        await box.FillAsync("/short-answer Why"); // not one of its own
+        await Assertions.Expect(box).ToHaveValueAsync("/short-answer Why");
+        await box.FillAsync("/sea-story Why");
+        await Assertions.Expect(box).ToHaveValueAsync("Why");
+        await Assertions.Expect(page.Locator("#skill-chosen")).ToContainTextAsync("Sea story");
+        app.AssertClean();
+    }
 }

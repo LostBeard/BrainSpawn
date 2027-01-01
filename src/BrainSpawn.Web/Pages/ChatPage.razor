@@ -349,7 +349,7 @@
     /// <summary>"/release-notes These are the changes" names a skill, typed or pasted.</summary>
     void TakeSkill()
     {
-        if (!_text.StartsWith('/') || _text.IndexOfAny([' ', '\n']) is not (> 1 and var end) || Skills.Named(_text[1..end]) is not { On: true, Skill: var skill }) return;
+        if (!_text.StartsWith('/') || _text.IndexOfAny([' ', '\n']) is not (> 1 and var end) || Skills.With(Chat.With).FirstOrDefault(s => s.Skill.Name == _text[1..end]) is not { Skill: var skill }) return;
         (Chat.Skill, _text) = (skill, _text[(end + 1)..]);
     }
     Func<Task>? _then; // what goes on once the user has agreed to a download

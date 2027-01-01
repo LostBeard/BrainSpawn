@@ -8,6 +8,7 @@
 @inject Coaching Coach
 @inject MemoryBook Book
 @inject IToolServers Servers
+@inject SkillList Skills
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body" id="assistant">
@@ -78,6 +79,17 @@
                     @if (Uses is { KnowsTools: false } unable) { <p class="note" id="no-tools">@unable.Title can't use tools. Choose a different model for this assistant, such as Qwen3.</p> }
                 }
             </fieldset>
+            @if (Skills.All.Count > 0 || now.Skills is not null)
+            {
+                <fieldset class="ticks" id="assistant-skills">
+                    <legend>Skills it can use</legend>
+                    <p class="note">@(now.Skills is null ? "All that are switched on. Select some if it should only use those." : "Only these, even if they're switched off for other chats.")</p>
+                    @foreach (var one in Skills.All)
+                    {
+                        <label class="tick" @key="one.Id"><input type="checkbox" value="@one.Skill.Name" checked="@(now.Skills?.Contains(one.Id) == true)" @onchange="e => Teach(one.Id, e.Value is true)" /><span>@one.Skill.Title<span class="note">@one.Skill.About</span></span></label>
+                    }
+                </fieldset>
+            }
             @if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
             @if (_deleting)
             {
@@ -122,6 +134,8 @@
         Brain.Changed += OnChanged;
         Hive.Changed += OnChanged; // a device that reads web pages comes and goes
         _ = Brain.LookAsync(); // which models there are
+        Skills.Changed += OnChanged;
+        _ = Skills.LoadAsync();
         await Assistants.LoadAsync();
         _ = LookForToolsAsync(); // a server may take its time
         if (Id == "new" || Id.StartsWith("new/", StringComparison.Ordinal))
@@ -166,6 +180,13 @@
 
     void Give(string tool, bool given) => _now = _now! with { Tools = [.. (_now.Tools ?? []).Where(t => t != tool), .. given ? [tool] : Array.Empty<string>()] };
 
+    /// <summary>One that was deleted goes with the next change.</summary>
+    void Teach(string skill, bool given)
+    {
+        List<string> chosen = [.. (_now!.Skills ?? []).Where(s => s != skill && Skills.Find(s) is not null), .. given ? [skill] : Array.Empty<string>()];
+        _now = _now with { Skills = chosen.Count > 0 ? chosen : null };
+    }
+
     void Choose(ChatChoices choices) => _now = _now! with { Choices = choices };
 
     Task SaveAsync() => string.IsNullOrWhiteSpace(_now?.Name) ? Task.CompletedTask : TryAsync(() => Assistants.SaveAsync(_now));
@@ -201,5 +222,6 @@
     {
         Brain.Changed -= OnChanged;
         Hive.Changed -= OnChanged;
+        Skills.Changed -= OnChanged;
     }
 }

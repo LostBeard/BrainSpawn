@@ -29,8 +29,11 @@ public sealed class SkillList(ISkillStore store)
     public SavedSkill? Find(string? id) => id is null ? null : All.FirstOrDefault(s => s.Id == id);
     public SavedSkill? Named(string name) => All.FirstOrDefault(s => s.Skill.Name == name);
 
-    /// <summary>Those that can be chosen in a chat, for what stands behind the "/" there: first those whose names begin with it.</summary>
-    public IReadOnlyList<SavedSkill> For(string typed) => [.. All.Where(s => s.On && (s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) || typed.Length > 2 && s.Skill.About.Contains(typed, StringComparison.OrdinalIgnoreCase)))
+    /// <summary>Those that can be used in a chat with this assistant, or with none.</summary>
+    public IEnumerable<SavedSkill> With(Assistant? who) => who?.Skills is { } own ? All.Where(s => own.Contains(s.Id)) : All.Where(s => s.On);
+
+    /// <summary>Of those the ones for what stands behind the "/": first those whose names begin with it.</summary>
+    public IReadOnlyList<SavedSkill> For(string typed, Assistant? who) => [.. With(who).Where(s => (s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) || typed.Length > 2 && s.Skill.About.Contains(typed, StringComparison.OrdinalIgnoreCase)))
         .OrderBy(s => s.Skill.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) ? 1 : 2)];
 
     public Task LoadAsync() => _loading ??= LoadOnceAsync();

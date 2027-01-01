@@ -82,6 +82,22 @@ public sealed class SkillWindowTests(ITestOutputHelper output)
             await AskAsync("Plan a trip from Vienna to Venice by train next weekend.");
             await Assertions.Expect(page.Locator("[data-with]")).ToHaveAttributeAsync("data-with", "travel-plan");
 
+            // An assistant that has only the other skill: this one isn't chosen with it, and its own is, though it is switched off for other chats.
+            await page.EvaluateAsync("location.hash = '#/skills'");
+            await page.GetByRole(AriaRole.Switch, new() { Name = "Offer Recipe scaler in chats" }).UncheckAsync();
+            await page.EvaluateAsync("location.hash = '#/assistants/new'");
+            await page.Locator("#assistant-name").FillAsync("Cook");
+            await page.Locator("#assistant-model").SelectOptionAsync("tinystories:260k");
+            await page.Locator("#assistant-skills input[value='recipe-scaler']").CheckAsync();
+            await page.Locator("#assistant-save").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Cook" }).ClickAsync();
+            await AskAsync("Plan a trip from Vienna to Venice by train next weekend.");
+            await Assertions.Expect(page.Locator("[data-with]")).ToHaveCountAsync(0);
+            await AskAsync("How much is 3 cups of flour and 6 ounces of butter in grams?");
+            await Assertions.Expect(page.Locator("[data-with]")).ToHaveAttributeAsync("data-with", "recipe-scaler");
+            await page.Locator(".chats a").Last.ClickAsync();
+            await Assertions.Expect(page.Locator("[data-with]")).ToHaveAttributeAsync("data-with", "travel-plan");
+
             await page.EvaluateAsync("location.hash = '#/skills'");
             await page.GetByRole(AriaRole.Switch, new() { Name = "Choose a fitting skill for me" }).UncheckAsync();
             await page.EvaluateAsync("location.hash = '#/'");

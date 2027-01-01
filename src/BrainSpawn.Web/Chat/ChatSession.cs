@@ -512,7 +512,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var question = chat.Tree.Last;
             Activity = ("Starting", -1);
             Changed?.Invoke();
-            if (await finder.FindAsync(chat.Tree.All[question].Text, stop.Token) is { } found) chat.Tree.Note(question, m => m with { Skill = found });
+            if (await finder.FindAsync(chat.Tree.All[question].Text, chat.Group is null ? assistants.Find(chat.Assistant) : null, stop.Token) is { } found) chat.Tree.Note(question, m => m with { Skill = found });
         }
         for (var more = true; more; instead = null)
         {
