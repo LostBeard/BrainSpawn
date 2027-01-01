@@ -647,6 +647,8 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #backup-busy .spinner { flex: none; }
 #backup .tick { display: flex; align-items: flex-start; gap: 10px; }
 #backup .tick input { margin: 3px 0 0; }
+#backup > .tick { padding-bottom: 14px; }
+#backup > .tick + .switch { border-top: 1px solid var(--line); }
 
 #project > .form { margin-top: 18px; }
 #project > .title-row:has(h2), #tools > .title-row:has(h2) { margin-top: 32px; }
