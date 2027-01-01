@@ -114,7 +114,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
-| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, and the list of added models, since 12-31; not yet for what was made on the Create page (Plans/backup-and-restore.md) | M6 |
+| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, the list of added models, and what was made on the Create page, since 12-31 (Plans/backup-and-restore.md) | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | open |

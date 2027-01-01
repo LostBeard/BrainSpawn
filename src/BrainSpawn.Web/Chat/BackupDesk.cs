@@ -3,6 +3,7 @@ using BrainSpawn.Brain;
 using BrainSpawn.Web.Brain;
 using BrainSpawn.Web.Services;
 using SpawnDev.AI;
+using SpawnDev.SpawnJS.JSObjects;
 
 namespace BrainSpawn.Web.Chat;
 
@@ -22,7 +23,7 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
 /// Everything the user has here, in one file, and back. The same in a browser and in the desktop app: chats, files, pictures and recipes are in the storage of the page in both, and assistants,
 /// their notes and skills come from wherever this one keeps them.
 /// </summary>
-public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IEngine engine, LocalStore store)
+public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IEngine engine, IWorkshop workshop, LocalStore store)
 {
     /// <summary>In the storage of the page. Files before the chats they belong to: a restore that breaks off leaves no chat without its files, and can be repeated.</summary>
     static readonly string[] Here = ["documents", "pictures", "projects", "chats", "recipe-files", "recipes", "recipe-results"];
@@ -36,6 +37,9 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
 
     /// <summary>The added models are one list: their names cannot be names of files.</summary>
     const string AddedModels = "added";
+
+    /// <summary>In bytes. All but the files of what was made is read into memory.</summary>
+    const long LargestText = 1_000_000_000;
 
     const string Damaged = "This backup is damaged, so nothing was changed.";
 
@@ -57,16 +61,68 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
 
     static bool IsPublic(ModelInfo? one) => one is { Private: false, Name.Length: > 0 and < 300, Title.Length: > 0 and < 300, About.Length: < 2000, Repo: not null, File: not null, Bytes: >= 0 } && (one.IsFromHub || one.IsFromOllama) && ModelCatalogue.Known(one.Name) is null;
 
+    /// <summary>What was made on the Create page or brought there, without what is not finished.</summary>
+    public async Task<List<Creation>> MadeAsync() => [.. (await workshop.LookAsync()).Made.Select(Creation.ForBackup).OfType<Creation>()];
+
+    /// <param name="made">What <see cref="MadeAsync"/> has found goes along, with its files. None of them is read into memory as a whole.</param>
     /// <param name="progress">How many things are in it so far.</param>
-    public async Task<byte[]> SaveAsync(Action<int> progress)
+    /// <param name="files">How many of those files have been looked through.</param>
+    public async Task<Blob> SaveAsync(List<Creation> made, Action<int> progress, Action<int> files)
+    {
+        var opened = new List<(Creation What, Blob File, uint Sum)>();
+        var parts = new List<Blob>();
+        try
+        {
+            foreach (var one in made)
+            {
+                // One whose file is gone, or is not what it was, stays out: it could not be restored.
+                if (await workshop.OpenAsync(one) is not { } file) continue;
+                if (file.Size != one.Bytes) { file.Dispose(); continue; }
+                opened.Add((one, file, 0));
+                opened[^1] = (one, file, await SumAsync(file));
+                files(opened.Count);
+            }
+            var texts = await TextsAsync(opened.ConvertAll(o => o.What), progress);
+            if (opened.Count == 0) return new Blob([texts], Zip);
+            var all = new BackupFiles(texts);
+            parts.Add(new Blob([all.Start.ToArray()]));
+            foreach (var (what, file, sum) in opened)
+            {
+                parts.Add(new Blob([all.Add(what.PackedName, what.Bytes, sum, what.At.UtcDateTime)]));
+                parts.Add(file);
+            }
+            parts.Add(new Blob([all.End()]));
+            return new Blob(parts, Zip);
+        }
+        finally { foreach (var one in parts.Concat(opened.Select(o => o.File)).Distinct()) one.Dispose(); }
+    }
+
+    static BlobOptions Zip => new() { Type = "application/zip" };
+    const int Piece = 4 << 20;
+
+    static async Task<byte[]> BytesAsync(Blob file, long from, long length)
+    {
+        using var part = file.Slice(from, from + length);
+        using var buffer = await part.ArrayBuffer();
+        return buffer.ReadBytes();
+    }
+
+    static async Task<uint> SumAsync(Blob file)
+    {
+        var (sum, size) = (new ZipSum(), file.Size);
+        for (var at = 0L; at < size; at += Piece) sum.Add(await BytesAsync(file, at, Math.Min(Piece, size - at)));
+        return sum.Value;
+    }
+
+    async Task<byte[]> TextsAsync(List<Creation> made, Action<int> progress)
     {
         var settings = Settings.Select(s => (s, store.Get(s))).Where(s => s.Item2 is not null).ToDictionary(s => s.s, s => s.Item2!);
         using var file = new MemoryStream();
-        await Backup.WriteAsync(file, DateTime.UtcNow, settings, ItemsAsync(progress));
+        await Backup.WriteAsync(file, DateTime.UtcNow, settings, ItemsAsync(made, progress));
         return file.ToArray();
     }
 
-    async IAsyncEnumerable<BackupItem> ItemsAsync(Action<int> progress)
+    async IAsyncEnumerable<BackupItem> ItemsAsync(List<Creation> made, Action<int> progress)
     {
         var (texts, done) = (await Texts.PlaceAsync(), 0);
         foreach (var kind in Here)
@@ -87,6 +143,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             yield return new("tool-servers", one.Id, JsonSerializer.Serialize(one.WithoutKeys(), BrainJson.Default.ToolServer));
             progress(++done);
         }
+        foreach (var one in made) yield return new("made", one.Id, JsonSerializer.Serialize(one, BrainJson.Default.Creation));
         if (await AddedAsync() is { Count: > 0 } added) yield return new("models", AddedModels, JsonSerializer.Serialize(added, BrainJson.Default.ListModelInfo));
         var all = await assistants.ListAsync();
         foreach (var one in all)
@@ -116,6 +173,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
                 "skills" => SavedSkill.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.SavedSkill))?.Id == item.Id,
                 "tool-servers" => ToolServer.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.ToolServer))?.Id == item.Id,
                 "models" => item.Id == AddedModels && JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListModelInfo) is { Count: <= 10_000 },
+                "made" => Creation.ForBackup(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Creation))?.Id == item.Id,
                 "memories" => JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListAiMemoryEntry) is not null && Assistant.IsId(item.Id),
                 _ => false,
             };
@@ -124,10 +182,19 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
     }
 
     /// <summary>Reads and checks all of it, and compares it with what is here. Changes nothing.</summary>
+    /// <param name="file">It has to stay open until all is restored: large files are taken from it then.</param>
+    /// <param name="files">How many of the files in it have been looked through.</param>
     /// <exception cref="IOException">It cannot be used. The message is for the user.</exception>
-    public async Task<RestorePlan> LookAsync(byte[] file)
+    public async Task<RestorePlan> LookAsync(Blob file, Action<int> files)
     {
-        using var stream = new MemoryStream(file);
+        var size = file.Size;
+        var (at, length) = BackupFiles.ListOf(await BytesAsync(file, Math.Max(0, size - BackupFiles.Tail), Math.Min(size, BackupFiles.Tail)), size);
+        var layout = BackupFiles.Read(await BytesAsync(file, at, length), at);
+        if (layout.TextEnd > LargestText) throw new IOException("This backup is too large to be restored.");
+        using var stream = new MemoryStream();
+        stream.Write(await BytesAsync(file, 0, layout.TextEnd));
+        stream.Write(layout.End);
+        stream.Position = 0;
         var backup = await Backup.ReadAsync(stream);
         if (!backup.Items.All(IsGood)) throw new IOException(Damaged);
         var texts = await Texts.PlaceAsync();
@@ -206,6 +273,29 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             Count("models", what);
             if (what == Restoring.Added) steps.Add(() => engine.AddAsync(one));
         }
+
+        var (looked, large) = (0, 0L);
+        var mine = backup.Items.Exists(i => i.Kind == "made") ? await workshop.LookAsync() : null;
+        foreach (var item in backup.Items.Where(i => i.Kind == "made"))
+        {
+            var one = Creation.ForBackup(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Creation))!;
+            if (layout.Files.Find(f => f.Name == one.PackedName) is not { } packed || packed.Bytes != one.Bytes) throw new IOException(Damaged);
+            var what = mine!.Made.Exists(m => m.Id == one.Id) || mine.Making.Exists(m => m.What.Id == one.Id) ? Restoring.Same : Restoring.Added; // nothing that was made changes afterwards
+            Count("made", what);
+            if (what == Restoring.Same) continue;
+            var from = packed.At + BackupFiles.Skip(await BytesAsync(file, packed.At, BackupFiles.HeaderSize));
+            if (from + packed.Bytes > at) throw new IOException(Damaged);
+            using (var content = file.Slice(from, from + packed.Bytes))
+                if (await SumAsync(content) != packed.Crc) throw new IOException(Damaged);
+            files(++looked);
+            large += packed.Bytes;
+            steps.Add(async () =>
+            {
+                using var content = file.Slice(from, from + packed.Bytes, one.MediaType);
+                await workshop.RestoreAsync(one, content);
+            });
+        }
+        if (large > 0 && workshop.NeedsPage && !await Room.FitsAsync(large + letters)) throw new IOException("There isn't enough space left for what's in this backup. Free up some disk space first. Nothing was changed.");
 
         foreach (var item in backup.Items.Where(i => i.Kind == "memories"))
         {

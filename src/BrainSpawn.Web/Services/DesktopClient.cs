@@ -105,6 +105,21 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
         var text = await response.Text();
         return response.Ok ? JsonSerializer.Deserialize(text, type)! : throw new IOException(text is { Length: > 0 } ? text : $"The app returned an error ({response.Status}).");
     }
+    async Task<Blob?> IWorkshop.OpenAsync(Creation made)
+    {
+        using var response = await _js.Fetch($"{_js.AppBaseUri}brain/made/file?id={Uri.EscapeDataString(made.Id)}");
+        return response.Ok ? await response.Blob() : null;
+    }
+
+    async Task IWorkshop.RestoreAsync(Creation made, Blob file)
+    {
+        var about = JsonSerializer.SerializeToUtf8Bytes(made, BrainJson.Default.Creation);
+        using var first = new Blob([[.. BitConverter.GetBytes(about.Length), .. about]]);
+        using var both = new Blob([first, file]);
+        using var response = await _js.Fetch(_js.AppBaseUri + "brain/made/restored", new FetchOptions { Method = "POST", Body = both });
+        if (!response.Ok) throw new IOException(await response.Text() is { Length: > 0 } why ? why : $"The app returned an error ({response.Status}).");
+    }
+
     Task<string> IWorkshop.AddressAsync(Creation made) => Task.FromResult("brain/made/file?id=" + Uri.EscapeDataString(made.Id));
 
     // Training works in the desktop app, from files of the user's.

@@ -4,6 +4,7 @@
 @inject ChatSession Chat
 @inject Kitchen Kitchen
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
+@implements IDisposable
 
 <h2>Backup</h2>
 <div class="card list" id="backup">
@@ -14,6 +15,10 @@
         </div>
         <button type="button" class="button" id="backup-save" disabled="@(_busy is not null)" @onclick="SaveAsync">Save</button>
     </div>
+    @if (_made is { Count: > 0 } things)
+    {
+        <label class="tick"><input type="checkbox" id="backup-made" checked="@_withMade" disabled="@(_busy is not null)" @onchange="e => _withMade = e.Value is true" /> <span>Also save what you made on the Create page (@(things.Count == 1 ? "1 creation" : $"{things.Count:N0} creations"), @ModelCatalogue.InWords(things.Sum(m => m.Bytes)))</span></label>
+    }
     <div class="switch">
         <div>
             <strong>Restore a backup</strong>
@@ -55,20 +60,24 @@
 </div>
 
 @code {
-    const string Without = "It doesn't include model files, keys and passwords, or what you made on the Create page.";
+    const string Without = "It doesn't include model files, keys or passwords.";
     static readonly (string Kind, string One, string Many)[] Words =
-        [("chats", "chat", "chats"), ("projects", "project", "projects"), ("documents", "file", "files"), ("pictures", "picture", "pictures"), ("assistants", "assistant", "assistants"), ("memories", "note", "notes"), ("skills", "skill", "skills"), ("tool-servers", "tool server", "tool servers"), ("models", "added model", "added models"), ("recipes", "recipe", "recipes"), ("recipe-results", "recipe result", "recipe results")];
+        [("chats", "chat", "chats"), ("projects", "project", "projects"), ("documents", "file", "files"), ("pictures", "picture", "pictures"), ("assistants", "assistant", "assistants"), ("memories", "note", "notes"), ("skills", "skill", "skills"), ("made", "creation", "creations"), ("tool-servers", "tool server", "tool servers"), ("models", "added model", "added models"), ("recipes", "recipe", "recipes"), ("recipe-results", "recipe result", "recipe results")];
 
     ElementRef<HTMLInputElement> _input;
     Dictionary<string, int>? _count;
     RestorePlan? _plan;
     string? _busy, _problem;
-    bool _settings = true, _done;
+    bool _settings = true, _done, _withMade;
+    List<Creation>? _made;
+    SpawnDev.SpawnJS.JSObjects.File? _file; // the chosen one, from which large files are taken when they are restored
 
     protected override async Task OnInitializedAsync()
     {
         try { _count = await Desk.CountAsync(); }
         catch (Exception) { } // a private window may have no storage. Saving says so
+        try { _made = await Desk.MadeAsync(); }
+        catch (Exception) { }
     }
 
     static string InWords(IReadOnlyDictionary<string, int> count)
@@ -99,8 +108,9 @@
 
     Task SaveAsync() => WorkAsync("Collecting what you have...", async () =>
     {
-        var file = await Desk.SaveAsync(done => { if (done % 10 == 0) Show($"Collecting what you have... {done:N0}"); });
-        using var blob = new Blob([file], new BlobOptions { Type = "application/zip" });
+        if (_withMade) _made = await Desk.MadeAsync(); // another tab may have made more
+        var made = _withMade && _made is not null ? _made : [];
+        using var blob = await Desk.SaveAsync(made, done => { if (done % 10 == 0) Show($"Collecting what you have... {done:N0}"); }, done => Show($"Collecting what you made... {done:N0} of {made.Count:N0}"));
         ChatFile.Save(JS, $"BrainSpawn backup {DateTime.Now:yyyy-MM-dd}.zip", blob);
     });
 
@@ -110,21 +120,20 @@
         using var files = input?.Files;
         if (files is null || files.Length == 0) return;
         (_plan, _done) = (null, false);
-        using var file = files.ToArray()[0];
-        await WorkAsync("Checking the backup...", async () =>
-        {
-            using var buffer = await file.ArrayBuffer();
-            _plan = await Desk.LookAsync(buffer.ReadBytes());
-        });
+        _file?.Dispose();
+        var file = _file = files.ToArray()[0];
+        await WorkAsync("Checking the backup...", async () => _plan = await Desk.LookAsync(file, done => Show($"Checking the backup... {done:N0} creations")));
         input!.Value = ""; // the same one can be chosen again
     }
 
     Task RestoreAsync() => WorkAsync("Restoring...", async () =>
     {
         var plan = _plan!;
-        await Desk.RestoreAsync(plan, _settings, done => { if (done % 10 == 0) Show($"Restoring... {done:N0} of {plan.Steps.Count:N0}"); });
+        await Desk.RestoreAsync(plan, _settings, done => { if (done % 10 == 0 || plan.Of("made", Restoring.Added) > 0) Show($"Restoring... {done:N0} of {plan.Steps.Count:N0}"); });
         (_plan, _done) = (null, true);
     });
+
+    public void Dispose() { if (_busy is null) _file?.Dispose(); } // what has begun goes on when the user leaves the page
 
     void Reload()
     {

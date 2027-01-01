@@ -92,6 +92,19 @@ static class BrainRoutes
             await context.Request.Body.CopyToAsync(wave, context.RequestAborted);
             return Results.Json(await workshop.KeepVoiceAsync(wave.ToArray(), name, context.RequestAborted), BrainJson.Default.Creation);
         }));
+        // What it is comes first, with its length before it, and then its file: the words of a speech are too long for an address.
+        app.MapPost("/brain/made/restored", (HttpContext context) => TryAsync(async () =>
+        {
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = BackupFiles.Largest; // it is written as it comes, and only the user's own window sends it
+            var (body, stop) = (context.Request.Body, context.RequestAborted);
+            var length = new byte[4];
+            await body.ReadExactlyAsync(length, stop);
+            if (System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(length) is not (> 0 and <= 1 << 20) and var wrong) throw new ArgumentException($"{wrong} isn't a length.");
+            var about = new byte[System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(length)];
+            await body.ReadExactlyAsync(about, stop);
+            await workshop.RestoreAsync(JsonSerializer.Deserialize(about, BrainJson.Default.Creation), body, stop);
+            return Results.NoContent();
+        }));
         app.MapDelete("/brain/made", (string id) => TryAsync(async () => { await workshop.DeleteAsync(id); return Results.NoContent(); }));
         app.MapDelete("/brain/made/work", async (string id) => { await workshop.StopAsync(id); return Results.NoContent(); });
         app.MapGet("/brain/made/file", async (string id) => await workshop.FileOfAsync(id) is { } file ? Results.File(file.Path, file.MediaType, enableRangeProcessing: true) : Results.NotFound()); // in ranges: the player jumps

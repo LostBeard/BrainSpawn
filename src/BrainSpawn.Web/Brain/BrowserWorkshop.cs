@@ -86,6 +86,22 @@ public sealed class BrowserWorkshop : IWorkshop
         return RecordedVoice.WrongWords(await _engine.HearAsync(sound, "en")) is { } wrong ? throw new ArgumentException(wrong) : await KeepAsync(voice, wave);
     }
 
+    public async Task<Blob?> OpenAsync(Creation made)
+    {
+        try
+        {
+            using var folder = await FolderAsync();
+            using var entry = await folder.GetFileHandle(made.FileName!);
+            return await entry.GetFile();
+        }
+        catch (JSException) { return null; }
+    }
+
+    public async Task RestoreAsync(Creation made, Blob file)
+    {
+        if (await _about.ReadAsync(made.Id) is null) await KeepAsync(made, file);
+    }
+
     async Task<Creation> KeepAsync(Creation given, Blob brought)
     {
         _ = Room.KeepAsync();

@@ -37,7 +37,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Teach them** (desktop app). Mark good answers and correct bad ones. After ten or more, the assistant's model can learn from them. The new version is only used if it does better on chats it
   hasn't seen, and you can always switch back. If you delete a chat, you can also have the assistant forget what it learned from it.
 - **Translate** texts, documents and subtitles in 45 languages, with both versions side by side.
-- **Back up your data.** Save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. What you made on the Create page isn't included yet.
+- **Back up your data.** Save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. You can include what you made on the Create page, too.
 
 ### Your devices together
 

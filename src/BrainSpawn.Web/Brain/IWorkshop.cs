@@ -25,6 +25,13 @@ public interface IWorkshop
     /// <param name="name">Whose voice it is.</param>
     Task<Creation> KeepVoiceAsync(Blob wave, string name);
 
+    /// <summary>The file of something that was made. It is not read by this. Null: it is gone.</summary>
+    Task<Blob?> OpenAsync(Creation made);
+
+    /// <summary>Puts something from a backup into the library, as it was. What is here already stays.</summary>
+    /// <param name="made">What <see cref="Creation.ForBackup"/> lets through.</param>
+    Task RestoreAsync(Creation made, Blob file);
+
     /// <summary>Where the page finds the file of something that was made.</summary>
     Task<string> AddressAsync(Creation made);
 

@@ -24,7 +24,7 @@ BrainSpawn 0.4.0 is the largest update so far. You can ask about pictures, keep 
 
 **Everything else**
 
-- **Backup:** save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. What you made on the Create page isn't in it yet, and neither are the keys of your tool servers.
+- **Backup:** save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. You can include what you made on the Create page, too. Keys and passwords are never in it.
 - **Sidebar:** pin the pages you use. The others are under *More*.
 - **iPhone and iPad:** BrainSpawn runs in Safari with iOS 26 or later. Start with one of the small models.
 - **Large screens:** every page now uses the space of a large screen.

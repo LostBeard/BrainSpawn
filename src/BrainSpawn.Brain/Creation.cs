@@ -117,6 +117,12 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
+    /// <summary>As it goes into a backup, or comes out of one: finished, with its file, and without the device of the hive that made it. Null when it is not finished or not in order.</summary>
+    public static Creation? ForBackup(Creation? read) => Checked(read) is { FileName: not null, Bytes: > 0 } good ? good with { On = null } : null;
+
+    /// <summary>The name of its file in a backup. It says nothing about what is in it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string PackedName => Id + Ending;
+
     static bool IsName(string? name) => name is { Length: <= RecordedVoice.LongestName } && !string.IsNullOrWhiteSpace(name);
 
     /// <summary>What can be made, without what is only known when it is made. It may have been made before.</summary>

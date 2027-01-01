@@ -81,6 +81,37 @@ public sealed class Workshop : IPictures, IAsyncDisposable
         return brought;
     }
 
+    /// <summary>Puts something from a backup into the library, as it was. What is here already stays.</summary>
+    /// <param name="file">Its file, whole.</param>
+    /// <exception cref="ArgumentException">It is nothing that can be in the library.</exception>
+    /// <exception cref="IOException">The file did not arrive whole, or there is no room for it. Nothing of it is kept then.</exception>
+    public async Task RestoreAsync(Creation? made, Stream file, CancellationToken stop)
+    {
+        if (Creation.ForBackup(made) is not { } good) throw new ArgumentException("This can't be restored here.");
+        if ((await _made.ListAsync()).Exists(c => c.Id == good.Id)) return;
+        Directory.CreateDirectory(Folder);
+        good = good with { FileName = good.NameOfFile() };
+        if (File.Exists(PathOf(good))) good = good with { FileName = good.PackedName }; // somebody else's file has the name already
+        var unfinished = PathOf(good) + ".part";
+        try
+        {
+            await using (var to = File.Create(unfinished))
+            {
+                var piece = new byte[1 << 20];
+                for (int read; (read = await file.ReadAsync(piece, stop)) > 0; await to.WriteAsync(piece.AsMemory(0, read), stop))
+                    if (to.Length + read > good.Bytes) throw new IOException("The file is larger than it should be.");
+                if (to.Length != good.Bytes) throw new IOException("The file didn't arrive whole.");
+            }
+            await WholeFile.MoveAsync(unfinished, PathOf(good));
+        }
+        catch
+        {
+            File.Delete(unfinished);
+            throw;
+        }
+        await _made.SaveAsync(good);
+    }
+
     public async Task DeleteAsync(string id)
     {
         if (await FileOfAsync(id) is { } file) File.Delete(file.Path); // first of all: if another program has it open, both stay

@@ -128,6 +128,80 @@ public class BackupTests(Site site) : IClassFixture<Site>
         finally { File.Delete(file); }
     }
 
+    /// <summary>A picture of 9 MB, so that it is read in more than one piece. What is in it does not matter to the backup.</summary>
+    [Fact]
+    public async Task What_was_made_goes_along_when_the_user_wants_it()
+    {
+        const string Things = """
+            async () => {
+                const folder = async name => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+                const sum = async name => { const bytes = await (await (await (await folder('made-files')).getFileHandle(name)).getFile()).arrayBuffer(); return bytes.byteLength + ' ' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); };
+                const all = []; for await (const name of (await folder('made-files')).keys()) all.push(name + ' ' + await sum(name));
+                return all.sort();
+            }
+            """;
+        var (fox, voice) = (new string('7', 32), new string('8', 32));
+        string file;
+        string[] before;
+        await using (var first = await AppRig.OpenAsync(site, "settings"))
+        {
+            var page = first.Page;
+            await ReadyAsync(page);
+            await Assertions.Expect(page.Locator("#backup-made")).ToHaveCountAsync(0); // there is nothing
+            await PutAsync(page, "made", fox, $$"""{"id":"{{fox}}","kind":"given","prompt":"The fox","model":"","at":"2026-12-30T10:00:00+00:00","fileName":"The fox 777777.png","bytes":9000000,"width":1000,"height":900,"on":"{{new string('a', 64)}}"}""");
+            await PutAsync(page, "made", voice, $$"""{"id":"{{voice}}","kind":"given","prompt":"Gone","model":"","at":"2026-12-29T10:00:00+00:00","fileName":"Gone 888888.png","bytes":5,"width":10,"height":10}"""); // without a file
+            await page.EvaluateAsync("""
+                async () => {
+                    const bytes = new Uint8Array(9000000); for (let i = 0; i < bytes.length; i++) bytes[i] = i * 31 + (i >> 9);
+                    const file = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('made-files', { create: true })).getFileHandle('The fox 777777.png', { create: true })).createWritable();
+                    await file.write(bytes); await file.close();
+                }
+                """);
+            before = await page.EvaluateAsync<string[]>(Things);
+            await first.ReloadAsync();
+            await ReadyAsync(page);
+            await Assertions.Expect(page.Locator("#backup label.tick")).ToContainTextAsync("Also save what you made on the Create page (2 creations, 9 MB)");
+            var without = await SaveAsync(page); // not unless it is wanted
+            using (var zip = ZipFile.OpenRead(without)) Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("made", StringComparison.Ordinal));
+            File.Delete(without);
+            await page.Locator("#backup-made").CheckAsync();
+            await page.Locator("#backup").ScrollIntoViewIfNeededAsync();
+            await first.ShotAsync("backup-made");
+            file = await SaveAsync(page);
+            first.AssertClean();
+        }
+        try
+        {
+            using (var zip = ZipFile.OpenRead(file))
+            {
+                Assert.Equal(["made-files/" + fox + ".png", "made/" + fox + ".json"], zip.Entries.Select(e => e.FullName).Where(n => n.StartsWith("made", StringComparison.Ordinal)).Order(StringComparer.Ordinal)); // the one without a file is not in it
+                using var about = new StreamReader(zip.GetEntry("made/" + fox + ".json")!.Open());
+                Assert.DoesNotContain(new string('a', 64), await about.ReadToEndAsync()); // no device of the hive is named
+            }
+            await using var app = await AppRig.OpenAsync(site, "settings");
+            var page = app.Page;
+            await ReadyAsync(page);
+
+            var damaged = await File.ReadAllBytesAsync(file);
+            damaged[damaged.Length / 2] ^= 1; // in the middle of the picture
+            await page.Locator("#backup-file").SetInputFilesAsync(new FilePayload { Name = "damaged.zip", MimeType = "application/zip", Buffer = damaged });
+            await Assertions.Expect(page.Locator("#backup-problem")).ToHaveTextAsync("This backup is damaged, so nothing was changed.", new() { Timeout = 60_000 });
+
+            await page.Locator("#backup-file").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("1 creation", new() { Timeout = 60_000 });
+            await app.ShotAsync("backup-made-restore");
+            await page.Locator("#backup-restore").ClickAsync();
+            await page.Locator("#backup-reload").ClickAsync();
+            await ReadyAsync(page);
+            Assert.Equal(before, await page.EvaluateAsync<string[]>(Things)); // the same name, the same size and the same content
+            await Assertions.Expect(page.Locator("#backup label.tick")).ToContainTextAsync("1 creation, 9 MB");
+            await page.Locator("#backup-file").SetInputFilesAsync(file);
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("Everything in it is here already.", new() { Timeout = 60_000 });
+            app.AssertClean();
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public async Task What_is_newer_here_stays()
     {
