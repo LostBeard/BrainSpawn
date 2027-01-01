@@ -32,7 +32,8 @@ public sealed class ClaudeCodeTests(ITestOutputHelper output)
                 """.ReplaceLineEndings("\r\n"));
             var program = ClaudeCode.Find(Variable);
             Assert.Equal(Path.Combine(bin, "claude.cmd"), program);
-            var start = ClaudeCode.Command(program!, work, "http://127.0.0.1:11434", "hf.co/Some-One/a_model.GGUF:Q4_K_M");
+            var start = ClaudeCode.Command(program!, work, "http://127.0.0.1:11434", "hf.co/Some-One/a_model.GGUF:Q4_K_M", 40_960);
+            Assert.Equal(("40960", "5120"), (start.Environment["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], start.Environment["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]));
             start.CreateNoWindow = true;
             using var run = Process.Start(start)!;
             try { await run.WaitForExitAsync(new CancellationTokenSource(20_000).Token); }
@@ -50,18 +51,18 @@ public sealed class ClaudeCodeTests(ITestOutputHelper output)
         var folder = Directory.CreateTempSubdirectory("brainspawn-claude-").FullName;
         var model = Environment.GetEnvironmentVariable("BRAINSPAWN_MODEL") is { Length: > 0 } name ? name : "qwen3:0.6b-q8_0";
         void Log(string line) { try { output.WriteLine(line); } catch (InvalidOperationException) { } }
-        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = 16_384 };
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE")) { LongestChat = 32_768 };
         await using var api = await ApiServer.StartAsync(brain, ApiTests.FreePort());
-        var told = ClaudeCode.Command(ClaudeCode.Find()!, folder, api.Address, model);
+        var told = ClaudeCode.Command(ClaudeCode.Find()!, folder, api.Address, model, 32_768);
         var start = new ProcessStartInfo(ClaudeCode.Find()!, ["-p", "What is the capital of France? Answer in one word.", "--model", model, "--output-format", "json"]) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.Environment.Clear();
-        foreach (var (key, value) in told.Environment) if (!key.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase) || key == "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") start.Environment[key] = value;
+        foreach (var (key, value) in told.Environment) if (!key.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase) || key.StartsWith("CLAUDE_CODE_MAX_") || key.StartsWith("CLAUDE_STREAM_") || key == "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") start.Environment[key] = value;
         start.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(folder, "settings");
         var clock = Stopwatch.StartNew();
         using var run = Process.Start(start)!;
         run.StandardInput.Close();
         var (said, wrong) = (run.StandardOutput.ReadToEndAsync(), run.StandardError.ReadToEndAsync());
-        try { await run.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromMinutes(25)).Token); }
+        try { await run.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromMinutes(50)).Token); }
         finally { if (!run.HasExited) run.Kill(true); }
         output.WriteLine($"{clock.Elapsed.TotalSeconds:0} s, {run.ExitCode}: {await said} {await wrong}");
         Assert.Equal(0, run.ExitCode);
@@ -84,11 +85,11 @@ public sealed class ClaudeCodeTests(ITestOutputHelper output)
         await start.ClickAsync();
         await Assertions.Expect(app.Page.Locator("#claude-code-short")).ToHaveCountAsync(0);
         await model.SelectOptionAsync(Small);
-        await Assertions.Expect(app.Page.Locator("#claude-code-short")).ToContainTextAsync("can see 8,192 tokens of a chat here. That isn't enough");
+        await Assertions.Expect(app.Page.Locator("#claude-code-short")).ToContainTextAsync("can see 8,192 tokens of a chat here. That's too short");
         await app.ShotAsync("claude-code-short");
         await start.ClickAsync();
         for (var i = 0; desktop.Coding.Count < 2 && i < 100; i++) await Task.Delay(50);
-        Assert.Equal([Large, Small], desktop.Coding);
+        Assert.Equal([Large + " 32768", Small + " 8192"], desktop.Coding);
         app.AssertClean();
     }
 }

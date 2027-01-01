@@ -237,7 +237,7 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
     public Task BrowseForOwnAsync() => BrowseAsync("brain/desktop/models/browse-own");
 
     /// <summary>The system's window asks for the folder first.</summary>
-    public Task StartClaudeCodeAsync(string model) => BrowseAsync("brain/desktop/claude-code?model=" + Uri.EscapeDataString(model));
+    public Task StartClaudeCodeAsync(string model, int chat) => BrowseAsync($"brain/desktop/claude-code?model={Uri.EscapeDataString(model)}&chat={chat}");
 
     async Task BrowseAsync(string what)
     {

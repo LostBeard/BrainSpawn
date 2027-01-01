@@ -33,7 +33,7 @@ public interface IDesktopHost
     /// <summary>The same for a folder with model files of the user's own. They stay where they are.</summary>
     void BrowseForOwn();
     /// <summary>Asks for a folder and starts Claude Code in it, with this model of ours.</summary>
-    void StartClaudeCode(string model);
+    void StartClaudeCode(string model, int chat);
     /// <summary>Ends BrainSpawn and starts it again, with the downloaded update when there is one. False when that cannot be done.</summary>
     bool Restart();
     /// <summary>Opens a website in the user's own browser. The server only passes on http and https addresses.</summary>

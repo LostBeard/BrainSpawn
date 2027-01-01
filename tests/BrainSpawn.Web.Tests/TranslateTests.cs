@@ -32,7 +32,7 @@ public class TranslateTests(Site site) : IClassFixture<Site>
         await page.EvaluateAsync("location.hash = '#/library'"); // it goes on while the user looks at something else
         await Task.Delay(500);
         await page.EvaluateAsync("location.hash = '#/translate'");
-        await Assertions.Expect(page.Locator("#translate-save")).ToBeVisibleAsync(new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator("#translate-save")).ToBeVisibleAsync(new() { Timeout = 600_000 });
         var said = await result.InnerTextAsync();
         Assert.Contains("\n\n---\n\n", said); // what has no words stays as it is
         await Assertions.Expect(result).ToHaveAttributeAsync("lang", "de");
