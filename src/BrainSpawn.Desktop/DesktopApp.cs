@@ -43,7 +43,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     {
         NativeBrain.KeepCompiled(Path.Combine(_data.Path, "compiled"));
         _models = new ModelsHost(_data, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE"));
-        _assistants = new AssistantsHost(_data.Path, DesktopLog.Write);
+        _assistants = new AssistantsHost(_data.Path, DesktopLog.Write) { Code = new CodeProcess(Environment.ProcessPath!, CodeProcess.Argument) };
         _workshop = new Workshop(_models.Brain, Path.Combine(_data.Path, "library"), DesktopLog.Write);
         _hive = HiveHost.Create(_data, _models.Brain, DesktopLog.Write, Environment.GetEnvironmentVariable("BRAINSPAWN_HUB"), _assistants, _workshop);
         _workshop.Elsewhere = _hive.MakerOn;

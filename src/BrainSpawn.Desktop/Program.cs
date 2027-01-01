@@ -7,6 +7,8 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is [BrainSpawn.Brain.CodeProcess.Argument]) return BrainSpawn.Brain.CodeProcess.Serve(Console.OpenStandardInput(), Console.OpenStandardOutput()); // a program that a model has written, in this process and nowhere else
+
         // First, always: during an install, update or uninstall Velopack starts this program for a moment, and Run() then ends it.
         var velopack = VelopackApp.Build().SetArgs(args);
         if (OperatingSystem.IsWindows()) velopack.OnBeforeUninstallFastCallback(_ => Autostart.Enabled = false);

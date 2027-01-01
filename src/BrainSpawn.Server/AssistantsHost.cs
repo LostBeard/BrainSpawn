@@ -20,6 +20,8 @@ public sealed class AssistantsHost : IAsyncDisposable
     public ISkillStore Skills { get; init; }
     public McpTools Tools { get; }
     public IWebSearch Search { get; init; }
+    /// <summary>Runs the programs that a model writes. Null: this is not BrainSpawn's own program, so there is nothing that could be started for it.</summary>
+    public ICodeRunner? Code { get; init; }
     /// <summary>For the window and for the other devices.</summary>
     public IWebPages Pages { get; init; } = new WebPage(WebPage.Client());
 
