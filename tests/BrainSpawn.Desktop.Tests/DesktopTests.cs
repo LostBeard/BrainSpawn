@@ -244,16 +244,17 @@ public class DesktopTests
     [Fact]
     public async Task A_backup_from_a_browser_is_restored_and_saved_again()
     {
-        var (chat, ann, shared) = (new string('a', 32), new string('c', 32), new string('0', 32));
+        var (chat, ann, shared, story) = (new string('a', 32), new string('c', 32), new string('0', 32), new string('d', 32));
         var things = new Dictionary<string, string>
         {
             [$"chats/{chat}.json"] = $$"""{"id":"{{chat}}","title":"The boat","updated":"2026-12-20T10:00:00Z","messages":[{"role":"user","text":"Where is the boat?"},{"role":"assistant","text":"In Bergen."}]}""",
             [$"assistants/{ann}.json"] = $$"""{"id":"{{ann}}","name":"Ann","about":"","choices":{},"updated":"2026-12-01T10:00:00Z","permission":"NeverAsk"}""",
             [$"memories/{shared}.json"] = """[{"id":"n1","text":"The user has a boat."}]""",
+            [$"scheduled/{story}.json"] = $$"""{"task":{"id":"{{story}}","name":"Bedtime story","ask":"Tell me a story","when":{"how":"Days","from":"2026-12-01T06:30:00"},"on":true,"since":"2026-12-01T10:00:00Z"},"results":[{"id":"{{story}}","due":"2026-12-20T06:30:00Z","at":"2026-12-20T06:30:00Z","seconds":5,"ask":"Tell me a story","text":"Once upon a time."}]}""",
         };
         using var file = new MemoryStream();
         using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create, true))
-            foreach (var (name, text) in things.Append(new("backup.json", """{"app":"BrainSpawn","format":"1","made":"2026-12-30T07:00:00Z","items":"3","setting:brainspawn.theme":"light"}""")))
+            foreach (var (name, text) in things.Append(new("backup.json", """{"app":"BrainSpawn","format":"1","made":"2026-12-30T07:00:00Z","items":"4","setting:brainspawn.theme":"light"}""")))
                 using (var entry = new StreamWriter(zip.CreateEntry(name).Open())) entry.Write(text);
 
         await using var rig = new DesktopRig();
@@ -261,13 +262,20 @@ public class DesktopTests
         var page = await rig.WindowAsync();
         await page.EvaluateAsync("location.hash = '#/settings'");
         await page.Locator("#backup-file").SetInputFilesAsync(new FilePayload { Name = "backup.zip", MimeType = "application/zip", Buffer = file.ToArray() });
-        await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 1 chat, 1 assistant and 1 note.");
+        await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 1 chat, 1 assistant, 1 note and 1 scheduled task.");
+        await Assertions.Expect(page.Locator("#backup-tasks")).ToContainTextAsync("Restored tasks are switched off.");
+        await page.Locator("#backup-restore").ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-backup");
         await page.Locator("#backup-restore").ClickAsync();
         await page.Locator("#backup-reload").ClickAsync();
         await Assertions.Expect(page.Locator(".chats a")).ToHaveTextAsync("The boat", new() { Timeout = 30_000 });
         Assert.Contains("AskWhenRisky", await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(Path.Combine(rig.Data, "assistants")))));
         Assert.Contains(Directory.GetFiles(rig.Data, "*", SearchOption.AllDirectories), f => Path.GetFileName(f).StartsWith(shared, StringComparison.Ordinal) && File.ReadAllText(f).Contains("The user has a boat."));
+
+        await page.EvaluateAsync($"location.hash = '#/scheduled/{story}'");
+        await Assertions.Expect(page.Locator("#task-results .prose")).ToHaveTextAsync("Once upon a time.");
+        await Assertions.Expect(page.Locator("#task-state")).ToContainTextAsync("Switched off"); // nothing is asked before the user has looked at it
+        await page.EvaluateAsync("location.hash = '#/settings'");
 
         // What it saves is caught here, or it would be in the downloads of whoever runs the tests.
         await page.EvaluateAsync("HTMLAnchorElement.prototype.click = function () { window.savedAs = this.download; window.savedFile = fetch(this.href).then(r => r.arrayBuffer()).then(b => btoa(Array.from(new Uint8Array(b), c => String.fromCharCode(c)).join(''))); }");

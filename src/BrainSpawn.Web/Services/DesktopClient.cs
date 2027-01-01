@@ -65,6 +65,8 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
     public async Task<List<TaskState>> TasksAsync() => await _http.GetFromJsonAsync("brain/tasks", BrainJson.Default.ListTaskState) ?? [];
     public async Task<List<TaskResult>> TaskResultsAsync(string id) => (await _http.GetFromJsonAsync("brain/tasks/results?id=" + Uri.EscapeDataString(id), BrainJson.Default.TaskResults))?.All ?? [];
     public Task SaveTaskAsync(ScheduledTask task) => DoneAsync(_http.PutAsJsonAsync("brain/tasks", task, BrainJson.Default.ScheduledTask));
+    /// <summary>One from a backup. The app switches it off.</summary>
+    public Task RestoreTaskAsync(TaskCopy copy) => DoneAsync(_http.PutAsJsonAsync("brain/tasks/copy", copy, BrainJson.Default.TaskCopy));
     public Task DeleteTaskAsync(string id) => DoneAsync(_http.DeleteAsync("brain/tasks?id=" + Uri.EscapeDataString(id)));
     /// <param name="what">"run", "stop" or "read".</param>
     public Task TellTaskAsync(string what, string id) => DoneAsync(_http.PostAsync($"brain/tasks/{what}?id={Uri.EscapeDataString(id)}", null));

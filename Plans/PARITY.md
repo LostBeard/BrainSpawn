@@ -75,7 +75,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | open |
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
-| Scheduled tasks | no, planned (Plans/scheduled-tasks.md) | M6 |
+| Scheduled tasks | yes in the desktop app, on `warm` since 01-01: once, daily, on chosen days or every few hours, by a model or an assistant, also while the window is closed; results can be continued as a chat. Not in a browser yet (Plans/scheduled-tasks.md) | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
 | Projects and folders for chats, with instructions, memory and files of their own | part: on `warm` since 12-30: projects with instructions, files and notes of their own that every chat in them knows, also with an assistant on another device, and in a backup (Plans/projects.md). Missing: searching files goes by words, not by meaning | M6 |
 
@@ -114,7 +114,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
-| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, the list of added models, and what was made on the Create page, since 12-31 (Plans/backup-and-restore.md) | M6 |
+| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, the list of added models, and what was made on the Create page, since 12-31; scheduled tasks with their results since 01-01 (Plans/backup-and-restore.md) | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | open |

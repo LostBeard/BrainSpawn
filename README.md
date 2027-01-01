@@ -31,6 +31,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
   with numbered sources.
 - **Keep things together in projects.** All chats of a project know its instructions, files and notes.
 - **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. The desktop app can also pick a fitting one for you.
+- **Schedule tasks.** The desktop app can ask a question every morning, on chosen days or every few hours, even while its window is closed. You pick which tools it may use.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering. Or create characters with a picture and a greeting, and import character cards from other programs.
 - **Give them tools** from any MCP server. You choose the tools for each assistant. BrainSpawn asks before a tool changes something or sends data off your device, unless you tell it not to.

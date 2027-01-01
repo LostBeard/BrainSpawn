@@ -1,6 +1,6 @@
 # Scheduled tasks
 
-State: planned (Worf, 2027-01-01), nothing of it is built. It belongs to parity with Unsloth Desktop (PARITY.md, "Scheduled tasks").
+State: steps 1 to 4 are done in the desktop app (Worf, 2027-01-01), tested with the toy model in the real window. Tools work in a task, but no real model has used one there yet. Step 6 is open. It belongs to parity with Unsloth Desktop (PARITY.md, "Scheduled tasks").
 
 A scheduled task is a question that BrainSpawn asks by itself at a certain time: "Every morning at 7, sum up what is new on these three pages."
 
@@ -26,15 +26,17 @@ A scheduled task is a question that BrainSpawn asks by itself at a certain time:
 - Tasks run one after the other. The same one never runs twice at once.
 - A task that fails is not repeated all the time: it says why, and runs again at its next time.
 - No model is downloaded for it. When its model is gone, the task says so.
-- The results are kept on this computer, the last 30 of each task. They are in the backup.
+- The results are kept on this computer, the last 30 of each task. They are in the backup, with their task. A task from a backup is switched off until the user has looked at it, because the file may be somebody else's. A browser leaves them out and says so.
+- The announcement of Windows shows only the name of the task. Others may see the screen.
+- The tool that reads web pages reads only pages of the sites that the task names. Otherwise a page could send the model anywhere, with nobody there to notice.
 
 ## Steps
 
-1. The time: when a task is due next, with summer time, missed times and a clock that was changed. Plain code with tests, without a model.
-2. The store (a JSON file each, as for skills), and the runner in the desktop app, which asks through `AssistantDesk`. For a task without an assistant it needs a small addition.
-3. The page with its form, and results that can be gone on with.
-4. The announcement by Windows, and the mark in the sidebar.
-5. Tools in a task.
+1. **Done.** The time: when a task is due next, with summer time, missed times and a clock that was changed. Plain code with tests, without a model.
+2. **Done.** The store (a JSON file each, as for skills), and the runner in the desktop app, which asks through `AssistantDesk`. For a task without an assistant it needs a small addition.
+3. **Done.** The page with its form, and results that can be gone on with.
+4. **Done.** The announcement by Windows when the window is closed, and the mark in the sidebar. A click on the announcement opens the result.
+5. Tools in a task: **written**, with the choice in the form and what was refused in the result. To be tried with a real model.
 6. In the browser while it is open, and handing a task to a desktop app of the hive.
 
 ## Not decided

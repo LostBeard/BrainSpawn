@@ -22,7 +22,18 @@ public sealed record TaskResults(string Task, List<TaskResult> All)
     /// <summary>Of each task. Older ones are deleted.</summary>
     public const int Most = 30;
 
-    internal static TaskResults? Checked(TaskResults? read) => read is { All: not null } && Assistant.IsId(read.Task) ? read with { All = [.. read.All.Where(r => r is { Ask: not null } && Assistant.IsId(r.Id)).Take(Most)] } : null;
+    internal static TaskResults? Checked(TaskResults? read) => read is { All: not null } && Assistant.IsId(read.Task) ? read with { All = [.. read.All.Where(r => r is { Ask: not null } && Assistant.IsId(r.Id) && r.Steps?.Contains(null!) != true && r.Refused?.Contains(null!) != true).Take(Most)] } : null;
+}
+
+/// <summary>A task in a backup, with what came of it.</summary>
+public sealed record TaskCopy(ScheduledTask Task, List<TaskResult> Results)
+{
+    public static TaskCopy? Checked(TaskCopy? read) => ScheduledTask.Checked(read?.Task) is { } task && TaskResults.Checked(new(task.Id, read!.Results)) is { } results ? new(task, results.All) : null;
+
+    /// <summary>The user has written the same. Whether it is switched on and when it ran does not matter.</summary>
+    public static bool IsSame(ScheduledTask one, ScheduledTask other) => Written(one) == Written(other);
+
+    static string Written(ScheduledTask task) => System.Text.Json.JsonSerializer.Serialize(task with { On = true, Since = default, Last = null }, BrainJson.Default.ScheduledTask);
 }
 
 /// <summary>A task as the page shows it.</summary>
@@ -52,6 +63,21 @@ public sealed class TaskFiles(string folder, Action<string> log)
             var old = (await _tasks.ListAsync()).Find(t => t.Id == good.Id);
             var same = old is not null && old.On == good.On && old.When with { On = null } == good.When with { On = null } && (old.When.On ?? []).SequenceEqual(good.When.On ?? []);
             await _tasks.SaveAsync(good with { Since = same ? old!.Since : now, Last = old?.Last });
+        });
+    }
+
+    /// <summary>
+    /// Takes one from a backup. It is switched off: the file may be somebody else's, and nothing may be asked by itself before the user has looked at it. The results that are here stay.
+    /// </summary>
+    /// <exception cref="ArgumentException">With a sentence for the user.</exception>
+    public async Task RestoreAsync(TaskCopy copy, DateTimeOffset now)
+    {
+        if (TaskCopy.Checked(copy) is not { } good) throw new ArgumentException("This isn't a scheduled task.");
+        await InTurnAsync(async () =>
+        {
+            var id = good.Task.Id;
+            await _tasks.SaveAsync(good.Task with { On = false, Since = now });
+            if (good.Results.Count > 0 && await ResultsAsync(id) is { Count: 0 }) await _results.SaveAsync(new(id, good.Results.ConvertAll(r => r with { Read = true })));
         });
     }
 

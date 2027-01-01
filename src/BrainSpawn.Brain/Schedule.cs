@@ -6,6 +6,7 @@ namespace BrainSpawn.Brain;
 /// <param name="Every">In hours, for <see cref="Kind.Hours"/>.</param>
 public sealed record Schedule(Schedule.Kind How, DateTime From, List<DayOfWeek>? On = null, int Every = 0)
 {
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Kind>))]
     public enum Kind { Once, Days, Hours }
 
     public const int MostHours = 24 * 7;

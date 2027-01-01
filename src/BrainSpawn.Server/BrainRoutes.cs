@@ -181,6 +181,7 @@ static class BrainRoutes
     {
         app.MapGet("/brain/tasks", async () => Results.Json(await tasks.StateAsync(), BrainJson.Default.ListTaskState));
         app.MapPut("/brain/tasks", (ScheduledTask task) => TryAsync(async () => { await tasks.SaveAsync(task); return Results.NoContent(); }));
+        app.MapPut("/brain/tasks/copy", (TaskCopy copy) => TryAsync(async () => { await tasks.Files.RestoreAsync(copy, DateTimeOffset.Now); return Results.NoContent(); }));
         app.MapDelete("/brain/tasks", (string id) => TryAsync(async () => { tasks.Stop(id); await tasks.Files.DeleteAsync(id); return Results.NoContent(); }));
         app.MapPost("/brain/tasks/run", (string id) => TryAsync(async () => { await tasks.RunNowAsync(id); return Results.Accepted(); }));
         app.MapPost("/brain/tasks/stop", (string id) => { tasks.Stop(id); return Results.NoContent(); });

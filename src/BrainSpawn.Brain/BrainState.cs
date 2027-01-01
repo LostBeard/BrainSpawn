@@ -68,6 +68,7 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSerializable(typeof(ScheduledTask))]
 [JsonSerializable(typeof(TaskResults))]
 [JsonSerializable(typeof(List<TaskState>))]
+[JsonSerializable(typeof(TaskCopy))]
 [JsonSerializable(typeof(List<AiMemoryEntry>))]
 [JsonSerializable(typeof(MemoryChange))]
 [JsonSerializable(typeof(List<ToolServer>))]
