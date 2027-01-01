@@ -35,6 +35,7 @@ public class LookTests(Site site) : IClassFixture<Site>
         var phone = size is "phone" or "narrow";
         var label = $"{size}-{scheme.ToString().ToLowerInvariant()}";
         await using var app = await AppRig.OpenAsync(site, scheme: scheme, width: width, height: height, phone: phone);
+        if (size == "narrow") await app.Page.AddStyleTagAsync(new() { Content = "body { font-family: Verdana, 'DejaVu Sans', sans-serif }" }); // as wide as what Linux and some phones have
         var wrong = new List<string>();
         foreach (var route in Routes)
         {
@@ -60,7 +61,8 @@ public class LookTests(Site site) : IClassFixture<Site>
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>("[...document.querySelectorAll('.card > .note + .actions')].filter(a => a.getBoundingClientRect().top - a.previousElementSibling.getBoundingClientRect().bottom < 8).map(a => a.innerText.trim())")).Select(b => $"{route}: the button '{b}' touches the text above it"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Contrast.Script)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Overlap)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
-            await app.ShotAsync($"{label}-{(route == "" ? "home" : route)}");
+            try { await app.ShotAsync($"{label}-{(route == "" ? "home" : route)}"); }
+            catch (Xunit.Sdk.XunitException e) { wrong.Add(e.Message); } // all pages are told at once
         }
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
         app.AssertClean();
