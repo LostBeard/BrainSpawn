@@ -609,22 +609,42 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Times.Begin();
         Changed?.Invoke();
         var watching = WatchAsync(model, stop, () => text.Length > 0 || thought.Length > 0, () => doing, one.Token);
-        void Show(Action change) { if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
+        void Show(Action change) { Catch(); if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); } }
+
+        // What the model writes is shown 20 times a second and not for each word: the page took 4 ms for each, and a fast model writes more than it could show.
+        Action? soon = null;
+        var (shownAt, waits) = (0L, false);
+        void ShowSoon(Action change)
+        {
+            soon = change;
+            if (Stopwatch.GetElapsedTime(shownAt).TotalMilliseconds >= 50) Catch(); // also when many pieces are there at once and nothing else gets a turn
+            else if (!waits) _ = LaterAsync();
+        }
+        async Task LaterAsync() { waits = true; await Task.Delay(50); waits = false; Catch(); }
+        void Catch()
+        {
+            if (soon is not { } change) return;
+            (soon, shownAt) = (null, Stopwatch.GetTimestamp());
+            if (_stop == stop && _chat == chat) { change(); Changed?.Invoke(); }
+        }
         void OnThought(string piece)
         {
             Times.End("first word");
             clock.Start();
             thought.Append(piece);
-            Show(() => (Thinking, Activity) = (thought.ToString(), null));
+            ShowSoon(() => (Thinking, Activity) = (thought.ToString(), null));
         }
         void OnText(string piece)
         {
             Times.End("first word");
             if (text.Length == 0 && thought.Length > 0) seconds = Math.Max(1, (int)Math.Round(clock.Elapsed.TotalSeconds));
             text.Append(piece);
-            var own = group is null ? text.ToString() : Own();
-            seen = seen || Markdown.Shows(own);
-            Show(() => (Writing, ThoughtFor, Activity) = (seen ? own : "", seconds, seen ? null : ("Writing", -1)));
+            ShowSoon(() =>
+            {
+                var own = group is null ? text.ToString() : Own();
+                seen = seen || Markdown.Shows(own);
+                (Writing, ThoughtFor, Activity) = (seen ? own : "", seconds, seen ? null : ("Writing", -1));
+            });
             if (group is not null && GroupTalk.SpeaksForOthers(text.ToString(), members)) one.Cancel(); // from here on it writes the others' answers
         }
         void Took(ToolStep step)
@@ -648,6 +668,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             failed = true;
             if (_chat == chat) Error = why;
         }
+        Catch();
 
         // Of a group, everyone who did not see the pictures is named, and not only who spoke last.
         void Saw(bool all)

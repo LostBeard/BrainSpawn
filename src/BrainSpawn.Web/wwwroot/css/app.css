@@ -624,6 +624,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .about h3 { margin: 0 0 10px; }
 .about .prose { font-size: 14px; } .about .prose h1, .about .prose h2, .about .prose h3, .about .prose h4 { font-size: 15px; margin: 18px 0 0; }
 .about .button { margin-top: 12px; }
+.about-note { margin: 10px 0 0; }
 @media (max-width: 1199px) { /* what came of the check stands before how it went */
     .check { display: flex; flex-direction: column; } .check > div { display: contents; }
     .check .steps { order: 1; } .check .verdict { order: 0; } .check .card.row, .check details { order: 2; }
