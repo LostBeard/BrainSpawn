@@ -68,7 +68,7 @@ public sealed class CodeToolTests
     {
         var clock = Stopwatch.StartNew();
         var result = CodeTool.Run("while (true) console.log('again')");
-        Assert.InRange(clock.Elapsed, TimeSpan.Zero, CodeTool.Patience);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, CodeTool.Patience(null));
         Assert.True(result.Failed);
         Assert.StartsWith("again\nagain", result.Text);
         Assert.InRange(result.Text.Length, 1000, 21_000);
@@ -85,5 +85,63 @@ public sealed class CodeToolTests
         Assert.StartsWith("'code' is missing", (await tools.UseAsync(CodeTool.Name, "{}", default)).Text);
     }
 
-    sealed class Here : ICodeRunner { public Task<CodeResult> RunAsync(string code, CancellationToken stop) => Task.FromResult(CodeTool.Run(code)); }
+    const string Sales = "Region,Day,Amount,Note\nNorth,2026-03-01,\"1,200.50\",\nSouth,2026-03-02,800,late\nNorth,2026-04-01,99.50,\"said \"\"no\"\"\"\nTotal,,\"2,100.00\",\n";
+
+    static ValueTask NoPause() => ValueTask.CompletedTask;
+
+    [Fact]
+    public void A_backslash_too_many_is_taken_away_only_where_nothing_can_be_read_with_it()
+    {
+        Assert.Equal("3", CodeTool.Run("""const a = { "b": [1, 2] }; console.log(a["b"]\.map(x => x)\.reduce((x, y) => x + y))""").Text);
+        Assert.Equal("true", CodeTool.Run("""console.log(/[a]\.b/.test('a.b') && !/[a]\.b/.test('axb'))""").Text);
+        Assert.Equal("Error in line 1: Invalid or unexpected token It is here: \\.length;", CodeTool.Run("let a = [1]\\.length;\nlet b \\ = 2;").Text);
+    }
+
+    [Theory]
+    [InlineData("print(1 + 1)", CodeLanguage.Python)]
+    [InlineData("2 ** 10", CodeLanguage.Python)]
+    [InlineData("total = 0\nfor n in [1, 2]:\n    total += n\nprint(total)", CodeLanguage.Python)]
+    [InlineData("import math\nmath.pi", CodeLanguage.Python)]
+    [InlineData("x = 5; print(x);", CodeLanguage.Python)]
+    [InlineData("s = 'const a = 1;'\nprint(len(s))  # not => JavaScript", CodeLanguage.Python)]
+    [InlineData("d = {'a': None}\nif d:\n    print({k: v for k, v in d.items()})", CodeLanguage.Python)]
+    [InlineData("console.log(1 + 1)", CodeLanguage.JavaScript)]
+    [InlineData("const a = [1, 2];\nconsole.log(a.length);", CodeLanguage.JavaScript)]
+    [InlineData("[3, 1, 2].map(n => n * 2)", CodeLanguage.JavaScript)]
+    [InlineData("function f(n) {\n  return n < 2 ? n : f(n - 1) + f(n - 2);\n}\nprint(f(10));", CodeLanguage.JavaScript)]
+    [InlineData("let total = 0;\nfor (let i = 0; i < 3; i++) {\n  total += i;\n}\ntotal;", CodeLanguage.JavaScript)]
+    public void It_sees_which_language_it_is(string code, CodeLanguage language) => Assert.Equal(language, CodeTool.LanguageOf(code));
+
+    [Fact]
+    public async Task A_program_calculates_with_the_tables_of_the_chat()
+    {
+        var tables = await Table.OfAsync(new("1", "sales.csv", [Sales]), NoPause);
+        var tool = CodeTool.For(CodeTool.Info, tables);
+        Assert.Contains("""tables['sales.csv'] has 3 rows like {"Region":"North","Day":"2026-03-01","Amount":1200.50,"Note":null}.""", tool.Hint);
+        Assert.EndsWith("""values = [row['Amount'] for row in tables['sales.csv']]""", tool.Hint);
+        Assert.Equal(CodeTool.Info, CodeTool.For(CodeTool.Info, []));
+        var box = CodeTool.With(new OwnTools(TimeProvider.System, code: new Here()), new Here(), tables, NoPause);
+        async Task<string> SaysAsync(string code) => (await box.UseAsync(CodeTool.Name, System.Text.Json.JsonSerializer.Serialize(new { code }), default)).Text;
+        Assert.Equal("1300", await SaysAsync("console.log(tables['sales.csv'].filter(r => r.Region === 'North').reduce((sum, r) => sum + r.Amount, 0))"));
+        Assert.Equal("""["2026-04","said \"no\""]""", await SaysAsync("const last = tables['sales.csv'].at(-1); [last.Day.slice(0, 7), last.Note]")); // the row with the total is left out
+        Assert.Equal("2 = 2", (await box.UseAsync("calculate", """{"expression":"2"}""", default)).Text); // the others work as before
+        Assert.Equal("undefined", CodeTool.Run("typeof tables").Text);
+    }
+
+    [Fact]
+    public async Task A_long_table_gets_through_and_one_that_is_too_long_is_named_as_missing()
+    {
+        string Rows(int count) => "Id,Name,Amount\n" + string.Concat(Enumerable.Range(1, count).Select(i => $"{i},Customer {i},{i % 100}.25\n"));
+        var clock = Stopwatch.StartNew();
+        var tables = await Table.OfAsync(new("1", "long.csv", [Rows(50_000)]), NoPause);
+        var box = CodeTool.With(new OwnTools(TimeProvider.System), new Here(), tables, NoPause);
+        var result = await box.UseAsync(CodeTool.Name, """{"code":"const all = tables['long.csv']; console.log(all.length, all.map(r => r.Amount).reduce((a, b) => a + b))"}""", default);
+        Assert.Equal(("50000 2487500", false), (result.Text, result.Failed));
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(30));
+        tables = await Table.OfAsync(new("2", "huge.csv", [Rows(200_000)]), NoPause);
+        result = await CodeTool.With(new OwnTools(TimeProvider.System), new Here(), tables, NoPause).UseAsync(CodeTool.Name, """{"code":"typeof tables"}""", default);
+        Assert.StartsWith("undefined\n(The tables are too long", result.Text);
+    }
+
+    sealed class Here : ICodeRunner { public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.FromResult(CodeTool.Run(code, tables)); }
 }

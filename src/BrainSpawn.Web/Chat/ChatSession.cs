@@ -24,7 +24,7 @@ public sealed record ToolQuestion(Assistant? Who, ToolInfo Tool, string Argument
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder, SkillList skills)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder, SkillList skills, ICodeRunner programs)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -117,6 +117,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>What each question is looked up in: the files of its project, and its own.</summary>
     List<AddedFile> FilesOf(OpenChat chat) => [.. projects.Find(chat.Project)?.Files ?? [], .. chat.Files];
+
+    /// <summary>The tables of the open chat, for a program that the user runs. Null: there are none.</summary>
+    public async Task<string?> RowsAsync() => await CodeTool.RowsAsync(await shelf.TablesAsync(FilesOf(_chat)), shelf.Pause);
+
     public List<SavedChat> Saved { get; private set; } = [];
     public bool Busy => _stop is not null;
     /// <summary>The answer being written. Null when none is.</summary>
@@ -752,7 +756,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
             var wish = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text;
-            var box = TableTool.With(AskUser.With(toolBox, wish, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, wish, shelf.Pause);
+            var box = TableTool.With(AskUser.With(CodeTool.With(toolBox, programs, tables, shelf.Pause), wish, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, wish, shelf.Pause, given.Any(t => t.Name == CodeTool.Name));
             var found = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message is { Research: true } wanted && CanResearch ? await ResearchAsync(wanted.Text) : null;
             List<AiChatMessage> notes = found is null ? [] : [.. Tools.Told(found)];
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
@@ -954,7 +958,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         List<ToolInfo> given = [];
         if (who?.Tools is { Count: > 0 } names && model.KnowsTools) given = [.. (await toolBox.ListAsync(names)).Where(t => names.Contains(t.Name))]; // the first time, their servers are started or asked now
         List<Table> tables = model.KnowsTools ? [.. await shelf.TablesAsync(FilesOf(chat))] : [];
-        if (TableTool.For(tables) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
+        given = [.. given.Select(t => t.Name == CodeTool.Name ? CodeTool.For(t, tables) : t)];
+        if (TableTool.For(tables, given.Any(t => t.Name == CodeTool.Name)) is { } whole) given.Add(whole); // it comes with the file, also without an assistant
         return (given, tables);
     }
 

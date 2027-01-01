@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace BrainSpawn.Web.Tests;
 
-/// <summary>Code in an answer can be copied, and JavaScript runs in a worker of its own. What a model has run goes the same way.</summary>
+/// <summary>Code in an answer can be copied, and JavaScript and Python run in a worker of its own. What a model has run goes the same way.</summary>
 public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixture<Site>
 {
     const string Good = "const prices = [12.5, 7, 30];\nconst total = prices.reduce((a, b) => a + b, 0);\nconsole.log('Total:', total);\nconsole.log(prices.toSorted((a, b) => a - b));";
@@ -34,7 +34,7 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Code_in_an_answer_is_copied_and_javascript_runs(bool phone)
+    public async Task Code_in_an_answer_is_copied_and_runs(bool phone)
     {
         await using var app = await OpenAsync(site, $"Here it is:\n\n```javascript\n{Good}\n```\n\nThe same in **Python**:\n\n```python\nprint(sum([12.5, 7, 30]))\n```\n\n- In a list:\n\n  ```js\n  1 + 1\n  ```\n\nDone.", phone);
         var page = app.Page;
@@ -42,7 +42,6 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
         await Assertions.Expect(pieces).ToHaveCountAsync(2); // the one in the list stays as it was
         await Assertions.Expect(page.Locator(".message.assistant .prose pre")).ToHaveCountAsync(3);
         await Assertions.Expect(page.Locator(".message.assistant .prose strong")).ToHaveTextAsync("Python");
-        await Assertions.Expect(pieces.Nth(1).Locator(".run-code")).ToHaveCountAsync(0); // only JavaScript can be run
         await Assertions.Expect(pieces.Nth(0).Locator("pre code")).ToHaveTextAsync(Good);
         await pieces.Nth(0).Locator(".copy-code").ClickAsync();
         Assert.Equal(Good, (await page.EvaluateAsync<string>("navigator.clipboard.readText()")).ReplaceLineEndings("\n").TrimEnd());
@@ -50,9 +49,75 @@ public sealed class CodeTests(Site site, ITestOutputHelper output) : IClassFixtu
         await pieces.Nth(0).Locator(".run-code").ClickAsync();
         await Assertions.Expect(pieces.Nth(0).Locator(".code-output")).ToHaveTextAsync("Total: 49.5\n[7,12.5,30]", new() { Timeout = 90_000 });
         output.WriteLine($"ran in {clock.ElapsedMilliseconds} ms, with the start of its worker");
+        foreach (var time in (string[])["first", "second"])
+        {
+            clock.Restart();
+            await pieces.Nth(1).Locator(".run-code").ClickAsync();
+            await Assertions.Expect(pieces.Nth(1).Locator(".code-output")).ToHaveTextAsync("49.5", new() { Timeout = 180_000 });
+            output.WriteLine($"Python, {time} time: {clock.ElapsedMilliseconds} ms, with the start of its worker");
+            await Assertions.Expect(pieces.Nth(1).Locator(".code-output")).ToHaveAttributeAsync("role", "status");
+        }
         await app.ShotAsync("code-ran" + (phone ? "-phone" : ""));
         Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"), "The page is wider than the window");
         app.AssertClean();
+    }
+
+    /// <summary>Python has nothing but what is given to it, in the browser as on the desktop (PythonTests): each call of its world goes through the page's own code.</summary>
+    [Fact]
+    public async Task Python_runs_in_the_browser_as_on_the_desktop()
+    {
+        (string Code, string Says, bool Fails)[] programs =
+        [
+            ("import json, statistics, datetime, collections, random, hashlib, re\nprint(statistics.median([3, 1, 2]), (datetime.date(2026, 10, 17) - datetime.date(2024, 3, 3)).days)", "2 958", false),
+            ("import time\nt = time.time()\ntime.sleep(3600)\nprint(round((time.time() - t) / 60))", "60", false),
+            ("import os\nos.makedirs('a/b')\nwith open('a/b/c.txt', 'w') as f: f.write('Grüße 🐍')\nos.rename('a/b/c.txt', 'a/d.txt')\nprint(os.listdir('a'), open('a/d.txt').read(), os.path.getsize('a/d.txt'))", "['b', 'd.txt'] Grüße 🐍 12", false),
+            ("data = {'x': 1}\nprint('before')\nprint(data['y'])", "before\nError in line 3: KeyError: 'y' It is here: print(data['y'])", true),
+            ("x = []\nwhile True: x.append('a' * 10**7)", "Error in line 2: MemoryError It is here: while True: x.append('a' * 10**7)", true),
+            ("def f(n): return f(n + 1)\nf(0)", "Error in line 1: RecursionError: maximum recursion depth exceeded It is here: def f(n): return f(n + 1)", true),
+            ("while True: pass", "The program was stopped: it did not end within 10 seconds.", true),
+            ("import os\nprint(sorted(os.listdir('/')), dict(os.environ))", "['lib', 'program.py'] {}", false),
+        ];
+        await using var app = await OpenAsync(site, string.Join("\n\n", programs.Select(p => $"```python\n{p.Code}\n```")));
+        var pieces = app.Page.Locator(".message.assistant .code-piece");
+        for (var i = 0; i < programs.Length; i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await pieces.Nth(i).Locator(".run-code").ClickAsync();
+            var said = pieces.Nth(i).Locator(".code-output");
+            await Assertions.Expect(said).ToBeVisibleAsync(new() { Timeout = 180_000 });
+            output.WriteLine($"{clock.ElapsedMilliseconds} ms: {await said.InnerTextAsync()}");
+            await Assertions.Expect(said).ToHaveTextAsync(programs[i].Says);
+            await Assertions.Expect(said).ToHaveAttributeAsync("role", programs[i].Fails ? "alert" : "status");
+        }
+        app.AssertClean();
+    }
+
+    /// <summary>A long one too: 50,000 rows go into the worker and are read there.</summary>
+    [Fact]
+    public async Task Code_finds_the_tables_of_the_chat()
+    {
+        const string asks = "console.log(typeof tables === 'undefined' ? 'none' : Object.values(tables).map(t => t.length + ' ' + t.reduce((sum, r) => sum + r.Amount, 0)).join(', '))";
+        await using var app = await OpenAsync(site, $"```js\n{asks}\n```");
+        var (page, output1) = (app.Page, app.Page.Locator(".code-output"));
+        await page.Locator(".run-code").ClickAsync();
+        await Assertions.Expect(output1).ToHaveTextAsync("none", new() { Timeout = 90_000 });
+        await AddAsync("small.csv", "Region,Amount\nNorth,1.5\nSouth,2\n");
+        await page.Locator(".run-code").ClickAsync();
+        await Assertions.Expect(output1).ToHaveTextAsync("2 3.5", new() { Timeout = 90_000 });
+        await AddAsync("long.csv", "Id,Name,Amount\n" + string.Concat(Enumerable.Range(1, 50_000).Select(i => $"{i},Customer {i},{i % 100}.25\n")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await page.Locator(".run-code").ClickAsync();
+        await Assertions.Expect(output1).ToHaveTextAsync("2 3.5, 50000 2487500", new() { Timeout = 120_000 });
+        output.WriteLine($"50,000 rows: {clock.ElapsedMilliseconds} ms");
+        app.AssertClean();
+
+        async Task AddAsync(string name, string text)
+        {
+            var files = page.Locator("#files .file:not(#reading-file)");
+            var had = await files.CountAsync();
+            await page.Locator("#add-files").SetInputFilesAsync(new FilePayload { Name = name, MimeType = "text/csv", Buffer = System.Text.Encoding.UTF8.GetBytes(text) });
+            await Assertions.Expect(files).ToHaveCountAsync(had + 1, new() { Timeout = 90_000 });
+        }
     }
 
     /// <summary>Whatever the program does, the page stays as it is, and the next program runs.</summary>

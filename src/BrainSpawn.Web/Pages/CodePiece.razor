@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject CodeWorker Worker
+@inject ChatSession Session
 
 <div class="code-piece">
     <div class="code-tools" data-language="@Language">
@@ -12,7 +13,7 @@
 </div>
 
 @code {
-    /// <summary>A block of code in an answer: to copy, and JavaScript to run. It runs where the programs of the models run, apart from the page.</summary>
+    /// <summary>A block of code in an answer: to copy, and Python and JavaScript to run. It runs where the programs of the models run, apart from the page.</summary>
     [Parameter, EditorRequired] public string Code { get; set; } = "";
     [Parameter] public string Language { get; set; } = "";
 
@@ -21,7 +22,14 @@
     bool _copied;
     string? _of;
 
-    bool Runs => Language.ToLowerInvariant() is "js" or "javascript" or "mjs" or "node";
+    bool Runs => Written is not null;
+
+    CodeLanguage? Written => Language.ToLowerInvariant() switch
+    {
+        "js" or "javascript" or "mjs" or "node" => CodeLanguage.JavaScript,
+        "py" or "python" or "python3" => CodeLanguage.Python,
+        _ => null,
+    };
 
     protected override void OnParametersSet()
     {
@@ -38,7 +46,7 @@
         StateHasChanged();
         var code = Code;
         CodeResult? result = null;
-        try { result = await Worker.RunAsync(code, mine.Token); }
+        try { result = await Worker.RunAsync(Written ?? CodeLanguage.Python, code, code.Contains("tables") ? await Session.RowsAsync() : null, mine.Token); }
         catch (OperationCanceledException) when (mine.IsCancellationRequested) { }
         catch (Exception ex) { result = new("The code could not be run. " + ex.Message, Failed: true); }
         _running = null;

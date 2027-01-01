@@ -80,6 +80,7 @@ builder.Services.AddSingleton<IWebPages>(services => services.GetRequiredService
 builder.Services.AddSingleton(services => new HiveWeb(services.GetRequiredService<IHive>, new WebSearch(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new BrowserSearch(services.GetRequiredService<LocalStore>()))));
 builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>(), new Wikipedia(new HttpClient(), services.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>().Get<string?>("navigator.language")), services.GetRequiredService<IWebPages>(), services.GetRequiredService<IWebSearch>(), user: true, code: services.GetRequiredService<CodeWorker>()), services.GetRequiredService<IToolServers>()));
 builder.Services.AddSingleton<CodeWorker>();
+builder.Services.AddSingleton<ICodeRunner>(services => services.GetRequiredService<CodeWorker>());
 builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();

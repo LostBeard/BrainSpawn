@@ -280,15 +280,18 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await IntroduceAsync(model);
         string? error = null;
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
+        Watch();
         var both = new PullSum(report, Here(model, files).Complete, SeesHere(model, files) ? 0 : model.EyesBytes);
-        await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
+        try { await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
         {
+            if (frame is { T: "error", Name: AiWireFrame.WorkerGone }) throw new AiWorkerGoneException();
             Check(frame);
             if (frame.T != "event" || frame.Data is null) return;
             using var json = JsonDocument.Parse(frame.Data);
             if (json.RootElement.TryGetProperty("error", out var wrong)) error = wrong.GetString();
             else if (json.RootElement.TryGetProperty("completed", out var completed)) both.Take(json.RootElement.TryGetProperty("digest", out var digest) ? digest.GetString() : null, completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
-        }, stop);
+        }, stop); }
+        catch (AiWorkerGoneException ex) { throw new IOException("The download stopped when this page was left. What is here already is kept.", ex); } // the card has a button that goes on from there
         if (error is not null) throw new IOException(Plainly(error));
         ModelsChanged?.Invoke();
     }

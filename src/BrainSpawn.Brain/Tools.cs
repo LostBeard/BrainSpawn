@@ -240,7 +240,7 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
                 "current_time" => new ToolResult(clock.GetLocalNow().ToString("dddd, MMMM d, yyyy, HH:mm (UTCzzz)", System.Globalization.CultureInfo.InvariantCulture)),
                 "calculate" => Calculate(arguments),
                 "draw_picture" => await DrawAsync(arguments, stop),
-                CodeTool.Name when code is not null => await RunAsync(code, Text(arguments, "code"), stop),
+                CodeTool.Name when code is not null => await CodeTool.UseAsync(code, arguments, null, stop),
                 Wikipedia.Name when wikipedia is not null => await wikipedia.LookUpAsync(arguments, stop),
                 WebPage.Name when pages is not null => Text(arguments, "address") is { Length: > 0 } address ? await pages.ReadAsync(address, Text(arguments, "looking_for"), stop) : new("'address' is missing: which page to read.", Failed: true),
                 WebSearch.Name when search is not null => await search.SearchAsync(Text(arguments, "query"), stop),
@@ -254,17 +254,6 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
     {
         using var json = JsonDocument.Parse(arguments);
         return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var given) ? given.ToString().Trim() : "";
-    }
-
-    static async Task<ToolResult> RunAsync(ICodeRunner code, string program, CancellationToken stop)
-    {
-        if (program.Length == 0) return new("'code' is missing: the program to run.", Failed: true);
-        try
-        {
-            var result = await code.RunAsync(program, stop);
-            return new(result.Text, result.Failed);
-        }
-        catch (Exception ex) when (!stop.IsCancellationRequested) { return new("The program could not be run. " + ex.Message, Failed: true); }
     }
 
     async Task<ToolResult> DrawAsync(string arguments, CancellationToken stop)
