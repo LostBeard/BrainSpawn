@@ -30,7 +30,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Search the web.** Use your own Tavily key, your own SearXNG server or, in the desktop app, your own Brave key. For bigger questions, BrainSpawn can run a few searches, read the pages and write an answer
   with numbered sources.
 - **Keep things together in projects.** All chats of a project know its instructions, files and notes.
-- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat.
+- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. The desktop app can also pick a fitting one for you.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering. Or create characters with a picture and a greeting, and import character cards from other programs.
 - **Give them tools** from any MCP server. You choose the tools for each assistant. BrainSpawn asks before a tool changes something or sends data off your device, unless you tell it not to.
