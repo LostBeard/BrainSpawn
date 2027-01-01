@@ -4,7 +4,7 @@ namespace BrainSpawn.Web.Tests;
 
 public class LookTests(Site site) : IClassFixture<Site>
 {
-    static readonly string[] Routes = ["", "projects", "assistants", "characters", "models", "create", "translate", "train", "recipes", "library", "hive", "device", "settings"];
+    static readonly string[] Routes = ["", "projects", "assistants", "characters", "skills", "models", "create", "translate", "train", "recipes", "library", "hive", "device", "settings"];
 
     /// <summary>Texts, buttons and fields that lie on each other, in the page and in the sidebar.</summary>
     const string Overlap = """
@@ -54,6 +54,8 @@ public class LookTests(Site site) : IClassFixture<Site>
             if (phone) await Assertions.Expect(app.Page.Locator(".sidebar")).ToBeHiddenAsync();
             var overflow = await app.Page.EvaluateAsync<int>("Math.max(...[document.documentElement, document.querySelector('main')].map(e => e.scrollWidth - e.clientWidth))");
             if (overflow > 0) wrong.Add($"{route}: {overflow}px too wide");
+            var longer = await app.Page.EvaluateAsync<int>("document.documentElement.scrollHeight - document.documentElement.clientHeight"); // only what is in it rolls, or there are two scrollbars
+            if (longer > 0) wrong.Add($"{route}: the window itself is {longer}px too long");
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>("[...document.querySelectorAll('.card > .note + .actions')].filter(a => a.getBoundingClientRect().top - a.previousElementSibling.getBoundingClientRect().bottom < 8).map(a => a.innerText.trim())")).Select(b => $"{route}: the button '{b}' touches the text above it"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Contrast.Script)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
             wrong.AddRange((await app.Page.EvaluateAsync<string[]>(Overlap)).Select(p => $"{(route == "" ? "home" : route)}: {p}"));
