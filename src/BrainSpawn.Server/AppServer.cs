@@ -137,10 +137,10 @@ public sealed class AppServer : IAsyncDisposable
             app.MapDelete("/brain/desktop/keys", (string start) => desktop.RemoveKey(start) ? Results.NoContent() : Results.NotFound());
             app.MapPost("/brain/desktop/models/browse", () => { desktop.BrowseForModels(); return Results.Accepted(); });
             app.MapPost("/brain/desktop/models/browse-own", () => { desktop.BrowseForOwn(); return Results.Accepted(); });
-            app.MapPost("/brain/desktop/claude-code", (string model) =>
+            app.MapPost("/brain/desktop/claude-code", (string model, int chat) =>
             {
                 if (desktop.State is not { ClaudeCode: true, Api.Address: not null }) return Results.Conflict();
-                desktop.StartClaudeCode(model);
+                desktop.StartClaudeCode(model, chat);
                 return Results.Accepted();
             });
             app.MapPost("/brain/desktop/library", () => { desktop.ShowLibrary(); return Results.Accepted(); });

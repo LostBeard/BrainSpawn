@@ -82,7 +82,7 @@ public sealed class ServerRig : IAsyncDisposable
         public void BrowseForModels() { }
         public void BrowseForOwn() { }
         public List<string> Coding { get; } = [];
-        public void StartClaudeCode(string model) => Coding.Add(model);
+        public void StartClaudeCode(string model, int chat) => Coding.Add($"{model} {chat}");
         public void HasClaudeCode(string? address) => State = State with { ClaudeCode = true, Api = State.Api with { Address = address } };
         public bool Restart() => false;
         public List<Uri> Opened { get; } = [];

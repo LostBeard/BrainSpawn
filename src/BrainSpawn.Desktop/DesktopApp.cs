@@ -186,10 +186,10 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     public void BrowseForModels() => Browse("Where should BrainSpawn keep its models?", _models!.Brain.Folder, folder => _ = _models.MoveAsync(folder));
     public void BrowseForOwn() => Browse("Which folder contains your model files?", _models!.Brain.OwnFolder is { } own && Directory.Exists(own) ? own : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder => _models.UseFolder(folder));
 
-    public void StartClaudeCode(string model) => Browse("Which folder should Claude Code work in?", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder =>
+    public void StartClaudeCode(string model, int chat) => Browse("Which folder should Claude Code work in?", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder =>
     {
         if (ClaudeCode.Find() is not { } program || _api!.State.Address is not { } address) return;
-        try { Process.Start(ClaudeCode.Command(program, folder, address, model))?.Dispose(); }
+        try { Process.Start(ClaudeCode.Command(program, folder, address, model, chat))?.Dispose(); }
         catch (Exception ex) { DesktopLog.Write($"Claude Code could not be started: {ex.Message}"); }
     });
 
