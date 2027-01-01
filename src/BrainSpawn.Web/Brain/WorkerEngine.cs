@@ -117,17 +117,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true);
     }
 
-    /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>
-    static readonly IReadOnlyList<ModelInfo> ForPages = [.. ModelCatalogue.NotForChat.Where(m => m != ModelCatalogue.ForSearch)];
-
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var (states, choices) = (new Dictionary<string, ModelState>(), Choices);
-        foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
+        foreach (var m in ModelCatalogue.All.Concat(ModelCatalogue.NotForChat).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) 
+            if (here.SizeBytes > 0 || download is not null || added || ModelCatalogue.NotForChat.Contains(m)) 
             {
                 var (choice, (run, length)) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : default);
                 var full = length is { Automatic: true, NoRoomForMore: true }; // then it is the device that sets the limit
@@ -281,6 +278,12 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     }
 
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
+
+    public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
+    {
+        try { return [.. await worker.EmbedAsync(ModelCatalogue.ForSearch.Name, texts, stop)]; }
+        catch (AiRequestException ex) when (ex.Code == AiRequestException.NoRoom) { throw new InsufficientMemoryException($"There isn't enough memory for {ModelCatalogue.ForSearch.Title} beside your chat model. A smaller chat model leaves more room.", ex); }
+    }
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
 
