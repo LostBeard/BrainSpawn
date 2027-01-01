@@ -74,6 +74,10 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 
 Not sure what your phone, tablet, headset or PC can handle? Run the [device check](https://brain.spawndev.com/#/device).
 
+## Found a problem?
+
+[Tell us on GitHub](https://github.com/LostBeard/BrainSpawn/issues), or use *Settings > About > Report a problem* in the app, which fills in your version. Suggestions are welcome, too.
+
 ## Made with BrainSpawn
 
 | ![A bookshop on a rainy street](docs/media/made-bookshop.jpg) | ![A green ceramic dragon](docs/media/made-dragon.jpg) | ![A lighthouse in a storm](docs/media/made-lighthouse.jpg) |

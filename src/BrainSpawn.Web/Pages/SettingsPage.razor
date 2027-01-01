@@ -3,6 +3,7 @@
 @inject Reader Reader
 @inject BrainClient Brain
 @inject Dictation Dictation
+@inject DesktopClient Desktop
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body wide columns">
@@ -77,6 +78,7 @@
             <dt>Version</dt><dd id="build">@BuildInfo.Summary</dd>
             <dt>Libraries</dt><dd>@BuildInfo.Libraries</dd>
             <dt>Source</dt><dd><a href="https://github.com/LostBeard/BrainSpawn" target="_blank" rel="noopener">github.com/LostBeard/BrainSpawn</a> (MIT)</dd>
+            <dt>Problems</dt><dd><a id="report-problem" href="@BuildInfo.ReportAddress(Desktop.Available)" target="_blank" rel="noopener">Report a problem or suggest something</a><div class="note">Opens GitHub, where you need an account. What you write there is public.</div></dd>
             <dt>Made with</dt><dd><a href="THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">The work of others, and their licenses</a></dd>
         </dl>
         <p class="note about-note">One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.</p>

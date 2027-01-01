@@ -19,6 +19,10 @@ static partial class BuildInfo
         typeof(ILGPU.Context).Assembly,
     }.Select(a => $"{a.GetName().Name} {VersionOf(a)}"));
 
+    /// <summary>A new report at GitHub that already says which BrainSpawn it is about. Nothing is sent before the user does it there.</summary>
+    public static string ReportAddress(bool desktop) => "https://github.com/LostBeard/BrainSpawn/issues/new?body=" + Uri.EscapeDataString(
+        $"**What happened?**\n\n\n**What did you expect?**\n\n\n**How can we see it, too?**\n\n\n---\nBrainSpawn {Summary}, {(desktop ? "Windows app" : "website")}");
+
     static string VersionOf(Assembly assembly) =>
         assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? assembly.GetName().Version?.ToString() ?? "?";
