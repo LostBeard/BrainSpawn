@@ -79,6 +79,63 @@ public static class SoundPieces
     static int Frames(double seconds) => (int)Math.Round(seconds * PerSecond);
     static double Seconds(int frames) => (double)frames / PerSecond;
 
+    /// <summary>What was heard in a piece, in the time of the whole recording. A model that did not say when each sentence was said has one part for all of it.</summary>
+    public static List<SaidPart> Placed(SoundPiece piece, string text, IEnumerable<SaidPart> sentences)
+    {
+        var (parts, last) = (new List<SaidPart>(), piece.From);
+        foreach (var s in sentences.Where(s => s.Text.Any(char.IsLetterOrDigit)))
+        {
+            // The model guesses a little: nothing is said before the sentence in front of it, or after the piece has ended.
+            var from = Math.Clamp(piece.From + s.From, last, piece.To);
+            last = Math.Clamp(piece.From + s.To, from, piece.To);
+            parts.Add(new(from, last, s.Text.Trim()));
+        }
+        return parts.Count > 0 ? parts : text.Any(char.IsLetterOrDigit) ? [new(piece.From, piece.To, text.Trim())] : [];
+    }
+
+    const int Line = 42; // letters that are read at a glance, as broadcasters do it: two lines of them at once
+    const double Glance = 1; // second
+
+    /// <summary>Subtitles for a player: SRT, or WebVTT for websites. A long sentence is shown bit by bit, each for as long as its share of the letters.</summary>
+    public static string Subtitles(IReadOnlyList<SaidPart> parts, bool web)
+    {
+        var (text, number) = (new System.Text.StringBuilder(web ? "WEBVTT\n\n" : ""), 0);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var (part, next) = (parts[i], i + 1 < parts.Count ? parts[i + 1].From : double.MaxValue);
+            var lines = Lines(part.Text);
+            var (from, letters, until) = (part.From, lines.Sum(l => l.Length), Math.Max(part.To, Math.Min(next, part.From + Glance)));
+            var each = (until - part.From) / Math.Max(1, letters);
+            for (var l = 0; l < lines.Count; l += 2)
+            {
+                var two = lines.Skip(l).Take(2).ToList();
+                var to = l + 2 >= lines.Count ? until : from + (each * two.Sum(t => t.Length));
+                if (!web) text.Append(++number).Append('\n');
+                text.Append(Exact(from, web)).Append(" --> ").Append(Exact(to, web)).Append('\n');
+                foreach (var line in two) text.Append(web ? line.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") : line).Append('\n');
+                text.Append('\n');
+                from = to;
+            }
+        }
+        return text.ToString();
+    }
+
+    static string Exact(double seconds, bool web) => TimeSpan.FromMilliseconds(Math.Round(seconds * 1000)) is var t ? $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}{(web ? '.' : ',')}{t.Milliseconds:000}" : "";
+
+    static List<string> Lines(string sentence)
+    {
+        var (lines, now) = (new List<string>(), "");
+        foreach (var whole in sentence.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var word = whole;
+            if (now.Length > 0 && now.Length + 1 + word.Length > Line) { lines.Add(now); now = ""; }
+            for (; word.Length > Line; word = word[(Line / 2)..]) lines.Add(word[..(Line / 2)]); // Japanese and Chinese have no spaces, and their letters are twice as wide
+            now = now.Length == 0 ? word : now + " " + word;
+        }
+        if (now.Length > 0) lines.Add(now);
+        return lines;
+    }
+
     /// <summary>"0:07", or "1:02:07" in a long recording.</summary>
     public static string Time(double seconds) => TimeSpan.FromSeconds(seconds) is var t && t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
 

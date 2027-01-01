@@ -41,6 +41,9 @@ public interface IEngine
     /// <param name="language">What is spoken, as Whisper's short code.</param>
     Task<string> HearAsync(Float32Array sound, string language);
 
+    /// <summary>The same, and when each sentence was said, in seconds from the beginning of this sound.</summary>
+    Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language);
+
     /// <summary>Says a short text with <see cref="ModelCatalogue.ForSpeaking"/>, which has to be here. The sound, of <see cref="NaturalVoice.Rate"/> samples for a second, stays outside .NET.</summary>
     Task<Float32Array> SpeakAsync(string text, NaturalVoice voice);
 

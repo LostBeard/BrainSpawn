@@ -58,6 +58,30 @@ public sealed class SoundPiecesTests
     }
 
     [Fact]
+    public void Sentences_are_placed_in_the_whole_recording()
+    {
+        var piece = new SoundPiece(100, 110);
+        Assert.Equal([new(100.5, 102, "One."), new(102, 104, "Two."), new(109, 110, "Three.")], SoundPieces.Placed(piece, "One. Two. Three.", [new(0.5, 2, " One."), new(1.9, 4, "Two."), new(4, 5, " ... "), new(9, 30, "Three.")]));
+        Assert.Equal([new SaidPart(100, 110, "All of it.")], SoundPieces.Placed(piece, " All of it.", []));
+        Assert.Empty(SoundPieces.Placed(piece, " . ", []));
+    }
+
+    [Fact]
+    public void It_becomes_subtitles()
+    {
+        List<SaidPart> parts = [new(0.4, 0.6, "Yes."), new(1, 11, "We bake the bread in the night, so that it is still warm when the first people come in the morning."), new(3727.9, 3730, "Salt & <b>butter</b>")];
+        var srt = SoundPieces.Subtitles(parts, web: false);
+        Assert.StartsWith("1\n00:00:00,400 --> 00:00:01,000\nYes.\n\n2\n00:00:01,000 --> 00:00:0", srt); // short words stay for a moment, but not into the next ones
+        Assert.EndsWith("4\n01:02:07,900 --> 01:02:10,000\nSalt & <b>butter</b>\n\n", srt);
+        Assert.All(srt.Split('\n'), line => Assert.InRange(line.Length, 0, 42));
+        Assert.Contains(" --> 00:00:11,000\n", srt);
+        var web = SoundPieces.Subtitles(parts, web: true);
+        Assert.StartsWith("WEBVTT\n\n00:00:00.400 --> 00:00:01.000\nYes.\n\n", web);
+        Assert.EndsWith("Salt &amp; &lt;b&gt;butter&lt;/b&gt;\n\n", web);
+        Assert.Contains(new string('本', 21) + "\n", SoundPieces.Subtitles([new(0, 9, new string('本', 50))], web: false));
+    }
+
+    [Fact]
     public void It_becomes_a_text()
     {
         List<SaidPart> parts = [new(0.4, 20, "Good morning."), new(20, 31, "The bread is ready."), new(3727.9, 3730, "Good night.")];

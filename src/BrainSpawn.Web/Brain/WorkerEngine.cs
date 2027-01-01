@@ -277,6 +277,13 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await worker.SendAsync("POST", "/api/generate", JsonSerializer.Serialize(new UnloadJson(model.Name, 0), WorkerJson.Default.UnloadJson), Check);
     }
 
+    public async Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language)
+    {
+        var seconds = (double)sound.Length / Chat.Dictation.Rate; // before it is handed over
+        var heard = await worker.TranscribeAsync(sound, Chat.Dictation.Rate, new AiTranscribeOptions { Language = language, Times = true });
+        return SoundPieces.Placed(new(0, seconds), heard.Text, (heard.Sentences ?? []).Select(s => new SaidPart(s.Start, s.End, s.Text)));
+    }
+
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
 
     public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
