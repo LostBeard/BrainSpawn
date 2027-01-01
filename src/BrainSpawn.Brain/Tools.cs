@@ -94,7 +94,7 @@ public static class Tools
     /// <param name="agreement">See <see cref="Agreement"/>. Null: the name.</param>
     public static ToolDecision Decide(string name, IEnumerable<ToolInfo> given, ToolPermission permission, IReadOnlySet<string> agreed, string? agreement = null) =>
         given.FirstOrDefault(t => t.Name == name) is not { } tool ? ToolDecision.Refuse
-        : permission == ToolPermission.NeverAsk || agreed.Contains(agreement ?? name) || permission == ToolPermission.AskWhenRisky && !tool.Risky ? ToolDecision.Use
+        : name == AskUser.Name || permission == ToolPermission.NeverAsk || agreed.Contains(agreement ?? name) || permission == ToolPermission.AskWhenRisky && !tool.Risky ? ToolDecision.Use
         : ToolDecision.Ask;
 
     /// <summary>
@@ -170,7 +170,8 @@ public static class Tools
 
 /// <summary>What every assistant can be given without anything being installed. None of it changes anything, and only what counts as risky tells somebody something.</summary>
 /// <param name="pages">Null: web pages cannot be read here, so that is not offered.</param>
-public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wikipedia? wikipedia = null, IWebPages? pages = null, IWebSearch? search = null) : IToolBox
+/// <param name="user">Somebody sits in front of it who can be asked. Who uses it puts <see cref="AskUser.With"/> around it.</param>
+public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wikipedia? wikipedia = null, IWebPages? pages = null, IWebSearch? search = null, bool user = false) : IToolBox
 {
     const string DrawSchema = """{"type":"object","properties":{"description":{"type":"string","description":"What the picture shows, in English, in one or two full sentences: the subject, the surroundings, the light and the style"},"shape":{"type":"string","enum":["square","wide","tall"]}},"required":["description"]}""";
 
@@ -180,6 +181,7 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
         new("calculate", "Calculator", "Calculates exactly.",
             """{"type":"object","properties":{"expression":{"type":"string","description":"For example: (12.5 * 3 + 7) / 2. Also ^, %, sqrt(), round(), min(), max(), sin(), ln(), pi"}},"required":["expression"]}""", Hint: "Use it for every sum, price, percentage or amount, also a small one."),
         new("draw_picture", "Draw a picture", "Draws a picture and shows it to the user.", DrawSchema, Hint: "Use it when the user wants a picture, a drawing or a photo."),
+        AskUser.Info,
         Wikipedia.Info,
         WebSearch.Info,
         WebPage.Info,
@@ -198,6 +200,7 @@ public sealed class OwnTools(TimeProvider clock, IPictures? pictures = null, Wik
         {
             var (works, through) = tool.Name switch
             {
+                AskUser.Name => (user, null),
                 WebPage.Name => (pages is { Works: true }, pages?.Through),
                 WebSearch.Name => search is null ? (false, null) : await search.WhoAsync(),
                 _ => (true, null),

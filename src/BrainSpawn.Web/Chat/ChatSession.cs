@@ -165,6 +165,27 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
+
+    /// <summary>What the assistant wants to know from the user before it goes on. Only in the chat it belongs to.</summary>
+    public ChoiceQuestion? Question => _question is { } open && open.Chat == _chat ? open.Question : null;
+    (OpenChat Chat, ChoiceQuestion Question, TaskCompletionSource<string?> Answer)? _question;
+
+    /// <param name="answer">Null: the user does not want to say.</param>
+    public void Answer(string? answer) => _question?.Answer.TrySetResult(answer);
+
+    async Task<string?> AskChoiceAsync(OpenChat chat, ChoiceQuestion question, CancellationToken stop)
+    {
+        if (chat != _chat) return null; // nobody is there to ask
+        var answer = new TaskCompletionSource<string?>();
+        _question = (chat, question, answer);
+        Changed?.Invoke();
+        try { return await answer.Task.WaitAsync(stop); }
+        finally
+        {
+            _question = null;
+            Changed?.Invoke();
+        }
+    }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
 
@@ -730,7 +751,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             Times.Mark("tools");
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
-            var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
+            var box = TableTool.With(AskUser.With(toolBox, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
             var found = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message is { Research: true } wanted && CanResearch ? await ResearchAsync(wanted.Text) : null;
             List<AiChatMessage> notes = found is null ? [] : [.. Tools.Told(found)];
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);

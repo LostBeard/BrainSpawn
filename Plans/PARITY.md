@@ -27,7 +27,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
 | A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | meter: yes (`warm`), from a quarter full on, corrected by the engine's own count; compacting happens by itself, without a button or a threshold | M6 |
 | Temporary chats that are not kept | yes: nothing of them is stored and no notes are taken, also by an assistant on another device of the hive; one can still be saved | M6 |
-| Follow-up questions with choices | no | open |
+| Follow-up questions with choices | yes, on `warm` since 01-01: an assistant with the tool "Ask you a question" asks back with answers to choose from, and the user can write another one or skip it | open |
 | Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
 | Chats taken over from other apps | yes, on `warm` since 01-01: ChatGPT, Claude and Open WebUI, with every version of a question and an answer, without pictures (Plans/chats-of-other-apps.md) | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |

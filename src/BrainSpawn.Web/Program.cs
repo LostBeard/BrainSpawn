@@ -77,7 +77,7 @@ builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredServ
 builder.Services.AddSingleton<IWebSearch>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : services.GetRequiredService<HiveWeb>());
 builder.Services.AddSingleton<IWebPages>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : services.GetRequiredService<HiveWeb>());
 builder.Services.AddSingleton(services => new HiveWeb(services.GetRequiredService<IHive>, new WebSearch(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new BrowserSearch(services.GetRequiredService<LocalStore>()))));
-builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>(), new Wikipedia(new HttpClient(), services.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>().Get<string?>("navigator.language")), services.GetRequiredService<IWebPages>(), services.GetRequiredService<IWebSearch>()), services.GetRequiredService<IToolServers>()));
+builder.Services.AddSingleton<IToolBox>(services => new AllTools(new OwnTools(TimeProvider.System, services.GetRequiredService<Library>(), new Wikipedia(new HttpClient(), services.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>().Get<string?>("navigator.language")), services.GetRequiredService<IWebPages>(), services.GetRequiredService<IWebSearch>(), user: true), services.GetRequiredService<IToolServers>()));
 builder.Services.AddSingleton<Coaching>();
 builder.Services.AddSingleton<ChatSettings>();
 builder.Services.AddSingleton<ChatSession>();

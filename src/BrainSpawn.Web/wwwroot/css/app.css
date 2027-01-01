@@ -687,3 +687,9 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .said { display: flex; gap: 12px; }
 .said .time { flex: none; align-self: start; min-width: 52px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--fg-2); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .said .time:hover { color: var(--fg); text-decoration: underline; }
+
+#question { display: grid; gap: 12px; }
+#question .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+#question .choices .button { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+#question .own { display: flex; flex-wrap: wrap; gap: 8px; }
+#question .own input { flex: 1 1 200px; min-width: 0; }
