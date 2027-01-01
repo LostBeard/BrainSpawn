@@ -1,8 +1,0 @@
-# Libraries that are not on nuget.org yet
-
-Test builds of our own libraries (MIT), kept here so that anybody can build BrainSpawn. They go away with the public versions.
-
-| Package | Source |
-|---|---|
-| SpawnDev.AI, SpawnDev.AI.Server and SpawnDev.AI.Hive 1.8.1 | SpawnDev.AI |
-| SpawnDev.ILGPU.ML 5.8.89 | SpawnDev.ILGPU.ML |
