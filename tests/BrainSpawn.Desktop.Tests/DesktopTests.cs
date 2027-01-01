@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -175,6 +176,52 @@ public class DesktopTests
         await ShotAsync(page, "desktop-models-search");
         await toy.GetByRole(AriaRole.Button, new() { Name = "Delete Story toy from this device" }).ClickAsync();
         await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "no");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowExW(nint parent, nint after, string name, string? title);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] static extern bool PostMessageW(nint window, uint message, nint w, nint l);
+
+    /// <summary>Nobody can click a notice of Windows from here. The test sends the program what Windows sends it then.</summary>
+    static void ClickNotice(Process app)
+    {
+        for (nint window = 0; (window = FindWindowExW(0, window, "BrainSpawnTray", null)) != 0;)
+            if (GetWindowThreadProcessId(window, out var owner) != 0 && owner == app.Id) { Assert.True(PostMessageW(window, 0x8001, 0, 0x0405)); return; }
+        Assert.Fail("The app has no icon beside the clock.");
+    }
+
+    [Fact]
+    public async Task A_scheduled_task_runs_while_the_window_is_closed()
+    {
+        await using var rig = new DesktopRig();
+        var app = rig.Start();
+        var page = await rig.WindowAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        var toy = page.Locator("[data-model='tinystories:260k']");
+        await toy.GetByRole(AriaRole.Button, new() { Name = "Download" }).ClickAsync();
+        await Assertions.Expect(toy).ToHaveAttributeAsync("data-here", "yes", new() { Timeout = 60_000 });
+        await page.EvaluateAsync("location.hash = '#/scheduled/new'");
+        await page.Locator("#task-name").FillAsync("Bedtime story");
+        await page.Locator("#task-ask").FillAsync("Tell me a story");
+        await page.Locator("#task-who").SelectOptionAsync("m:tinystories:260k");
+        await page.Locator("#task-when").SelectOptionAsync("once");
+        var when = DateTime.Now.AddMinutes(1); // at the next full minute, in up to 60 seconds
+        if (when.Second > 50) when = when.AddMinutes(1); // the form still has to be saved
+        await page.Locator("#task-date").FillAsync(when.ToString("yyyy-MM-dd"));
+        await page.Locator("#task-time").FillAsync(when.ToString("HH:mm"));
+        await page.Locator("#task-save").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-task='Bedtime story'] [data-next]")).ToContainTextAsync(when.ToString("HH:mm"));
+        Assert.True(app.CloseMainWindow());
+        await rig.WindowGoneAsync();
+        Assert.False(app.HasExited);
+
+        await DesktopRig.RetryAsync(() => rig.Log.Contains("a notice was given to Windows") ? Task.FromResult(true) : throw new InvalidOperationException(), () => "No notice was given.\n" + rig.Log, 150);
+        Assert.DoesNotContain("Bedtime", rig.Log);
+        ClickNotice(app);
+        page = await rig.WindowAsync();
+        await Assertions.Expect(page.Locator("#task h1")).ToHaveTextAsync("Bedtime story"); // the window begins there
+        await Assertions.Expect(page.Locator("#task-results [data-result=answer] .prose")).Not.ToBeEmptyAsync();
+        await ShotAsync(page, "desktop-task");
     }
 
     /// <summary>The browser engine keeps the chats by address, so the window must not lose its port to the server for other programs, whatever the settings say.</summary>

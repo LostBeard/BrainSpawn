@@ -13,7 +13,7 @@ sealed record TrayItem(string Text, Action? Chosen = null);
 sealed unsafe partial class TrayIcon : IDisposable
 {
     const uint TrayMessage = 0x8001, WorkMessage = 0x8002; // WM_APP + n
-    const uint LeftUp = 0x0202, RightUp = 0x0205, ContextMenu = 0x007B;
+    const uint LeftUp = 0x0202, RightUp = 0x0205, ContextMenu = 0x007B, NoticeClicked = 0x0405;
     const string ClassName = "BrainSpawnTray";
 
     [StructLayout(LayoutKind.Sequential)]
@@ -51,6 +51,7 @@ sealed unsafe partial class TrayIcon : IDisposable
     readonly string _tip;
     readonly nint _window, _icon;
     readonly uint _explorerStarted;
+    Action? _noticed;
 
     public TrayIcon(string iconFile, string tip, Action open, Func<IReadOnlyList<TrayItem>> menu)
     {
@@ -81,6 +82,19 @@ sealed unsafe partial class TrayIcon : IDisposable
 
     void Show() => Visible = Shell_NotifyIconW(0 /* NIM_ADD */, Describe());
 
+    /// <summary>A notice of Windows. On the main thread only.</summary>
+    /// <param name="clicked">The user has clicked it.</param>
+    /// <returns>Whether Windows took it. Whether it shows it is up to the user's settings.</returns>
+    public bool Notify(string title, string text, Action clicked)
+    {
+        _noticed = clicked;
+        var icon = Describe();
+        icon.Flags |= 0x10; // NIF_INFO
+        title.AsSpan(0, Math.Min(title.Length, 63)).CopyTo(new Span<char>(icon.InfoTitle, 64));
+        text.AsSpan(0, Math.Min(text.Length, 255)).CopyTo(new Span<char>(icon.Info, 256));
+        return Shell_NotifyIconW(1 /* NIM_MODIFY */, icon);
+    }
+
     NotifyIcon Describe()
     {
         var icon = new NotifyIcon { Size = (uint)sizeof(NotifyIcon), Window = _window, Id = 1, Flags = 1 | 2 | 4 /* message, icon, tip */, CallbackMessage = TrayMessage, Icon = _icon };
@@ -103,6 +117,7 @@ sealed unsafe partial class TrayIcon : IDisposable
         {
             var mouse = (uint)l & 0xFFFF;
             if (mouse == LeftUp) _open();
+            else if (mouse == NoticeClicked) _noticed?.Invoke();
             else if (mouse is RightUp or ContextMenu) ShowMenu();
             return true;
         }
