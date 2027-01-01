@@ -14,7 +14,7 @@ A skill is a text that teaches a model how to do one kind of task the user's way
 ## How a small model copes
 
 - The usual way is to tell a model the names and descriptions of all skills and let it open one. That costs about 100 tokens for each skill in every chat, and a model with 0.6 billion parameters rarely opens the right one.
-- So **the app chooses first**: it compares the question with the descriptions, as it does with passages of files, and offers at most three that fit. Large models get those as a tool, `use_skill`, and open one themselves. For small ones the app asks one short question: which of these fits, or none?
+- So **the app chooses**: it compares the meaning of the question with that of the descriptions, and takes the closest one when it is close enough. No model is asked, so it works the same for small and large ones (measured, see step 4). The user switches this on, sees which skill was taken, and can ask again without it.
 - What the user chooses with `/` is always used, without any choosing.
 - Below the question stands which skill it was asked with, with the words that the model got. They are kept with the question: a skill that is changed or deleted later changes no chat.
 - A skill that is too long for the model's memory is shortened by passages, always with its beginning, and the user is told. A larger model gets all of it when the question is asked again.
@@ -32,5 +32,16 @@ A skill is a text that teaches a model how to do one kind of task the user's way
 1. **Done.** The format: reading and writing `SKILL.md`, with the rules of the specification, and what is wrong in words. The store, in the browser and as files on the desktop. Backup.
 2. **Done.** The page, with import and export.
 3. **Done.** In a chat by `/`, also in groups and with assistants on other devices. **Open:** the other texts in the folder of a skill are kept for export, but models don't get them. They should be looked up like files.
-4. The app chooses, with a measurement: ten skills and thirty questions with Qwen3 0.6B, of which ten fit none.
+4. **In work.** The app chooses, by meaning. Measured on 2027-01-01 (`SkillChoiceTests`), each time with ten skills, twenty questions that one of them is meant for and ten that none is:
+
+   | Way | Right skill | Wrong skill instead | General questions that get a skill |
+   |---|---|---|---|
+   | MiniLM, closeness from 0.25 on | 15 of 20 | 2 | 0 of 10 |
+   | The same limit, ten other skills and thirty new questions | 17 of 20 | 0 | 0 of 10 |
+   | Qwen3 1.7B, a numbered list with "0. None" | 17 of 20 | 3 | 0 of 10 |
+   | Qwen3 0.6B, the same list | 2 of 20 | 3 | 0 of 10 |
+   | Qwen3 0.6B, yes or no for each skill | 20 of 20 | says yes to 30 of 70 that don't fit | |
+   | Comparing words, at most three | 14 of 20 among the three | | 10 of 10 |
+
+   So MiniLM chooses, for every model alike, and no model is asked. It is 90 MB, takes about 0.1 s for a question on a slow processor, and knows English only. Comparing words is not good enough: short descriptions have too few of them. What is open: other languages, where a model from 1.7B on could choose from the list.
 5. For assistants, and the folders of other programs on the desktop.
