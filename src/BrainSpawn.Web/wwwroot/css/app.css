@@ -602,7 +602,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
     .check .steps { order: 1; } .check .verdict { order: 0; } .check .card.row, .check details { order: 2; }
 }
 /* Translate: two texts of the same height beside each other, or below each other on a phone */
-.translate { display: grid; gap: 16px; }
+.translate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } /* without the 0, the longest name in the list of models makes the page wider than a phone */
 .translate .pane { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
 .translate .pane:focus-within { border-color: var(--accent); }
 .translate .pane > header { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); }

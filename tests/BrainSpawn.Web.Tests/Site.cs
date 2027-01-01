@@ -226,7 +226,11 @@ public sealed class AppRig : IAsyncDisposable
             """);
         Assert.True(outside.Length == 0, $"{name}: sticks out to the right: {string.Join(" | ", outside)}");
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_SHOTS") is { Length: > 0 } folder)
-            await Page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(folder, name + ".png") });
+        {
+            var how = new PageScreenshotOptions { Path = Path.Combine(folder, name + ".png") };
+            try { await Page.ScreenshotAsync(how); }
+            catch (PlaywrightException e) when (e.Message.Contains("Unable to capture screenshot")) { await Task.Delay(1000); await Page.ScreenshotAsync(how); } // the browser's own trouble on a busy computer, seen once at GitHub
+        }
     }
 
     public async ValueTask DisposeAsync()
