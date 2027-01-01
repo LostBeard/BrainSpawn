@@ -31,7 +31,10 @@ public static partial class CodeTool
 
     public static readonly ToolInfo Info = new(Name, "Run code", "Runs a small JavaScript program and returns what it prints. The program can't reach files, the internet or this app.",
         """{"type":"object","properties":{"code":{"type":"string","description":"JavaScript. Print each result with console.log()"}},"required":["code"]}""",
-        Hint: "Use it for anything with many steps: counting, sorting, dates, lists, statistics, simulations, or to check code.");
+        Hint: "Use it for anything with many steps: counting letters or words, sums of many numbers, dates and days of the week, sorting, statistics, or to check code. Write every function that the program needs.");
+
+    /// <summary>Smaller models (in bytes) rather lose by it. Qwen3 0.6B printed the numbers of the question instead of calculating with them: 1 of 8 right with the tool, 3 without. Qwen3 1.7B: 6 with, 4 without (2027-01-01, CodeModelTests).</summary>
+    public const long Programs = 1_000_000_000;
 
     /// <summary>How long a program may compute.</summary>
     public static readonly TimeSpan Longest = TimeSpan.FromSeconds(10);
@@ -65,6 +68,7 @@ public static partial class CodeTool
                 options.MaxArraySize(5_000_000);
                 options.RegexTimeoutInterval(TimeSpan.FromSeconds(2));
                 options.Culture(CultureInfo.InvariantCulture);
+                options.LocalTimeZone(TimeZoneInfo.Utc); // Qwen3 1.7B counts days as (end - start) / 86,400,000: between March and October one hour is missing, and with it a day
             });
             var console = new JsObject(engine);
             foreach (var way in (string[])["log", "info", "warn", "error", "debug", "table", "dir"])

@@ -14,6 +14,8 @@ public sealed class CodeToolTests
     [InlineData("console.log('Total:', 12.5 * 4, { a: 1 }, [1, 'x'], null, undefined, true)", "Total: 50 {\"a\":1} [1,\"x\"] null undefined true")]
     [InlineData("console.log('a'); 7", "a\n(result) 7")]
     [InlineData("const days = (new Date(Date.UTC(2024, 11, 25)) - new Date(Date.UTC(2024, 1, 28))) / 864e5; console.log(days)", "301")] // over a leap day
+    [InlineData("const days = Math.floor((new Date('October 17, 2026') - new Date('March 3, 2024')) / (1000 * 60 * 60 * 24)); console.log(days)", "958")] // as models write it, with a change of the clock in between
+    [InlineData("new Date('July 20, 1969').toLocaleDateString('en-US', { weekday: 'long' })", "Sunday")]
     [InlineData("console.log(new Map([['a', 1]]), new Set([1, 2, 2]))", "[[\"a\",1]] [1,2]")]
     [InlineData("const wait = async () => 7; console.log(await wait());", "7")]                                     // only allowed in a module or a function
     [InlineData("const x = 5;\nreturn x * 2;", "10")]

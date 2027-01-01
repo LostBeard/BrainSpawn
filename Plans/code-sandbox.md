@@ -1,6 +1,6 @@
 # Running code
 
-State: in work (Worf, 2027-01-01). It belongs to parity with Unsloth Desktop (PARITY.md, "Code execution in a sandbox").
+State: JavaScript is done (Worf, 2027-01-01). It belongs to parity with Unsloth Desktop (PARITY.md, "Code execution in a sandbox").
 
 ## What the user gets
 
@@ -16,6 +16,19 @@ State: in work (Worf, 2027-01-01). It belongs to parity with Unsloth Desktop (PA
   - in the browser and in the window of the desktop app in a worker of its own (`CodeWorker`), which is ended after 15 seconds or when the user stops it;
   - for other devices and scheduled tasks in a second `BrainSpawn.exe --run-code` (`CodeProcess`), which does nothing but that, with a limit for its memory from outside.
 - `await` and `return` outside of a function are allowed, as models like to write them. Errors name the line.
+
+- Dates are calculated in UTC. In local time, models lose a day wherever the clocks change in between.
+
+## What real models do with it
+
+Eight questions, one run each at temperature 0 on a processor (CodeModelTests, 2027-01-01), right answers:
+
+| | without the tool | with it |
+|---|---|---|
+| Qwen3 0.6B | 3 | 1 |
+| Qwen3 1.7B | 4 | 6 |
+
+The small one prints the numbers of the question instead of calculating with them. So the form of an assistant says that small models are no good at this (below 1 GB), and forbids nothing. The larger one corrects itself when it reads an error. What it still got wrong were mistakes in its programs. Larger models have not been tried yet.
 
 ## Not yet
 

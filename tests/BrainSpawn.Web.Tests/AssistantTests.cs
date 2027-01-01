@@ -131,6 +131,24 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    [Fact]
+    public async Task It_says_that_small_models_are_no_good_at_writing_code()
+    {
+        await using var app = await OpenAsync(site);
+        var (page, note) = (app.Page, app.Page.Locator("#code-small"));
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:0.6b-q8_0");
+        await page.Locator("#assistant-tools input[value=calculate]").CheckAsync();
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        await page.Locator("#assistant-tools input[value=run_code]").CheckAsync();
+        await Assertions.Expect(note).ToContainTextAsync("Qwen3 0.6B is a small model.");
+        await note.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("assistant-code");
+        await page.Locator("#assistant-model").SelectOptionAsync("qwen3:1.7b-q8_0");
+        await Assertions.Expect(note).ToHaveCountAsync(0);
+        app.AssertClean();
+    }
+
     /// <summary>The engine of the browser itself, with a model that knows tools: 639 MB to download, so only where a real chip is there to run it.</summary>
     [RealChipFact]
     public async Task It_uses_its_tool_in_the_browser()
