@@ -1,0 +1,25 @@
+# Running code
+
+State: in work (Worf, 2027-01-01). It belongs to parity with Unsloth Desktop (PARITY.md, "Code execution in a sandbox").
+
+## What the user gets
+
+- **A tool for assistants, "Run code".** The model writes a small JavaScript program and reads what it prints, instead of guessing at things with many steps: counting, sorting, dates, statistics. The chat shows the program and its result, like every other tool.
+- **Code in an answer has a bar with buttons:** copy, and for JavaScript "Run". The result stands below it. A program that is running can be stopped.
+- It works in the browser, in the desktop app, and for an assistant that another device in the hive or a scheduled task uses.
+- A program can reach no files, no internet and nothing of the app. It gets 10 seconds and 128 MB.
+
+## How it works
+
+- The language is JavaScript, run by Jint (BSD-2-Clause), an interpreter written in .NET. So there is nothing in it that could open a file or a connection: what a program could use has to be handed to it, and it gets `console` and `print`, nothing else.
+- **Jint alone is not enough.** Of 45 programs tried on 2027-01-01, none got out, but three took their whole process down (stack overflow in `JSON.stringify`, `toString` and a `Proxy`), and one (`b = b * b` with a BigInt) did not look at the clock. So a program never runs where anything else does:
+  - in the browser and in the window of the desktop app in a worker of its own (`CodeWorker`), which is ended after 15 seconds or when the user stops it;
+  - for other devices and scheduled tasks in a second `BrainSpawn.exe --run-code` (`CodeProcess`), which does nothing but that, with a limit for its memory from outside.
+- `await` and `return` outside of a function are allowed, as models like to write them. Errors name the line.
+
+## Not yet
+
+1. **Python.** Most models write it first, and Unsloth runs it. In the browser that would be Pyodide (about 10 MB, downloaded when it is first needed); on the desktop it needs a sandbox that holds, which Python itself does not have.
+2. Files of the chat for the program (a table to calculate with), and files that it makes.
+3. Pictures: charts, and a page (HTML) shown beside the chat.
+4. Scripts that come with a skill.

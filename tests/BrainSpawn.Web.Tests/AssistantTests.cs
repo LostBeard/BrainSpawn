@@ -86,7 +86,7 @@ public class AssistantTests(Site site) : IClassFixture<Site>
         await GoAsync(page, "#/assistants/new");
         await page.Locator("#assistant-name").FillAsync("Cal");
         await page.Locator("#assistant-model").SelectOptionAsync(Toy);
-        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user.", "Ask you a questionAsks the user one question, with answers to choose from.", "WikipediaLooks something up in Wikipedia. What it looks for is sent to wikipedia.org.", "Web searchSearches the internet. What it looks for is sent to the search service you chose on the Tools page."]);
+        await Assertions.Expect(page.Locator("#assistant-tools .tick")).ToHaveTextAsync(["ClockTells the date, the day of the week and the time now.", "CalculatorCalculates exactly.", "Draw a pictureDraws a picture and shows it to the user.", "Ask you a questionAsks the user one question, with answers to choose from.", "Run codeRuns a small JavaScript program and returns what it prints. The program can't reach files, the internet or this app.", "WikipediaLooks something up in Wikipedia. What it looks for is sent to wikipedia.org.", "Web searchSearches the internet. What it looks for is sent to the search service you chose on the Tools page."]);
         await Assertions.Expect(permission).ToHaveCountAsync(0); // nothing to ask about
         await calculator.CheckAsync();
         await Assertions.Expect(permission).ToHaveValueAsync("AskWhenRisky");

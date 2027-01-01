@@ -120,7 +120,7 @@
                     @if (message.By is not null) { <Speaker Id="@message.By" Name="@message.Name" /> }
                     @foreach (var step in message.Steps ?? []) { <Step Of="step" Shown="OnChanged" /> }
                     @if (message.Thought is { } thought) { <Thought Text="@thought" Seconds="@message.Seconds" /> }
-                    <div class="prose">@Markdown.Render(message.Text)</div>
+                    <div class="prose">@foreach (var piece in Markdown.Pieces(message.Text)) { @if (piece.Code is { } block) { <CodePiece Code="@block" Language="@piece.Language" /> } else { @piece.Html } }</div>
                     <div class="under">
                         @versions
                         <button type="button" class="icon-button" aria-label="Copy the answer" title="Copy" @onclick="() => CopyAsync(shown)"><Icon Name="@(_copied == index ? "check" : "copy")" /></button>

@@ -236,6 +236,12 @@ input.visually-hidden:focus-visible + label { outline: 2px solid var(--link); ou
 .prose code { padding: 1px 5px; border-radius: 5px; background: var(--card); font: 13px ui-monospace, Consolas, monospace; }
 .prose pre { overflow-x: auto; white-space: pre; user-select: auto; }
 .prose pre code { padding: 0; background: none; }
+.code-piece { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.code-piece > pre { margin: 0; padding-top: 2px; border: 0; border-radius: 0; background: none; }
+.code-tools { display: flex; align-items: center; justify-content: flex-end; padding: 2px 4px 0 14px; }
+.code-tools::before { content: attr(data-language); margin-right: auto; color: var(--fg-2); font-size: 12.5px; } /* no part of the answer's text */
+.code-piece > .code-output { padding-top: 12px; border-top: 1px solid var(--line); white-space: pre-wrap; max-height: 320px; overflow-y: auto; background: var(--bg); }
+.code-piece > .note { padding: 0 14px 12px; }
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; }
 .prose th, .prose td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
 .prose math { font-size: 1.1em; }
