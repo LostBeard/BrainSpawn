@@ -114,6 +114,8 @@ public static class OllamaWords
                     foreach (var call in calls.EnumerateArray()) onCall?.Invoke(new(call.GetProperty("function").GetProperty("name").GetString()!, call.GetProperty("function").GetProperty("arguments").GetRawText()));
             }
             if (!root.GetProperty("done").GetBoolean()) return false;
+            // A call that nobody can read: cut off, or with a bracket too few. It stands at the end of the text as well. Turn takes it from there and lets the model try again.
+            if (root.TryGetProperty("unread_tool_call", out var unread) && unread.GetString() is { Length: > 0 } broken) onCall?.Invoke(Tools.Broken(broken));
             onUsage(new AiChatUsage((int)Number(root, "prompt_eval_count"), (int)Number(root, "eval_count"),
                 new AiChatTimings(Number(root, "load_duration") / 1e6, Number(root, "prompt_eval_duration") / 1e6, Number(root, "eval_duration") / 1e6, Number(root, "total_duration") / 1e6)));
             Reason = root.TryGetProperty("done_reason", out var reason) ? reason.GetString() ?? "stop" : "stop";

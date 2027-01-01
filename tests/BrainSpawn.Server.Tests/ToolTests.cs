@@ -45,6 +45,43 @@ public sealed class ToolTests
     [InlineData("10 ^ 999", "too large")]
     public void It_says_what_it_cannot_do(string expression, string part) => Assert.Contains(part, Assert.Throws<FormatException>(() => Calculator.Calculate(expression)).Message);
 
+    /// <summary>What nobody can read is no part of the answer. The model is told, tries again, and after two such calls it has to answer without tools.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    public async Task A_call_that_cannot_be_read_is_tried_again(int brokenOnes)
+    {
+        const string Written = "<tool_call>{\"name\": \"calculate\", \"arguments\": {\"expression\": \"1 +";
+        static string Line(object frame) => System.Text.Json.JsonSerializer.Serialize(frame);
+        var (told, steps, offers) = (new List<AiChatMessage> { new("user", "What is 1 + 1?") }, new List<ToolStep>(), new List<bool>());
+        var (text, asked) = (new System.Text.StringBuilder(), 0);
+        var tools = OwnTools.All;
+        var end = await Turn.RunAsync(told, tools, (offered, call) =>
+        {
+            offers.Add(offered is not null);
+            text.Clear();
+            var answer = new OllamaWords.Answer(null, piece => text.Append(piece), _ => { }, call);
+            if (asked++ < brokenOnes && offered is not null)
+            {
+                Assert.False(answer.Read(Line(new { message = new { role = "assistant", content = "Let me see.\n" + Written }, done = false })));
+                Assert.True(answer.Read(Line(new { message = new { role = "assistant", content = "" }, done = true, done_reason = "length", unread_tool_call = Written })));
+            }
+            else Assert.True(answer.Read(Line(new { message = new { role = "assistant", content = "It is 2." }, done = true, done_reason = "stop" })));
+            return Task.FromResult(answer.Reason!);
+        }, async call =>
+        {
+            var step = await Turn.UseAsync(new OwnTools(TimeProvider.System), null, tools, new HashSet<string>(), call, text.ToString(), _ => throw new InvalidOperationException("nobody is asked about it"), _ => throw new InvalidOperationException("nothing is used"), default);
+            steps.Add(step);
+            return step;
+        });
+        Assert.Equal(("stop", "It is 2."), (end, text.ToString()));
+        Assert.Equal(Math.Min(brokenOnes, Tools.MostBroken), steps.Count);
+        Assert.All(steps, s => Assert.Equal(("calculate", true, "Let me see.", "{}"), (s.Tool, s.Failed, s.Before, s.Arguments)));
+        Assert.DoesNotContain(told, m => m.Content.Contains("1 +\"") || m.Content.Contains(Written));
+        Assert.Contains(told, m => m.Content.Contains("could not be read"));
+        Assert.Equal(brokenOnes < Tools.MostBroken, offers[^1]);
+    }
+
     [Fact]
     public void It_cannot_be_kept_busy_or_broken()
     {
