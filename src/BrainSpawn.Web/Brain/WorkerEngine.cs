@@ -155,6 +155,11 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             try { if (wrong is null && HiveLines.From(frame) is { } line) answer.Read(line); }
             catch (Exception ex) { wrong = ex; } // not in the hands of whoever delivers the frames
         }, stop);
+        { // TEST PAGE: what the engine counts, for the script that drives a phone
+            var all = "";
+            try { await worker.SendAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(model.Name), null, frame => all += frame.Data, stop); } catch (Exception ex) { all = ex.Message; }
+            store.Set("test.budget", all);
+        }
         if (wrong is not null) throw wrong;
         return answer.Reason ?? (stop.IsCancellationRequested ? "stop" : throw new HttpRequestException("The answer was cut off."));
     }
