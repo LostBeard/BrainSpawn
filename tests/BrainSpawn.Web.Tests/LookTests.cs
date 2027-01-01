@@ -161,6 +161,22 @@ public class LookTests(Site site) : IClassFixture<Site>
         Assert.True(await app.Page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
     }
 
+    /// <summary>The report says which BrainSpawn it is about, and nothing leaves the page before the user clicks.</summary>
+    [Fact]
+    public async Task A_problem_can_be_reported_from_the_settings()
+    {
+        await using var app = await AppRig.OpenAsync(site, "settings");
+        var link = app.Page.Locator("#report-problem");
+        await Assertions.Expect(link).ToBeVisibleAsync();
+        var address = new Uri((await link.GetAttributeAsync("href"))!);
+        Assert.Equal("https://github.com/LostBeard/BrainSpawn/issues/new", address.GetLeftPart(UriPartial.Path));
+        var body = Uri.UnescapeDataString(address.Query["?body=".Length..]);
+        Assert.EndsWith($"BrainSpawn {await app.Page.Locator("#build").InnerTextAsync()}, website", body);
+        await link.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("settings-report");
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Back_returns_to_the_previous_page()
     {

@@ -1,4 +1,4 @@
-# Notes for the next installer (draft)
+# Notes for the next installer, 0.5.0 (draft)
 
 Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` and not in 0.4.0. Add a line with each finished feature, and check every sentence in the app before the release.
 
@@ -20,11 +20,14 @@ Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` 
 - **Colors:** choose one of six for buttons and links.
 - **Phones:** Translate, Create and Settings fit narrow screens with large fonts.
 - **Your devices together:** better connections in Safari and on iPhones.
+- **Fast answers:** the window keeps up with models that write hundreds of tokens per second.
+- **A new icon.**
+- **Reporting a problem:** *Settings > About* has a link that opens a report on GitHub with your version filled in. The licenses of everything inside BrainSpawn are there, too.
+
+One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.
 
 ## Open before the release
 
 - Safari: a model that is loaded a second time hangs (fix comes with SpawnDev.AI).
 - Try the import with a real export of each app.
-- Rehearse web.yml and release.yml on `warm`.
-
-One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.
+- Rehearse release.yml on `warm`. web.yml ran there on 01-01 without publishing: passed.

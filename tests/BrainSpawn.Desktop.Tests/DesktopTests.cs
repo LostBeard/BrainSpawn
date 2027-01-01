@@ -120,6 +120,25 @@ public class DesktopTests
             await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") });
     }
 
+    /// <summary>The path of a file names the user of the computer, and the log is what people attach to a report that everybody can read.</summary>
+    [Fact]
+    public async Task The_log_does_not_name_the_users_folder()
+    {
+        await using var rig = new DesktopRig();
+        var mine = Directory.CreateDirectory(Path.Combine(rig.Data, "mine")).FullName;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.StartsWith(home, mine, StringComparison.OrdinalIgnoreCase); // or this test would prove nothing
+        await File.WriteAllTextAsync(Path.Combine(mine, "broken.gguf"), "GGUF, and then nothing that makes sense".PadRight(5000, '.'));
+        await File.WriteAllTextAsync(Path.Combine(rig.Data, "settings.json"), JsonSerializer.Serialize(new { apiPort = rig.ApiPort, ownFolder = mine }));
+        rig.Start("--tray");
+        using var client = new HttpClient();
+        await DesktopRig.RetryAsync(() => client.GetStringAsync($"http://127.0.0.1:{rig.ApiPort}/api/tags"), "The app does not answer.");
+        await DesktopRig.RetryAsync(() => { Assert.Contains("broken.gguf", rig.Log); return Task.FromResult(true); }, "The log does not mention the file: " + rig.Log);
+        Console.WriteLine(rig.Log);
+        Assert.Contains("~", rig.Log);
+        Assert.DoesNotContain(home, rig.Log, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task The_desktop_window_chats_with_the_native_engine()
     {
@@ -131,6 +150,8 @@ public class DesktopTests
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        Assert.Contains("[SpawnDev.AI] tinystories:260k: decoding with", rig.Log); // what the engine says on the console, which nobody sees in an app
+        Assert.DoesNotContain("about a dog", rig.Log); // and nothing of a chat
         Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await ShotAsync(page, "desktop-chat");
         if (await page.EvaluateAsync<int>("speechSynthesis.getVoices().filter(v => v.localService).length") > 0) // some editions of Windows have none
