@@ -63,6 +63,9 @@ public static class Tools
     /// </summary>
     public const string Rule = "When a tool can help with what the user asks, call it first, every time, also when you have called it before. Never answer from memory what a tool can tell you. Otherwise answer yourself.";
 
+    /// <summary>With <see cref="AskUser"/> alone there is nothing to look up: a model that is told to call it every time asks the user everything.</summary>
+    public static string RuleFor(IReadOnlyList<ToolInfo> given) => given.All(t => t.Name == AskUser.Name) ? "" : Rule;
+
     /// <summary>What a model reads that wants to make the same thing once more in one answer.</summary>
     public const string MadeAlready = "This is made already, and the user sees it. Do not make it again. Say one short sentence about it.";
 

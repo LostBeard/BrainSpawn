@@ -14,7 +14,7 @@ sealed class ToyWindow : IAsyncDisposable
     /// <param name="page">Where it opens: "models".</param>
     /// <param name="instead">Changes what the page is told about the models.</param>
     /// <param name="models">Puts more into the folder of the models, before the page opens.</param>
-    public static async Task<ToyWindow> OpenAsync(ITestOutputHelper output, string page, int width = 1280, int height = 860, Func<BrainState, BrainState>? instead = null, Action<string>? models = null)
+    public static async Task<ToyWindow> OpenAsync(ITestOutputHelper output, string page, int width = 1280, int height = 860, Func<BrainState, BrainState>? instead = null, Action<string>? models = null, ServerRig.Desktop? desktop = null)
     {
         var rig = await ServerRig.StartAsync(Device);
         Assert.True(await rig.Brain.DownloadAsync(Toy));
@@ -25,7 +25,7 @@ sealed class ToyWindow : IAsyncDisposable
         }
         models?.Invoke(rig.Brain.Folder);
         var people = new AssistantsHost(rig.DataPath, line => { });
-        var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, new ServerRig.Desktop(), brain: rig.Brain, assistants: people, workshop: rig.Workshop, school: rig.School);
+        var server = await AppServer.StartAsync(WindowFactAttribute.Web, rig.Data, desktop ?? new ServerRig.Desktop(), brain: rig.Brain, assistants: people, workshop: rig.Workshop, school: rig.School);
         var playwright = await Playwright.CreateAsync();
         var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium", IgnoreDefaultArgs = ["--hide-scrollbars"] });
         var tab = await (await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Dark, ViewportSize = new() { Width = width, Height = height } })).NewPageAsync();

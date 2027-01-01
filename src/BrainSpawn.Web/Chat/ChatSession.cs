@@ -751,7 +751,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             Times.Mark("tools");
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
-            var box = TableTool.With(AskUser.With(toolBox, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
+            var wish = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text;
+            var box = TableTool.With(AskUser.With(toolBox, wish, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, wish, shelf.Pause);
             var found = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message is { Research: true } wanted && CanResearch ? await ResearchAsync(wanted.Text) : null;
             List<AiChatMessage> notes = found is null ? [] : [.. Tools.Told(found)];
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
@@ -945,7 +946,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>What it knows of the user, except from this chat: that is in the chat itself, unless its beginning is left out.</summary>
     /// <summary>What an assistant, or the model alone, is told before a chat.</summary>
-    string Beginning(Assistant? who, OpenChat chat, string remembered, List<ToolInfo> given) => string.Join("\n\n", new[] { who?.Told(settings.Me) ?? settings.Choices.Instructions, projects.Find(chat.Project)?.Told ?? "" }.Where(t => t.Length > 0)) + remembered + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
+    string Beginning(Assistant? who, OpenChat chat, string remembered, List<ToolInfo> given) => string.Join("\n\n", new[] { who?.Told(settings.Me) ?? settings.Choices.Instructions, projects.Find(chat.Project)?.Told ?? "" }.Where(t => t.Length > 0)) + remembered + (Tools.RuleFor(given) is { Length: > 0 } rule ? "\n\n" + rule : "");
 
     /// <summary>The tools for an answer, and the tables one of them works with.</summary>
     async Task<(List<ToolInfo> Given, List<Table> Tables)> GivenAsync(Assistant? who, ModelInfo model, OpenChat chat)

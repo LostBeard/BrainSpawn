@@ -78,7 +78,7 @@ public sealed class ToolTests
     {
         Assert.DoesNotContain(await new OwnTools(TimeProvider.System).ListAsync(), t => t.Name == AskUser.Name); // another device's chat, a scheduled task, other programs
         var (asked, answer) = (new List<ChoiceQuestion>(), (string?)" Tea ");
-        var tools = AskUser.With(new OwnTools(TimeProvider.System, user: true), (question, _) => { asked.Add(question); return Task.FromResult(answer); });
+        var tools = AskUser.With(new OwnTools(TimeProvider.System, user: true), "Which drink do you have, and what do you think of it?", (question, _) => { asked.Add(question); return Task.FromResult(answer); });
         Assert.Contains(await tools.ListAsync([AskUser.Name]), t => t.Name == AskUser.Name);
         Assert.Equal(new ToolResult("The user answered: Tea"), await tools.UseAsync(AskUser.Name, """{"question":" What do you want? ","choices":["Tea","Coffee","tea",""]}""", default));
         Assert.Equal("What do you want?", asked[0].Question);
@@ -92,6 +92,10 @@ public sealed class ToolTests
         Assert.Empty(asked[2].Choices); // then the user writes the answer
         foreach (var arguments in new[] { "", "[]", "{}", """{"question":""}""", """{"choices":["A"]}""" }) Assert.True((await tools.UseAsync(AskUser.Name, arguments, default)).Failed, arguments);
         Assert.Equal(3, asked.Count);
+        Assert.True((await tools.UseAsync(AskUser.Name, """{"question":"which drink do you have and what do you think of it","choices":["Tea","Milk"]}""", default)).Failed); // the user's own question
+        Assert.Equal(3, asked.Count);
+        Assert.True(AskUser.IsEcho("Translate 'good morning' into Spanish.", "Translate \"good morning\" into Spanish."));
+        foreach (var (question, wanted) in new[] { ("What kind of pet?", "Help me choose a pet."), ("Which city?", "Plan a trip"), ("?", "?"), ("What?", null) }) Assert.False(AskUser.IsEcho(question, wanted), question);
         Assert.Equal("2 = 2", (await tools.UseAsync("calculate", """{"expression":"2"}""", default)).Text); // the others work as before
         foreach (var permission in Enum.GetValues<ToolPermission>()) Assert.Equal(ToolDecision.Use, Tools.Decide(AskUser.Name, OwnTools.All, permission, new HashSet<string>())); // "May it ask you?" would be one question too many
         Assert.Equal(ToolDecision.Refuse, Tools.Decide(AskUser.Name, [], ToolPermission.NeverAsk, new HashSet<string>()));

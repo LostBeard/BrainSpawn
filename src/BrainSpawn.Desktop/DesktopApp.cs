@@ -37,7 +37,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     /// <summary>The first time this starts the graphics drivers, to name the chips. So it is only for the settings page.</summary>
     public DesktopState State => new(
         Version,
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip, _data.Path);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip, _data.Path, OperatingSystem.IsWindows() && ClaudeCode.Find() is not null);
 
     public void Run(bool openWindow)
     {
@@ -185,6 +185,13 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public void BrowseForModels() => Browse("Where should BrainSpawn keep its models?", _models!.Brain.Folder, folder => _ = _models.MoveAsync(folder));
     public void BrowseForOwn() => Browse("Which folder contains your model files?", _models!.Brain.OwnFolder is { } own && Directory.Exists(own) ? own : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder => _models.UseFolder(folder));
+
+    public void StartClaudeCode(string model) => Browse("Which folder should Claude Code work in?", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder =>
+    {
+        if (ClaudeCode.Find() is not { } program || _api!.State.Address is not { } address) return;
+        try { Process.Start(ClaudeCode.Command(program, folder, address, model))?.Dispose(); }
+        catch (Exception ex) { DesktopLog.Write($"Claude Code could not be started: {ex.Message}"); }
+    });
 
     void Browse(string question, string from, Action<string> then)
     {

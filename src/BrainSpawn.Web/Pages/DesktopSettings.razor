@@ -74,6 +74,22 @@
                 </span>
                 <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
             </div>
+            @if (state.ClaudeCode && state.Api.Address is not null)
+            {
+                <div class="switch column" id="claude-code">
+                    <span><strong>Claude Code</strong><span class="note">Starts Claude Code in a folder you choose, with a model on this computer. It begins by sending the model about 12,000 tokens of instructions, so the first answer takes a while. Small models aren't good enough for most of what it does.</span></span>
+                    @if (Talkers is { Count: > 0 } models)
+                    {
+                        <span class="field wide">
+                            <select id="claude-code-model" class="select" aria-label="Model for Claude Code" @onchange="e => _coder = e.Value?.ToString()">
+                                @foreach (var model in models) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Coder)">@model.Title</option> }
+                            </select>
+                            <button type="button" class="button" id="claude-code-start" @onclick="() => TryAsync(() => Desktop.StartClaudeCodeAsync(Coder!))">Start</button>
+                        </span>
+                    }
+                    else { <span class="note">Download a model that can use tools first.</span> }
+                </div>
+            }
             @if (Hive.State.In || state.Api.Hive)
             {
                 <label class="switch"><span><strong>Include models from your hive</strong><span class="note">Only for programs on this computer. The names of these models start with hive/. What programs send goes to the device with the model, encrypted.</span></span><input type="checkbox" id="api-hive" checked="@state.Api.Hive" @onchange="e => ChangeAsync(new(ApiHive: (bool)e.Value!))" /></label>
@@ -145,6 +161,11 @@
     string? _error, _portError, _newKey;
     string _keyName = "";
     bool _copied;
+    string? _coder;
+
+    /// <summary>What is here and can call tools, the largest first: nothing here is too good for this work.</summary>
+    List<ModelInfo> Talkers => [.. ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => m.KnowsTools && Brain.StateOf(m) is { Complete: true, WhyNot: null }).OrderByDescending(m => m.Bytes)];
+    string? Coder => Talkers is var all && all.Exists(m => m.Name == _coder) ? _coder : all.FirstOrDefault()?.Name;
 
     Task FolderAsync(string? folder) => string.IsNullOrWhiteSpace(folder) ? Task.CompletedTask : ChangeAsync(new(ModelsFolder: folder));
 

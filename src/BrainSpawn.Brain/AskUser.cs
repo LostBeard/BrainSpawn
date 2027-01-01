@@ -16,10 +16,20 @@ public static class AskUser
         Hint: "Use it when the request can mean different things, and the answer depends on which one.");
 
     /// <summary>What an assistant has, and this.</summary>
+    /// <param name="wanted">What the user has written last.</param>
     /// <param name="ask">Shows the question and waits. Null: the user has skipped it, or looks at another chat.</param>
-    public static IToolBox With(IToolBox others, Func<ChoiceQuestion, CancellationToken, Task<string?>> ask) => new Box(others, ask);
+    public static IToolBox With(IToolBox others, string? wanted, Func<ChoiceQuestion, CancellationToken, Task<string?>> ask) => new Box(others, wanted, ask);
 
-    sealed class Box(IToolBox others, Func<ChoiceQuestion, CancellationToken, Task<string?>> ask) : IToolBox
+    /// <summary>Whether a model only hands the user's own question back. Qwen3 0.6B did that with three of four clear questions ("What is the capital of France?", 2027-01-01).</summary>
+    public static bool IsEcho(string question, string? wanted)
+    {
+        var (theirs, ours) = (Words(question), Words(wanted ?? ""));
+        return theirs.Count > 0 && ours.Count > 0 && theirs.Intersect(ours).Count() >= 0.8 * Math.Max(theirs.Count, ours.Count);
+
+        static HashSet<string> Words(string text) => [.. new string([.. text.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    sealed class Box(IToolBox others, string? wanted, Func<ChoiceQuestion, CancellationToken, Task<string?>> ask) : IToolBox
     {
         public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => others.ListAsync(only);
 
@@ -27,6 +37,7 @@ public static class AskUser
         {
             if (name != Name) return await others.UseAsync(name, arguments, stop);
             if (Read(arguments) is not { } question) return new("'question' is missing: what you want to know.", Failed: true);
+            if (IsEcho(question.Question, wanted)) return new("This is what the user wants from you. Do not ask it back. Answer it now.", Failed: true);
             var answer = (await ask(question, stop))?.Trim();
             return new(answer is { Length: > 0 } ? $"The user answered: {(answer.Length > LongestAnswer ? answer[..LongestAnswer] : answer)}" : "The user did not choose. Do not ask again. Go on with what is most likely, and say what you assumed.");
         }

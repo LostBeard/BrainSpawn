@@ -692,4 +692,4 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #question .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 #question .choices .button { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 #question .own { display: flex; flex-wrap: wrap; gap: 8px; }
-#question .own input { flex: 1 1 200px; min-width: 0; }
+#question .own input { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); color: var(--fg); font: inherit; }

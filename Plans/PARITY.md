@@ -27,7 +27,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Automatic context compaction | yes: when a chat gets too long for its model, the model gets the beginning as a few of its sentences, for lent assistants and groups too; the chat keeps every message. Open: changing which ones | M2 |
 | A meter for the room that is left in a chat, with a button to compact it, and a threshold for each chat | meter: yes (`warm`), from a quarter full on, corrected by the engine's own count; compacting happens by itself, without a button or a threshold | M6 |
 | Temporary chats that are not kept | yes: nothing of them is stored and no notes are taken, also by an assistant on another device of the hive; one can still be saved | M6 |
-| Follow-up questions with choices | yes, on `warm` since 01-01: an assistant with the tool "Ask you a question" asks back with answers to choose from, and the user can write another one or skip it | open |
+| Follow-up questions with choices | yes, on `warm` since 01-01: an assistant with the tool "Ask you a question" asks back with answers to choose from, and the user can write another one or skip it. Measured on 01-01: Qwen3 0.6B and 1.7B ask when something is open, but mostly in their text and not with the tool, whatever its words; larger models not measured yet | open |
 | Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
 | Chats taken over from other apps | yes, on `warm` since 01-01: ChatGPT, Claude and Open WebUI, with every version of a question and an answer, without pictures (Plans/chats-of-other-apps.md) | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
@@ -56,7 +56,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Limits of tokens for each day, week or month | no | open |
 | A firewall for what chats and tools can reach | no; tools only do what the user has ticked | open |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
-| One command to start Claude Code, Claude Desktop or Codex on a local model | no; the README says what to enter there | M6 |
+| One command to start Claude Code, Claude Desktop or Codex on a local model | part, on `warm` since 01-01: a button in the settings of the desktop app starts Claude Code in a folder with a model of this computer. Codex and Claude Desktop: no; the README says what to enter there | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
 
 ## Assistants, memory, tools
