@@ -51,6 +51,7 @@ public sealed class AskUserModelTests(ITestOutputHelper output)
                 return step;
             });
             Assert.DoesNotContain(questions, q => AskUser.IsEcho(q.Question, asked));
+            if (text.ToString().Contains("tool_call")) output.WriteLine("RAW: " + System.Text.Json.JsonSerializer.Serialize(text.ToString())); // a call that the engine could not read
             if (questions.Count > 0 == open) good++;
             output.WriteLine($"{(questions.Count > 0 == open ? "ok  " : "MISS")} {asked} -> {(questions.Count == 0 ? "answered" : string.Join(" + ", questions.Select(q => $"{q.Question} [{string.Join(" | ", q.Choices)}]")))} => {text.ToString().ReplaceLineEndings(" ")}");
         }
