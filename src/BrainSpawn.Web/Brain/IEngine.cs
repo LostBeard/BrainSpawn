@@ -31,6 +31,9 @@ public interface IEngine
     /// <summary>The browser has taken the graphics chip away and gives no new one: only a new page can go on.</summary>
     bool ChipGone => false;
 
+    /// <summary>How often it has begun anew with nothing in memory: Safari's page in the background gives its worker up, and a browser ends one that needs too much. No model is loaded then, and no chat is known.</summary>
+    int Restarts => 0;
+
     /// <summary>Lets a loaded model read a chat while the user still writes, pictures too, so that the question waits for its own words only. The question can come at any time and goes on behind it. Any other goes first and ends it.</summary>
     /// <param name="messages">Exactly as the question will have them, like the rest. A picture that is not asked about yet is in a last message without words.</param>
     /// <returns>Null: this engine does not do so.</returns>

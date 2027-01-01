@@ -986,13 +986,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         await ReadAheadAsync();
     }
 
-    (string Model, ModelChoice Choice)? _settingsOf;
+    (string Model, ModelChoice Choice, int Restarts)? _settingsOf;
 
     /// <summary>With other settings, the engine loads the model again and knows no chat then, so it can be made ready once more.</summary>
     void LookAtSettings()
     {
-        var now = (brain.Model.Name, brain.StateOf(brain.Model)?.Choice ?? ModelChoice.Automatic);
-        if (!Busy && _settingsOf is { } before && before.Model == now.Name && before.Choice != now.Item2) (_warmed, _ready, _read, _engineHas) = (null, null, null, null);
+        var now = (brain.Model.Name, brain.StateOf(brain.Model)?.Choice ?? ModelChoice.Automatic, brain.Restarts);
+        if (!Busy && _settingsOf is { } before && before.Model == now.Name && (before.Choice != now.Item2 || before.Restarts != now.Restarts)) (_warmed, _ready, _read, _engineHas) = (null, null, null, null);
         _settingsOf = now;
     }
 

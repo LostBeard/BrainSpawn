@@ -256,6 +256,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <inheritdoc cref="IEngine.ChipGone"/>
     public bool ChipGone => engine.ChipGone;
 
+    /// <inheritdoc cref="IEngine.Restarts"/>
+    public int Restarts => engine.Restarts;
+
     /// <summary>
     /// Whether a model can be used without asking. Nothing is downloaded before the user has agreed to that model's size, and an agreement lasts: if the browser clears its
     /// storage, the same model may be fetched again. A model that is complete on this device, ours or another program's, needs none. That is looked up anew, because the file may have

@@ -90,6 +90,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     async Task SettleAsync(ModelInfo model)
     {
+        Watch();
         var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
         await worker.SendAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
             choice.ExpertBytes > 0 ? choice.ExpertBytes : null, choice.Drafts), WorkerJson.Default.HowJson), Check);
@@ -212,6 +213,21 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     /// <summary>Chats and drawings, one after the other.</summary>
     public ChipTurns Turns { get; } = new();
     public bool ChipGone => worker.DeviceGone;
+
+    public int Restarts { get; private set; }
+    bool _watches;
+
+    void Watch()
+    {
+        if (_watches) return;
+        _watches = true;
+        worker.OnWorkerGone += () =>
+        {
+            Restarts++;
+            lock (_used) _used.Clear();
+            Console.WriteLine("[engine] the worker is gone; the next question starts a new one");
+        };
+    }
 
     /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
     public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)
