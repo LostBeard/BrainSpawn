@@ -17,7 +17,7 @@
     /// <summary>Its picture is there, and takes its place on the page.</summary>
     [Parameter] public EventCallback Shown { get; set; }
 
-    string Short => ((Of.Made is not null ? Word("description") : Of.Sources is not null && (Word("query") + Word("address") + Word("question")) is { Length: > 0 } wanted ? wanted : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
+    string Short => ((Of.Files is { Count: > 0 } files && Of.Result.StartsWith('(') ? "made " + string.Join(", ", files.Select(f => f.Name[(f.Name.LastIndexOf('/') + 1)..])) : Of.Made is not null ? Word("description") : Of.Sources is not null && (Word("query") + Word("address") + Word("question")) is { Length: > 0 } wanted ? wanted : Of.Result).Split('\n')[0].Trim() is var first && first.Length > 80 ? first[..80].TrimEnd() + "..." : first);
 
     /// <summary>What the model has asked for: the picture itself, or the pages it read, show what came of it.</summary>
     string Word(string name)

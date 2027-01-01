@@ -61,7 +61,7 @@ public static class PythonProgram
                 here = lines[line - 1].strip()[:80] if line and 0 < line <= len(lines) else ''
                 name = type(error).__name__
                 print('Error' + (f' in line {line}' if line else '') + f': {name}' + (f': {error.msg if isinstance(error, SyntaxError) else error}' if str(error) else '') + (f' It is here: {here}' if here else ''))
-                if isinstance(error, ModuleNotFoundError): print("Only Python's own library is here, such as math, statistics, datetime, collections, itertools, re, json and csv, and a small matplotlib.pyplot for charts. Nothing can be installed.")
+                if isinstance(error, ModuleNotFoundError): print("Only Python's own library is here, such as math, statistics, datetime, collections, itertools, re, json and csv, a small numpy, and a small matplotlib.pyplot for charts. Nothing can be installed.")
                 if isinstance(error, EOFError): print('Nobody can type anything in. Write the values into the program.')
                 return 1
             try:
@@ -101,13 +101,13 @@ public static class PythonProgram
     public const int MostPrinted = 20_000;
     public const long MostFiles = 64_000_000;
 
-    /// <summary>Our own small matplotlib, which draws SVG.</summary>
-    static readonly (string Name, byte[] Bytes)[] Charts = [.. ((string[])["__init__.py", "pyplot.py"]).Select(name =>
+    /// <summary>Our own: a small matplotlib, which draws SVG, and a small numpy.</summary>
+    static readonly (string Name, byte[] Bytes)[] Own = [.. typeof(PythonProgram).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("python/", StringComparison.Ordinal)).Select(name =>
     {
-        using var from = typeof(PythonProgram).Assembly.GetManifestResourceStream("matplotlib." + name)!;
+        using var from = typeof(PythonProgram).Assembly.GetManifestResourceStream(name)!;
         using var to = new MemoryStream();
         from.CopyTo(to);
-        return (name, to.ToArray());
+        return (name["python/".Length..].Replace('\\', '/'), to.ToArray());
     })];
 
     const string Narrow = ".narrow/"; // pyplot.py puts the charts for phones there
@@ -118,7 +118,7 @@ public static class PythonProgram
         world.Give("lib/python314.zip", pack.Library);
         world.Give("lib/python3.14/os.py", []); // by these two it finds its library
         world.Give("lib/python3.14/lib-dynload/.here", []);
-        foreach (var (name, bytes) in Charts) world.Give("lib/python3.14/matplotlib/" + name, bytes);
+        foreach (var (name, bytes) in Own) world.Give("lib/python3.14/" + name, bytes);
         world.Give("program.py", Encoding.UTF8.GetBytes(code));
         if (tables is not null) world.Give("tables.json", Encoding.UTF8.GetBytes(tables));
     }

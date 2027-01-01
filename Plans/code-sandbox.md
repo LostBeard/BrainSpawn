@@ -16,8 +16,9 @@ State: Python and JavaScript are done, and programs get the tables of a chat (Wo
   - All that it can ask of the world are 42 calls, and our own code answers them (`Wasi.cs`): files that exist only in memory, a clock, random numbers, and what it prints. There is no call for a network that does anything, and none that leads to a disk. Sleeping takes no time: the clock just goes on.
   - In a browser it runs in the browser's own WebAssembly (`BrowserPython`), on the desktop in Wasmtime (Apache-2.0, `PythonHost`). It is the same file and the same answers to its calls in both.
   - The file is `wwwroot/python/python-3.14.bin`, 4.7 MB, loaded when it is first needed. `tools/PythonPack` makes it: without what is only for debugging, with a limit of 384 MB for its memory (a program that wants more gets a MemoryError), and with its library compiled, so that it starts in 25 ms instead of 180.
-  - Only its own library is there: no numpy and no pandas. The error for `import numpy` says so, and names what there is.
-  - **matplotlib is a small one of our own** (`Python/matplotlib/pyplot.py`), because every model knows how to call it. It draws SVG: lines, bars, points, histograms, pies, areas and subplots. What it can't draw ends in an error that names what it can. Each chart is drawn twice, 680 and 360 pixels wide, so that it can be read on a phone. The colours follow the theme. They are ours and not the ones a program asks for, except for which hue, and a fixed order keeps neighbours apart for the colour-blind.
+  - Its own library is there, and two of ours (below). The error for `import pandas` says so, and names what there is.
+  - **matplotlib is a small one of our own** (`Python/Library/matplotlib/pyplot.py`), because every model knows how to call it. It draws SVG: lines, bars, points, histograms, pies, areas and subplots. What it can't draw ends in an error that names what it can. Each chart is drawn twice, 680 and 360 pixels wide, so that it can be read on a phone. The colours follow the theme. They are ours and not the ones a program asks for, except for which hue, and a fixed order keeps neighbours apart for the colour-blind.
+  - **numpy is a small one of our own as well** (`Python/Library/numpy`), because programs that draw a function nearly always ask for it. It is plain Python: arrays with any number of dimensions, slices that share their numbers, sums along an axis, sorting, statistics, random numbers, lines through points, and small matrices. It is slow next to the real one, and its random numbers are others for the same seed. What it lacks (fft, small integer types, eigenvalues of matrices that are not symmetric) ends in an error that says so.
   - A program may give the user 8 files of 300 KB each. The model is told their names, not what is in them.
   - The value of a last line is shown even when nothing prints it, as in a notebook. Errors name the line and what stands there.
   - Measured on PIGEON: 1.4 s in the page with the start of its worker, as long as JavaScript. On the desktop the first program ever takes 4 s more, while Wasmtime translates Python for the processor.
@@ -43,13 +44,15 @@ Eight questions, one run each at temperature 0 on a processor (CodeModelTests, 2
 | Qwen3 0.6B | 3 | 1 | not tried |
 | Qwen3 1.7B | 4 | 6 | 6 |
 
+Asked for six charts (bars, a function, a pie, sine and cosine, a week, a histogram), it drew all six at the first try, three of them with numpy (`A_model_draws_charts`).
+
 With Python each program ran at the first try. One of its two misses was a Fibonacci number, counted one too short; the other was no calculation at all ("Who wrote Hamlet?").
 
 The small one prints the numbers of the question instead of calculating with them. So the form of an assistant says that small models are no good at this (below 1 GB), and forbids nothing. The larger one corrects itself when it reads an error. What it still got wrong were mistakes in its programs. Larger models have not been tried yet.
 
 ## Not yet
 
-1. Libraries for Python that are not its own (numpy, pandas). They would have to be built for WASI.
+1. pandas, and the real numpy. They would have to be built for WASI.
 2. Other files of the chat than tables for the program.
 3. A page (HTML) shown beside the chat.
 4. Scripts that come with a skill.
