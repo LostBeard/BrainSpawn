@@ -1,0 +1,27 @@
+# Notes for the next installer (draft)
+
+Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` and not in 0.4.0. Add a line with each finished feature, and check every sentence in the app before the release.
+
+**New pages**
+
+- **Transcribe:** turn a recording or a video into text with times. It runs on your device.
+- **Scheduled tasks (desktop app):** let an assistant do something at a set time, once or again and again. Windows tells you when a task is done.
+
+**In your chats**
+
+- **Chats from other apps:** import your chats from ChatGPT, Claude or Open WebUI in Settings.
+- **Questions back:** an assistant can ask you what you mean, with answers to choose from. Larger models do this better than small ones.
+- **Skills:** the desktop app can choose a fitting skill for your question, finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
+
+**Everything else**
+
+- **Claude Code (desktop app):** start it with a model on your computer from *Settings, Other programs*.
+- **Colors:** choose one of six for buttons and links.
+- **Phones:** Translate, Create and Settings fit narrow screens with large fonts.
+- **Your devices together:** better connections in Safari and on iPhones.
+
+## Open before the release
+
+- Safari: a model that is loaded a second time hangs (fix comes with SpawnDev.AI).
+- Try the import with a real export of each app.
+- Rehearse web.yml and release.yml on `warm`.

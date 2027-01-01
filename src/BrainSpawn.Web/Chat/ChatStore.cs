@@ -55,8 +55,9 @@ public sealed record AddedFile(string Id, string Name, int Pages, bool Cut = fal
 /// <param name="WaitingSkills">And what each of them is to be done with. Null: none has a skill.</param>
 /// <param name="Weight">How many tokens the engine has counted for each one we did.</param>
 /// <param name="First">In tokens, as we count them: what the model was told before the chat, with its tools.</param>
+/// <param name="From">The app it was brought from. Such a chat keeps the title it had there.</param>
 /// <param name="Project">The id of the one it belongs to. One that is not there any more counts as none.</param>
-public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0, string? Project = null, List<SkillUse?>? WaitingSkills = null)
+public sealed record SavedChat(string Id, string Title, DateTime Updated, List<ChatMessage> Messages, int? Last = null, List<string>? Waiting = null, string? Assistant = null, int Read = 0, ChatGroup? Group = null, List<AddedFile>? Files = null, List<List<ChatPicture>?>? WaitingPictures = null, double Weight = 1, int First = 0, string? Project = null, List<SkillUse?>? WaitingSkills = null, string? From = null)
 {
     /// <summary>All that were shown in it, and those that wait to be.</summary>
     [JsonIgnore] public IEnumerable<ChatPicture> Pictures => Messages.SelectMany(m => m.Pictures ?? []).Concat((WaitingPictures ?? []).SelectMany(p => p ?? []));

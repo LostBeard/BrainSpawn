@@ -165,6 +165,27 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>A tool the assistant wants to use, and that the user has to allow first.</summary>
     public ToolQuestion? Asking { get; private set; }
+
+    /// <summary>What the assistant wants to know from the user before it goes on. Only in the chat it belongs to.</summary>
+    public ChoiceQuestion? Question => _question is { } open && open.Chat == _chat ? open.Question : null;
+    (OpenChat Chat, ChoiceQuestion Question, TaskCompletionSource<string?> Answer)? _question;
+
+    /// <param name="answer">Null: the user does not want to say.</param>
+    public void Answer(string? answer) => _question?.Answer.TrySetResult(answer);
+
+    async Task<string?> AskChoiceAsync(OpenChat chat, ChoiceQuestion question, CancellationToken stop)
+    {
+        if (chat != _chat) return null; // nobody is there to ask
+        var answer = new TaskCompletionSource<string?>();
+        _question = (chat, question, answer);
+        Changed?.Invoke();
+        try { return await answer.Task.WaitAsync(stop); }
+        finally
+        {
+            _question = null;
+            Changed?.Invoke();
+        }
+    }
     /// <summary>What happens before the first text: downloading, loading. Percent is -1 when it cannot be known.</summary>
     public (string Text, int Percent)? Activity { get; private set; }
 
@@ -297,6 +318,30 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         brain.Prefer(With?.Model);
         NoteWhileIdle();
         Changed?.Invoke();
+    }
+
+    /// <summary>Chats from elsewhere. Each stands in the list where its time puts it.</summary>
+    /// <param name="progress">How many are saved.</param>
+    public async Task TakeAsync(IReadOnlyList<SavedChat> chats, Action<int> progress)
+    {
+        var taken = new List<SavedChat>();
+        try
+        {
+            foreach (var one in chats)
+            {
+                await store.SaveAsync(one);
+                taken.Add(one);
+                if (taken.Count % 20 == 0) progress(taken.Count);
+            }
+        }
+        finally
+        {
+            var ids = taken.Select(c => c.Id).ToHashSet();
+            Saved = [.. Saved.Where(c => !ids.Contains(c.Id)).Concat(taken).OrderByDescending(c => c.Updated)];
+            _deleted.ExceptWith(ids); // the user wants it back
+            if (ids.Contains(Id) && !Busy) Show(new(taken.Find(c => c.Id == Id)));
+            Changed?.Invoke();
+        }
     }
 
     public async Task DeleteAsync(SavedChat chat)
@@ -706,7 +751,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             Times.Mark("tools");
             if (who?.Tools is { Count: > 0 } names && model.KnowsTools)
                 Show(() => { if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) (Lost, LostBy) = (lost, who.Name); });
-            var box = TableTool.With(toolBox, tables, chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text, shelf.Pause);
+            var wish = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message.Text;
+            var box = TableTool.With(AskUser.With(toolBox, wish, (question, stop) => AskChoiceAsync(chat, question, stop)), tables, wish, shelf.Pause);
             var found = chat.Tree.Shown.LastOrDefault(m => m.Message.Role == "user")?.Message is { Research: true } wanted && CanResearch ? await ResearchAsync(wanted.Text) : null;
             List<AiChatMessage> notes = found is null ? [] : [.. Tools.Told(found)];
             async Task<string> FirstAsync() => Beginning(who, chat, await RememberedAsync(who, chat) + (group is null ? "" : "\n\n" + LoreOf(who, chat)), given);
@@ -900,7 +946,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>What it knows of the user, except from this chat: that is in the chat itself, unless its beginning is left out.</summary>
     /// <summary>What an assistant, or the model alone, is told before a chat.</summary>
-    string Beginning(Assistant? who, OpenChat chat, string remembered, List<ToolInfo> given) => string.Join("\n\n", new[] { who?.Told(settings.Me) ?? settings.Choices.Instructions, projects.Find(chat.Project)?.Told ?? "" }.Where(t => t.Length > 0)) + remembered + (given.Count > 0 ? "\n\n" + Tools.Rule : "");
+    string Beginning(Assistant? who, OpenChat chat, string remembered, List<ToolInfo> given) => string.Join("\n\n", new[] { who?.Told(settings.Me) ?? settings.Choices.Instructions, projects.Find(chat.Project)?.Told ?? "" }.Where(t => t.Length > 0)) + remembered + (Tools.RuleFor(given) is { Length: > 0 } rule ? "\n\n" + rule : "");
 
     /// <summary>The tools for an answer, and the tables one of them works with.</summary>
     async Task<(List<ToolInfo> Given, List<Table> Tables)> GivenAsync(Assistant? who, ModelInfo model, OpenChat chat)
@@ -1160,7 +1206,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     {
         if (open.Temporary || _deleted.Contains(open.Id) || open.Tree.All.All(m => m.Role != "user")) return; // nobody has said anything to the character yet
         var (first, at) = ((open.Tree.Shown.FirstOrDefault(m => m.Message.Role == "user") ?? open.Tree.Shown[0]).Message.Text.ReplaceLineEndings(" "), Saved.FindIndex(c => c.Id == open.Id));
-        var chat = new SavedChat(open.Id, first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null, open.Weight, open.First, open.Project, open.Waiting.Exists(w => w.Skill is not null) ? [.. open.Waiting.Select(w => w.Skill)] : null);
+        var chat = new SavedChat(open.Id, at >= 0 && Saved[at] is { From: not null, Title: { } own } ? own : first.Length > 48 ? first[..48].TrimEnd() + "..." : first, moved || at < 0 ? DateTime.UtcNow : Saved[at].Updated, [.. open.Tree.All], open.Tree.Last, [.. open.Waiting.Select(w => w.Text)], open.Assistant, Math.Max(open.Read, at < 0 ? 0 : Saved[at].Read), open.Group, open.Files.Count > 0 ? [.. open.Files] : null, open.Waiting.Exists(w => w.Pictures is not null) ? [.. open.Waiting.Select(w => w.Pictures)] : null, open.Weight, open.First, open.Project, open.Waiting.Exists(w => w.Skill is not null) ? [.. open.Waiting.Select(w => w.Skill)] : null, at < 0 ? null : Saved[at].From);
         if (at >= 0) Saved.RemoveAt(at);
         Saved.Insert(moved || at < 0 ? 0 : at, chat);
         Changed?.Invoke();

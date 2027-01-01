@@ -2,7 +2,7 @@ namespace BrainSpawn.Server;
 
 /// <summary>What the settings page shows and changes about the desktop app.</summary>
 /// <param name="Data">The folder with everything of the user's. It stays when the app is uninstalled.</param>
-public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip, string? Data = null);
+public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip, string? Data = null, bool ClaudeCode = false);
 
 /// <param name="Status">One of: idle, checking, current, downloading, ready, failed.</param>
 /// <param name="Version">The newer version, when there is one.</param>
@@ -32,6 +32,8 @@ public interface IDesktopHost
     void BrowseForModels();
     /// <summary>The same for a folder with model files of the user's own. They stay where they are.</summary>
     void BrowseForOwn();
+    /// <summary>Asks for a folder and starts Claude Code in it, with this model of ours.</summary>
+    void StartClaudeCode(string model);
     /// <summary>Ends BrainSpawn and starts it again, with the downloaded update when there is one. False when that cannot be done.</summary>
     bool Restart();
     /// <summary>Opens a website in the user's own browser. The server only passes on http and https addresses.</summary>

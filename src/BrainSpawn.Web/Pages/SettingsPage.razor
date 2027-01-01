@@ -20,6 +20,15 @@
                 <button type="button" @key="choice" aria-pressed="@(Theme.Choice == choice ? "true" : "false")" @onclick="() => Theme.Set(choice)">@choice</button>
             }
         </div>
+        <div class="colors">
+            <strong id="accent-label">Color</strong>
+            <div class="accents" role="group" aria-labelledby="accent-label">
+                @foreach (var color in Enum.GetValues<AccentChoice>())
+                {
+                    <button type="button" @key="color" data-accent-choice="@color.ToString().ToLowerInvariant()" title="@color" aria-label="@color" aria-pressed="@(Theme.Accent == color ? "true" : "false")" @onclick="() => Theme.Set(color)"></button>
+                }
+            </div>
+        </div>
     </div>
 
     <div class="group">
@@ -57,6 +66,8 @@
     </div>
 
     <BackupCard />
+
+    <ImportCard />
 
     <DesktopSettings />
 

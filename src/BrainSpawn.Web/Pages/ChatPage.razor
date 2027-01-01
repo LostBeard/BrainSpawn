@@ -169,7 +169,7 @@
                 @if (Chat.Writer is { } writer) { <p class="note" id="writer">@writer</p> }
             </article>
         }
-        @if (Chat.Asking is null && Chat.Activity is { } activity)
+        @if (Chat.Asking is null && Chat.Question is null && Chat.Activity is { } activity)
         {
             <article class="message assistant" id="activity">
                 @if (Chat.Speaker is { } starting && Chat.Steps.Count == 0) { <Speaker Id="@starting.Id" Name="@starting.Name" /> }
@@ -229,6 +229,7 @@
                 </div>
             </div>
         }
+        @if (Chat.Question is { } question) { <QuestionCard @key="question" Question="question" OnAnswer="Chat.Answer" /> }
         @if (Chat.Waiting.Count > 0)
         {
             <div class="card" id="waiting">

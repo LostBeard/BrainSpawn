@@ -29,8 +29,8 @@ public sealed class OtherChatsTests
         """;
 
     const string OfOpenWebUi = """
-        [{"id":"w-1","title":"Boats","updated_at":1766000000,"chat":{"title":"Boats","history":{"currentId":"b","messages":{
-          "a":{"id":"a","parentId":null,"role":"user","content":"Hello"},"b":{"id":"b","parentId":"a","role":"assistant","content":"Ahoy","model":"qwen3:0.6b"},"c":{"id":"c","parentId":"a","role":"assistant","content":"Hi","model":"gemma"}}}}}]
+        [{"id":"w-1","title":"Boats","updated_at":1766000000500,"chat":{"title":"Boats","history":{"currentId":"b","messages":{
+          "a":{"id":"a","parentId":null,"role":"user","content":"Hello"},"b":{"id":"b","parentId":"a","role":"assistant","content":"<details type=\"reasoning\" done=\"true\">\n<summary>Thought</summary>\n> Hm.\n</details>\nAhoy","model":"qwen3:0.6b"},"c":{"id":"c","parentId":"a","role":"assistant","content":"Hi","model":"gemma"}}}}}]
         """;
 
     static Task<List<OtherChat>> ReadAsync(string text) => OtherChats.ReadAsync(new MemoryStream(Encoding.UTF8.GetBytes(text)));
@@ -72,7 +72,7 @@ public sealed class OtherChatsTests
     {
         var chat = Assert.Single(await ReadAsync(OfOpenWebUi));
         Assert.Equal([new("user", "Hello", -1), new("assistant", "Ahoy", 0, "qwen3:0.6b"), new("assistant", "Hi", 0, "gemma")], chat.Messages);
-        Assert.Equal(("Open WebUI", "Boats", 1), (chat.From, chat.Title, chat.Last));
+        Assert.Equal(("Open WebUI", "Boats", 1, new DateTime(2025, 12, 17, 19, 33, 20, 500, DateTimeKind.Utc)), (chat.From, chat.Title, chat.Last, chat.Updated));
     }
 
     [Fact]

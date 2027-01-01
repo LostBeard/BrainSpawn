@@ -131,10 +131,10 @@
     {
         get
         {
-            var ours = OwnTools.Here(Pages.Works);
+            var ours = OwnTools.Here(Pages.Works).Where(t => t.Name != AskUser.Name).ToList(); // nobody is there to be asked
             if (_now!.Assistant is not { } id) return [.. ours.Select(t => (t.Name, t.FullTitle, t.About))];
             if (Assistants.Find(id) is not { Tools: { Count: > 0 } has } who || who.Permission == ToolPermission.NeverAsk) return [];
-            return [.. has.Where(n => who.Permission == ToolPermission.AlwaysAsk || ours.FirstOrDefault(t => t.Name == n)?.Risky != false).Select(n => (n, OwnTools.TitleOf(n), ours.FirstOrDefault(t => t.Name == n)?.About ?? ""))];
+            return [.. has.Where(n => n != AskUser.Name && (who.Permission == ToolPermission.AlwaysAsk || ours.FirstOrDefault(t => t.Name == n)?.Risky != false)).Select(n => (n, OwnTools.TitleOf(n), ours.FirstOrDefault(t => t.Name == n)?.About ?? ""))];
         }
     }
 

@@ -25,7 +25,7 @@
             </select>
         </div>
         <div class="switch">
-            <span><strong>Longest chat</strong><span class="note">How much of a chat a model can see, up to what the model was made for. Automatic picks a length that fits comfortably. Longer chats use more graphics memory and can make a model slower. Claude Code's instructions alone take up about 12,000 tokens.</span></span>
+            <span><strong>Longest chat</strong><span class="note">How much of a chat a model can see, up to what the model was made for. Automatic picks a length that fits comfortably. Longer chats use more graphics memory and can make a model slower. Claude Code's instructions alone take up about 13,000 tokens.</span></span>
             <select id="longest-chat" class="select" aria-label="Longest chat" @onchange="e => ChangeAsync(new(LongestChat: int.Parse(e.Value!.ToString()!)))">
                 <option value="0" selected="@(state.LongestChat == 0)">Automatic</option>
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
@@ -74,6 +74,26 @@
                 </span>
                 <label class="field">Port <input type="number" id="api-port" min="1024" max="65535" value="@state.Api.Port" @onchange="e => PortAsync(e.Value?.ToString())" /></label>
             </div>
+            @if (state.ClaudeCode && state.Api.Address is not null)
+            {
+                <div class="switch column" id="claude-code">
+                    <span><strong>Claude Code</strong><span class="note">Starts Claude Code in a folder you choose, with a model on this computer. It begins by sending the model about 13,000 tokens of instructions, so the first answer takes a while. Small models aren't good enough for most of what it does.</span></span>
+                    @if (Talkers is { Count: > 0 } models)
+                    {
+                        <span class="field wide">
+                            <select id="claude-code-model" class="select" aria-label="Model for Claude Code" @onchange="e => _coder = e.Value?.ToString()">
+                                @foreach (var model in models) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Coder)">@model.Title</option> }
+                            </select>
+                            <button type="button" class="button" id="claude-code-start" @onclick="() => TryAsync(() => Desktop.StartClaudeCodeAsync(Coder!))">Start</button>
+                        </span>
+                        @if (models.Find(m => m.Name == Coder) is { } coder && Brain.ReadsAtOnce(coder) is var reads && reads < CodersNeed)
+                        {
+                            <span class="note" id="claude-code-short" role="status">@coder.Title can see @reads.ToString("N0") tokens of a chat here. That isn't enough: Claude Code needs about @CodersNeed.ToString("N0"). You can allow longer chats for this model on the <a href="#/models">Models page</a>.</span>
+                        }
+                    }
+                    else { <span class="note">Download a model that can use tools first.</span> }
+                </div>
+            }
             @if (Hive.State.In || state.Api.Hive)
             {
                 <label class="switch"><span><strong>Include models from your hive</strong><span class="note">Only for programs on this computer. The names of these models start with hive/. What programs send goes to the device with the model, encrypted.</span></span><input type="checkbox" id="api-hive" checked="@state.Api.Hive" @onchange="e => ChangeAsync(new(ApiHive: (bool)e.Value!))" /></label>
@@ -145,6 +165,12 @@
     string? _error, _portError, _newKey;
     string _keyName = "";
     bool _copied;
+    string? _coder;
+    const int CodersNeed = 16_000; // it began with 12,980 on 2027-01-01, and then there is the work itself
+
+    /// <summary>What is here and can call tools, the largest first: nothing here is too good for this work.</summary>
+    List<ModelInfo> Talkers => [.. ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => m.KnowsTools && Brain.StateOf(m) is { Complete: true, WhyNot: null }).OrderByDescending(m => m.Bytes)];
+    string? Coder => Talkers is var all && all.Exists(m => m.Name == _coder) ? _coder : all.FirstOrDefault()?.Name;
 
     Task FolderAsync(string? folder) => string.IsNullOrWhiteSpace(folder) ? Task.CompletedTask : ChangeAsync(new(ModelsFolder: folder));
 

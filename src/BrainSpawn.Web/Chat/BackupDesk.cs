@@ -34,7 +34,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
     /// <summary>The settings that go along. All others stay here, above all who this device is in the hive.</summary>
     static readonly string[] Settings =
     [
-        "brainspawn.theme", SidebarPins.Key, "brainspawn.chat.settings", "brainspawn.chat.presets", "brainspawn.me", "brainspawn.voice", "brainspawn.voice.pace", "brainspawn.dictation.language",
+        "brainspawn.theme", "brainspawn.accent", SidebarPins.Key, "brainspawn.chat.settings", "brainspawn.chat.presets", "brainspawn.me", "brainspawn.voice", "brainspawn.voice.pace", "brainspawn.dictation.language",
         "brainspawn.translate.from", "brainspawn.translate.to", "brainspawn.translate.model", Transcriber.LanguageKey, "brainspawn.models.favorites",
     ];
 

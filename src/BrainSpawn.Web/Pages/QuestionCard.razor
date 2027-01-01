@@ -1,0 +1,23 @@
+@* An assistant asks back, with answers to choose from. *@
+<div class="card" id="question" role="group" aria-labelledby="question-title">
+    <strong id="question-title">@Question.Question</strong>
+    @if (Question.Choices.Count > 0)
+    {
+        <div class="choices">
+            @foreach (var choice in Question.Choices) { <button type="button" class="button" @key="choice" data-choice="@choice" @onclick="() => OnAnswer.InvokeAsync(choice)">@choice</button> }
+        </div>
+    }
+    <form class="own" @onsubmit="SendAsync" @onsubmit:preventDefault>
+        <input type="text" id="question-own" autocomplete="off" maxlength="2000" aria-label="Your answer" placeholder="@(Question.Choices.Count > 0 ? "Or write something else" : "Your answer")" value="@_own" @oninput="e => _own = e.Value?.ToString() ?? string.Empty" />
+        <button type="submit" class="button primary" id="question-send" disabled="@(_own.Trim().Length == 0)">Answer</button>
+        <button type="button" class="button" id="question-skip" @onclick="() => OnAnswer.InvokeAsync(null)">Skip</button>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ChoiceQuestion Question { get; set; } = null!;
+    [Parameter] public EventCallback<string?> OnAnswer { get; set; }
+    string _own = "";
+
+    Task SendAsync() => _own.Trim() is { Length: > 0 } own ? OnAnswer.InvokeAsync(own) : Task.CompletedTask;
+}

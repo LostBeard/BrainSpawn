@@ -143,7 +143,7 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         // What was noted from this chat is told only when its beginning is not in it any more.
         try { if (who.Name.Length > 0 && Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
         catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
-        if (given.Count > 0) first += "\n\n" + Tools.Rule;
+        if (Tools.RuleFor(given) is { Length: > 0 } rule) first += "\n\n" + rule;
         if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);
         var messages = Character.WithLore([new("system", first), .. said.Select(m => m.Told())], who.Plays?.ToldOfLore([.. said.Select(m => m.Own ?? m.Text)], new()) ?? "");
         var (text, agreed, speed, read) = (new StringBuilder(), (question.Agreed ?? []).ToHashSet(), (double?)null, 0);
