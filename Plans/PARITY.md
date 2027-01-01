@@ -56,7 +56,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Limits of tokens for each day, week or month | no | open |
 | A firewall for what chats and tools can reach | no; tools only do what the user has ticked | open |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
-| One command to start Claude Code, Claude Desktop or Codex on a local model | part, on `warm` since 01-01: a button in the settings of the desktop app starts Claude Code in a folder with a model of this computer. Codex and Claude Desktop: no; the README says what to enter there | M6 |
+| One command to start Claude Code, Claude Desktop or Codex on a local model | part, on `warm` since 01-01: a button in the settings of the desktop app starts Claude Code in a folder with a model of this computer. Tried with the real program and Qwen3 0.6B: its first question has about 13,000 tokens, it answered correctly, but on the slow processor of PIGEON that took 47 minutes. So it needs a graphics card, and a chat of 32,000 tokens or more. Codex and Claude Desktop: no; the README says what to enter there | M6 |
 | Live monitor: tokens/s, GPU, memory, requests | yes, in the desktop app: who asks which model, tokens and speeds of the last 100 requests, models in memory | M1 |
 
 ## Assistants, memory, tools
