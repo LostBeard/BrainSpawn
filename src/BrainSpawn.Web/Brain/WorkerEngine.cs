@@ -213,7 +213,14 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     static void Check(AiWireFrame frame)
     {
-        if (frame.T == "error" || frame.Status >= 400) throw new IOException(frame.Data);
+        if (frame.T == "error" || frame.Status >= 400) throw new IOException(Plainly(frame.Data));
+    }
+
+    static string? Plainly(string? error)
+    {
+        var said = EngineErrors.Plainly(error);
+        if (said != error) Console.WriteLine("[engine] " + error); // for whoever looks into it
+        return said;
     }
 
     async Task FetchAsync(ModelInfo model, JobReport report, CancellationToken stop)
@@ -230,7 +237,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             if (json.RootElement.TryGetProperty("error", out var wrong)) error = wrong.GetString();
             else if (json.RootElement.TryGetProperty("completed", out var completed)) both.Take(json.RootElement.TryGetProperty("digest", out var digest) ? digest.GetString() : null, completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
         }, stop);
-        if (error is not null) throw new IOException(error);
+        if (error is not null) throw new IOException(Plainly(error));
         ModelsChanged?.Invoke();
     }
 
