@@ -1,0 +1,258 @@
+@using System.Globalization
+@implements IDisposable
+@inject TaskList Tasks
+@inject AssistantList Assistants
+@inject BrainClient Brain
+@inject ChatSession Chat
+@inject IWebPages Pages
+@inject AppNav Nav
+
+<section class="page-body" id="task" data-looked="@(Tasks.Loaded ? "yes" : "no")">
+    @if (_now is { } now)
+    {
+        <a class="note" href="#/scheduled">All tasks</a>
+        <h1>@(_saved?.Name ?? "New task")</h1>
+        @if (_saved is not null && State is { } state)
+        {
+            <div class="card row" id="task-state">
+                <div><strong role="status">@ScheduledPage.Next(state)</strong><p class="note">@TaskList.InWords(_saved.When)</p></div>
+                <div class="actions">
+                    @if (state.Running) { <button type="button" class="button" id="task-stop" @onclick="() => TryAsync(() => Tasks.StopAsync(Id))">Stop</button> }
+                    else { <button type="button" class="button" id="task-run" disabled="@_changed" @onclick="() => TryAsync(() => Tasks.RunAsync(Id))">Run now</button> }
+                </div>
+            </div>
+        }
+        @if (_error is { } problem) { <p class="note" role="alert" id="task-error"><strong>@problem</strong></p> }
+        @if (_results.Count > 0)
+        {
+            <h2>Results</h2>
+            <div id="task-results">
+                @foreach (var result in _results)
+                {
+                    <details class="card result" @key="result.Id" open="@(result == _results[0])" data-result="@(result.Error is null ? "answer" : "error")">
+                        <summary><strong>@TaskList.At(result.At)</strong> <span class="note">@About(result)</span></summary>
+                        @foreach (var step in result.Steps ?? []) { <Step Of="step" /> }
+                        @if (result.Text is { } text) { <div class="prose">@Markdown.Render(text)</div> }
+                        @if (result.Error is { } error) { <p class="note" role="alert">@error</p> }
+                        @if (result.Cut) { <p class="note">The answer ended at the length limit.</p> }
+                        @if (result.Refused is { Count: > 0 } refused) { <p class="note" data-refused>It also wanted to use: @string.Join(", ", refused). That wasn't allowed for this task.</p> }
+                        @if (result.Text is not null) { <div class="actions"><button type="button" class="button" data-go-on @onclick="() => GoOn(result)">Continue as a chat</button></div> }
+                    </details>
+                }
+            </div>
+            <h2>Settings</h2>
+        }
+        <form class="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <label>Name<input id="task-name" maxlength="@ScheduledTask.LongestName" autocomplete="off" placeholder="Morning news" value="@now.Name" @oninput="e => Change(now with { Name = Text(e) })" /></label>
+            <label>What to ask<textarea id="task-ask" rows="5" maxlength="@ScheduledTask.LongestAsk" placeholder="Sum up what's new on https://example.org/news in five short points." value="@now.Ask" @oninput="e => Change(now with { Ask = Text(e) })" /></label>
+            <label>Who answers
+                <select class="select" id="task-who" @onchange="e => Ask(Text(e))">
+                    <option value="" selected="@(now.Assistant is null && now.Model is null)">The best model on this computer</option>
+                    @if (Assistants.All.Count > 0)
+                    {
+                        <optgroup label="Assistants">@foreach (var one in Assistants.All) { <option @key="one.Id" value="@($"a:{one.Id}")" selected="@(now.Assistant == one.Id)">@one.Name</option> }</optgroup>
+                    }
+                    @if (Models.Count > 0)
+                    {
+                        <optgroup label="Models">@foreach (var one in Models) { <option @key="one.Name" value="@($"m:{one.Name}")" selected="@(now.Assistant is null && now.Model == one.Name)">@one.Title</option> }</optgroup>
+                    }
+                    @if (Gone is { } gone) { <option value="gone" selected="@true">@gone</option> }
+                </select>
+            </label>
+            <div class="pair">
+                <label>When
+                    <select class="select" id="task-when" @onchange="e => Plan(Text(e))">
+                        <option value="day" selected="@(now.When is { How: Schedule.Kind.Days, On: null })">Every day</option>
+                        <option value="days" selected="@(now.When is { How: Schedule.Kind.Days, On: not null })">On certain days</option>
+                        <option value="hours" selected="@(now.When.How == Schedule.Kind.Hours)">Every few hours</option>
+                        <option value="once" selected="@(now.When.How == Schedule.Kind.Once)">Once</option>
+                    </select>
+                </label>
+                @if (now.When.How != Schedule.Kind.Days) { <label>@(now.When.How == Schedule.Kind.Once ? "Date" : "First on")<input type="date" id="task-date" value="@now.When.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="e => Set(Text(e), null)" /></label> }
+                <label>@(now.When.How == Schedule.Kind.Hours ? "First at" : "Time")<input type="time" id="task-time" value="@now.When.From.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="e => Set(null, Text(e))" /></label>
+                @if (now.When.How == Schedule.Kind.Hours) { <label>Hours between<input type="number" id="task-every" min="1" max="@Schedule.MostHours" value="@now.When.Every" @onchange="e => Change(now with { When = now.When with { Every = int.TryParse(Text(e), out var every) ? every : 0 } })" /></label> }
+            </div>
+            @if (now.When is { How: Schedule.Kind.Days, On: { } days })
+            {
+                <fieldset class="ticks" id="task-days">
+                    <legend>Days</legend>
+                    @foreach (var day in TaskList.Week)
+                    {
+                        <label class="tick" @key="day"><input type="checkbox" value="@day" checked="@days.Contains(day)" @onchange="e => Change(now with { When = now.When with { On = [.. days.Where(d => d != day), .. e.Value is true ? [day] : Array.Empty<DayOfWeek>()] } })" />@day</label>
+                    }
+                </fieldset>
+            }
+            @if (Wanted.Count > 0)
+            {
+                <fieldset class="ticks" id="task-tools">
+                    <legend>Tools it may use without asking you</legend>
+                    <p class="note">Nobody is there to ask while it runs, so it can't use anything you don't select here.</p>
+                    @foreach (var (name, title, about) in Wanted)
+                    {
+                        <label class="tick" @key="name"><input type="checkbox" value="@name" checked="@(now.Allowed?.Contains(name) == true)" @onchange="e => Allow(name, e.Value is true)" /><span>@title<span class="note">@(name == WebPage.Name ? "Only pages of websites that you name in the question above." : about)</span></span></label>
+                    }
+                </fieldset>
+            }
+            <div class="actions">
+                <button type="submit" class="button primary" id="task-save" disabled="@(!_changed)">@(_saved is not null && !_changed ? "Saved" : "Save")</button>
+                @if (_saved is not null && !_deleting) { <button type="button" class="button" id="task-delete" @onclick="() => _deleting = true">Delete</button> }
+            </div>
+        </form>
+        @if (_deleting)
+        {
+            <div class="card row" id="task-consent" role="alertdialog" aria-labelledby="task-consent-title">
+                <div><strong id="task-consent-title">Delete @_saved!.Name?</strong><p class="note">Its results are deleted too.</p></div>
+                <div class="actions"><button type="button" class="button" @onclick="() => _deleting = false">Keep</button><button type="button" class="button primary" id="task-delete-agree" @onclick="DeleteAsync">Delete</button></div>
+            </div>
+        }
+    }
+    else if (Tasks.Loaded) { <h1>Scheduled</h1><div class="card"><strong>This task isn't on this computer</strong><p class="note">It may have been deleted. <a href="#/scheduled">All tasks</a></p></div> }
+</section>
+
+@code {
+    public const string New = "new";
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    ScheduledTask? _saved, _now;
+    List<TaskResult> _results = [];
+    string? _error, _newest;
+    bool _changed, _deleting;
+
+    TaskState? State => Tasks.Find(Id);
+
+    /// <summary>Those that can answer here. What another device lends may be away when the time comes.</summary>
+    IReadOnlyList<ModelInfo> Models => [.. ModelCatalogue.All.Concat(Brain.Added).Concat(Brain.FromOthers).Where(m => Brain.StateOf(m) is { Complete: true, WhyNot: null })];
+
+    string? Gone => _now!.Assistant is { } who ? Assistants.Find(who) is null ? "An assistant that isn't on this computer" : null : _now.Model is { } model && Brain.Looked && Models.All(m => m.Name != model) ? $"{model} (not on this computer)" : null;
+
+    /// <summary>An assistant has its own tools, and of those only the ones that ask are worth a question here. A model alone has none, so all of BrainSpawn's are offered.</summary>
+    IReadOnlyList<(string Name, string Title, string About)> Wanted
+    {
+        get
+        {
+            var ours = OwnTools.Here(Pages.Works);
+            if (_now!.Assistant is not { } id) return [.. ours.Select(t => (t.Name, t.FullTitle, t.About))];
+            if (Assistants.Find(id) is not { Tools: { Count: > 0 } has } who || who.Permission == ToolPermission.NeverAsk) return [];
+            return [.. has.Where(n => who.Permission == ToolPermission.AlwaysAsk || ours.FirstOrDefault(t => t.Name == n)?.Risky != false).Select(n => (n, OwnTools.TitleOf(n), ours.FirstOrDefault(t => t.Name == n)?.About ?? ""))];
+        }
+    }
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    static string About(TaskResult result) => string.Join(" · ", new[] { result.By, $"{result.Seconds:N0} s", result.IsLate ? $"planned for {TaskList.At(result.Due)}" : null, result.Read ? null : "new" }.Where(t => t is not null));
+
+    protected override void OnInitialized()
+    {
+        Tasks.Changed += OnChanged;
+        Assistants.Changed += OnChanged;
+        Brain.Changed += OnChanged;
+        Tasks.Watch();
+        _ = Assistants.LoadAsync();
+        _ = Brain.LookAsync();
+        if (Id == New) _now = new(Guid.NewGuid().ToString("N"), "", "", new(Schedule.Kind.Days, DateTime.Today.AddHours(7)));
+        else Take();
+        _ = Tasks.LookAsync();
+    }
+
+    /// <summary>What the user is writing stays when something else has changed.</summary>
+    void Take()
+    {
+        if (Id == New || State is not { } state) return;
+        _saved = state.Task;
+        if (!_changed) _now = state.Task;
+        if (state.Newest?.Id is { } newest && newest != _newest) { _newest = newest; _ = ShowResultsAsync(); }
+    }
+
+    async Task ShowResultsAsync()
+    {
+        try
+        {
+            _results = await Tasks.ResultsAsync(Id);
+            await InvokeAsync(StateHasChanged);
+            if (_results.Exists(r => !r.Read)) await Tasks.ReadAsync(Id); // they are on the screen now
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void Change(ScheduledTask now) => (_now, _changed, _error) = (now, true, null);
+
+    void Ask(string who)
+    {
+        if (who == "gone") return;
+        Change(_now! with { Assistant = who.StartsWith("a:", StringComparison.Ordinal) ? who[2..] : null, Model = who.StartsWith("m:", StringComparison.Ordinal) ? who[2..] : null, Allowed = null }); // each has other tools
+    }
+
+    void Allow(string tool, bool may) => Change(_now! with { Allowed = [.. (_now.Allowed ?? []).Where(t => t != tool), .. may ? [tool] : Array.Empty<string>()] });
+
+    void Plan(string how)
+    {
+        var when = _now!.When;
+        Change(_now with
+        {
+            When = how switch
+            {
+                "days" => when with { How = Schedule.Kind.Days, On = [.. TaskList.Week.Take(5)], Every = 0 },
+                "hours" => when with { How = Schedule.Kind.Hours, On = null, Every = 6 },
+                "once" => when with { How = Schedule.Kind.Once, On = null, Every = 0, From = when.From < DateTime.Now ? DateTime.Today.AddDays(1) + when.From.TimeOfDay : when.From },
+                _ => when with { How = Schedule.Kind.Days, On = null, Every = 0 },
+            },
+        });
+    }
+
+    void Set(string? date, string? time)
+    {
+        var from = _now!.When.From;
+        if (DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) from = day + from.TimeOfDay;
+        if (TimeSpan.TryParse(time, CultureInfo.InvariantCulture, out var at)) from = from.Date + at;
+        Change(_now with { When = _now.When with { From = from } });
+    }
+
+    async Task SaveAsync()
+    {
+        if (!_changed) return;
+        var now = _now! with { Name = _now.Name.Trim(), Ask = _now.Ask.Trim() };
+        if (now.Problem() is { } problem) { _error = problem; return; }
+        if (now.When.How == Schedule.Kind.Once && now.When.From <= DateTime.Now) { _error = "That time is over. Choose a later one."; return; }
+        try
+        {
+            await Tasks.SaveAsync(now);
+            (_now, _changed) = (now, false);
+            if (Id == New) Nav.Go(AppNav.Scheduled); // to where it says when it runs
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    async Task DeleteAsync()
+    {
+        _deleting = false;
+        await TryAsync(async () => { await Tasks.DeleteAsync(Id); Nav.Go(AppNav.Scheduled); });
+    }
+
+    /// <summary>Nothing of it is saved until the user writes something.</summary>
+    void GoOn(TaskResult result)
+    {
+        Chat.Open(new(Guid.NewGuid().ToString("N"), _saved!.Name, DateTime.UtcNow, [new("user", result.Ask), new("assistant", result.Text!, Steps: result.Steps)], Assistant: _saved.Assistant is { } who && Assistants.Find(who) is not null ? who : null));
+        Nav.Go(AppNav.Chat);
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _error = null;
+        try { await work(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void OnChanged()
+    {
+        Take();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Tasks.Changed -= OnChanged;
+        Assistants.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+    }
+}

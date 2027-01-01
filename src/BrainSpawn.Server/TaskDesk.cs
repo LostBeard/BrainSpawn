@@ -110,7 +110,9 @@ public sealed class TaskDesk(TaskFiles files, NativeBrain brain, ILender lender,
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_over.Token);
         lock (_lock) (_running, _stop, _stoppedByUser) = (task.Id, stop, false);
-        var (at, time, before) = (clock.GetUtcNow(), Stopwatch.StartNew(), task.Last);
+        // As the clock on the wall shows it: the page shows times as they come.
+        due = TimeZoneInfo.ConvertTime(due, clock.LocalTimeZone);
+        var (at, time, before) = (clock.GetLocalNow(), Stopwatch.StartNew(), task.Last);
         // Noted before it begins: if this computer breaks down over it, it must not do so again at every start.
         if (!byHand) await files.RanAsync(task.Id, at);
         log($"scheduled tasks: one begins that was due at {due:yyyy-MM-dd HH:mm}"); // not which

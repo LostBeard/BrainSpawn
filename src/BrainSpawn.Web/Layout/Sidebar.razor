@@ -5,6 +5,7 @@
 @inject DesktopClient Desktop
 @inject NewerPage Newer
 @inject SidebarPins Pins
+@inject TaskList Tasks
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <aside class="sidebar" id="sidebar" aria-label="Sidebar">
@@ -17,9 +18,9 @@
     <nav aria-label="Main" @onkeydown="@(e => { if (e.Key == "Escape") Close(); })">
         @foreach (var entry in AppNav.Main.Where(p => Pins.Has(p) || p == Nav.Current))
         {
-            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+            <a @key="entry.Path" href="@($"#/{entry.Path}")" class="@Class(entry)" aria-current="@Current(entry)" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span>@if (entry == AppNav.Scheduled) { @Mark }</a>
         }
-        <button type="button" class="item" id="more" aria-expanded="@(_more ? "true" : "false")" aria-controls="more-pages" @onclick="() => (_more, _editing) = (!_more, false)"><Icon Name="more" /><span>More</span></button>
+        <button type="button" class="item" id="more" aria-expanded="@(_more ? "true" : "false")" aria-controls="more-pages" @onclick="() => (_more, _editing) = (!_more, false)"><Icon Name="more" /><span>More</span>@if (!Pins.Has(AppNav.Scheduled) && Nav.Current != AppNav.Scheduled) { @Mark }</button>
         @if (_more)
         {
             <div class="more-back" @onclick="Close"></div>
@@ -28,7 +29,7 @@
                 @if (_editing)
                 {
                     <p class="note">Choose what stays in the sidebar.</p>
-                    @foreach (var entry in SidebarPins.Choices)
+                    @foreach (var entry in Pins.Choices)
                     {
                         <label class="item" @key="entry.Path"><Icon Name="@entry.Icon" /><span>@entry.Title</span><input type="checkbox" checked="@Pins.Has(entry)" @onchange="e => Pins.Set(entry, e.Value is true)" /></label>
                     }
@@ -36,9 +37,9 @@
                 }
                 else
                 {
-                    @foreach (var entry in SidebarPins.Choices.Where(p => !Pins.Has(p)))
+                    @foreach (var entry in Pins.Choices.Where(p => !Pins.Has(p)))
                     {
-                        <a @key="entry.Path" href="@($"#/{entry.Path}")" class="item" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span></a>
+                        <a @key="entry.Path" href="@($"#/{entry.Path}")" class="item" @onclick="() => FollowAsync(entry)"><Icon Name="@entry.Icon" /><span>@entry.Title</span>@if (entry == AppNav.Scheduled) { @Mark }</a>
                     }
                     <button type="button" class="item" id="more-edit" @onclick="() => _editing = true"><Icon Name="edit" /><span>Edit sidebar</span></button>
                 }
@@ -80,6 +81,9 @@
         await OnSearch.InvokeAsync();
     }
 
+    /// <summary>How many results of scheduled tasks are new.</summary>
+    RenderFragment? Mark => Tasks.Unread == 0 ? null : @<span class="tag good" title="New results of scheduled tasks" data-new-results>@Tasks.Unread<span class="visually-hidden"> new</span></span>;
+
     bool IsOpen(SavedChat chat) => Nav.Current == AppNav.Chat && Chat.Id == chat.Id;
     bool IsHere(AppPage page) => Nav.Current == page && (page != AppNav.Chat || !Chat.Saved.Any(IsOpen)); // a saved chat has its own entry
     string Class(AppPage page) => IsHere(page) ? "item active" : "item";
@@ -106,6 +110,8 @@
         Nav.Changed += OnChanged;
         Chat.Changed += OnChanged;
         Newer.Changed += OnChanged;
+        Tasks.Changed += OnChanged;
+        Tasks.Watch();
         if (!Desktop.Available) _ = Newer.WatchAsync();
         _ = Chat.LoadAsync();
     }
@@ -116,5 +122,6 @@
         Nav.Changed -= OnChanged;
         Chat.Changed -= OnChanged;
         Newer.Changed -= OnChanged;
+        Tasks.Changed -= OnChanged;
     }
 }

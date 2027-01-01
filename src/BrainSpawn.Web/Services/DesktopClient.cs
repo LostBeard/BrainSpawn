@@ -61,6 +61,14 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
         if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
     }
 
+    // What is asked by itself.
+    public async Task<List<TaskState>> TasksAsync() => await _http.GetFromJsonAsync("brain/tasks", BrainJson.Default.ListTaskState) ?? [];
+    public async Task<List<TaskResult>> TaskResultsAsync(string id) => (await _http.GetFromJsonAsync("brain/tasks/results?id=" + Uri.EscapeDataString(id), BrainJson.Default.TaskResults))?.All ?? [];
+    public Task SaveTaskAsync(ScheduledTask task) => DoneAsync(_http.PutAsJsonAsync("brain/tasks", task, BrainJson.Default.ScheduledTask));
+    public Task DeleteTaskAsync(string id) => DoneAsync(_http.DeleteAsync("brain/tasks?id=" + Uri.EscapeDataString(id)));
+    /// <param name="what">"run", "stop" or "read".</param>
+    public Task TellTaskAsync(string what, string id) => DoneAsync(_http.PostAsync($"brain/tasks/{what}?id={Uri.EscapeDataString(id)}", null));
+
     // Assistants are files in the app's data folder.
     async Task<List<Assistant>> IAssistantStore.ListAsync() => await _http.GetFromJsonAsync("brain/assistants", BrainJson.Default.ListAssistant) ?? [];
     async Task IAssistantStore.SaveAsync(Assistant assistant) => await DoneAsync(_http.PutAsJsonAsync("brain/assistants", assistant, BrainJson.Default.Assistant));

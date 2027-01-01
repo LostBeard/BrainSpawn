@@ -411,7 +411,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .server summary { cursor: pointer; }
 .server code { overflow-wrap: anywhere; }
 .signed-in { display: grid; place-content: center; min-height: 100vh; padding: 20px; text-align: center; }
-.form input:is([type=url], [type=password]) { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
+.form input:is([type=url], [type=password], [type=date], [type=time], [type=number]) { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; }
 .form .segments { justify-self: start; }
 #create > p:not(.lead):not(.note) { margin: 0 0 8px; }
 .segments.kinds { width: fit-content; margin: 0 0 18px; }
@@ -676,3 +676,5 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #skill-chosen { justify-content: start; margin: 0 auto 8px; }
 #skill-chosen .chip { padding-right: 2px; cursor: default; color: var(--fg); }
 #skill-chosen .icon-button { width: 32px; height: 32px; }
+#task-days { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+#task-state { margin-top: 14px; }
