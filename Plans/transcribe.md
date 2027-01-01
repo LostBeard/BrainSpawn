@@ -17,8 +17,8 @@ State: written (Worf, 2027-01-01), being tested. It belongs to parity with Unslo
 
 ## Not yet
 
-1. Better models: tiny is often wrong with names and numbers. The engine has larger Whisper models and Parakeet, which is far better and needs about 2 GB. The user should be able to choose.
-2. Subtitles (SRT, WebVTT). They need the time of each sentence. Whisper can tell it, but the library does not ask for it yet.
+1. Better models: tiny is often wrong with names and numbers. Parakeet is far better, but takes 2 to 3 GB on the device (tiny about 0.5). Data will let each call name its model (SpawnDev.AI, PLANS.md row 19, after the iPhones). Then the user can choose.
+2. Subtitles (SRT, WebVTT). They need the time of each sentence. Nothing in the library fills that in yet; Data will make it an option (same row).
 3. Who speaks. The engine can tell voices apart (`ReDimNet2`).
 4. Very long recordings: the browser unpacks all of the file into memory, about 230 MB for each hour and channel. Not measured above an hour.
 5. A recording in a chat.
