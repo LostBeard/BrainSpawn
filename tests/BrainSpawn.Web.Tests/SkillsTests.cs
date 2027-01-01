@@ -165,10 +165,8 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         async Task PlainAsync() { await box.FillAsync(Question); await box.PressAsync("Enter"); }
         var plain = await AnswerAsync(page, async () => { await PlainAsync(); await page.Locator("#agree").ClickAsync(); });
 
-        await GoAsync(page, "#/skills"); // a new chat begins from another page
         if (phone) await page.Locator(".topbar .only-small").ClickAsync();
         await page.Locator(".sidebar .item[href='#/']").First.ClickAsync();
-        if (await page.Locator(".message").CountAsync() > 0) { if (phone) await page.Locator(".topbar .only-small").ClickAsync(); await page.Locator(".sidebar .item[href='#/']").First.ClickAsync(); }
         await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
         await box.FillAsync("/");
         await Assertions.Expect(page.Locator("#skill-options li")).ToHaveCountAsync(2); // without the one that is switched off
