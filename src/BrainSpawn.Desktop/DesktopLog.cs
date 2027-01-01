@@ -7,6 +7,7 @@ static class DesktopLog
 {
     static readonly Lock Gate = new();
     static string? _file;
+    static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     public static void Open(string folder)
     {
@@ -14,9 +15,11 @@ static class DesktopLog
         Console.SetOut(new EngineLines(Console.Out));
     }
 
+    /// <summary>The user's own folder, which has their name in it, becomes "~": people attach this file to public reports.</summary>
     public static void Write(string text)
     {
         if (_file is null) return;
+        if (Home.Length > 3) text = text.Replace(Home, "~", StringComparison.OrdinalIgnoreCase).Replace(Home.Replace('\\', '/'), "~", StringComparison.OrdinalIgnoreCase);
         lock (Gate)
         {
             try
