@@ -93,10 +93,11 @@ static class BrainRoutes
             return Results.Json(await workshop.KeepVoiceAsync(wave.ToArray(), name, context.RequestAborted), BrainJson.Default.Creation);
         }));
         // What it is comes first, with its length before it, and then its file: the words of a speech are too long for an address.
-        app.MapPost("/brain/made/restored", (HttpContext context) => TryAsync(async () =>
+        // (A handler that takes nothing but the context would be one whose result nobody looks at: every answer would be "OK".)
+        app.MapPost("/brain/made/restored", (HttpContext context, CancellationToken stop) => TryAsync(async () =>
         {
             if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = BackupFiles.Largest; // it is written as it comes, and only the user's own window sends it
-            var (body, stop) = (context.Request.Body, context.RequestAborted);
+            var body = context.Request.Body;
             var length = new byte[4];
             await body.ReadExactlyAsync(length, stop);
             if (System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(length) is not (> 0 and <= 1 << 20) and var wrong) throw new ArgumentException($"{wrong} isn't a length.");
