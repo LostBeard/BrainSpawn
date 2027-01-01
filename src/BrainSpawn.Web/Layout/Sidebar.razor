@@ -51,7 +51,7 @@
     {
         <nav class="chats" aria-label="Chats">
             <h2>Chats</h2>
-            @foreach (var chat in Chat.Saved)
+            @foreach (var chat in Chat.Saved.Take(_most))
             {
                 <div class="@(IsOpen(chat) ? "item active" : "item")" @key="chat.Id">
                     <a href="#/" aria-current="@(IsOpen(chat) ? "page" : null)" @onclick="() => OpenAsync(chat)">@foreach (var one in (chat.Group?.Members ?? [chat.Assistant!]).Select(Assistants.Find).OfType<Assistant>().Take(3)) { <Avatar @key="one.Id" Of="one" /> }@chat.Title</a>
@@ -59,6 +59,7 @@
                     <button type="button" class="icon-button" title="Delete" aria-label="@($"Delete the chat {chat.Title}")" @onclick="() => Chat.DeleteAsync(chat)"><Icon Name="trash" /></button>
                 </div>
             }
+            @if (Chat.Saved.Count > _most) { <button type="button" class="item" id="more-chats" @onclick="() => _most += 200"><Icon Name="down" /><span>Show older chats</span></button> }
         </nav>
     }
     <nav class="bottom" aria-label="App">
@@ -74,6 +75,9 @@
     /// <summary>A link was followed: the drawer on a small screen closes.</summary>
     [Parameter] public EventCallback OnNavigate { get; set; }
     [Parameter] public EventCallback OnSearch { get; set; }
+
+    /// <summary>All of them are drawn again with each change, and some people have thousands. The search finds every one.</summary>
+    int _most = 100;
 
     async Task SearchAsync()
     {

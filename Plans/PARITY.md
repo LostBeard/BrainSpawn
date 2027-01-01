@@ -29,7 +29,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Temporary chats that are not kept | yes: nothing of them is stored and no notes are taken, also by an assistant on another device of the hive; one can still be saved | M6 |
 | Follow-up questions with choices | no | open |
 | Side panel in a chat: files, changes, steps, side chat; Git | steps of tools: yes, in the answer; the rest: no | open |
-| Chats taken over from other apps | no | M6 |
+| Chats taken over from other apps | yes, on `warm` since 01-01: ChatGPT, Claude and Open WebUI, with every version of a question and an answer, without pictures (Plans/chats-of-other-apps.md) | M6 |
 | Prompt queue, branches, edit, retry, export | yes: questions wait for their turn; an edited question and another answer stand beside the first ones; a chat as a Markdown file | M1 |
 | Sidebar: pages pinned or under "More", chosen by the user | yes (`warm` since 12-31) | M6 |
 | Command palette, shortcuts | yes: Ctrl+K searches chats, pages, models and commands; keys for a new chat, the sidebar and the settings | M1 |

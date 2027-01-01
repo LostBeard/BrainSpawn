@@ -1,0 +1,79 @@
+@* Chats from other apps. *@
+@using SpawnDev.SpawnJS.JSObjects
+@inject ChatImport Import
+
+<h2>Chats from other apps</h2>
+<div class="card list" id="import">
+    <div class="switch">
+        <div>
+            <strong>Import chats</strong>
+            <p class="note">Bring your chats from ChatGPT, Claude or Open WebUI. In that app, export your data, then choose the file you get. Nothing is uploaded.</p>
+        </div>
+        <label class="button" for="import-file" aria-disabled="@(_busy is not null ? "true" : "false")">Choose a file</label>
+        <input type="file" id="import-file" class="visually-hidden" accept=".zip,.json" disabled="@(_busy is not null)" @ref="_input" @onchange="ChosenAsync" />
+    </div>
+    @if (_busy is { } busy) { <p class="note" id="import-busy" role="status"><span class="spinner"></span>@busy</p> }
+    @if (_problem is { } problem) { <p class="note" id="import-problem" role="alert">@problem</p> }
+    @if (_plan is { } plan)
+    {
+        <div id="import-plan">
+            @if (plan.Chats.Count == 0) { <p>@(plan.Here == 1 ? $"The chat from {plan.From} is" : $"All {plan.Here:N0} chats from {plan.From} are") here already.</p> }
+            else
+            {
+                <p><strong>@Count(plan.Chats.Count) from @plan.From</strong></p>
+                <p class="note">@Time(plan)@(plan.Here > 0 ? $" {Count(plan.Here)} {(plan.Here == 1 ? "is" : "are")} here already." : "") Pictures and files in them aren't included.</p>
+            }
+            <div class="actions">
+                @if (plan.Chats.Count > 0) { <button type="button" class="button primary" id="import-take" disabled="@(_busy is not null)" @onclick="TakeAsync">Import</button> }
+                <button type="button" class="button" id="import-cancel" disabled="@(_busy is not null)" @onclick="() => _plan = null">@(plan.Chats.Count > 0 ? "Cancel" : "Close")</button>
+            </div>
+        </div>
+    }
+    @if (_done is { } done) { <p class="note" id="import-done" role="status">@done</p> }
+</div>
+
+@code {
+    ElementRef<HTMLInputElement> _input;
+    ImportPlan? _plan;
+    string? _busy, _problem, _done;
+
+    static string Count(int chats) => chats == 1 ? "1 chat" : $"{chats:N0} chats";
+
+    static string Time(ImportPlan plan)
+    {
+        var (first, last) = (plan.Chats.Min(c => c.Updated).ToLocalTime(), plan.Chats.Max(c => c.Updated).ToLocalTime());
+        return first.Date == last.Date ? $"From {last:MMMM d, yyyy}." : $"From {first:MMMM d, yyyy} to {last:MMMM d, yyyy}.";
+    }
+
+    async Task ChosenAsync()
+    {
+        using var input = _input.Get();
+        using var files = input?.Files;
+        if (files is not { Length: > 0 }) return;
+        using var file = files.ToArray()[0];
+        (_plan, _problem, _done, _busy) = (null, null, null, "Reading the file...");
+        StateHasChanged();
+        try { _plan = await Import.LookAsync(file); }
+        catch (IOException ex) { _problem = ex.Message; }
+        catch (Exception ex) { _problem = "Something went wrong: " + ex.Message; }
+        _busy = null;
+        input!.Value = ""; // the same one can be chosen again
+    }
+
+    async Task TakeAsync()
+    {
+        if (_plan is not { } plan) return;
+        _busy = "Importing...";
+        try
+        {
+            await Import.TakeAsync(plan, done =>
+            {
+                _busy = $"Importing {done:N0} of {plan.Chats.Count:N0}...";
+                StateHasChanged();
+            });
+            (_plan, _done) = (null, $"{Count(plan.Chats.Count)} imported. {(plan.Chats.Count == 1 ? "It's" : "They're")} in your list of chats.");
+        }
+        catch (Exception ex) { _problem = $"The import stopped: {ex.Message} What was imported until then stays, and you can import the same file again."; }
+        _busy = null;
+    }
+}

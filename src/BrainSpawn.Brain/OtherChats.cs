@@ -29,6 +29,9 @@ public static partial class OtherChats
     /// <summary>Marks for sources and the like, which only ChatGPT's own page can draw.</summary>
     [GeneratedRegex("\uE200.*?\uE201|[\uE200-\uE206]|\u3010\\d+\u2020[^\u3011]*\u3011", RegexOptions.Singleline)] private static partial Regex Marks();
 
+    /// <summary>Open WebUI writes what a model thought, and which tools it used, into the answer.</summary>
+    [GeneratedRegex("<details[^>]*\\btype=\"(reasoning|tool_calls|code_interpreter)\"[^>]*>.*?</details>", RegexOptions.Singleline)] private static partial Regex Aside();
+
     /// <param name="file">It must be possible to go back in it.</param>
     /// <param name="pause">Called after each chat, so that a page can draw.</param>
     /// <exception cref="IOException">With a sentence for the user.</exception>
@@ -147,7 +150,7 @@ public static partial class OtherChats
         {
             last = Word(history, "currentId");
             foreach (var entry in all.EnumerateObject())
-                if (entry.Value.ValueKind == JsonValueKind.Object) nodes.Add(new(entry.Name, Word(entry.Value, "parentId"), Word(entry.Value, "role"), Word(entry.Value, "content")?.Trim() ?? "", Word(entry.Value, "model")));
+                if (entry.Value.ValueKind == JsonValueKind.Object) nodes.Add(new(entry.Name, Word(entry.Value, "parentId"), Word(entry.Value, "role"), Aside().Replace(Word(entry.Value, "content") ?? "", "").Trim(), Word(entry.Value, "model")));
         }
         return Of(OpenWebUi, Word(one, "id") ?? Word(chat, "id"), Word(one, "title") ?? Word(chat, "title"), Time(one, "updated_at") ?? Time(one, "created_at"), nodes, last);
     }
@@ -162,7 +165,7 @@ public static partial class OtherChats
         {
             var (node, after) = next;
             if (!done.Add(node.Id)) continue;
-            if (node.Text.Length > 0 && node.Role is "user" or "assistant" && node.Text.Length > 0)
+            if (node.Role is "user" or "assistant" && node.Text.Length > 0)
             {
                 // After a tool, a model goes on in a message of its own. For the reader that is one answer.
                 if (node.Role == "assistant" && after >= 0 && after == messages.Count - 1 && messages[after].Role == "assistant" && following[node.Parent ?? ""].Count() == 1)
@@ -185,11 +188,11 @@ public static partial class OtherChats
 
     static string? Word(JsonElement of, string name) => of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    /// <summary>Seconds since 1970 in some, a date in others.</summary>
+    /// <summary>Seconds or milliseconds since 1970 in some, a date in others.</summary>
     static DateTime? Time(JsonElement of, string name)
     {
         if (!of.TryGetProperty(name, out var value)) return null;
-        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var seconds) && seconds is > 0 and < 100_000_000_000) return DateTime.UnixEpoch.AddSeconds(seconds);
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var since) && since is > 0 and < 100_000_000_000_000) return DateTime.UnixEpoch.AddSeconds(since < 100_000_000_000 ? since : since / 1000);
         return value.ValueKind == JsonValueKind.String && value.TryGetDateTimeOffset(out var at) ? at.UtcDateTime : null;
     }
 }

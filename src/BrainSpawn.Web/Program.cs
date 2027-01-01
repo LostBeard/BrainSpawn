@@ -57,6 +57,7 @@ builder.Services.AddSingleton<Translator>();
 builder.Services.AddSingleton<Transcriber>();
 builder.Services.AddSingleton<Kitchen>();
 builder.Services.AddSingleton<ChatStore>();
+builder.Services.AddSingleton<ChatImport>();
 builder.Services.AddSingleton<FileShelf>();
 builder.Services.AddSingleton<PictureShelf>();
 builder.Services.AddSingleton<BackupDesk>();

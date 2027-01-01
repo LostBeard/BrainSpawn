@@ -640,12 +640,12 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 #recipe-foot { margin-top: 24px; }
 #recipe-progress progress { width: 100%; accent-color: var(--accent); }
 
-#backup > p, #backup-plan { margin: 0; padding: 14px 0; border-top: 1px solid var(--line); }
-#backup-plan p { margin: 0 0 10px; }
-#backup-plan .actions { margin-top: 14px; }
+#backup > p, #backup-plan, #import > p, #import-plan { margin: 0; padding: 14px 0; border-top: 1px solid var(--line); }
+#backup-plan p, #import-plan p { margin: 0 0 10px; }
+#backup-plan .actions, #import-plan .actions { margin-top: 14px; }
 #backup .button { flex: none; white-space: nowrap; }
-#backup-busy { display: flex; align-items: center; gap: 10px; }
-#backup-busy .spinner { flex: none; }
+#backup-busy, #import-busy { display: flex; align-items: center; gap: 10px; }
+#backup-busy .spinner, #import-busy .spinner { flex: none; }
 #backup .tick { display: flex; align-items: flex-start; gap: 10px; }
 #backup .tick input { margin: 3px 0 0; }
 #backup > .tick { padding-bottom: 14px; }
