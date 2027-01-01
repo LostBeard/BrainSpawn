@@ -29,9 +29,10 @@ public class LookTests(Site site) : IClassFixture<Site>
     [InlineData(ColorScheme.Dark, "small", 1010, 650)] // the window in which TJ saw things overlap (2026-12-27)
     [InlineData(ColorScheme.Dark, "phone", 390, 780)]
     [InlineData(ColorScheme.Light, "phone", 390, 780)]
+    [InlineData(ColorScheme.Light, "narrow", 320, 640)] // the narrowest phones, and a sign for wider fonts: on Linux, Translate was wider than a phone
     public async Task Every_page_opens_from_the_menu_fits_and_is_readable(ColorScheme scheme, string size, int width, int height)
     {
-        var phone = size == "phone";
+        var phone = size is "phone" or "narrow";
         var label = $"{size}-{scheme.ToString().ToLowerInvariant()}";
         await using var app = await AppRig.OpenAsync(site, scheme: scheme, width: width, height: height, phone: phone);
         var wrong = new List<string>();
