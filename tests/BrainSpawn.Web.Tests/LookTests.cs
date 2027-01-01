@@ -141,6 +141,21 @@ public class LookTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>An iPhone 17 showed "Qwen3 0.(" once the button for research stood in the same row.</summary>
+    [Fact]
+    public async Task The_models_name_has_room_on_a_phone()
+    {
+        await using var app = await AppRig.OpenAsync(site, "", ColorScheme.Light, 390, 780, true);
+        var model = app.Page.Locator("#model");
+        await model.SelectOptionAsync("qwen3:0.6b-q8_0");
+        await Assertions.Expect(app.Page.Locator("#think")).ToBeVisibleAsync();
+        await Assertions.Expect(app.Page.Locator("#research")).ToBeVisibleAsync();
+        await app.ShotAsync("phone-model-name");
+        var (has, needs) = (await model.EvaluateAsync<double>("m => m.clientWidth - 8"), await model.EvaluateAsync<double>("m => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(m).font; return c.measureText(m.selectedOptions[0].text).width + 18; }")); // 18: the arrow
+        Assert.True(has >= needs, $"{has:0} pixels for a name that needs {needs:0}");
+        Assert.True(await app.Page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+    }
+
     [Fact]
     public async Task Back_returns_to_the_previous_page()
     {
