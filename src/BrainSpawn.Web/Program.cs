@@ -15,6 +15,8 @@ using SpawnDev.SpawnJS.WebWorkers;
 
 // The same program runs in the page and in every worker; root components only render in the page.
 var builder = SpawnJSAppBuilder.CreateDefault(args, out var JS);
+SpawnDev.ILGPU.ML.ShaderCacheStore.PrecompileStoredPipelines = false; // TEST PAGE: does the iPhone still freeze behind the weights?
+if (JS.IsWindow) TestConsole.Keep(new LocalStore(JS)); else Console.SetOut(new TestConsole()); // TEST PAGE
 if (JS.IsWindow && TabWayBack.Take(JS) is { } answer)
 {
     SignedIn.Query = answer;
