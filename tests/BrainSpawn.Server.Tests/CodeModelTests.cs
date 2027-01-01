@@ -68,6 +68,6 @@ public sealed class CodeModelTests(ITestOutputHelper output)
 
     sealed class Here : ICodeRunner
     {
-        public Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop) => Task.Run(() => CodeTool.Run(code, tables), stop);
+        public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.Run(() => CodeTool.Run(code, tables), stop);
     }
 }

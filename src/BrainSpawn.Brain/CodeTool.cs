@@ -13,12 +13,14 @@ namespace BrainSpawn.Brain;
 /// <summary>What a program has printed, or why it did not get to its end.</summary>
 public sealed record CodeResult(string Text, bool Failed = false);
 
+public enum CodeLanguage { JavaScript, Python }
+
 /// <summary>Runs a program away from everything else, where it can be ended at any moment.</summary>
 public interface ICodeRunner
 {
     /// <summary>Throws only when it was stopped.</summary>
     /// <param name="tables">What the program finds in "tables" (<see cref="CodeTool.RowsAsync"/>). Null: there are none.</param>
-    Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop);
+    Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop);
 }
 
 /// <summary>
@@ -145,14 +147,21 @@ public static partial class CodeTool
             using var json = JsonDocument.Parse(arguments);
             var code = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("code", out var given) ? given.ToString().Trim() : "";
             if (code.Length == 0) return new("'code' is missing: the program to run.", Failed: true);
-            var result = await runner.RunAsync(code, tables, stop);
+            code = Bare(code);
+            var result = await runner.RunAsync(LanguageOf(code), code, tables, stop);
             return new(result.Text, result.Failed);
         }
         catch (JsonException ex) { return new(ex.Message, Failed: true); }
         catch (Exception ex) when (!stop.IsCancellationRequested) { return new("The program could not be run. " + ex.Message, Failed: true); }
     }
 
-    /// <summary>Runs it right here. Never in a process that has anything else to do.</summary>
+    /// <summary>Models write Python unless they are told otherwise, and some write JavaScript then as well. The two hardly look alike.</summary>
+    public static CodeLanguage LanguageOf(string code) => JavaScript().Count(code) > Python().Count(code) ? CodeLanguage.JavaScript : CodeLanguage.Python;
+
+    [GeneratedRegex(@"^\s*(const|let|var|function|async function|\}|//)(\s|$|\()|console\.\w+\(|=>|;\s*$|===|\bnew [A-Z]|\)\s*\{\s*$|\b(undefined|null|Math\.\w+)\b", RegexOptions.Multiline)] private static partial Regex JavaScript();
+    [GeneratedRegex(@"^\s*(def|class|import|from|for|while|if|elif|else|try|except|with)\b[^{]*:\s*(#.*)?$|^\s*(import|from)\s+\w[\w.]*(\s+import\b.*|\s+as\s+\w+)?\s*$|\bprint\(|^\s*#|\b(None|True|False|elif|not in|lambda|len\(|range\()", RegexOptions.Multiline)] private static partial Regex Python();
+
+    /// <summary>Runs JavaScript right here. Never in a process that has anything else to do.</summary>
     public static CodeResult Run(string code, string? tables = null)
     {
         code = Bare(code);
@@ -256,68 +265,12 @@ public static partial class CodeTool
     }
 
     /// <summary>Without the marks of Markdown around it.</summary>
-    static string Bare(string code)
+    public static string Bare(string code)
     {
         code = code.Trim();
         var end = code.IndexOf('\n');
         if (!code.StartsWith("```") || end < 0) return code;
         code = code[(end + 1)..];
         return (code.LastIndexOf("```", StringComparison.Ordinal) is > -1 and var last ? code[..last] : code).Trim();
-    }
-}
-
-/// <summary>A program in a process of its own, which is ended when it takes too long or too much. That process is this app once more, started with <see cref="Argument"/>.</summary>
-/// <param name="program">What to start.</param>
-public sealed class CodeProcess(string program, params string[] arguments) : ICodeRunner
-{
-    public const string Argument = "--run-code";
-    public string Program => program;
-    const long MostMemory = 700_000_000; // with .NET itself
-
-    /// <summary>What the process does: it reads the program, runs it, and says what came of it.</summary>
-    public static int Serve(Stream input, Stream output)
-    {
-        using var reader = new StreamReader(input, new UTF8Encoding(false));
-        var tables = int.TryParse(reader.ReadLine(), out var length) && length > 0 ? new char[length] : null; // in front of the program, with their length in the first line
-        if (tables is not null) reader.ReadBlock(tables);
-        var code = reader.ReadToEnd();
-        var result = CodeTool.Broke;
-        var thread = new Thread(() => result = CodeTool.Run(code, tables is null ? null : new(tables)), 16 * 1024 * 1024);
-        thread.Start();
-        thread.Join();
-        output.Write(Encoding.UTF8.GetBytes((result.Failed ? "-" : "+") + result.Text));
-        output.Flush();
-        return 0;
-    }
-
-    public async Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop)
-    {
-        if (code.Length > CodeTool.LongestCode) return new($"The program is too long: {code.Length:N0} characters, {CodeTool.LongestCode:N0} at most.", Failed: true);
-        var utf8 = new UTF8Encoding(false);
-        var start = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardInputEncoding = utf8, StandardOutputEncoding = utf8 };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new IOException("The program could not be started.");
-        try
-        {
-            try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            var (said, wrong) = (process.StandardOutput.ReadToEndAsync(stop), process.StandardError.ReadToEndAsync(stop));
-            try
-            {
-                await process.StandardInput.WriteAsync($"{tables?.Length ?? 0}\n{tables}{code}".AsMemory(), stop);
-                process.StandardInput.Close();
-            }
-            catch (IOException) { } // it has ended already
-            var clock = Stopwatch.StartNew();
-            while (!process.HasExited)
-            {
-                if (clock.Elapsed > CodeTool.Patience(tables)) return CodeTool.TooLong;
-                process.Refresh();
-                try { if (process.WorkingSet64 > MostMemory) return CodeTool.Broke; } catch (InvalidOperationException) { } // it has ended meanwhile
-                await Task.Delay(25, stop);
-            }
-            await wrong;
-            return await said is { Length: > 0 } text && text[0] is '+' or '-' ? new(text[1..], text[0] == '-') : CodeTool.Broke;
-        }
-        finally { try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
     }
 }

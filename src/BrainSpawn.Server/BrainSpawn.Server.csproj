@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\BrainSpawn.Brain\BrainSpawn.Brain.csproj" />
     <ProjectReference Include="..\BrainSpawn.Hive\BrainSpawn.Hive.csproj" />
+    <PackageReference Include="Wasmtime" Version="51.0.2" />
   </ItemGroup>
 
   <ItemGroup>

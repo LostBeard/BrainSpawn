@@ -12,7 +12,7 @@ namespace BrainSpawn.Server.Tests;
 public class CodeWindowTests(ITestOutputHelper output)
 {
     /// <summary>The window runs the programs for tables itself. This one only has to exist, or the tool is not offered.</summary>
-    sealed class Never : ICodeRunner { public Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop) => throw new InvalidOperationException("The program got no tables."); }
+    sealed class Never : ICodeRunner { public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => throw new InvalidOperationException("The program got no tables."); }
 
     [ModelsFact]
     public async Task A_program_works_out_what_the_table_tool_cannot()

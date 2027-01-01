@@ -128,5 +128,5 @@ public sealed class CodeToolTests
         Assert.StartsWith("undefined\n(The tables are too long", result.Text);
     }
 
-    sealed class Here : ICodeRunner { public Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop) => Task.FromResult(CodeTool.Run(code, tables)); }
+    sealed class Here : ICodeRunner { public Task<CodeResult> RunAsync(CodeLanguage language, string code, string? tables, CancellationToken stop) => Task.FromResult(CodeTool.Run(code, tables)); }
 }
