@@ -97,7 +97,7 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; }
 dt { color: var(--fg-2); }
 dd { min-width: 0; overflow-wrap: anywhere; }
 .segments { display: flex; padding: 3px; gap: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 99px; }
-.segments button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: none; color: var(--fg-2); font: inherit; cursor: pointer; }
+.segments button { min-height: 34px; padding: 0 clamp(6px, 3.5vw, 14px); border: 0; border-radius: 99px; background: none; color: var(--fg-2); font: inherit; cursor: pointer; }
 .segments button[aria-pressed=true] { background: var(--active); color: var(--fg); font-weight: 550; }
 
 .verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 18px 0; }
@@ -299,7 +299,7 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .form .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
 .picker select { max-width: 100%; text-overflow: ellipsis; min-height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
 .picker select:hover:not(:disabled) { background: var(--hover); }
-.select { flex: none; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+.select { flex: none; max-width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
 .select:hover { background: var(--hover); }
 #whose { margin: 12px 0 14px; }
 .round { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
