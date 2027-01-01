@@ -125,7 +125,7 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         await ImportAsync("skills.zip", Zip(("skills/pdf/SKILL.md", Skill("pdf-forms", "Fills forms.", "Look at the form first. <b>bold</b>")), ("skills/pdf/scripts/fill.py", "print(1)"), ("skills/pdf/more.md", "More"), ("skills/notes/SKILL.md", Skill("notes", "Takes notes.", "Write short lines."))));
         await Assertions.Expect(page.Locator("#skill-problem")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#skill-found [data-found]")).ToHaveCountAsync(2);
-        await Assertions.Expect(page.Locator("[data-found='pdf-forms']")).ToContainTextAsync("Comes with 2 other files, which models don't get. Its scripts aren't run.");
+        await Assertions.Expect(page.Locator("[data-found='pdf-forms']")).ToContainTextAsync("Comes with 2 other files. Models get what fits your question from 1 of them. Its scripts aren't run.");
         await page.Locator("[data-found='pdf-forms'] summary").ClickAsync();
         await Assertions.Expect(page.Locator("[data-found='pdf-forms'] .prose")).ToHaveTextAsync("Look at the form first. <b>bold</b>"); // as it is, and not as HTML
         await Assertions.Expect(page.Locator("#my-skills")).ToHaveCountAsync(0); // nothing by itself
@@ -310,6 +310,50 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         await AnswerAsync(page, () => AskAsync("Why is the sky blue?"));
         await Assertions.Expect(with).ToHaveCountAsync(0);
         await ClosestAsync("[a-z-]+ 0\\.[01]"); // it was looked for, and was not close enough
+        app.AssertClean();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_question_gets_what_fits_it_from_the_texts_of_a_skill(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, look) = (app.Page, phone ? "phone" : "desktop");
+        await ReadyAsync(page);
+        var long_ = string.Join("\n", Enumerable.Range(0, 40).Select(i => $"The animal number {i} is called pet{i}. {string.Concat(Enumerable.Repeat("It likes to play. ", 12))}"));
+        await page.Locator("#skill-import").SetInputFilesAsync(File("story.zip", Zip(("story/SKILL.md", Skill("story", "Tells stories.", "Be brief.")), ("story/assets/end.md", "They were happy."), ("story/scripts/a.py", "print(1)"))));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add Story" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await page.Locator("#skill-import").SetInputFilesAsync(File("pets.zip", Zip(("pets/SKILL.md", Skill("pets", "Knows animals.", "Be kind.")), ("pets/references/names.md", long_))));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add Pets" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(2);
+        foreach (var name in new[] { "Story", "Pets" }) await page.GetByRole(AriaRole.Switch, new() { Name = name }).CheckAsync();
+        await GoAsync(page, "#/");
+        await ToyAsync(page);
+        var (box, with) = (page.Locator("#composer"), page.Locator("[data-with]"));
+        async Task AskAsync(string skill, string question)
+        {
+            await box.FillAsync("/" + skill);
+            await box.PressAsync("Enter");
+            await box.FillAsync(question);
+            await box.PressAsync("Enter");
+        }
+        await AnswerAsync(page, async () => { await AskAsync("story", "Tell me about a dog"); await page.Locator("#agree").ClickAsync(); });
+        await with.Last.Locator("summary").ClickAsync();
+        await Assertions.Expect(with.Last.Locator("[data-beside]")).ToHaveCountAsync(1); // and nothing of the script
+        await Assertions.Expect(with.Last.Locator("[data-beside='assets/end.md']")).ToHaveTextAsync("They were happy.");
+        await Assertions.Expect(with.Last).ToContainTextAsync("The model also got all of assets/end.md");
+        await app.ShotAsync($"skill-texts-{look}");
+
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".sidebar .item[href='#/']").First.ClickAsync();
+        await Assertions.Expect(page.Locator(".message")).ToHaveCountAsync(0);
+        await AnswerAsync(page, () => AskAsync("pets", "Who is pet23?"));
+        await with.Last.Locator("summary").ClickAsync();
+        await Assertions.Expect(with.Last.Locator("[data-beside='references/names.md']")).ToContainTextAsync("pet23");
+        await Assertions.Expect(with.Last).ToContainTextAsync("The model also got the parts of references/names.md that fit your question best");
+        await app.ShotAsync($"skill-passages-{look}");
         app.AssertClean();
     }
 }

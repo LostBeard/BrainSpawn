@@ -231,12 +231,33 @@ public class BackupTests(Site site) : IClassFixture<Site>
             Assert.Equal("dark", await page.EvaluateAsync<string>("localStorage.getItem('brainspawn.theme')"));
 
             await page.Locator("#backup-file").SetInputFilesAsync(file);
-            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("Everything in it is here already.");
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("There's nothing in it to add or update here.");
             await page.Locator("#backup-settings").UncheckAsync();
             await Assertions.Expect(page.Locator("#backup-restore")).ToBeDisabledAsync();
             app.AssertClean();
         }
         finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Scheduled_tasks_are_left_to_the_desktop_app()
+    {
+        await using var app = await AppRig.OpenAsync(site, "settings");
+        await ReadyAsync(app.Page);
+        using var file = new MemoryStream();
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create, true))
+            foreach (var (name, content) in new[]
+            {
+                ($"scheduled/{Chat}.json", $$$"""{"task":{"id":"{{{Chat}}}","name":"News","ask":"What is new?","when":{"how":"Days","from":"2026-12-01T07:00:00"}},"results":[]}"""),
+                ("backup.json", """{"app":"BrainSpawn","format":"1","made":"2026-12-30T07:00:00Z","items":"1"}"""),
+            })
+                using (var entry = new StreamWriter(zip.CreateEntry(name).Open())) entry.Write(content);
+        await app.Page.Locator("#backup-file").SetInputFilesAsync(new FilePayload { Name = "backup.zip", MimeType = "application/zip", Buffer = file.ToArray() });
+        await Assertions.Expect(app.Page.Locator("#backup-tasks-left")).ToHaveTextAsync("One scheduled task is left out here, because only the desktop app can run it.");
+        await Assertions.Expect(app.Page.Locator("#backup-restore")).ToBeDisabledAsync();
+        await Assertions.Expect(app.Page.Locator("a[href='#/scheduled']")).ToHaveCountAsync(0); // nor does the menu offer them
+        await app.ShotAsync("backup-tasks-left");
+        app.AssertClean();
     }
 
     /// <summary>A chat under the name of another one would delete that one later.</summary>

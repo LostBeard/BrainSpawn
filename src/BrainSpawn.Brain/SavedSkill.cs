@@ -10,14 +10,16 @@ public sealed record SkillFile(string Path, string Text);
 /// <summary>A skill as it is kept here.</summary>
 /// <param name="Id">32 hexadecimal digits. Also the name of its file: "con" is a good name for a skill, but Windows allows no file of that name.</param>
 /// <param name="On">It can be chosen in a chat.</param>
-/// <param name="Files">What else was in its folder. Kept for export: models don't get them, and nothing in them is run.</param>
+/// <param name="Files">What else was in its folder. Models get what fits a question (<see cref="SkillTexts"/>). Nothing in them is run.</param>
 /// <param name="Left">The paths of those that are no text. They were not taken.</param>
 public sealed record SavedSkill(string Id, Skill Skill, bool On = true, DateTime Updated = default, List<SkillFile>? Files = null, List<string>? Left = null)
 {
     static readonly string[] Programs = [".py", ".sh", ".bash", ".js", ".mjs", ".ts", ".ps1", ".bat", ".cmd", ".rb", ".pl", ".exe", ".dll", ".so"];
 
     /// <summary>Something in its folder is meant to be run. That is never done here.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool HasScripts => (Files ?? []).Select(f => f.Path).Concat(Left ?? []).Any(p => p.StartsWith("scripts/", StringComparison.OrdinalIgnoreCase) || Programs.Contains(Path.GetExtension(p).ToLowerInvariant()));
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasScripts => (Files ?? []).Select(f => f.Path).Concat(Left ?? []).Any(IsScript);
+
+    internal static bool IsScript(string path) => path.StartsWith("scripts/", StringComparison.OrdinalIgnoreCase) || Programs.Contains(Path.GetExtension(path).ToLowerInvariant());
 
     /// <summary>What another version or a curious user may have stored. Null when it is no skill.</summary>
     public static SavedSkill? Checked(SavedSkill? read)
@@ -33,21 +35,28 @@ public sealed record SavedSkill(string Id, Skill Skill, bool On = true, DateTime
 /// <summary>A skill as a question carries it. The words are kept with the question: the skill can be changed or deleted later, and the chat stays as it was.</summary>
 /// <param name="Given">There was no room for all of it, and this is what the model got: the parts that fit the question best. Null: it got everything.</param>
 /// <param name="Found">The app has chosen it, and not the user.</param>
-public sealed record SkillUse(string Name, string Text, string? Given = null, bool? Found = null)
+/// <param name="Beside">What the model got of the texts that came with it. Null: nothing.</param>
+public sealed record SkillUse(string Name, string Text, string? Given = null, bool? Found = null, List<SkillText>? Beside = null)
 {
     /// <summary>What the model reads before the question.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string Told => $"Follow these instructions for my request below{(Given is null ? "" : ". They are parts of a longer text")}:\n\n{Given ?? Text}";
+    [System.Text.Json.Serialization.JsonIgnore] public string Told => $"Follow these instructions for my request below{(Given is null ? "" : ". They are parts of a longer text")}:\n\n{Given ?? Text}{(Beside is { Count: > 0 } ? "\n\nThese texts belong to the instructions:\n\n" + string.Join("\n\n", Beside.Select(t => t.Told)) : "")}";
 
     /// <summary>As much of it as there is room for.</summary>
     /// <param name="room">In tokens.</param>
-    public SkillUse In(int room, string question)
+    /// <param name="texts">Those that came with it. Null: there are none, or the skill is not here any more. What an earlier model got of them stays then, if there is room.</param>
+    public SkillUse In(int room, string question, SkillTexts? texts = null)
     {
-        if (Gist.Tokens(Text) <= room) return this with { Given = null };
+        if (Gist.Tokens(Text) is var own && own <= room)
+        {
+            var left = room - own;
+            var beside = texts is null ? (Beside?.Sum(t => t.Size) <= left ? Beside : null) : texts.Find(question, left);
+            return this with { Given = null, Beside = beside is { Count: > 0 } ? beside : null };
+        }
         var passages = new Passages([Text]);
         var found = passages.Find([question], room);
         // How to begin is said at the beginning, whatever the question is.
         if (passages.All is [var first, ..] && found.All(p => p.Place != first.Place) && Gist.Tokens(first.Text) + 4 is var size && size <= room) found = [first, .. passages.Find([question], room - size, new HashSet<int> { first.Place })];
-        return this with { Given = string.Join("\n\n", found.Select(p => p.Text)) };
+        return this with { Beside = null, Given = string.Join("\n\n", found.Select(p => p.Text)) };
     }
 }
 

@@ -16,6 +16,7 @@ public sealed class BrowserSkills : ISkillStore
 public sealed class SkillList(ISkillStore store)
 {
     Task? _loading;
+    (SavedSkill Of, SkillTexts? Texts)? _open; // of the one that was used last: going through a long one takes a while
 
     public event Action? Changed;
 
@@ -35,6 +36,18 @@ public sealed class SkillList(ISkillStore store)
     /// <summary>Of those the ones for what stands behind the "/": first those whose names begin with it.</summary>
     public IReadOnlyList<SavedSkill> For(string typed, Assistant? who) => [.. With(who).Where(s => (s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) || typed.Length > 2 && s.Skill.About.Contains(typed, StringComparison.OrdinalIgnoreCase)))
         .OrderBy(s => s.Skill.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) ? 1 : 2)];
+
+    /// <summary>The texts that came with a skill, for questions that it was chosen for. Null: there are none, or the skill is another one now.</summary>
+    /// <param name="pause">See <see cref="Passages.OfAsync"/>.</param>
+    public async Task<SkillTexts?> TextsAsync(SkillUse use, Func<ValueTask> pause)
+    {
+        await LoadAsync();
+        if (Named(use.Name) is not { } saved || saved.Skill.Text != use.Text) return null;
+        if (_open is { } open && ReferenceEquals(open.Of, saved)) return open.Texts;
+        var texts = await SkillTexts.OfAsync(saved, pause);
+        _open = (saved, texts);
+        return texts;
+    }
 
     /// <summary>Whether this device can have skills of other programs.</summary>
     public bool SeesOthers => store.SeesOthers;

@@ -281,7 +281,22 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
     {
-        try { return [.. await worker.EmbedAsync(ModelCatalogue.ForSearch.Name, texts, stop)]; }
+        // TEST PAGE ONLY: how much memory there is before and after, for Data. A phone's console cannot be read from outside.
+        async Task<string> MemoryAsync()
+        {
+            var all = "";
+            try { await worker.SendAsync("GET", "/ai/models/settings?name=qwen3%3A0.6b-q8_0", null, frame => all += frame.Data, stop); }
+            catch (Exception other) { all += other.Message; }
+            return all;
+        }
+        var before = await MemoryAsync();
+        store.Set("test.memory", "before " + before);
+        try
+        {
+            List<float[]> made = [.. await worker.EmbedAsync(ModelCatalogue.ForSearch.Name, texts, stop)];
+            store.Set("test.memory", $"before {before}\nafter {await MemoryAsync()}");
+            return made;
+        }
         catch (AiRequestException ex) when (ex.Code == AiRequestException.NoRoom)
         {
             var all = ""; // TEST PAGE ONLY: what Data needs to know from a phone

@@ -22,6 +22,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     AppServer? _server;
     ModelsHost? _models;
     AssistantsHost? _assistants;
+    TaskDesk? _tasks;
     HiveHome? _hive;
     ApiHost? _api;
     Workshop? _workshop;
@@ -49,7 +50,10 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _school = new School(_models.Brain, Path.Combine(_data.Path, "lessons"), DesktopLog.Write);
         _school.OpenAsync().GetAwaiter().GetResult();
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop, _school).GetAwaiter().GetResult();
+        _tasks = HiveHost.TasksOf(_data, _models.Brain, DesktopLog.Write, _assistants, _workshop);
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop, _school, _tasks).GetAwaiter().GetResult();
+        _tasks.Done += (task, _) => _tray?.Post(() => Tell(task)); // there is no icon on other systems: the sidebar says it
+        _tasks.Start();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
@@ -92,7 +96,8 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         if (OperatingSystem.IsWindows()) _window.SetIconFile(IconFile);
         // For the tests, which look into the window. WebView2 has a variable of its own for this, but it had no effect on GitHub's Windows machines.
         if (Environment.GetEnvironmentVariable("BRAINSPAWN_BROWSER_ARGUMENTS") is { Length: > 0 } browser) _window.SetBrowserControlInitParameters(browser);
-        _window.Load(new Uri(_server!.WindowAddress));
+        _window.Load(new Uri(_server!.WindowAddress + _page));
+        _page = "";
         _window.WaitForClose(); // serves the first window of the process; later ones are only created here
         if (OperatingSystem.IsWindows())
         {
@@ -115,6 +120,20 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             DesktopLog.Write($"the window is {place.Width} x {place.Height}, the screen has {free.Width} x {free.Height} free at {window.ScreenDpi / 96.0:P0}");
         }
         catch (Exception ex) { DesktopLog.Write("the window keeps its size: " + ex.Message); }
+    }
+
+    string _page = ""; // where the next window begins: what follows the "#" stays when the address leads on
+
+    /// <summary>A task has a result. With a window open its sidebar says so. Only the name is shown: others may see the screen.</summary>
+    void Tell(ScheduledTask task)
+    {
+        if (_window is not null) return;
+        var shown = _tray!.Notify(task.Name, "Your scheduled task has a new result. Click to read it.", () =>
+        {
+            if (_window is null) _page = "#/scheduled/" + task.Id;
+            Open();
+        });
+        DesktopLog.Write($"scheduled tasks: a notice was {(shown ? "" : "not ")}given to Windows");
     }
 
     void Open()
@@ -208,6 +227,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _tray?.Dispose();
         _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _tasks?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _hive?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _assistants?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _workshop?.DisposeAsync().AsTask().GetAwaiter().GetResult(); // it speaks with the models

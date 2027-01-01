@@ -96,7 +96,8 @@ else
     public static string? Beside(SavedSkill one)
     {
         var count = (one.Files?.Count ?? 0) + (one.Left?.Count ?? 0);
-        return count == 0 ? null : $"Comes with {(count == 1 ? "1 other file" : $"{count} other files")}, which models don't get.{(one.HasScripts ? " Its scripts aren't run." : "")}{(one.Left is { Count: > 0 and var left } ? $" {(left == 1 ? "One of them isn't text and wasn't" : $"{left} of them aren't text and weren't")} imported." : "")}";
+        var read = SkillTexts.Of(one).Count;
+        return count == 0 ? null : $"Comes with {(count == 1 ? "1 other file" : $"{count} other files")}. {(read == 0 ? "Models don't get " + (count == 1 ? "it." : "them.") : "Models get what fits your question from " + (count == 1 ? "it." : read == count ? "them." : $"{read} of them."))}{(one.HasScripts ? " Its scripts aren't run." : "")}{(one.Left is { Count: > 0 and var left } ? $" {(left == 1 ? "One of them isn't text and wasn't" : $"{left} of them aren't text and weren't")} imported." : "")}";
     }
 
     async Task TryAsync(Func<Task> work)

@@ -253,7 +253,7 @@ public static class ModelCatalogue
     /// </summary>
     public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Compares what texts mean. BrainSpawn finds fitting skills with it, and other programs can search your texts. English only.",
         AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens,
-        MoreFiles: [AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile]);
+        MoreFiles: AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile is { } words ? [words] : null);
 
     /// <summary>Not for chat either: it writes down what the user says.</summary>
     public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "Turns your speech into text so you can dictate messages.",

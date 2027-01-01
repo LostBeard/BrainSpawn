@@ -70,12 +70,12 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | MCP servers as tools | yes: at an address everywhere, and as programs in the desktop app; "mcpServers" files can be pasted; signing in with a browser (OAuth): yes, where a server takes new clients by itself; pictures as results, prompts and resources: open | M2 |
 | Permissions: ask, risky only, automatic, full | yes: an assistant has the tools the user ticks and no others, whatever it is told; ask always, when risky, or never, and "allow in this chat" | M2 |
 | Tools of its own | yes: a clock and a calculator | M2 |
-| Skills | partly, on `warm` since 12-31 | Written on a page or imported from other programs (SKILL.md, zip), exported, and chosen with "/" in a chat. In the desktop app, BrainSpawn can also choose a fitting one by itself, and an assistant can have skills of its own (both on `warm` since 2027-01-01). **Missing:** the same in the browser and in other languages than English, the other texts of a skill, scripts (need the sandbox). Plans/skills.md |
+| Skills | partly, since 0.4.0 | Written on a page or imported from other programs (SKILL.md, zip), exported, and chosen with "/" in a chat. An assistant can have skills of its own (on the website since 2027-01-01), and a question gets what fits it from the texts that came with a skill. In the desktop app, BrainSpawn can also choose a fitting one by itself. These three come with the next installer. **Missing:** choosing in the browser (on trial, Plans/skills.md) and in other languages than English, scripts (need the sandbox). Plans/skills.md |
 | Web search, deep research | part: Wikipedia as a tool that asks before anything is sent and links what it read, in the browser too, and any web page in the desktop app and in a browser that has one in its hive (`warm` since 12-30). Search with a key of your own (Tavily, Brave in the desktop app) or your own SearXNG since 12-30, too. Research (a few searches, up to six pages, an answer with numbered sources) since 12-30 (Plans/web-search.md) | M6 |
 | Code execution in a sandbox | no | M6 |
 | Browser use, computer use | no | open |
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
-| Scheduled tasks | no | M6 |
+| Scheduled tasks | yes in the desktop app, on `warm` since 01-01: once, daily, on chosen days or every few hours, by a model or an assistant, also while the window is closed; results can be continued as a chat. Not in a browser yet (Plans/scheduled-tasks.md) | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | no | M6 |
 | Projects and folders for chats, with instructions, memory and files of their own | part: on `warm` since 12-30: projects with instructions, files and notes of their own that every chat in them knows, also with an assistant on another device, and in a backup (Plans/projects.md). Missing: searching files goes by words, not by meaning | M6 |
 
@@ -86,7 +86,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Images: create, edit, inpaint, reference pictures | create, and change or combine up to four: yes, with FLUX.2 klein and (create only) SD-Turbo, as a tool for assistants too, and for other programs (`/v1/images/generations`, `/v1/images/edits` with PNG files); a mask to paint over: open; the engine also has SD 1.x to SDXL and FLUX 3 | M4 |
 | Video with live preview, queue, going on from the last picture | videos of 1 to 5 seconds from words and from pictures (first, or first and last), one after the other: yes, with LTX-Video, on the Create page; a live preview, sound, and a route for other programs (`/v1/videos`): open; the engine also has Wan 2.2, and LTX-2 with sound on the desktop | M4 |
 | Speech, voice cloning, transcription | dictation yes (Whisper tiny, on the device); reading aloud with natural voices yes (Kokoro, English), into a sound file on the Create page, and for other programs (`/v1/audio/speech`, as MP3, Opus, FLAC, WAV or PCM; AAC: open); with a voice of one's own yes (ZipVoice, English), after a recording in which its owner agrees; the rest is in the engine: Parakeet, Nemotron streaming | M4 |
-| Transcribe a file, with the names of the speakers, up to 4 hours | part: for other programs (`/v1/audio/transcriptions`); on a page of the app: no | M6 |
+| Transcribe a file, with the names of the speakers, up to 4 hours | part, on `warm` since 01-01: a page for recordings and videos, with times, in the desktop app and in a browser; for other programs at `/v1/audio/transcriptions`. Missing: who speaks, subtitles, better models than Whisper tiny (Plans/transcribe.md) | M6 |
 | Stories and podcasts with a voice for each character; change a voice, edit words, clean a recording | no | open |
 | Music from a description, with words to be sung, with a length, or by changing a song one has | not in the app; the engine has ACE-Step 1.5 (from a description and lyrics), which SpawnDev.AI and a page have to bring here | M6 |
 | Sounds, stem separation | no | open |
@@ -114,7 +114,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Windows, macOS, Linux | engine yes; shell Windows first | M0 |
 | Self-update | yes (Velopack, from the GitHub releases) | M0 |
 | Light and dark themes | yes, following the system, dark when it says nothing | M0 |
-| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, the list of added models, and what was made on the Create page, since 12-31 (Plans/backup-and-restore.md) | M6 |
+| Backup and restore of chats, files, library and settings | yes for chats with their files and pictures, assistants with their notes, recipes and settings, in the browser and the desktop app; tool servers without their keys, the list of added models, and what was made on the Create page, since 12-31; scheduled tasks with their results since 01-01 (Plans/backup-and-restore.md) | M6 |
 | Themes, wallpapers, seasonal looks | no | M6 |
 | Several languages | no | M6 |
 | Several user accounts | no | open |

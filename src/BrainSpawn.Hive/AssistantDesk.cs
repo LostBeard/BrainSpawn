@@ -105,11 +105,15 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
         catch (Exception ex) { log($"hive: the assistants could not be read: {ex.Message}"); return []; }
     }
 
-    static ModelInfo ModelFor(Assistant who, DeviceOffer offer, string? wanted = null)
+    /// <summary>Who answers for this assistant: the model that is wanted, its own, or else the best one here.</summary>
+    public static ModelInfo ModelFor(Assistant who, DeviceOffer offer, string? wanted = null)
     {
         ModelInfo? Named(string? name) => offer.Models.Find(m => m.Name == name && (!m.Private || name == who.Model)); // nobody answers with what another one has learned
         return Named(wanted) ?? Named(who.Model) ?? Named(ModelCatalogue.ForLargeDevices.Name) ?? Named(ModelCatalogue.Default.Name) ?? offer.Models.Find(m => !m.Private) ?? offer.Models[0];
     }
+
+    /// <summary>Null: there is none with this id.</summary>
+    public async Task<Assistant?> FindAsync(string id) => (await assistants.ListAsync()).Find(a => a.Id == id);
 
     /// <param name="from">The device that asks, by name.</param>
     /// <param name="mayIt">Asks the user there.</param>
@@ -117,7 +121,14 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
     public async Task AnswerAsync(string from, AssistantQuestion question, DeviceOffer offer, Func<ToolWish, Task<bool>> mayIt, Action<AssistantLine> write, CancellationToken stop)
     {
         if (question.Messages is not { Count: > 0 } said || said.Any(m => m is not { Role: "user" or "assistant", Text: not null })) throw new IOException("This isn't a chat."); // its instructions come from here only
-        if (offer.Models.Count == 0 || (await assistants.ListAsync()).Find(a => a.Id == question.Assistant) is not { } who) throw new IOException("That assistant is no longer on the other device.");
+        if (offer.Models.Count == 0 || await FindAsync(question.Assistant) is not { } who) throw new IOException("That assistant is no longer on the other device.");
+        await AnswerAsync(from, who, question, offer, mayIt, write, stop);
+    }
+
+    /// <summary>The same for one that is known, or for a model alone: that is one without a name.</summary>
+    public async Task AnswerAsync(string from, Assistant who, AssistantQuestion question, DeviceOffer offer, Func<ToolWish, Task<bool>> mayIt, Action<AssistantLine> write, CancellationToken stop)
+    {
+        var said = question.Messages;
         Interlocked.Exchange(ref _asked, new()).Cancel(); // notes can wait
         var model = ModelFor(who, offer, question.Model);
         var choices = who.Choices with { Think = question.Think };
@@ -128,9 +139,9 @@ public sealed class AssistantDesk(IAssistantStore assistants, MemoryBook book, I
             given = [.. (await tools.ListAsync(names)).Where(t => names.Contains(t.Name))];
             if (names.Where(n => given.All(t => t.Name != n)).Select(OwnTools.TitleOf).ToList() is { Count: > 0 } lost) write(new(Lost: lost));
         }
-        var first = who.Told();
+        var first = who.Name.Length > 0 ? who.Told() : who.Choices.Instructions;
         // What was noted from this chat is told only when its beginning is not in it any more.
-        try { if (Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
+        try { if (who.Name.Length > 0 && Memories.Told([.. (await book.KnownAsync(who)).Where(e => e.Source != question.Chat || question.Gist is not null)], last) is { Length: > 0 } told) first += "\n\n" + told; }
         catch (Exception ex) { log($"hive: {who.Name} answers without its notes: {ex.Message}"); }
         if (given.Count > 0) first += "\n\n" + Tools.Rule;
         if (question.Gist is { } gist) first += "\n\n" + Gist.Told(gist);

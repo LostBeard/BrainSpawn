@@ -18,9 +18,12 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Characters = new("characters", "Characters", "mask");
     public static readonly AppPage Projects = new("projects", "Projects", "folder");
     public static readonly AppPage Skills = new("skills", "Skills", "book");
+    /// <summary>In the desktop app only.</summary>
+    public static readonly AppPage Scheduled = new("scheduled", "Scheduled", "calendar");
     public static readonly AppPage Models = new("models", "Models", "models");
     public static readonly AppPage Create = new("create", "Create", "image");
     public static readonly AppPage Translate = new("translate", "Translate", "globe");
+    public static readonly AppPage Transcribe = new("transcribe", "Transcribe", "captions");
     public static readonly AppPage Train = new("train", "Train", "flask");
     public static readonly AppPage Recipes = new("recipes", "Recipes", "steps");
     public static readonly AppPage Library = new("library", "Library", "library");
@@ -32,8 +35,11 @@ public sealed class AppNav : IDisposable
     public static readonly AppPage Tools = new("tools", "Tools", "plug");
     public static readonly AppPage Settings = new("settings", "Settings", "gear");
 
-    public static readonly IReadOnlyList<AppPage> Main = [Chat, Projects, Assistants, Characters, Skills, Models, Create, Translate, Train, Recipes, Library, Hive];
+    public static readonly IReadOnlyList<AppPage> Main = [Chat, Projects, Assistants, Characters, Skills, Models, Create, Translate, Transcribe, Train, Recipes, Scheduled, Library, Hive];
     static readonly IReadOnlyList<AppPage> All = [.. Main, Join, Tools, Activity, Device, Settings];
+
+    /// <summary>A browser does not offer what it cannot do.</summary>
+    public static IEnumerable<AppPage> Here(bool desktop) => Main.Where(p => desktop || p != Scheduled);
 
     /// <summary>What a page cannot know in a browser, it does not offer there.</summary>
     public static IReadOnlyList<AppPage> Bottom(bool desktop) => desktop ? [Activity, Device, Settings] : [Device, Settings];

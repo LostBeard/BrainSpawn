@@ -1,0 +1,70 @@
+@implements IDisposable
+@inject TaskList Tasks
+
+@if (!Tasks.Possible)
+{
+    <section class="page-body" id="scheduled">
+        <h1>Scheduled</h1>
+        <p class="lead">Have BrainSpawn ask a question by itself, such as every morning at seven.</p>
+        <div class="card"><strong>This needs the desktop app</strong><p class="note">A website can't start by itself. The app can, even while its window is closed.</p></div>
+    </section>
+}
+else if (Argument.Length > 0) { <TaskForm @key="Argument" Id="@Argument" /> }
+else
+{
+    <section class="page-body" id="scheduled" data-looked="@(Tasks.Loaded ? "yes" : "no")">
+        <div class="title-row">
+            <h1>Scheduled</h1>
+            <div class="actions"><a class="button primary" id="task-new" href="#/scheduled/new">New task</a></div>
+        </div>
+        <p class="lead">BrainSpawn asks these questions by itself, even while its window is closed. It waits while you're chatting, and catches up on what it missed while the computer was off.</p>
+        @if ((_error ?? Tasks.Problem) is { } problem) { <div class="card" role="alert" id="task-problem"><strong>That didn't work</strong><p class="note">@problem</p></div> }
+        @if (Tasks.All.Count > 0)
+        {
+            <div class="card list" id="my-tasks">
+                @foreach (var one in Tasks.All)
+                {
+                    <div class="switch" @key="one.Task.Id" data-task="@one.Task.Name">
+                        <span>
+                            <strong>@one.Task.Name @if (one.Unread > 0) { <span class="tag good" data-unread="@one.Unread">@(one.Unread == 1 ? "New result" : $"{one.Unread} new results")</span> }</strong>
+                            <span class="note">@TaskList.InWords(one.Task.When)</span>
+                            <span class="note" data-next>@Next(one)</span>
+                        </span>
+                        <span class="actions">
+                            <a class="button" href="@($"#/scheduled/{one.Task.Id}")" aria-label="@($"Open {one.Task.Name}")">Open</a>
+                            <input type="checkbox" role="switch" aria-label="@one.Task.Name" title="Run it at its times" checked="@one.Task.On" @onchange="e => TryAsync(() => Tasks.SaveAsync(one.Task with { On = e.Value is true }))" />
+                        </span>
+                    </div>
+                }
+            </div>
+        }
+        else if (Tasks.Loaded && Tasks.Problem is null) { <p class="note" id="no-tasks">You don't have any scheduled tasks yet.</p> }
+    </section>
+}
+
+@code {
+    [Parameter] public string Argument { get; set; } = "";
+
+    string? _error;
+
+    /// <summary>When a task runs next, in words.</summary>
+    public static string Next(TaskState one) =>
+        one.Running ? "Running now" : !one.Task.On ? "Switched off" : one.Next is not { } next ? "Done" : next <= DateTimeOffset.UtcNow ? "Waiting for a quiet moment" : $"Next: {TaskList.At(next)}";
+
+    protected override void OnInitialized()
+    {
+        Tasks.Changed += OnChanged;
+        Tasks.Watch();
+        _ = Tasks.LookAsync();
+    }
+
+    async Task TryAsync(Func<Task> work)
+    {
+        _error = null;
+        try { await work(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Tasks.Changed -= OnChanged;
+}

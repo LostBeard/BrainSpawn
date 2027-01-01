@@ -1,0 +1,67 @@
+using BrainSpawn.Brain;
+
+namespace BrainSpawn.Server.Tests;
+
+/// <summary>Where a recording is cut, so that a model can hear it piece by piece.</summary>
+public sealed class SoundPiecesTests
+{
+    const int Rate = 16_000;
+
+    /// <summary>Somebody speaks (words of a third of a second with short gaps) or is silent, for so many seconds each.</summary>
+    static float[] Sound(float silence, params (bool Speaks, double Seconds)[] parts)
+    {
+        var (sound, noise) = (new List<float>(), new Random(1));
+        foreach (var (speaks, seconds) in parts)
+            for (var i = 0; i < (int)(seconds * Rate); i++)
+            {
+                var word = speaks && i % (Rate * 4 / 10) < Rate * 34 / 100;
+                sound.Add((word ? 0.3f * MathF.Sin(i * 0.1f) : 0) + (silence * (noise.NextSingle() - 0.5f)));
+            }
+        return [.. sound];
+    }
+
+    static List<SoundPiece> Cut(float[] sound) => SoundPieces.Cut(SoundPieces.Levels(sound, Rate));
+
+    [Fact]
+    public void Silence_is_left_out()
+    {
+        Assert.Empty(Cut([]));
+        Assert.Empty(Cut(Sound(0.0005f, (false, 90))));
+        var one = Assert.Single(Cut(Sound(0.0005f, (false, 40), (true, 6), (false, 40))));
+        Assert.InRange(one.From, 39.7, 40);
+        Assert.InRange(one.To, 45.9, 46.3);
+    }
+
+    [Theory]
+    [InlineData(0.0005f)] // a quiet room
+    [InlineData(0.02f)] // a fan is running
+    public void Long_pauses_come_first(float noise)
+    {
+        var pieces = Cut(Sound(noise, (true, 8), (false, 3), (true, 10), (false, 4), (true, 7)));
+        Assert.Equal(3, pieces.Count);
+        Assert.InRange(pieces[1].From, 8, 11);
+        Assert.InRange(pieces[2].From, 21, 25);
+        Assert.InRange(pieces[2].To, 31.8, 32.01);
+    }
+
+    [Fact]
+    public void Whoever_never_stops_is_cut_between_two_words()
+    {
+        var sound = Sound(0.0005f, (true, 3600));
+        var pieces = Cut(sound);
+        Assert.Equal(0, pieces[0].From);
+        Assert.InRange(pieces[^1].To, 3599.5, 3600);
+        Assert.All(pieces, p => Assert.InRange(p.To - p.From, 0.1, SoundPieces.Longest + 0.5));
+        Assert.All(pieces.Zip(pieces.Skip(1)), p => Assert.InRange(p.Second.From - p.First.To, 0, 0.5)); // nothing between is lost, and nothing is heard twice
+        var levels = SoundPieces.Levels(sound, Rate);
+        Assert.All(pieces.Skip(1), p => Assert.True(levels[(int)((p.From * SoundPieces.PerSecond) + 1)] < 0.01 || levels[(int)(p.From * SoundPieces.PerSecond)] < 0.01, $"A word is cut at {p.From}"));
+    }
+
+    [Fact]
+    public void It_becomes_a_text()
+    {
+        List<SaidPart> parts = [new(0.4, 20, "Good morning."), new(20, 31, "The bread is ready."), new(3727.9, 3730, "Good night.")];
+        Assert.Equal("[0:00] Good morning.\n[0:20] The bread is ready.\n[1:02:07] Good night.", SoundPieces.Text(parts, times: true));
+        Assert.Equal("Good morning. The bread is ready.\n\nGood night.", SoundPieces.Text(parts, times: false));
+    }
+}

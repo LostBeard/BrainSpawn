@@ -16,6 +16,8 @@ public sealed class ModelUpdateTests
     {
         Assert.True(await brain.DownloadAsync(Toy));
         await ArrivedAsync(brain);
+        // The engine takes a download off its own list a moment after we do, and compares no model before that: mostly within half a second, but on a busy computer a test was faster.
+        for (var i = 0; i < 100 && (await brain.UpdatesAsync(default)).Count == 0; i++) await Task.Delay(100);
     }
 
     internal static async Task ArrivedAsync(NativeBrain brain)

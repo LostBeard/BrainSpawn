@@ -16,6 +16,9 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
     /// <summary>Tool servers that are programs, which nothing can start in a browser.</summary>
     public int Programs { get; init; }
 
+    /// <summary>Scheduled tasks, which a browser does not have.</summary>
+    public int Tasks { get; init; }
+
     public int Of(string kind, params Restoring[] what) => Kinds.TryGetValue(kind, out var all) ? all.Where(k => what.Contains(k.Key)).Sum(k => k.Value) : 0;
 }
 
@@ -23,7 +26,7 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
 /// Everything the user has here, in one file, and back. The same in a browser and in the desktop app: chats, files, pictures and recipes are in the storage of the page in both, and assistants,
 /// their notes and skills come from wherever this one keeps them.
 /// </summary>
-public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IEngine engine, IWorkshop workshop, LocalStore store)
+public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IEngine engine, IWorkshop workshop, LocalStore store, DesktopClient desktop)
 {
     /// <summary>In the storage of the page. Files before the chats they belong to: a restore that breaks off leaves no chat without its files, and can be repeated.</summary>
     static readonly string[] Here = ["documents", "pictures", "projects", "chats", "recipe-files", "recipes", "recipe-results"];
@@ -32,7 +35,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
     static readonly string[] Settings =
     [
         "brainspawn.theme", SidebarPins.Key, "brainspawn.chat.settings", "brainspawn.chat.presets", "brainspawn.me", "brainspawn.voice", "brainspawn.voice.pace", "brainspawn.dictation.language",
-        "brainspawn.translate.from", "brainspawn.translate.to", "brainspawn.translate.model", "brainspawn.models.favorites",
+        "brainspawn.translate.from", "brainspawn.translate.to", "brainspawn.translate.model", Transcriber.LanguageKey, "brainspawn.models.favorites",
     ];
 
     /// <summary>The added models are one list: their names cannot be names of files.</summary>
@@ -49,6 +52,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
         var texts = await Texts.PlaceAsync();
         var count = new Dictionary<string, int> { ["assistants"] = (await assistants.ListAsync()).Count, ["skills"] = (await skills.ListAsync()).Count };
         foreach (var kind in Here) count[kind] = (await texts.NamesAsync(kind)).Count;
+        if (desktop.Available) count["scheduled"] = (await desktop.TasksAsync()).Count;
         (count["tool-servers"], count["models"]) = ((await ServersAsync()).Count, (await AddedAsync()).Count);
         return count;
     }
@@ -143,6 +147,12 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             yield return new("tool-servers", one.Id, JsonSerializer.Serialize(one.WithoutKeys(), BrainJson.Default.ToolServer));
             progress(++done);
         }
+        if (desktop.Available)
+            foreach (var one in await desktop.TasksAsync())
+            {
+                yield return new("scheduled", one.Task.Id, JsonSerializer.Serialize(new TaskCopy(one.Task, await desktop.TaskResultsAsync(one.Task.Id)), BrainJson.Default.TaskCopy));
+                progress(++done);
+            }
         foreach (var one in made) yield return new("made", one.Id, JsonSerializer.Serialize(one, BrainJson.Default.Creation));
         if (await AddedAsync() is { Count: > 0 } added) yield return new("models", AddedModels, JsonSerializer.Serialize(added, BrainJson.Default.ListModelInfo));
         var all = await assistants.ListAsync();
@@ -173,6 +183,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
                 "skills" => SavedSkill.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.SavedSkill))?.Id == item.Id,
                 "tool-servers" => ToolServer.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.ToolServer))?.Id == item.Id,
                 "models" => item.Id == AddedModels && JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListModelInfo) is { Count: <= 10_000 },
+                "scheduled" => TaskCopy.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.TaskCopy))?.Task.Id == item.Id,
                 "made" => Creation.ForBackup(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Creation))?.Id == item.Id,
                 "memories" => JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListAiMemoryEntry) is not null && Assistant.IsId(item.Id),
                 _ => false,
@@ -266,6 +277,18 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             if (what == Restoring.Added) steps.Add(() => servers.SaveAsync(one with { On = false, Secrets = null })); // a key without a value is none, and the page says that they are missing
         }
 
+        var (planned, left) = (desktop.Available ? (await desktop.TasksAsync()).ToDictionary(t => t.Task.Id, t => t.Task) : [], 0);
+        foreach (var item in backup.Items.Where(i => i.Kind == "scheduled"))
+        {
+            if (!desktop.Available) { left++; continue; }
+            var one = TaskCopy.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.TaskCopy))!;
+            var what = !planned.TryGetValue(one.Task.Id, out var ours) ? Restoring.Added : TaskCopy.IsSame(one.Task, ours) ? Restoring.Same : one.Task.Since > ours.Since ? Restoring.Renewed : Restoring.Kept;
+            Count("scheduled", what);
+            if (what is not (Restoring.Added or Restoring.Renewed)) continue;
+            letters += item.Text.Length;
+            steps.Add(() => desktop.RestoreTaskAsync(one));
+        }
+
         var listed = (await AddedAsync()).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var one in backup.Items.Where(i => i.Kind == "models").SelectMany(i => JsonSerializer.Deserialize(i.Text, BrainJson.Default.ListModelInfo)!).Where(IsPublic))
         {
@@ -304,7 +327,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             foreach (var _ in missing) Count("memories", Restoring.Added);
             if (missing.Count > 0) steps.Add(() => memories.ChangeAsync(item.Id, new(Put: missing)));
         }
-        return new(backup.Made, kinds, backup.Settings.Where(s => Settings.Contains(s.Key)).ToDictionary(), letters, steps) { Programs = programs };
+        return new(backup.Made, kinds, backup.Settings.Where(s => Settings.Contains(s.Key)).ToDictionary(), letters, steps) { Programs = programs, Tasks = left };
     }
 
     /// <summary>Does it. The page has to be loaded anew afterwards, because parts of the app hold what was here before.</summary>

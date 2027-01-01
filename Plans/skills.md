@@ -1,6 +1,6 @@
 # Skills
 
-State: steps 1 to 3 are done (Worf, 2026-12-31), 4 is done in the desktop app (2027-01-01) and waits for the library in the browser, 5 is done. From step 3, the other texts of a skill are open. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
+State: steps 1 and 2 are done (Worf, 2026-12-31), 4 is done in the desktop app (2027-01-01) and waits for the library in the browser, 3 and 5 are done. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
 
 A skill is a text that teaches a model how to do one kind of task the user's way, such as writing release notes. The format is the open one of agentskills.io: a folder with a file `SKILL.md`, which begins with a name and a description and goes on with the instructions. Skills that people have already work here, too, and ours work elsewhere.
 
@@ -31,8 +31,8 @@ A skill is a text that teaches a model how to do one kind of task the user's way
 
 1. **Done.** The format: reading and writing `SKILL.md`, with the rules of the specification, and what is wrong in words. The store, in the browser and as files on the desktop. Backup.
 2. **Done.** The page, with import and export.
-3. **Done.** In a chat by `/`, also in groups and with assistants on other devices. **Open:** the other texts in the folder of a skill are kept for export, but models don't get them. They should be looked up like files.
-4. **Done in the desktop app.** A switch on the page Skills, off until the user wants it. The app chooses by meaning. **Open:** the browser (the worker of SpawnDev.AI makes no such numbers yet, asked Data for it on 2027-01-01), a question whose task stands behind a long text (only the first 256 tokens are compared), other languages. Measured on 2027-01-01 (`SkillChoiceTests`), each time with ten skills, twenty questions that one of them is meant for and ten that none is:
+3. **Done.** In a chat by `/`, also in groups and with assistants on other devices. The other texts in the folder of a skill (2027-01-01): when all of them fit beside the instructions, the model gets all; otherwise it gets the passages that share the most telling words with the question, and none when nothing fits. Scripts and licences are left out. Below the question stands what it got. **Open:** a long template that the instructions name is found only by words of the question.
+4. **Done in the desktop app.** A switch on the page Skills, off until the user wants it. The app chooses by meaning. **In the browser: on trial** (branch `try-meanings`, SpawnDev.AI 1.8.2-local.1). Tried on real devices on 2027-01-01: the numbers are the same as on a PC to four digits; on a Mac all works; on iPhone 17 and 17 Pro there is no room for MiniLM beside Qwen3 0.6B, beside SmolLM2 360M there is. Data looks for a way. **Open:** a question whose task stands behind a long text (only the first 256 tokens are compared), other languages. Measured on 2027-01-01 (`SkillChoiceTests`), each time with ten skills, twenty questions that one of them is meant for and ten that none is:
 
    | Way | Right skill | Wrong skill instead | General questions that get a skill |
    |---|---|---|---|

@@ -1,6 +1,6 @@
 # Backup and restore
 
-State: the first part is done on `warm` (Worf, 2026-12-30), tested in the browser. Tool servers, the list of added models, and what was made on the Create page were added on 12-31. It belongs to parity with Unsloth Desktop (PARITY.md, "Backup and restore").
+State: the first part is done on `warm` (Worf, 2026-12-30), tested in the browser. Tool servers, the list of added models, and what was made on the Create page were added on 12-31, scheduled tasks on 01-01. It belongs to parity with Unsloth Desktop (PARITY.md, "Backup and restore").
 
 ## What the user gets
 
