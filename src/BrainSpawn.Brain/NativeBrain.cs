@@ -556,6 +556,22 @@ public sealed class NativeBrain : IAsyncDisposable
         }
     }
 
+    /// <summary>Turns texts into numbers that are close together when they mean something similar, with <see cref="ModelCatalogue.ForSearch"/>. That has to be on the disk: only the user may start a download.</summary>
+    public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
+        await NeedAsync(ModelCatalogue.ForSearch, both.Token);
+        List<float[]> made = [];
+        await UseAsync(engine => InWordsAsync(MakeAsync(engine), null, ModelCatalogue.ForSearch));
+        return made;
+
+        async Task<bool> MakeAsync(Engine engine)
+        {
+            made = [.. (await engine.Embeddings.EmbedAsync(AiEmbeddingEngine.AllMiniLm, texts, ct: both.Token)).Vectors];
+            return true;
+        }
+    }
+
     async Task NeedAsync(ModelInfo model, CancellationToken stop)
     {
         foreach (var key in KeysOf(model))

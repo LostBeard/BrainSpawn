@@ -56,6 +56,13 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app returned an error ({response.Status}).");
     }
 
+    public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
+    {
+        using var response = await _http.PostAsJsonAsync("brain/meanings", [.. texts], BrainJson.Default.ListString, stop);
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync(stop) is { Length: > 0 } why ? why : $"The app returned an error ({(int)response.StatusCode}).");
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.ListSingleArray, stop) is { } made && made.Count == texts.Count ? made : throw new IOException("The app returned something else.");
+    }
+
     public int SaidAtOnce => NaturalVoice.ShortPart;
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice)

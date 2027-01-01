@@ -24,7 +24,7 @@ public sealed record ToolQuestion(Assistant? Who, ToolInfo Tool, string Argument
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -398,7 +398,10 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
     }
 
     /// <summary>Asks something else in the place of a question, about the same pictures and with the same skill. The first one stays, with what followed it.</summary>
-    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(new(text, _chat.Tree.All[index].Pictures, _chat.Tree.All[index].Research == true, _chat.Tree.All[index].Skill), _chat.Tree.Before(index));
+    public Task EditAsync(int index, string text) => Busy || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : AskAsync(new(text, _chat.Tree.All[index].Pictures, _chat.Tree.All[index].Research == true, _chat.Tree.All[index].Skill is { Found: not true } chosen ? chosen : null), _chat.Tree.Before(index));
+
+    /// <summary>Asks the same again without the skill that it got. The first one stays, with what followed it.</summary>
+    public Task AskPlainlyAsync(int index) => Busy ? Task.CompletedTask : AskAsync(new(_chat.Tree.All[index].Text, _chat.Tree.All[index].Pictures, _chat.Tree.All[index].Research == true), _chat.Tree.Before(index), plainly: true);
 
     /// <summary>Shows another version of a message, and what followed that one.</summary>
     public Task TurnToAsync(int version)
@@ -420,12 +423,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         return SaveAsync(_chat, false);
     }
 
-    Task AskAsync(WaitingQuestion asked, int after)
+    /// <param name="plainly">No skill is looked for.</param>
+    Task AskAsync(WaitingQuestion asked, int after, bool plainly = false)
     {
         var last = LastSpeaker;
         _chat.Tree.Add(new("user", asked.Text.Trim(), Pictures: asked.Pictures, Research: asked.Research ? true : null, Skill: asked.Skill), after);
         Plan(Next(asked.Text, last, asked.Pictures is { Count: > 0 }));
-        return AnswerAsync();
+        return AnswerAsync(finds: !plainly && asked.Skill is null);
     }
 
     string? LastSpeaker => Messages.LastOrDefault(m => m.Message.By is not null)?.Message.By;
@@ -493,7 +497,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
 
     /// <summary>Lets everyone answer whose turn it is.</summary>
     /// <param name="instead">The answer shown until now. It comes back when there is no new one.</param>
-    async Task AnswerAsync(int? instead = null)
+    /// <param name="finds">The question is new, and a skill may fit it.</param>
+    async Task AnswerAsync(int? instead = null, bool finds = false)
     {
         using var stop = _stop = new CancellationTokenSource();
         var (chat, complete) = (_chat, true);
@@ -502,6 +507,13 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         chat.Noted.Clear();
         Lost = [];
         TooLong = null;
+        if (finds && finder.On)
+        {
+            var question = chat.Tree.Last;
+            Activity = ("Starting", -1);
+            Changed?.Invoke();
+            if (await finder.FindAsync(chat.Tree.All[question].Text, stop.Token) is { } found) chat.Tree.Note(question, m => m with { Skill = found });
+        }
         for (var more = true; more; instead = null)
         {
             complete = await AnswerOnceAsync(chat, stop, instead);

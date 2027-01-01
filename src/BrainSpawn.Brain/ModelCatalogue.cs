@@ -251,7 +251,7 @@ public static class ModelCatalogue
     /// Not for chat: it turns texts into numbers that are close together when the texts mean something similar. Other programs search with it. Only the desktop app offers it, because
     /// nothing else can ask a page.
     /// </summary>
-    public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Lets other programs search your texts by meaning. English only.",
+    public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Compares what texts mean. BrainSpawn finds fitting skills with it, and other programs can search your texts. English only.",
         AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens,
         MoreFiles: [AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile]);
 

@@ -488,6 +488,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <inheritdoc cref="IEngine.HearAsync"/>
     public Task<string> HearAsync(SpawnDev.SpawnJS.JSObjects.Float32Array sound, string language) => engine.HearAsync(sound, language);
 
+    /// <inheritdoc cref="IEngine.MeaningsAsync"/>
+    public Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop) => engine.MeaningsAsync(texts, stop);
+
     /// <inheritdoc cref="IEngine.SpeakAsync"/>
     public Task<SpawnDev.SpawnJS.JSObjects.Float32Array> SpeakAsync(string text, NaturalVoice voice) => engine.SpeakAsync(text, voice);
 

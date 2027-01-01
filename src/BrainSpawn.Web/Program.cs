@@ -66,6 +66,7 @@ builder.Services.AddSingleton<IMemoryStore>(services => services.GetRequiredServ
 builder.Services.AddSingleton<MemoryBook>();
 builder.Services.AddSingleton<ISkillStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserSkills());
 builder.Services.AddSingleton<SkillList>();
+builder.Services.AddSingleton<SkillFinder>();
 builder.Services.AddSingleton<WayBack>();
 builder.Services.AddSingleton<TabWayBack>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop

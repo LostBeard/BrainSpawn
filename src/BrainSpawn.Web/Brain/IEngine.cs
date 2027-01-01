@@ -47,6 +47,9 @@ public interface IEngine
     /// <summary>How much of a longer text <see cref="SpeakAsync"/> should get at a time, in letters.</summary>
     int SaidAtOnce => NaturalVoice.LongestPart;
 
+    /// <summary>Turns texts into numbers that are close together when they mean something similar, with <see cref="ModelCatalogue.ForSearch"/>, which has to be here.</summary>
+    Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop) => throw new NotSupportedException("This device can't compare what texts mean.");
+
     /// <summary>What it is busy with. Null when it does not say.</summary>
     Task<AiProgress?> ProgressAsync();
 

@@ -32,7 +32,8 @@ public sealed record SavedSkill(string Id, Skill Skill, bool On = true, DateTime
 
 /// <summary>A skill as a question carries it. The words are kept with the question: the skill can be changed or deleted later, and the chat stays as it was.</summary>
 /// <param name="Given">There was no room for all of it, and this is what the model got: the parts that fit the question best. Null: it got everything.</param>
-public sealed record SkillUse(string Name, string Text, string? Given = null)
+/// <param name="Found">The app has chosen it, and not the user.</param>
+public sealed record SkillUse(string Name, string Text, string? Given = null, bool? Found = null)
 {
     /// <summary>What the model reads before the question.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Told => $"Follow these instructions for my request below{(Given is null ? "" : ". They are parts of a longer text")}:\n\n{Given ?? Text}";

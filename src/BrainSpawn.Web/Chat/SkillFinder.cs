@@ -1,0 +1,50 @@
+using BrainSpawn.Brain;
+using BrainSpawn.Web.Brain;
+using BrainSpawn.Web.Services;
+
+namespace BrainSpawn.Web.Chat;
+
+/// <summary>Finds a skill that fits a question, when the user wants that. No chat model is asked, so it is the same with small and large ones.</summary>
+public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore store)
+{
+    const string Key = "brainspawn.skills.find";
+
+    /// <summary>A question does not wait longer than this: an answer without a skill is better than none.</summary>
+    static readonly TimeSpan Longest = TimeSpan.FromSeconds(15);
+
+    readonly Dictionary<string, float[]> _known = []; // by the words they were made of
+
+    public static ModelInfo Model => ModelCatalogue.ForSearch;
+
+    /// <summary>Whether this device can do it at all.</summary>
+    public bool Possible => brain.Missing is null && brain.StateOf(Model) is not null;
+
+    /// <summary>What it needs is here.</summary>
+    public bool Ready => brain.StateOf(Model) is { Complete: true };
+
+    public bool On { get => store.Get(Key) == "on"; set => store.Set(Key, value ? "on" : null); }
+
+    /// <summary>The one that fits. Null: none does, or it could not be found out. That never stops an answer.</summary>
+    public async Task<SkillUse?> FindAsync(string question, CancellationToken stop)
+    {
+        if (!On || !Possible || !Ready) return null;
+        using var soon = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        soon.CancelAfter(Longest);
+        try
+        {
+            await skills.LoadAsync();
+            var all = skills.All.Where(s => s.On).Select(s => s.Skill).ToList();
+            if (all.Count == 0) return null;
+            var words = all.ConvertAll(SkillChoice.Words);
+            var missing = words.Where(w => !_known.ContainsKey(w)).Distinct().ToList();
+            var made = await brain.MeaningsAsync([question, .. missing], soon.Token);
+            for (var i = 0; i < missing.Count; i++) _known[missing[i]] = made[i + 1];
+            return SkillChoice.Closest(made[0], words.ConvertAll(w => _known[w])) is { } place ? new(all[place].Name, all[place].Text, Found: true) : null;
+        }
+        catch (Exception ex)
+        {
+            if (!stop.IsCancellationRequested) Console.WriteLine($"[brainspawn] no skill was looked for: {ex.Message}");
+            return null;
+        }
+    }
+}

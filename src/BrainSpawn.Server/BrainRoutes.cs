@@ -48,6 +48,18 @@ static class BrainRoutes
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
         });
+        app.MapPost("/brain/meanings", async (HttpContext context, CancellationToken stop) =>
+        {
+            try
+            {
+                var texts = await context.Request.ReadFromJsonAsync(BrainJson.Default.ListString, stop);
+                if (texts is not { Count: > 0 and <= 1000 } || texts.Any(string.IsNullOrWhiteSpace)) return Results.Text("This request contains no texts.", statusCode: StatusCodes.Status400BadRequest);
+                return Results.Json(await brain.MeaningsAsync(texts, stop), BrainJson.Default.ListSingleArray);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return Results.Empty; }
+            catch (System.Text.Json.JsonException) { return Results.Text("This request contains no texts.", statusCode: StatusCodes.Status400BadRequest); }
+            catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
+        });
         // The other way round: a text comes in, and its sound goes out while it is being made.
         app.MapPost("/brain/speak", async (string? voice, HttpContext context) =>
         {

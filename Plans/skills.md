@@ -1,6 +1,6 @@
 # Skills
 
-State: steps 1 to 3 are done (Worf, 2026-12-31), 4 and 5 are open. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
+State: steps 1 to 3 are done (Worf, 2026-12-31), 4 is done in the desktop app (2027-01-01) and waits for the library in the browser, 5 is open. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
 
 A skill is a text that teaches a model how to do one kind of task the user's way, such as writing release notes. The format is the open one of agentskills.io: a folder with a file `SKILL.md`, which begins with a name and a description and goes on with the instructions. Skills that people have already work here, too, and ours work elsewhere.
 
@@ -32,7 +32,7 @@ A skill is a text that teaches a model how to do one kind of task the user's way
 1. **Done.** The format: reading and writing `SKILL.md`, with the rules of the specification, and what is wrong in words. The store, in the browser and as files on the desktop. Backup.
 2. **Done.** The page, with import and export.
 3. **Done.** In a chat by `/`, also in groups and with assistants on other devices. **Open:** the other texts in the folder of a skill are kept for export, but models don't get them. They should be looked up like files.
-4. **In work.** The app chooses, by meaning. Measured on 2027-01-01 (`SkillChoiceTests`), each time with ten skills, twenty questions that one of them is meant for and ten that none is:
+4. **Done in the desktop app.** A switch on the page Skills, off until the user wants it. The app chooses by meaning. **Open:** the browser (the worker of SpawnDev.AI makes no such numbers yet, asked Data for it on 2027-01-01), a question whose task stands behind a long text (only the first 256 tokens are compared), other languages. Measured on 2027-01-01 (`SkillChoiceTests`), each time with ten skills, twenty questions that one of them is meant for and ten that none is:
 
    | Way | Right skill | Wrong skill instead | General questions that get a skill |
    |---|---|---|---|
@@ -43,5 +43,5 @@ A skill is a text that teaches a model how to do one kind of task the user's way
    | Qwen3 0.6B, yes or no for each skill | 20 of 20 | says yes to 30 of 70 that don't fit | |
    | Comparing words, at most three | 14 of 20 among the three | | 10 of 10 |
 
-   So MiniLM chooses, for every model alike, and no model is asked. It is 90 MB, takes about 0.1 s for a question on a slow processor, and knows English only. Comparing words is not good enough: short descriptions have too few of them. What is open: other languages, where a model from 1.7B on could choose from the list.
+   So MiniLM chooses, for every model alike, and no model is asked. It is 90 MB, takes about 0.1 s for a question on a slow processor, and knows English only. Comparing words is not good enough: short descriptions have too few of them. The first question after a start took 2.9 s longer on PIGEON's processor, with starting the engine and loading the model. For other languages, a model from 1.7B on could choose from the list.
 5. For assistants, and the folders of other programs on the desktop.

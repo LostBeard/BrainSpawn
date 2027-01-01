@@ -1,6 +1,6 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using BrainSpawn.Brain;
 using Xunit.Abstractions;
 
@@ -110,51 +110,53 @@ public sealed class SkillChoiceTests(ITestOutputHelper output)
     ];
 
     [Fact]
-    public void The_right_one_is_among_those_offered()
+    public void The_closest_one_is_taken_if_it_is_close_enough()
     {
-        var choice = new SkillChoice(Skills);
-        int among = 0, first = 0, offered = 0, none = 0;
-        foreach (var (question, meant) in Questions)
-        {
-            var near = choice.Near(question).ConvertAll(s => s.Skill.Name);
-            output.WriteLine($"{(meant is null ? near.Count == 0 : near.Contains(meant)) switch { true => "ok  ", false => "MISS" }} {meant ?? "none"}: {string.Join(", ", near)}   <- {question}");
-            if (meant is null) { none += near.Count == 0 ? 1 : 0; offered += near.Count; }
-            else { among += near.Contains(meant) ? 1 : 0; first += near.FirstOrDefault() == meant ? 1 : 0; }
-        }
-        output.WriteLine($"Among the three: {among} of 20, first: {first} of 20. Questions for none: {none} of 10 without an offer, {offered} offers in all.");
-        Assert.True(among >= 1);
+        float[] question = [1, 0];
+        static float[] At(double close) => [(float)close, (float)Math.Sqrt(1 - close * close)];
+        Assert.Equal(1, SkillChoice.Closest(question, [At(.3), At(.6), At(.5)]));
+        Assert.Equal(0, SkillChoice.Closest(question, [At(.26)]));
+        Assert.Null(SkillChoice.Closest(question, [At(.24), At(.1), At(-.9)]));
+        Assert.Null(SkillChoice.Closest(question, []));
+        Assert.Throws<ArgumentException>(() => SkillChoice.Closest(question, [[1, 0, 0]]));
+        Assert.Equal("release notes: Writes release notes.", SkillChoice.Words(new("release-notes", "Writes release notes.", "Do it.")));
     }
 
-    [ModelsFact]
-    public async Task By_meaning()
+    [Fact]
+    public async Task Without_the_model_the_app_says_so_and_downloads_nothing()
     {
-        await MeasureAsync(Skills, Questions);
-        await MeasureAsync(Others, MoreQuestions);
-    }
-
-    async Task MeasureAsync(List<SavedSkill> all, (string Question, string? Meant)[] questions)
-    {
-        const string Model = "all-minilm";
         await using var rig = await ServerRig.StartAsync("cpu");
-        await using var api = await ApiTests.StartAsync(rig, ApiTests.FreePort());
+        using var http = await rig.WindowAsync();
+        http.DefaultRequestHeaders.Add("Origin", http.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        const string address = "/brain/meanings";
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync(address, Array.Empty<string>())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync(address, new[] { "a", " " })).StatusCode);
+        var refused = await http.PostAsJsonAsync(address, new[] { "Hello" });
+        Assert.Equal((HttpStatusCode.Conflict, "MiniLM isn't on this device yet."), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        Assert.Empty(Directory.Exists(rig.Brain.Folder) ? Directory.GetFiles(rig.Brain.Folder) : []);
+    }
+
+    /// <summary>The demands are a little lower than what was measured on 2027-01-01: 15 right and 2 wrong, then 17 and 0, and nothing for the questions that no skill is meant for.</summary>
+    [ModelsFact]
+    public async Task The_right_one_is_found_by_meaning()
+    {
+        await using var rig = await ServerRig.StartAsync("cpu");
         Directory.CreateDirectory(rig.Brain.Folder);
         foreach (var file in Directory.GetFiles(ModelsFactAttribute.Folder!, "*MiniLM*")) File.Copy(file, Path.Combine(rig.Brain.Folder, Path.GetFileName(file)));
-        using var http = new HttpClient { BaseAddress = new Uri(api.State.Address!), Timeout = TimeSpan.FromMinutes(5) };
-        async Task<float[][]> Numbers(IEnumerable<string> texts)
+        foreach (var (skills, questions) in new[] { (Skills, Questions), (Others, MoreQuestions) })
         {
-            var answer = await http.PostAsJsonAsync("/api/embed", new { model = Model, input = texts });
-            Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
-            return [.. (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embeddings").EnumerateArray().Select(v => v.EnumerateArray().Select(x => x.GetSingle()).ToArray())];
+            var known = await rig.Brain.MeaningsAsync(skills.ConvertAll(s => SkillChoice.Words(s.Skill)), default);
+            var clock = Stopwatch.StartNew();
+            var asked = await rig.Brain.MeaningsAsync([.. questions.Select(q => q.Question)], default);
+            int right = 0, wrong = 0, missed = 0, forNone = 0;
+            foreach (var ((question, meant), numbers) in questions.Zip(asked))
+            {
+                var found = SkillChoice.Closest(numbers, known) is { } place ? skills[place].Skill.Name : null;
+                if (meant is null) forNone += found is null ? 0 : 1; else if (found == meant) right++; else if (found is null) missed++; else wrong++;
+                if (found != meant) output.WriteLine($"{meant ?? "none"}, found {found ?? "none"}: {question}");
+            }
+            output.WriteLine($"Right {right}, wrong {wrong}, missed {missed}, found for a question without one {forNone}; {clock.ElapsedMilliseconds / questions.Length} ms for a question");
+            Assert.True(right >= 14 && wrong <= 2 && forNone <= 1, $"{right} right, {wrong} wrong, {forNone} for questions without one");
         }
-        var skills = await Numbers(all.Select(s => $"{s.Skill.Name.Replace('-', ' ')}: {s.Skill.About}"));
-        var clock = Stopwatch.StartNew();
-        await Numbers([questions[0].Question]);
-        output.WriteLine($"One question: {clock.ElapsedMilliseconds} ms");
-        var asked = await Numbers(questions.Select(q => q.Question));
-        var rows = questions.Zip(asked, (q, n) => (q.Question, q.Meant, Near: all.Zip(skills, (s, v) => (s.Skill.Name, Like: v.Zip(n, (x, y) => (double)x * y).Sum())).OrderByDescending(x => x.Like).ToList())).ToList();
-        foreach (var (question, meant, near) in rows) output.WriteLine($"{(meant == near[0].Name ? "ok  " : meant is null ? "none" : "MISS")} {meant ?? "none"}: {string.Join(", ", near.Take(3).Select(n => $"{n.Name} {n.Like:N2}"))}   <- {question}");
-        output.WriteLine($"First: {rows.Count(r => r.Meant == r.Near[0].Name)} of 20, among three: {rows.Count(r => r.Near.Take(3).Any(n => n.Name == r.Meant))} of 20");
-        foreach (var least in new[] { .1, .15, .2, .25, .3, .35, .4 })
-            output.WriteLine($"At least {least:N2}: right {rows.Count(r => r.Meant is not null && r.Near[0].Like >= least && r.Near[0].Name == r.Meant)} of 20, wrong {rows.Count(r => r.Meant is not null && r.Near[0].Like >= least && r.Near[0].Name != r.Meant)}, for none {rows.Count(r => r.Meant is null && r.Near[0].Like >= least)} of 10");
     }
 }

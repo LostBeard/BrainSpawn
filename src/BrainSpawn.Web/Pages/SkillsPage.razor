@@ -1,6 +1,8 @@
 @using SpawnDev.SpawnJS.JSObjects
 @implements IDisposable
 @inject SkillList Skills
+@inject SkillFinder Finder
+@inject BrainSpawn.Web.Brain.BrainClient Brain
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 @if (Argument.Length > 0) { <SkillForm @key="Argument" Id="@Argument" /> }
@@ -51,7 +53,17 @@ else
                 }
             </div>
         }
-        else if (Skills.Loaded && Skills.Problem is null && _found.Count == 0) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
+        @if (Skills.All.Count > 0 && Finder.Possible)
+        {
+            <div class="card list" id="skill-finder">
+                <div class="switch">
+                    <span><strong>Choose a fitting skill for me</strong><span class="note">For every new question, BrainSpawn compares what you ask with what your skills are for, and uses the one that fits. You always see which one it was. It only understands English.</span></span>
+                    <input type="checkbox" role="switch" aria-label="Choose a fitting skill for me" checked="@Finder.On" @onchange="e => Finder.On = e.Value is true" />
+                </div>
+                @if (Finder.On && !Finder.Ready) { <p class="note" id="skill-finder-needs">This needs a small model that isn't on this device yet.</p> <ModelRow Model="SkillFinder.Model" Here /> }
+            </div>
+        }
+        @if (Skills.All.Count == 0 && Skills.Loaded && Skills.Problem is null && _found.Count == 0) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
     </section>
 }
 
@@ -67,7 +79,9 @@ else
     protected override void OnInitialized()
     {
         Skills.Changed += OnChanged;
+        Brain.Changed += OnChanged;
         _ = Skills.LoadAsync();
+        _ = Brain.LookAsync(); // whether it can choose by itself
     }
 
     /// <summary>What is said about the other files of a skill. Null: it has none.</summary>
@@ -110,5 +124,9 @@ else
 
     void OnChanged() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Skills.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Skills.Changed -= OnChanged;
+        Brain.Changed -= OnChanged;
+    }
 }
