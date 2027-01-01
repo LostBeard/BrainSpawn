@@ -36,7 +36,7 @@ static class HearingRoute
                     await context.Response.WriteAsJsonAsync(new { task = "transcribe", language, duration = seconds, text = string.Join(" ", parts.Select(p => p.Text)), segments = parts.Select((p, i) => new { id = i, start = p.From, end = p.To, text = p.Text }) }, context.RequestAborted);
                 else
                 {
-                    context.Response.ContentType = (format == "vtt" ? "text/vtt" : "text/plain") + "; charset=utf-8";
+                    context.Response.ContentType = "text/plain; charset=utf-8";
                     await context.Response.WriteAsync(SoundPieces.Subtitles(parts, web: format == "vtt"), context.RequestAborted);
                 }
                 return;
