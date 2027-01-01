@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace BrainSpawn.Desktop;
 
 /// <summary>The desktop app has no console: what went wrong is written to desktop.log in the data folder, which starts over at 1 MB.</summary>
@@ -6,7 +8,11 @@ static class DesktopLog
     static readonly Lock Gate = new();
     static string? _file;
 
-    public static void Open(string folder) => _file = Path.Combine(folder, "desktop.log");
+    public static void Open(string folder)
+    {
+        _file = Path.Combine(folder, "desktop.log");
+        Console.SetOut(new EngineLines(Console.Out));
+    }
 
     public static void Write(string text)
     {
@@ -20,6 +26,28 @@ static class DesktopLog
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// What the engine says about itself on the console, which nobody sees here: how much of a model is on the card, and whether a small model drafts for it.
+    /// Only lines of these, which hold numbers and names of models, and never anything of a chat.
+    /// </summary>
+    sealed class EngineLines(TextWriter console) : TextWriter
+    {
+        static readonly string[] Wanted = ["[SpawnDev.AI]", "[GgufGenerator]", "[ExpertStore]"];
+        string? _last;
+
+        public override Encoding Encoding => console.Encoding;
+        public override void Write(char value) => console.Write(value);
+        public override void Write(string? value) => console.Write(value);
+        public override void Flush() => console.Flush();
+
+        public override void WriteLine(string? value)
+        {
+            console.WriteLine(value);
+            if (value is null || value == _last || !Array.Exists(Wanted, w => value.StartsWith(w, StringComparison.Ordinal))) return;
+            DesktopLog.Write(_last = value);
         }
     }
 }

@@ -131,6 +131,8 @@ public class DesktopTests
         await page.Locator("#composer").PressAsync("Enter");
         await page.Locator("#agree").ClickAsync();
         await Assertions.Expect(page.Locator("#again")).ToBeVisibleAsync(new() { Timeout = 90_000 });
+        Assert.Contains("[SpawnDev.AI] tinystories:260k: decoding with", rig.Log); // what the engine says on the console, which nobody sees in an app
+        Assert.DoesNotContain("about a dog", rig.Log); // and nothing of a chat
         Assert.True((await page.Locator(".message.assistant .prose").InnerTextAsync()).Length > 40, "The answer is almost empty.");
         await ShotAsync(page, "desktop-chat");
         if (await page.EvaluateAsync<int>("speechSynthesis.getVoices().filter(v => v.localService).length") > 0) // some editions of Windows have none
