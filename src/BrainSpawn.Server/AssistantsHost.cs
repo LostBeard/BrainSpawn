@@ -17,7 +17,7 @@ public sealed class AssistantsHost : IAsyncDisposable
 
     public IAssistantStore Assistants { get; }
     public IMemoryStore Memories { get; }
-    public ISkillStore Skills { get; }
+    public ISkillStore Skills { get; init; }
     public McpTools Tools { get; }
     public IWebSearch Search { get; init; }
     /// <summary>For the window and for the other devices.</summary>

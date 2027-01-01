@@ -59,11 +59,21 @@ public interface ISkillStore
     /// <summary>Adds it, or replaces the one with its id.</summary>
     Task SaveAsync(SavedSkill skill);
     Task DeleteAsync(string id);
+
+    /// <summary>Whether this device can have skills of other programs.</summary>
+    bool SeesOthers => false;
+
+    /// <summary>The skills of other programs on this device (<see cref="SkillFolders"/>), each with an id of its own.</summary>
+    Task<List<SavedSkill>> OthersAsync() => Task.FromResult<List<SavedSkill>>([]);
 }
 
 /// <summary>Skills in a folder, a JSON file each.</summary>
-public sealed class SkillFiles(string folder, Action<string> log) : ISkillStore
+/// <param name="others">Where other programs have theirs. Null: in the usual places.</param>
+public sealed class SkillFiles(string folder, Action<string> log, IReadOnlyList<string>? others = null) : ISkillStore
 {
+    public bool SeesOthers => true;
+    public Task<List<SavedSkill>> OthersAsync() => Task.Run(() => SkillFolders.Read(others ?? SkillFolders.Usual, DateTime.UtcNow, log));
+
     readonly JsonFiles<SavedSkill> _files = new(folder, BrainJson.Default.SavedSkill, s => s.Id, SavedSkill.Checked, log);
 
     public Task<List<SavedSkill>> ListAsync() => _files.ListAsync();
@@ -132,6 +142,26 @@ public static class SkillPack
         catch (InvalidDataException ex) { throw new FormatException("This zip file is damaged.", ex); }
 
         SavedSkill New(Skill skill) => new(Guid.NewGuid().ToString("N"), skill, false, made);
+    }
+
+    /// <summary>One that lies unpacked on the disk. What belongs to another skill within its folder is not taken.</summary>
+    internal static SavedSkill ReadFolder(string folder, EnumerationOptions options, DateTime made)
+    {
+        var (text, files, left, size) = ((string?)null, new List<SkillFile>(), new List<string>(), 0L);
+        var all = Directory.EnumerateFiles(folder, "*", options).Take(MostFiles + 1).Order(StringComparer.Ordinal).ToList();
+        if (all.Count > MostFiles) throw new FormatException($"There are too many files in it. {MostFiles:N0} is the most.");
+        var others = all.Where(f => Path.GetFileName(f) == Skill.File && Path.GetDirectoryName(f) != folder).Select(f => Path.GetDirectoryName(f) + Path.DirectorySeparatorChar).ToList();
+        foreach (var file in all.Where(f => !others.Exists(o => f.StartsWith(o, StringComparison.Ordinal))))
+        {
+            if ((size += new FileInfo(file).Length) > LargestInAll) throw new FormatException("There is too much in this folder for a skill.");
+            var path = Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/');
+            if (!IsPath(path) || Path.GetFileName(path) == ".DS_Store") continue;
+            var read = TextOf(File.ReadAllBytes(file));
+            if (path == Skill.File) text = read;
+            else if (read is null) left.Add(path);
+            else files.Add(new(path, read));
+        }
+        return new(Guid.NewGuid().ToString("N"), Skill.Read(text ?? throw new FormatException($"Its {Skill.File} is not a text.")), false, made, files.Count > 0 ? files : null, left.Count > 0 ? left : null);
     }
 
     /// <summary>For other programs, and for this one elsewhere: the text alone when there is nothing beside it, otherwise the folder as a zip file.</summary>

@@ -36,6 +36,12 @@ public sealed class SkillList(ISkillStore store)
     public IReadOnlyList<SavedSkill> For(string typed, Assistant? who) => [.. With(who).Where(s => (s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) || typed.Length > 2 && s.Skill.About.Contains(typed, StringComparison.OrdinalIgnoreCase)))
         .OrderBy(s => s.Skill.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : s.Skill.Name.Contains(typed, StringComparison.OrdinalIgnoreCase) ? 1 : 2)];
 
+    /// <summary>Whether this device can have skills of other programs.</summary>
+    public bool SeesOthers => store.SeesOthers;
+
+    /// <summary>The skills of other programs on this device, without those that are here already just as they are.</summary>
+    public async Task<List<SavedSkill>> OthersAsync() => [.. (await store.OthersAsync()).Where(o => Named(o.Skill.Name) is not { } here || here.Skill != o.Skill || !(here.Files ?? []).SequenceEqual(o.Files ?? []))];
+
     public Task LoadAsync() => _loading ??= LoadOnceAsync();
 
     async Task LoadOnceAsync()

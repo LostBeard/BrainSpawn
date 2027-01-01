@@ -1,6 +1,6 @@
 # Skills
 
-State: steps 1 to 3 are done (Worf, 2026-12-31), 4 is done in the desktop app (2027-01-01) and waits for the library in the browser, 5 is half done. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
+State: steps 1 to 3 are done (Worf, 2026-12-31), 4 is done in the desktop app (2027-01-01) and waits for the library in the browser, 5 is done. From step 3, the other texts of a skill are open. It belongs to parity with Unsloth Desktop (PARITY.md, "Skills").
 
 A skill is a text that teaches a model how to do one kind of task the user's way, such as writing release notes. The format is the open one of agentskills.io: a folder with a file `SKILL.md`, which begins with a name and a description and goes on with the instructions. Skills that people have already work here, too, and ours work elsewhere.
 
@@ -9,7 +9,7 @@ A skill is a text that teaches a model how to do one kind of task the user's way
 - A page **Skills**: write one (name, what it is for, instructions), import a `SKILL.md` or a zip file, export, delete, switch on and off.
 - In a chat: choose one from the menu that `/` opens, or let the model find a fitting one by itself.
 - An assistant can have skills of its own, chosen in its form like tools.
-- The desktop app also shows the skills in `~/.agents/skills` and `~/.claude/skills`, where other programs keep theirs. It reads those and never changes them. Off until the user switches one on.
+- The desktop app also finds the skills in `~/.agents/skills` and `~/.claude/skills`, where other programs keep theirs, when the user asks it to look. It reads those folders and never changes them, and copies the ones the user picks.
 
 ## How a small model copes
 
@@ -44,4 +44,4 @@ A skill is a text that teaches a model how to do one kind of task the user's way
    | Comparing words, at most three | 14 of 20 among the three | | 10 of 10 |
 
    So MiniLM chooses, for every model alike, and no model is asked. It is 90 MB, takes about 0.1 s for a question on a slow processor, and knows English only. Comparing words is not good enough: short descriptions have too few of them. The first question after a start took 2.9 s longer on PIGEON's processor, with starting the engine and loading the model. For other languages, a model from 1.7B on could choose from the list.
-5. **For assistants: done (2027-01-01).** In its form, an assistant gets skills of its own; without any it has all that are switched on. Those of its own count even when they are switched off for other chats, for the "/" menu as for the choice by the app. In a group, the switched-on ones count for all. **Open:** the folders of other programs on the desktop.
+5. **For assistants: done (2027-01-01).** In its form, an assistant gets skills of its own; without any it has all that are switched on. Those of its own count even when they are switched off for other chats, for the "/" menu as for the choice by the app. In a group, the switched-on ones count for all. **The folders of other programs: done (2027-01-01),** as copies: a later change there comes only when the user looks again, and then the page offers to replace the copy.

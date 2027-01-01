@@ -70,6 +70,8 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
 
     // Skills as well.
     async Task<List<SavedSkill>> ISkillStore.ListAsync() => await _http.GetFromJsonAsync("brain/skills", BrainJson.Default.ListSavedSkill) ?? [];
+    bool ISkillStore.SeesOthers => true;
+    async Task<List<SavedSkill>> ISkillStore.OthersAsync() => await _http.GetFromJsonAsync("brain/skills/others", BrainJson.Default.ListSavedSkill) ?? [];
     async Task ISkillStore.SaveAsync(SavedSkill skill) => await DoneAsync(_http.PutAsJsonAsync("brain/skills", skill, BrainJson.Default.SavedSkill));
     async Task ISkillStore.DeleteAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/skills?id=" + Uri.EscapeDataString(id)));
 

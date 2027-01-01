@@ -22,7 +22,7 @@ else
         @if (_found.Count > 0)
         {
             <div class="card" id="skill-found">
-                <strong>@(_found.Count == 1 ? "Add this skill?" : $"This file has {_found.Count} skills. Which ones do you want?")</strong>
+                <strong>@(_found.Count == 1 ? "Add this skill?" : $"{_found.Count} skills were found. Which ones do you want?")</strong>
                 <p class="note">Models follow what a skill says, so read it first if somebody else wrote it.</p>
                 @foreach (var one in _found)
                 {
@@ -64,6 +64,13 @@ else
             </div>
         }
         @if (Skills.All.Count == 0 && Skills.Loaded && Skills.Problem is null && _found.Count == 0) { <p class="note" id="no-skills">You don't have any skills yet. Skills made for other AI programs work here too: import their SKILL.md or a zip file.</p> }
+        @if (Skills.SeesOthers)
+        {
+            <div class="card row" id="skill-others">
+                <div><strong>Skills of other programs</strong><p class="note" role="status">@(_others ?? "Programs such as Claude Code keep their skills on this computer. BrainSpawn can look for them and copy the ones you want.")</p></div>
+                <div class="actions"><button type="button" class="button" id="skill-look" disabled="@_looking" @onclick="LookForOthersAsync">Look for skills</button></div>
+            </div>
+        }
     </section>
 }
 
@@ -73,8 +80,8 @@ else
 
     ElementRef<HTMLInputElement> _file;
     List<SavedSkill> _found = [];
-    string? _error;
-    bool _added;
+    string? _error, _others;
+    bool _added, _looking;
 
     protected override void OnInitialized()
     {
@@ -113,6 +120,17 @@ else
         });
         input!.Value = ""; // the same one can be chosen again
     }
+
+    Task LookForOthersAsync() => TryAsync(async () =>
+    {
+        (_looking, _others, _found, _added) = (true, null, [], false);
+        try
+        {
+            _found = await Skills.OthersAsync();
+            if (_found.Count == 0) _others = "There are no others on this computer.";
+        }
+        finally { _looking = false; }
+    });
 
     /// <summary>The user has seen it and wants it, so it is switched on.</summary>
     Task AddAsync(SavedSkill one, SavedSkill? here) => TryAsync(async () =>

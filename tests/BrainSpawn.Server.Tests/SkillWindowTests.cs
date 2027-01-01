@@ -22,7 +22,14 @@ public sealed class SkillWindowTests(ITestOutputHelper output)
         Directory.CreateDirectory(models.Brain.Folder);
         void Put(string files) { foreach (var file in Directory.GetFiles(ModelsFactAttribute.Folder!, files)) File.Copy(file, Path.Combine(models.Brain.Folder, Path.GetFileName(file))); }
         Put("*stories260K*");
-        var assistants = new AssistantsHost(data.Path, Write);
+        var others = Path.Combine(folder, "others"); // never the real ones of whoever runs this
+        foreach (var (name, about) in new[] { ("release-notes", "Writes release notes."), ("code-review", "Reviews code.") })
+        {
+            Directory.CreateDirectory(Path.Combine(others, name, "scripts"));
+            File.WriteAllText(Path.Combine(others, name, "SKILL.md"), $"---\nname: {name}\ndescription: {about}\n---\n\nDo it well.\n");
+            File.WriteAllText(Path.Combine(others, name, "scripts", "run.py"), "print(1)");
+        }
+        var assistants = new AssistantsHost(data.Path, Write) { Skills = new SkillFiles(Path.Combine(data.Path, "skills"), Write, [others]) };
         await assistants.Skills.SaveAsync(new(Guid.NewGuid().ToString("N"), new("recipe-scaler", "Changes a cooking recipe to another number of people and converts cups and ounces to grams.", "Once there was a cook.")));
         await assistants.Skills.SaveAsync(new(Guid.NewGuid().ToString("N"), new("travel-plan", "Plans trips day by day with trains, hotels and sights within a budget.", "Once there was a train.")));
         var server = await AppServer.StartAsync(web, data, new ServerRig.Desktop(), brain: models.Brain, assistants: assistants);
@@ -49,6 +56,17 @@ public sealed class SkillWindowTests(ITestOutputHelper output)
             await page.GotoAsync(server.WindowAddress);
             await page.Locator(".shell").WaitForAsync(new() { Timeout = 60_000 });
             await page.EvaluateAsync("location.hash = '#/skills'");
+            await page.Locator("#skill-look").ClickAsync();
+            await Assertions.Expect(page.Locator("#skill-found [data-found]")).ToHaveCountAsync(2);
+            await Assertions.Expect(page.Locator("#skill-found")).ToContainTextAsync("Its scripts aren't run.");
+            await ShotAsync("skill-others");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add Release notes" }).ClickAsync();
+            await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(3);
+            await page.Locator("#skill-look").ClickAsync();
+            await Assertions.Expect(page.Locator("#skill-found [data-found]")).ToHaveCountAsync(1); // the other one is here now, just as it is there
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add Code review" }).ClickAsync();
+            await page.Locator("#skill-look").ClickAsync();
+            await Assertions.Expect(page.Locator("#skill-others")).ToContainTextAsync("There are no others on this computer.");
             await page.GetByRole(AriaRole.Switch, new() { Name = "Choose a fitting skill for me" }).CheckAsync();
             await Assertions.Expect(page.Locator("#skill-finder-needs")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("#skill-finder [data-model='all-minilm']")).ToContainTextAsync("Download");
