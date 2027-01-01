@@ -22,6 +22,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     AppServer? _server;
     ModelsHost? _models;
     AssistantsHost? _assistants;
+    TaskDesk? _tasks;
     HiveHome? _hive;
     ApiHost? _api;
     Workshop? _workshop;
@@ -49,7 +50,9 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _school = new School(_models.Brain, Path.Combine(_data.Path, "lessons"), DesktopLog.Write);
         _school.OpenAsync().GetAwaiter().GetResult();
         _api = new ApiHost(_models.Brain, _data, DesktopLog.Write, _hive);
-        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop, _school).GetAwaiter().GetResult();
+        _tasks = HiveHost.TasksOf(_data, _models.Brain, DesktopLog.Write, _assistants, _workshop);
+        _server = AppServer.StartAsync(Path.Combine(AppContext.BaseDirectory, "web"), _data, this, () => DesktopLog.Write("the window opened the app"), _models.Brain, _hive, _assistants, _workshop, _school, _tasks).GetAwaiter().GetResult();
+        _tasks.Start();
         _ = Task.Run(_api.ApplyAsync); // after the window's server, which must keep its port: the browser engine finds the chats by it
         if (Autostart.Enabled) Autostart.Enabled = true; // the program may have moved since it was turned on
         _ = _updater.WatchAsync(() => _data.Settings.AutoUpdate, _stop.Token);
@@ -208,6 +211,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
         _tray?.Dispose();
         _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _tasks?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _hive?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _assistants?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _workshop?.DisposeAsync().AsTask().GetAwaiter().GetResult(); // it speaks with the models

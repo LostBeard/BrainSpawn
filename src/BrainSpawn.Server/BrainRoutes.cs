@@ -176,6 +176,18 @@ static class BrainRoutes
         app.MapDelete("/brain/skills", (string id) => TryAsync(async () => { await skills.DeleteAsync(id); return Results.NoContent(); }));
     }
 
+    /// <summary>What is asked by itself at certain times. For BrainSpawn's own window only: another program could have the models do things while nobody looks.</summary>
+    public static void MapTasks(this WebApplication app, TaskDesk tasks)
+    {
+        app.MapGet("/brain/tasks", async () => Results.Json(await tasks.StateAsync(), BrainJson.Default.ListTaskState));
+        app.MapPut("/brain/tasks", (ScheduledTask task) => TryAsync(async () => { await tasks.SaveAsync(task); return Results.NoContent(); }));
+        app.MapDelete("/brain/tasks", (string id) => TryAsync(async () => { tasks.Stop(id); await tasks.Files.DeleteAsync(id); return Results.NoContent(); }));
+        app.MapPost("/brain/tasks/run", (string id) => TryAsync(async () => { await tasks.RunNowAsync(id); return Results.Accepted(); }));
+        app.MapPost("/brain/tasks/stop", (string id) => { tasks.Stop(id); return Results.NoContent(); });
+        app.MapPost("/brain/tasks/read", (string id) => TryAsync(async () => { await tasks.Files.ReadAsync(id); return Results.NoContent(); }));
+        app.MapGet("/brain/tasks/results", (string id) => TryAsync(async () => Results.Json(new TaskResults(id, await tasks.Files.ResultsAsync(id)), BrainJson.Default.TaskResults)));
+    }
+
     /// <summary>What an assistant remembers. It is a page of text at most.</summary>
     public static void MapMemories(this WebApplication app, IMemoryStore memories, Coach? coach)
     {

@@ -23,7 +23,7 @@ public static class HiveHost
     public static HiveHome Create(DataFolder data, NativeBrain brain, Action<string> log, string? hub = null, AssistantsHost? assistants = null, IPictures? pictures = null, TimeSpan? notesAfter = null)
     {
         var lender = new BrainLender(brain);
-        var desk = assistants is null ? null : new AssistantDesk(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name), assistants.Pages, assistants.Search), assistants.Tools), lender, log) { LooksThingsUp = true };
+        var desk = assistants is null ? null : DeskOf(assistants, lender, pictures, log);
         if (desk is not null && notesAfter is { } wait) desk.NotesAfter = wait;
         var home = new HiveHome(new DotNetCrypto(), new HiveFile(Path.Combine(data.Path, "hive.json"), log), lender, desk, KeyFor(data.Path), Environment.MachineName, log, hub, new BytesWire());
         brain.ModelsChanged += home.OfferChanged;
@@ -35,6 +35,17 @@ public static class HiveHost
             catch (Exception ex) { log($"hive: not in it: {ex}"); }
         });
         return home;
+    }
+
+    static AssistantDesk DeskOf(AssistantsHost assistants, ILender lender, IPictures? pictures, Action<string> log) =>
+        new(assistants.Assistants, new MemoryBook(assistants.Memories), new AllTools(new OwnTools(TimeProvider.System, pictures, new Wikipedia(Web, System.Globalization.CultureInfo.CurrentUICulture.Name), assistants.Pages, assistants.Search), assistants.Tools), lender, log) { LooksThingsUp = true };
+
+    /// <summary>The scheduled tasks of this computer. They need no hive: what answers other devices answers them, too.</summary>
+    /// <param name="clock">Null: the one of this computer.</param>
+    public static TaskDesk TasksOf(DataFolder data, NativeBrain brain, Action<string> log, AssistantsHost assistants, IPictures? pictures = null, TimeProvider? clock = null, TimeSpan? quiet = null, TimeSpan? patience = null)
+    {
+        var lender = new BrainLender(brain);
+        return new(new TaskFiles(Path.Combine(data.Path, "tasks"), log), brain, lender, DeskOf(assistants, lender, pictures, log), clock ?? TimeProvider.System, log) { Quiet = quiet ?? TimeSpan.FromMinutes(1), Patience = patience ?? TimeSpan.FromHours(1) };
     }
 
     /// <summary>Windows keeps the key, by name. Another data folder is another device.</summary>

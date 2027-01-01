@@ -42,7 +42,8 @@ public sealed class AppServer : IAsyncDisposable
     /// <param name="workshop">Where things are made. The caller owns it, too.</param>
     /// <param name="school">Where models learn. The caller owns it, too.</param>
     /// <param name="assistants">Those of this computer, when the hive has them too. The caller owns them. Null: it makes them itself, from the data folder.</param>
-    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null, AssistantsHost? assistants = null, Workshop? workshop = null, School? school = null)
+    /// <param name="tasks">What is asked by itself. The caller owns it, too.</param>
+    public static async Task<AppServer> StartAsync(string web, DataFolder data, IDesktopHost? desktop = null, Action? opened = null, NativeBrain? brain = null, HiveHome? hive = null, AssistantsHost? assistants = null, Workshop? workshop = null, School? school = null, TaskDesk? tasks = null)
     {
         if (!File.Exists(Path.Combine(web, "index.html"))) throw new InvalidOperationException($"The web app is missing: no index.html in '{web}'.");
         var saved = data.Settings.AppPort;
@@ -58,12 +59,12 @@ public sealed class AppServer : IAsyncDisposable
         // Another program may have taken the port in this moment. Then there is no server.
         async Task<AppServer?> TryStartAsync(int port)
         {
-            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive, assistants, workshop, school); }
+            try { return await StartAsync(web, port, data.Path, desktop, opened, brain, hive, assistants, workshop, school, tasks); }
             catch (IOException ex) when (ex.InnerException is AddressInUseException) { return null; }
         }
     }
 
-    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive, AssistantsHost? assistants, Workshop? workshop, School? school)
+    static async Task<AppServer> StartAsync(string web, int port, string data, IDesktopHost? desktop, Action? opened, NativeBrain? brain, HiveHome? hive, AssistantsHost? assistants, Workshop? workshop, School? school, TaskDesk? tasks)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -74,13 +75,13 @@ public sealed class AppServer : IAsyncDisposable
         void Log(string line) => app.Logger.LogWarning("{Line}", line);
         var own = assistants is null ? new AssistantsHost(data, Log) : null;
         var coach = school is null ? null : new Coach((assistants ?? own!).Assistants, school, Path.Combine(data, "marks"), Log);
-        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive, workshop, school, coach);
+        Map(app, web, address, key, desktop, opened, brain, assistants ?? own!, hive, workshop, school, coach, tasks);
         try { await app.StartAsync(); }
         catch { coach?.Dispose(); await app.DisposeAsync(); throw; }
         return new AppServer(app, own, coach, address, key);
     }
 
-    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive, Workshop? workshop, School? school, Coach? coach)
+    static void Map(WebApplication app, string web, string address, string key, IDesktopHost? desktop, Action? opened, NativeBrain? brain, AssistantsHost assistants, HiveHome? hive, Workshop? workshop, School? school, Coach? coach, TaskDesk? tasks)
     {
         var host = new Uri(address).Authority;
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -117,6 +118,7 @@ public sealed class AppServer : IAsyncDisposable
         app.MapAssistants(assistants.Assistants, coach);
         app.MapMemories(assistants.Memories, coach);
         app.MapSkills(assistants.Skills);
+        if (tasks is not null) app.MapTasks(tasks);
         app.MapTools(assistants.Tools, assistants.Pages, assistants.Search);
         app.MapWayBack(assistants.Back, new Uri(address + "/signed-in"));
         if (desktop is not null)
