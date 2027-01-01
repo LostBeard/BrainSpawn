@@ -9,7 +9,11 @@
     </div>
     <pre><code class="@(Language.Length > 0 ? "language-" + Language : null)">@Code</code></pre>
     @if (_running is not null) { <p class="note" role="status">Running</p> }
-    else if (_result is { } result) { <pre class="code-output" role="@(result.Failed ? "alert" : "status")" tabindex="0" aria-label="What the code printed">@result.Text</pre> }
+    else if (_result is { } result)
+    {
+        @if (result.Text.Length > 0) { <pre class="code-output" role="@(result.Failed ? "alert" : "status")" tabindex="0" aria-label="What the code printed">@result.Text</pre> }
+        @if (result.Files is { Count: > 0 } files) { <MadeFiles Of="files" /> }
+    }
 </div>
 
 @code {

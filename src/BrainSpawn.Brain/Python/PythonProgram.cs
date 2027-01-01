@@ -61,7 +61,7 @@ public static class PythonProgram
                 here = lines[line - 1].strip()[:80] if line and 0 < line <= len(lines) else ''
                 name = type(error).__name__
                 print('Error' + (f' in line {line}' if line else '') + f': {name}' + (f': {error.msg if isinstance(error, SyntaxError) else error}' if str(error) else '') + (f' It is here: {here}' if here else ''))
-                if isinstance(error, ModuleNotFoundError): print("Only Python's own library is here, such as math, statistics, datetime, collections, itertools, re, json and csv. Nothing can be installed.")
+                if isinstance(error, ModuleNotFoundError): print("Only Python's own library is here, such as math, statistics, datetime, collections, itertools, re, json and csv, and a small matplotlib.pyplot for charts. Nothing can be installed.")
                 if isinstance(error, EOFError): print('Nobody can type anything in. Write the values into the program.')
                 return 1
             try:
@@ -76,7 +76,8 @@ public static class PythonProgram
             try:
                 exec(whole, its)
                 value = eval(last, its) if last else None
-                if value is not None:
+                if 'matplotlib.pyplot' in sys.modules: sys.modules['matplotlib.pyplot']._finish()
+                if value is not None and not type(value).__module__.startswith('matplotlib'):
                     with open('/result.txt', 'w', encoding='utf-8', errors='replace') as out: out.write(('+' if isinstance(value, (str, int, float, complex)) else '-') + (value if isinstance(value, str) else repr(value)))
                 return 0
             except SystemExit as error:
@@ -100,12 +101,24 @@ public static class PythonProgram
     public const int MostPrinted = 20_000;
     public const long MostFiles = 64_000_000;
 
+    /// <summary>Our own small matplotlib, which draws SVG.</summary>
+    static readonly (string Name, byte[] Bytes)[] Charts = [.. ((string[])["__init__.py", "pyplot.py"]).Select(name =>
+    {
+        using var from = typeof(PythonProgram).Assembly.GetManifestResourceStream("matplotlib." + name)!;
+        using var to = new MemoryStream();
+        from.CopyTo(to);
+        return (name, to.ToArray());
+    })];
+
+    const string Narrow = ".narrow/"; // pyplot.py puts the charts for phones there
+
     /// <summary>What it finds when it starts.</summary>
     public static void Prepare(Wasi world, PythonPack pack, string code, string? tables)
     {
         world.Give("lib/python314.zip", pack.Library);
         world.Give("lib/python3.14/os.py", []); // by these two it finds its library
         world.Give("lib/python3.14/lib-dynload/.here", []);
+        foreach (var (name, bytes) in Charts) world.Give("lib/python3.14/matplotlib/" + name, bytes);
         world.Give("program.py", Encoding.UTF8.GetBytes(code));
         if (tables is not null) world.Give("tables.json", Encoding.UTF8.GetBytes(tables));
     }
@@ -120,7 +133,11 @@ public static class PythonProgram
         if (world.Exit is > 0) return new(printed.Length == 0 ? CodeTool.Broke.Text : printed, Failed: true);
         var value = world.Made.FirstOrDefault(f => f.Path == Result) is { Path: not null } file ? Encoding.UTF8.GetString(file.Bytes.Span) : "";
         if (value.Length > MostPrinted) value = value[..MostPrinted] + "...";
-        if (printed.Length == 0) return new(value.Length > 1 ? value[1..] : "The program ran to its end and printed nothing. Print the result with print().");
-        return new(value.Length > 1 && value[0] == '+' ? $"{printed}\n(result) {value[1..]}" : printed);
+        var made = world.Made.Where(f => f.Path != Result && f.Bytes.Length > 0 && !f.Path.StartsWith(Narrow, StringComparison.Ordinal)).OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
+        var files = made.Where(f => f.Bytes.Length <= MadeFile.Longest).Take(MadeFile.Most).Select(f => MadeFile.Of(f.Path, f.Bytes.Span) with { Narrow = world.Made.Where(n => n.Path == Narrow + f.Path && n.Bytes.Length <= MadeFile.Longest).Select(n => Encoding.UTF8.GetString(n.Bytes.Span)).FirstOrDefault() }).ToList();
+        var told = made.Count > files.Count ? $"({made.Count - files.Count} of its files can't be shown: at most {MadeFile.Most}, each of {MadeFile.Longest / 1000} KB)" : "";
+        if (printed.Length == 0) printed = value.Length > 1 ? value[1..] : made.Count > 0 ? "" : "The program ran to its end and printed nothing. Print the result with print().";
+        else if (value.Length > 1 && value[0] == '+') printed += $"\n(result) {value[1..]}";
+        return new(string.Join("\n", ((string[])[printed, told]).Where(s => s.Length > 0)), Files: files.Count > 0 ? files : null);
     }
 }

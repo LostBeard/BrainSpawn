@@ -8,8 +8,10 @@ using Xunit.Abstractions;
 namespace BrainSpawn.Desktop.Tests;
 
 /// <summary>A program that a model has written runs in a second BrainSpawn.exe, which ends with it. The real program is started each time.</summary>
-public sealed class CodeProcessTests(ITestOutputHelper output)
+public sealed class CodeProcessTests(ITestOutputHelper output) : IClassFixture<CodeProcessTests.Folder>
 {
+    public sealed class Folder : IDisposable { public void Dispose() { if (Directory.Exists(Kept)) Directory.Delete(Kept, recursive: true); } }
+
     static readonly string Exe = Path.GetFullPath(Environment.GetEnvironmentVariable("BRAINSPAWN_EXE") ?? Path.Combine(DesktopRig.Root(), "artifacts", "desktop", "BrainSpawn.exe"));
     static readonly string Kept = Path.Combine(Path.GetTempPath(), $"brainspawn-compiled-{Environment.ProcessId}");
     static readonly CodeProcess Code = new(Exe, Path.Combine(Path.GetDirectoryName(Exe)!, "web", "python", PythonPack.File), Kept);
@@ -30,18 +32,19 @@ public sealed class CodeProcessTests(ITestOutputHelper output)
     public async Task It_runs_python_as_well()
     {
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Exe)!, "web", "python", PythonPack.File)), $"{Exe} is from before it could run Python. Run tools/build-desktop.sh, or name another one in BRAINSPAWN_EXE.");
-        try
+        for (var i = 0; i < 3; i++)
         {
-            for (var i = 0; i < 3; i++)
-            {
-                var clock = Stopwatch.StartNew();
-                Assert.Equal(new CodeResult("Grüße 世界 🎉 3 4.5"), await Code.RunAsync(CodeLanguage.Python, "print('Grüße 世界 🎉', 1 + 2, tables['Käse 🧀'][0]['Preis'])", """{"Käse 🧀":[{"Preis":4.5}]}""", default));
-                output.WriteLine($"{clock.ElapsedMilliseconds} ms");
-            }
-            var wrong = await Code.RunAsync(CodeLanguage.Python, "print('a')\nmissing()", null, default);
-            Assert.Equal(("a\nError in line 2: NameError: name 'missing' is not defined It is here: missing()", true), (wrong.Text, wrong.Failed));
+            var clock = Stopwatch.StartNew();
+            Assert.Equal(new CodeResult("Grüße 世界 🎉 3 4.5"), await Code.RunAsync(CodeLanguage.Python, "print('Grüße 世界 🎉', 1 + 2, tables['Käse 🧀'][0]['Preis'])", """{"Käse 🧀":[{"Preis":4.5}]}""", default));
+            output.WriteLine($"{clock.ElapsedMilliseconds} ms");
         }
-        finally { Directory.Delete(Kept, recursive: true); }
+        var wrong = await Code.RunAsync(CodeLanguage.Python, "print('a')\nmissing()", null, default);
+        Assert.Equal(("a\nError in line 2: NameError: name 'missing' is not defined It is here: missing()", true), (wrong.Text, wrong.Failed));
+        var made = await Code.RunAsync(CodeLanguage.Python, "import matplotlib.pyplot as plt\nplt.bar(['Grüße', 'b'], [1, 2])\nplt.show()\nopen('raw.bin', 'wb').write(bytes(range(256)))\nprint('done')", null, default);
+        Assert.Equal(("done", false), (made.Text, made.Failed));
+        Assert.Equal(["chart-1.svg", "raw.bin"], made.Files!.Select(f => f.Name));
+        Assert.Contains(">Grüße</text>", made.Files![0].Text);
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)i), made.Files[1].Bytes);
     }
 
     /// <summary>The first three of them take the process down in which they run, the fourth looks at no clock.</summary>

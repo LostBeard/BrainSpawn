@@ -40,7 +40,7 @@ public sealed class CodeProcess(string program, string python, string kept) : IC
         }, 16 * 1024 * 1024);
         thread.Start();
         thread.Join();
-        output.Write(Encoding.UTF8.GetBytes((result.Failed ? "-" : "+") + result.Text));
+        output.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(result, CodeJson.Default.CodeResult));
         output.Flush();
         return 0;
     }
@@ -75,7 +75,8 @@ public sealed class CodeProcess(string program, string python, string kept) : IC
                 await Task.Delay(25, stop);
             }
             await wrong;
-            return await said is { Length: > 0 } text && text[0] is '+' or '-' ? new(text[1..], text[0] == '-') : CodeTool.Broke;
+            try { return System.Text.Json.JsonSerializer.Deserialize(await said, CodeJson.Default.CodeResult) ?? CodeTool.Broke; }
+            catch (System.Text.Json.JsonException) { return CodeTool.Broke; } // it ended in the middle
 
             async Task<string> SaidAsync()
             {

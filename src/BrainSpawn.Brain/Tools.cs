@@ -22,7 +22,8 @@ public sealed record ToolInfo(string Name, string Title, string About, string Sc
 /// <summary>What came of it, as the model reads it.</summary>
 /// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
 /// <param name="Sources">Where the text is from, for the user to read on.</param>
-public sealed record ToolResult(string Text, bool Failed = false, string? Made = null, List<Source>? Sources = null);
+/// <param name="Files">What a program has made, for the user.</param>
+public sealed record ToolResult(string Text, bool Failed = false, string? Made = null, List<Source>? Sources = null, List<MadeFile>? Files = null);
 
 /// <summary>A page that a tool has read.</summary>
 public sealed record Source(string Title, string Address)
@@ -35,7 +36,7 @@ public sealed record Source(string Title, string Address)
 /// <param name="Arguments">As JSON.</param>
 /// <param name="Before">What the model wrote before it asked for the tool.</param>
 /// <param name="Made">What it has put into the library (<see cref="Creation.Id"/>).</param>
-public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null, string? Made = null, List<Source>? Sources = null);
+public sealed record ToolStep(string Tool, string Title, string Arguments, string Result, bool Failed = false, string? Before = null, string? Made = null, List<Source>? Sources = null, List<MadeFile>? Files = null);
 
 public interface IToolBox
 {
