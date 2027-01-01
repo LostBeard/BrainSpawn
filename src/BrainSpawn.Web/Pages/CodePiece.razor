@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject CodeWorker Worker
+@inject ChatSession Session
 
 <div class="code-piece">
     <div class="code-tools" data-language="@Language">
@@ -38,7 +39,7 @@
         StateHasChanged();
         var code = Code;
         CodeResult? result = null;
-        try { result = await Worker.RunAsync(code, mine.Token); }
+        try { result = await Worker.RunAsync(code, code.Contains("tables") ? await Session.RowsAsync() : null, mine.Token); }
         catch (OperationCanceledException) when (mine.IsCancellationRequested) { }
         catch (Exception ex) { result = new("The code could not be run. " + ex.Message, Failed: true); }
         _running = null;

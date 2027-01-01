@@ -16,10 +16,11 @@ public static partial class TableTool
     public const string Name = "query_table";
     const int MostGroups = 40, MostRows = 20, MostTables = 12, Letters = 1600;
 
-    const string Asks = """ "operation":{"type":"string","enum":["sum","average","largest","smallest","count","rows","different values"]},"column":{"type":"string","description":"The column with the numbers or values to work with"},"where":{"type":"string","description":"Only these rows, for example: City = Rome and Price > 100. Also !=, <, contains. Leave it out for all rows"},"group_by":{"type":"string","description":"A column: the answer for each of its values, to find out which one has the most or the least altogether. With dates also: month of ..., year of ..."}},"required":["operation"]""";
+    const string Asks = """ "operation":{"type":"string","enum":["sum","average","median","largest","smallest","count","rows","different values"]},"column":{"type":"string","description":"The column with the numbers or values to work with"},"where":{"type":"string","description":"Only these rows, for example: City = Rome and Price > 100. Also !=, <, contains. Leave it out for all rows"},"group_by":{"type":"string","description":"A column: the answer for each of its values, to find out which one has the most or the least altogether. With dates also: weekday of ..., month of ..., year of ..."}},"required":["operation"]""";
 
     /// <summary>The tool for these tables. What it says of itself names their columns: small models make some up otherwise. Null: there are no tables.</summary>
-    public static ToolInfo? For(IReadOnlyList<Table> tables)
+    /// <param name="programs">The model can also run programs over them (<see cref="CodeTool"/>). Without a word about it, it takes this tool for what this one cannot do, and makes up the rest (Qwen3 1.7B, 2027-01-01).</param>
+    public static ToolInfo? For(IReadOnlyList<Table> tables, bool programs = false)
     {
         if (tables.Count == 0) return null;
         var about = new StringBuilder("It knows all rows. You see only a few of them, so call it for every question about how many, how much, the most, the least, an average or a list. ");
@@ -38,7 +39,7 @@ public static partial class TableTool
         }
         var which = tables.Count > 1 ? $"\"table\":{{\"type\":\"string\",\"enum\":{JsonSerializer.Serialize([.. tables.Take(MostTables).Select(t => t.Name)], BrainJson.Default.ListString)}}}," : "";
         var schema = """{"type":"object","properties":{""" + which + Asks + "}";
-        return new(Name, "Whole table", "Works out sums, averages, counts, the largest and the smallest from the whole table that the user has added.", schema, Hint: about.ToString().TrimEnd());
+        return new(Name, "Whole table", "Works out sums, averages, counts, the largest and the smallest from the whole table that the user has added.", schema, Hint: about.Append(programs ? $"It can do nothing else. To compare each row with the one before it, or for any other calculation, call {CodeTool.Name}." : "").ToString().TrimEnd());
     }
 
     static int Totals(Table table) => Enumerable.Range(0, table.Count).Count(table.IsTotal);
@@ -46,19 +47,23 @@ public static partial class TableTool
     /// <summary>What an assistant has, and this.</summary>
     /// <param name="question">What the user has written: see <see cref="UseAsync"/>.</param>
     /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
-    public static IToolBox With(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause) => new Box(others, tables, question, pause);
+    public static IToolBox With(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause, bool programs = false) => new Box(others, tables, question, pause, programs);
 
-    sealed class Box(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause) : IToolBox
+    sealed class Box(IToolBox others, IReadOnlyList<Table> tables, string? question, Func<ValueTask> pause, bool programs) : IToolBox
     {
         public Task<IReadOnlyList<ToolInfo>> ListAsync(IReadOnlyCollection<string>? only = null) => others.ListAsync(only);
-        public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, question, arguments, pause, stop) : others.UseAsync(name, arguments, stop);
+        public Task<ToolResult> UseAsync(string name, string arguments, CancellationToken stop) => name == Name ? TableTool.UseAsync(tables, question, arguments, pause, stop, programs) : others.UseAsync(name, arguments, stop);
     }
+
+    [GeneratedRegex(@"\b(weekdays?|days? of the week)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Weekdays();
 
     /// <summary>What a model means by the name of an operation. Null: there is none like it.</summary>
     static string? Operation(string name) => name.Trim().ToLowerInvariant() switch
     {
         "sum" or "total" or "add" => "sum",
         "average" or "avg" or "mean" => "average",
+        "median" or "middle" => "median",
         "largest" or "max" or "maximum" or "highest" or "most" => "largest",
         "smallest" or "min" or "minimum" or "lowest" or "least" => "smallest",
         "count" or "number" or "how many" => "count",
@@ -83,7 +88,7 @@ public static partial class TableTool
     /// <summary>Does what the model asks for. What is wrong with its question is in the result, with what it could ask instead.</summary>
     /// <param name="question">What the user has written. What that names of the table and the model leaves out is worked out, too: see <see cref="Meant"/>.</param>
     /// <param name="pause">See <see cref="Table.OfAsync"/>.</param>
-    public static async Task<ToolResult> UseAsync(IReadOnlyList<Table> tables, string? question, string arguments, Func<ValueTask> pause, CancellationToken stop)
+    public static async Task<ToolResult> UseAsync(IReadOnlyList<Table> tables, string? question, string arguments, Func<ValueTask> pause, CancellationToken stop, bool programs = false)
     {
         try
         {
@@ -92,7 +97,7 @@ public static partial class TableTool
             string? Given(string name) => json.RootElement.TryGetProperty(name, out var value) && Text(value).Trim() is { Length: > 0 } text ? text : null;
             var table = Given("table") is { } which ? tables.FirstOrDefault(t => Same(t.Name, which)) ?? (tables.Count == 1 ? tables[0] : throw new FormatException($"There is no table \"{which}\". There are: {string.Join(", ", tables.Select(t => t.Name))}."))
                 : tables.Count == 1 ? tables[0] : Containing(tables, [Given("column"), Given("group_by")]) ?? throw new FormatException($"Say which table: {string.Join(", ", tables.Select(t => t.Name))}.");
-            return new(await new Query(table, Given("operation") ?? Given("function") ?? "", Given("column"), Given("where") ?? Given("filter"), Given("group_by"), await Meant.OfAsync(table, question, pause)).AnswerAsync(pause, stop));
+            return new(await new Query(table, Given("operation") ?? Given("function") ?? "", Given("column"), Given("where") ?? Given("filter"), Given("group_by"), await Meant.OfAsync(table, question, pause), question is not null && Weekdays().IsMatch(question), programs).AnswerAsync(pause, stop));
         }
         catch (Exception ex) when (ex is FormatException or JsonException) { return new(ex.Message, Failed: true); }
         catch (OverflowException) { return new("These numbers are too large to work with.", Failed: true); }
@@ -131,7 +136,7 @@ public static partial class TableTool
 
     enum Part { Day, Month, Quarter, Year, Weekday }
 
-    sealed partial class Query(Table table, string operation, string? column, string? where, string? groupBy, Meant meant)
+    sealed partial class Query(Table table, string operation, string? column, string? where, string? groupBy, Meant meant, bool weekdays, bool programs)
     {
         readonly List<string> _notes = [];
 
@@ -139,12 +144,13 @@ public static partial class TableTool
 
         public async Task<string> AnswerAsync(Func<ValueTask> pause, CancellationToken stop)
         {
-            var what = Operation(operation) ?? throw new FormatException($"There is no operation \"{operation}\". There are: sum, average, largest, smallest, count, rows, different values.");
+            var what = Operation(operation) ?? throw new FormatException($"There is no operation \"{operation}\". There are: sum, average, median, largest, smallest, count, rows, different values.{(programs ? $" For anything else, call {CodeTool.Name}." : "")}");
             var of = column is null or "*" ? -1 : Column(column);
-            if (of < 0 && what is "sum" or "average" or "largest" or "smallest" && of < 0)
+            if (of < 0 && what is "sum" or "average" or "median" or "largest" or "smallest" && of < 0)
                 of = Enumerable.Range(0, table.Columns.Count).Where(c => table.Columns[c].Kind == ColumnKind.Numbers).ToList() is [var only] ? only : throw new FormatException($"Say which column. With numbers there are: {Named(ColumnKind.Numbers)}.");
             _of = of;
             var (group, part) = groupBy is null ? (-1, Part.Day) : Grouping(groupBy);
+            if (weekdays && part == Part.Day && group >= 0 && table.Columns[group].Kind == ColumnKind.Days) part = Part.Weekday; // it writes only the name of the column
             var test = where is null || !where.Any(char.IsLetterOrDigit) ? null : Condition(where); // small models also write "!=" and nothing else
 
             var (rows, totals) = (new List<int>(), 0);
@@ -203,28 +209,40 @@ public static partial class TableTool
         readonly HashSet<int> _without = []; // rows with something in the column that is no number
         int _of = -1;
 
-        /// <summary>A sum or an average. What is counted in different units is never put together.</summary>
+        /// <summary>One number of many.</summary>
+        static decimal One(string what, IReadOnlyCollection<decimal> all)
+        {
+            if (what == "sum") return all.Sum();
+            if (what != "median") return all.Average();
+            List<decimal> sorted = [.. all.Order()];
+            return (sorted[(sorted.Count - 1) / 2] + sorted[sorted.Count / 2]) / 2;
+        }
+
+        /// <summary>A sum, an average or a median. What is counted in different units is never put together.</summary>
         string Worked(string what, int of, IReadOnlyList<int> rows)
         {
-            var units = new Dictionary<string, (decimal Sum, int Count, int Decimals)>();
+            var units = new Dictionary<string, (List<decimal> All, int Decimals)>();
             foreach (var r in rows)
             {
                 if (!table.Number(r, of, out var value, out var unit, out var decimals)) { if (of == _of && table[r, of].Length > 0) _without.Add(r); continue; }
                 var had = units.GetValueOrDefault(unit);
-                units[unit] = (had.Sum + value, had.Count + 1, Math.Max(had.Decimals, decimals));
+                units[unit] = (had.All ?? [], Math.Max(had.Decimals, decimals));
+                units[unit].All.Add(value);
             }
             if (units.Count == 0) throw new FormatException($"{table.Columns[of].Title} has no numbers. Columns with numbers: {Named(ColumnKind.Numbers)}.");
             if (units.Count == 2 && units.Remove("", out var bare)) // some cells have no unit: they mean the same as the others
             {
                 var (unit, with) = units.Single();
-                units[unit] = (with.Sum + bare.Sum, with.Count + bare.Count, Math.Max(with.Decimals, bare.Decimals));
+                units[unit] = ([.. with.All, .. bare.All], Math.Max(with.Decimals, bare.Decimals));
             }
-            return string.Join(" and ", units.OrderByDescending(u => u.Value.Count).Select(u => Written.Show(what == "sum" ? u.Value.Sum : u.Value.Sum / u.Value.Count, u.Key, u.Value.Decimals, what == "sum" ? 0 : 2)));
+            return string.Join(" and ", units.OrderByDescending(u => u.Value.All.Count).Select(u => Written.Show(One(what, u.Value.All), u.Key, u.Value.Decimals, what == "sum" ? 0 : 2)));
         }
 
         string Added(string what, int of, IReadOnlyList<int> rows, string condition) => what == "sum"
             ? $"Sum of {table.Columns[of].Title}{condition}: {Worked("sum", of, rows)} (from {Rows(rows.Count)})"
-            : $"Average of {table.Columns[of].Title}{condition}: {Worked("average", of, rows)} (from {Rows(rows.Count)} with a sum of {Worked("sum", of, rows)})";
+            : $"{Title(what)} of {table.Columns[of].Title}{condition}: {Worked(what, of, rows)} (from {Rows(rows.Count)} with a sum of {Worked("sum", of, rows)})";
+
+        static string Title(string what) => what switch { "sum" => "Sum", "median" => "Median", _ => "Average" };
 
         static string Rows(int count) => count == 1 ? "1 row" : $"{count} rows";
 
@@ -262,7 +280,7 @@ public static partial class TableTool
 
         string InShort(string what, int of, List<int> rows) => what switch
         {
-            "sum" or "average" => $"{Worked(what, of, rows)} (from {Rows(rows.Count)})",
+            "sum" or "average" or "median" => $"{Worked(what, of, rows)} (from {Rows(rows.Count)})",
             "largest" or "smallest" => $"the {what} {table.Columns[of].Title} is {table[Sorted(what, of, rows)[0].Row, of]}",
             "different values" => $"{Values(of, rows).Count} different values",
             _ when of >= 0 && table.Columns[of].Kind == ColumnKind.Numbers && !_asked.Contains(of) => $"{Worked("sum", of, rows)} (from {Rows(rows.Count)})",
@@ -280,11 +298,11 @@ public static partial class TableTool
                 var groups = rows.Where(r => table[r, c].Length > 0).GroupBy(r => table[r, c], StringComparer.OrdinalIgnoreCase).ToList();
                 if (groups.Count < 2 || groups.Count == rows.Count) continue;
                 var numbers = of >= 0 && table.Columns[of].Kind == ColumnKind.Numbers && !(what == "count" && _asked.Contains(of));
-                var how = !numbers ? "count" : what == "average" ? what : "sum";
-                decimal Of(IEnumerable<int> some) => some.Select(r => table.Number(r, of, out var value, out _, out _) ? value : (decimal?)null).OfType<decimal>().ToList() is not { Count: > 0 } all ? 0 : how == "sum" ? all.Sum() : all.Average();
+                var how = !numbers ? "count" : what is "average" or "median" ? what : "sum";
+                decimal Of(IEnumerable<int> some) => some.Select(r => table.Number(r, of, out var value, out _, out _) ? value : (decimal?)null).OfType<decimal>().ToList() is not { Count: > 0 } all ? 0 : One(how, all);
                 var sorted = groups.ConvertAll(g => (g.Key, Rows: g.ToList(), Value: how == "count" ? g.Count() : Of(g)));
                 sorted = [.. what == "smallest" ? sorted.OrderBy(s => s.Value) : sorted.OrderByDescending(s => s.Value)];
-                lines.Add($"{(how == "count" ? "Rows" : $"{(how == "sum" ? "Sum" : "Average")} of {table.Columns[of].Title}")} for each {table.Columns[c].Title}{condition}, the {(what == "smallest" ? "smallest" : "largest")} first: "
+                lines.Add($"{(how == "count" ? "Rows" : $"{Title(how)} of {table.Columns[of].Title}")} for each {table.Columns[c].Title}{condition}, the {(what == "smallest" ? "smallest" : "largest")} first: "
                     + string.Join(", ", sorted.Take(Most).Select(s => $"{s.Key} {(how == "count" ? s.Rows.Count : s.Rows.Exists(r => table.Number(r, of, out _, out _, out _)) ? Worked(how, of, s.Rows) : "no number")}")) + (sorted.Count > Most ? $" and {sorted.Count - Most} more" : ""));
             }
             return string.Join('\n', lines);
@@ -352,13 +370,13 @@ public static partial class TableTool
                 var numbers = g.Where(r => table.Number(r, of, out _, out _, out _)).ToList();
                 if (numbers.Count == 0) return (g.Key, Value: decimal.MinValue, Text: "no number");
                 decimal Of(int r) => table.Number(r, of, out var value, out _, out _) ? value : 0;
-                if (what is "sum" or "average") return (g.Key, Value: what == "sum" ? numbers.Sum(Of) : numbers.Average(Of), Text: Worked(what, of, [.. g]));
+                if (what is "sum" or "average" or "median") return (g.Key, Value: One(what, numbers.ConvertAll(Of)), Text: Worked(what, of, [.. g]));
                 var best = what == "largest" ? numbers.MaxBy(Of) : numbers.MinBy(Of);
                 return (g.Key, Value: Of(best), Text: table[best, of]);
             });
             var sorted = (days ? all.OrderBy(a => a.Key.Length == 0).ThenBy(a => a.Key, StringComparer.Ordinal) : what == "smallest" ? all.OrderBy(a => a.Value) : all.OrderByDescending(a => a.Value)).ToList();
             var by = days && part != Part.Day ? $"{part.ToString().ToLowerInvariant()} of {table.Columns[group].Title}" : table.Columns[group].Title;
-            var head = what switch { "count" => "Rows", "sum" => $"Sum of {table.Columns[of].Title}", "average" => $"Average of {table.Columns[of].Title}", _ => $"The {what} {table.Columns[of].Title}" };
+            var head = what switch { "count" => "Rows", "sum" or "average" or "median" => $"{Title(what)} of {table.Columns[of].Title}", _ => $"The {what} {table.Columns[of].Title}" };
             var text = new StringBuilder($"{head} for each {by}{condition}{(days ? "" : what == "smallest" ? ", the smallest first" : ", the largest first")}:");
             foreach (var (key, _, value) in sorted.Take(MostGroups)) text.Append('\n').Append(key.Length == 0 ? "(empty)" : key.Length > 80 ? key[..80] + "..." : part == Part.Weekday && days ? key[2..] : key).Append(": ").Append(value);
             if (sorted.Count > MostGroups) text.Append($"\nand {sorted.Count - MostGroups} more");

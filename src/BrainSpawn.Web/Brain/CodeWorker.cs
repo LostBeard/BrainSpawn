@@ -8,7 +8,7 @@ public sealed class CodeWorker(WebWorkerService workers) : ICodeRunner
 {
     static readonly TimeSpan Start = TimeSpan.FromSeconds(60); // .NET begins once more in there, on a slow phone too
 
-    public async Task<CodeResult> RunAsync(string code, CancellationToken stop)
+    public async Task<CodeResult> RunAsync(string code, string? tables, CancellationToken stop)
     {
         if (!workers.WebWorkerSupported) return new("This browser can't run programs apart from the page, so nothing was run.", Failed: true);
         var starting = workers.GetWebWorker();
@@ -19,15 +19,15 @@ public sealed class CodeWorker(WebWorkerService workers) : ICodeRunner
             throw;
         }
         using var worker = await starting ?? throw new InvalidOperationException("The browser didn't start a worker.");
-        try { return Read(await worker.Run(() => Work(code)).WaitAsync(CodeTool.Patience, stop)); }
+        try { return Read(await worker.Run(() => Work(code, tables)).WaitAsync(CodeTool.Patience(tables), stop)); }
         catch (TimeoutException) { return CodeTool.TooLong; }
     }
 
     static CodeResult Read(string said) => new(said[1..], said[0] == '-');
 
-    static string Work(string code)
+    static string Work(string code, string? tables)
     {
-        var result = CodeTool.Run(code);
+        var result = CodeTool.Run(code, tables);
         return (result.Failed ? "-" : "+") + result.Text;
     }
 }

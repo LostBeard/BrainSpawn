@@ -14,9 +14,9 @@ public sealed class CodeProcessTests(ITestOutputHelper output)
     public async Task It_runs_and_says_what_was_printed()
     {
         var clock = Stopwatch.StartNew();
-        Assert.Equal(new CodeResult("Grüße 世界 🎉 3"), await Code.RunAsync("console.log('Grüße 世界 🎉', 1 + 2)", default));
+        Assert.Equal(new CodeResult("Grüße 世界 🎉 3 4.5"), await Code.RunAsync("console.log('Grüße 世界 🎉', 1 + 2, tables['Käse 🧀'][0].Preis)", """{"Käse 🧀":[{"Preis":4.5}]}""", default));
         output.WriteLine($"{clock.ElapsedMilliseconds} ms");
-        var wrong = await Code.RunAsync("console.log('a');\nmissing()", default);
+        var wrong = await Code.RunAsync("console.log('a');\nmissing()", null, default);
         Assert.Equal(("a\nError in line 2: missing is not defined", true), (wrong.Text, wrong.Failed));
     }
 
@@ -31,11 +31,11 @@ public sealed class CodeProcessTests(ITestOutputHelper output)
     public async Task Whatever_it_does_ends_with_its_process(string code)
     {
         var clock = Stopwatch.StartNew();
-        var result = await Code.RunAsync(code, default);
+        var result = await Code.RunAsync(code, null, default);
         output.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s: {result.Text}");
         Assert.True(result.Failed);
         Assert.Contains("was stopped", result.Text);
-        Assert.InRange(clock.Elapsed, TimeSpan.Zero, CodeTool.Patience + TimeSpan.FromSeconds(10));
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, CodeTool.Patience(null) + TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class CodeProcessTests(ITestOutputHelper output)
     {
         using var stop = new CancellationTokenSource(1500);
         var clock = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Code.RunAsync("while (true) {}", stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Code.RunAsync("while (true) {}", null, stop.Token));
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(6));
     }
 }

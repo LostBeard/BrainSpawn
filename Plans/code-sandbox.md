@@ -19,6 +19,10 @@ State: JavaScript is done (Worf, 2027-01-01). It belongs to parity with Unsloth 
 
 - Dates are calculated in UTC. In local time, models lose a day wherever the clocks change in between.
 
+## Tables
+
+A program finds the tables of the chat (CSV, TSV, Excel) in `tables["name"]`, each as an array of rows: numbers as numbers, days as 2026-12-31, without the rows that only add up others. The model sees one row of each. The Run button in an answer gives them too. All together they may have 8 million characters; the time limit grows with them, because a browser on an old laptop needs 12 seconds to read 50,000 rows.
+
 ## What real models do with it
 
 Eight questions, one run each at temperature 0 on a processor (CodeModelTests, 2027-01-01), right answers:

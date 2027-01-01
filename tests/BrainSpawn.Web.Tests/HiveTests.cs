@@ -436,6 +436,76 @@ public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper ou
 
     static readonly LocatorAssertionsToContainTextOptions Texts = new() { Timeout = 30_000 };
 
+    /// <summary>A phone in a pocket, a laptop that was closed for a moment: the whole browser stands still, and nobody is told. Afterwards everybody sees everybody again.</summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    public async Task A_browser_that_stood_still_is_found_again(int seconds)
+    {
+        if (BrowserStack.Wanted) return; // its browser cannot be stopped from here
+        await using var hub = await LocalHub.StartAsync();
+        await using var pc = await OpenAsync(site, hub);
+        var before = Browsers();
+        await using var other = await AppRig.OpenOnDiskAsync(site); // a browser of its own
+        await other.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+        await other.Page.EvaluateAsync("address => localStorage.setItem('brainspawn.hive.hub', address)", hub.Address);
+        await other.ReloadAsync();
+        await TellingAsync(pc, other, async () =>
+        {
+            await BeginAsync(pc.Page, "The PC");
+            await LetInAsync(pc, other, "The other");
+            await HereAsync(other.Page, "The PC");
+            await other.Page.EvaluateAsync("() => { let last = Date.now(); window.longest = 0; setInterval(() => { window.longest = Math.max(window.longest, Date.now() - last); last = Date.now(); }, 100); }");
+            await Task.Delay(1000);
+            var its = Browsers().Except(before).ToList();
+            Assert.NotEmpty(its);
+            try
+            {
+                foreach (var id in its) Hold(id, true);
+                await Task.Delay(seconds * 1000);
+            }
+            finally { foreach (var id in its) Hold(id, false); }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Task.Delay(500);
+            var stood = await other.Page.EvaluateAsync<int>("window.longest");
+            Assert.InRange(stood, seconds * 1000 - 500, int.MaxValue); // it really stood still
+            // Not only the sign: both have to see each other for a while
+            for (var (good, since) = (0, clock.Elapsed.TotalSeconds); good < 10;)
+            {
+                var both = await Device(pc.Page, "The other").GetAttributeAsync("data-here") == "yes" && await Device(other.Page, "The PC").GetAttributeAsync("data-here") == "yes";
+                if (!both) since = clock.Elapsed.TotalSeconds;
+                good = both ? good + 1 : 0;
+                if (good == 10) output.WriteLine($"stood still for {stood} ms, both see each other again after {since:0.0} s");
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), "They do not find each other again");
+                await Task.Delay(500);
+            }
+            pc.AssertClean();
+            other.AssertClean();
+        });
+
+        static HashSet<int> Browsers() => [.. System.Diagnostics.Process.GetProcesses().Where(p => { try { return p.MainModule?.FileName.Contains("ms-playwright") == true && p.ProcessName.StartsWith("chrom"); } catch (Exception) { return false; } }).Select(p => p.Id)];
+    }
+
+    /// <summary>Stops a process where it is, or lets it go on.</summary>
+    static void Hold(int id, bool still)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            using var kill = System.Diagnostics.Process.Start("kill", [still ? "-STOP" : "-CONT", id.ToString()]);
+            kill.WaitForExit();
+            return;
+        }
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(id);
+            _ = still ? NtSuspendProcess(process.Handle) : NtResumeProcess(process.Handle);
+        }
+        catch (ArgumentException) { } // it has ended by itself
+    }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")] static extern int NtSuspendProcess(nint process);
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")] static extern int NtResumeProcess(nint process);
+
     [Fact]
     public async Task Of_two_tabs_one_is_in_the_hive_and_the_other_can_take_over()
     {

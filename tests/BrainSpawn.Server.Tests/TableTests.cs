@@ -58,6 +58,9 @@ public class TableTests(ITestOutputHelper output)
         Assert.Contains("is 20.00 €", await AskAsync(tables, new { operation = "smallest" })); // there is only one column with numbers
         Assert.StartsWith("Sum of Amount for each Country, the largest first:\nGermany: 1520.50 €\nFrance: 99.50 €\nItaly: 80.00 €\n(", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "Country" }));
         Assert.StartsWith("Sum of Amount for each month of Date:\n2026-01: 1280.50 €\n2026-02: 399.50 €\n2026-03: 20.00 €", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "month of Date" }));
+        Assert.StartsWith("Median of Amount: 99.50 € (from 5 rows with a sum of 1700.00 €)", await AskAsync(tables, new { operation = "median", column = "Amount" }));
+        Assert.StartsWith("Median of Amount for each Country, the largest first:\nGermany: 300.00 €\nFrance: 99.50 €", await AskAsync(tables, new { operation = "Median", column = "Amount", group_by = "Country" }));
+        Assert.StartsWith("Median of Amount where Amount < 99: 50.00 €", await AskAsync(tables, new { operation = "median", column = "Amount", where = "Amount < 99" })); // of two, the one between them
         Assert.StartsWith("Rows for each weekday of Date:\nMonday: 3\nTuesday: 1\nFriday: 1", await AskAsync(tables, new { operation = "count", group_by = "weekday" }));
         Assert.StartsWith("4 different values in Customer, with how many rows have each: Miller (2), ", await AskAsync(tables, new { operation = "different values", column = "Customer" }));
         Assert.StartsWith("2 rows where Date = 2026-01:\nDate: 2026-01-05 | Customer: Miller", await AskAsync(tables, new { operation = "rows", where = "Date = 2026-01" }));
@@ -81,7 +84,7 @@ public class TableTests(ITestOutputHelper output)
         Assert.Equal("No row fits to: Country = Spain. Country has: Germany, Italy, France.", await AskAsync(tables, new { operation = "sum", column = "Amount", where = "Country = Spain" }));
 
         Assert.Equal("There is no column \"Price\". The columns are: Date, Customer, Country, Amount, Paid.", await AskAsync(tables, new { operation = "sum", column = "Price" }, fails: true));
-        Assert.Contains("There are: sum, average", await AskAsync(tables, new { operation = "median", column = "Amount" }, fails: true));
+        Assert.Contains("There are: sum, average", await AskAsync(tables, new { operation = "variance", column = "Amount" }, fails: true));
         Assert.Contains("Customer has no numbers. Columns with numbers: Amount.", await AskAsync(tables, new { operation = "sum", column = "Customer" }, fails: true));
         Assert.Contains("words, which are not larger", await AskAsync(tables, new { operation = "count", where = "Customer > 5" }, fails: true));
         Assert.Contains("is no condition. Write it like this: Date = 2026-01-05", await AskAsync(tables, new { operation = "count", where = "Germany" }, fails: true));
@@ -153,6 +156,8 @@ public class TableTests(ITestOutputHelper output)
         Assert.StartsWith("Rows for each Country, the largest first: Germany 3, Italy 1, France 1\n5 rows", await AskAsync(tables, count, said: "Which country bought most often?"));
         Assert.StartsWith("Sum of Amount: 1700.00 € (from 5 rows)", await AskAsync(tables, new { operation = "count", column = "Amount" })); // nobody counts those
         Assert.StartsWith("5 rows. Sum of Amount: 1700.00 €", await AskAsync(tables, count, said: "What amount is that?"));
+        Assert.StartsWith("Sum of Amount for each weekday of Date:\nMonday: ", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "Date" }, said: "Which day of the week is the best?"));
+        Assert.StartsWith("Sum of Amount for each month of Date:", await AskAsync(tables, new { operation = "sum", column = "Amount", group_by = "month of Date" }, said: "Per month, not per weekday"));
         foreach (var plain in new[] { "How much was sold altogether?", "Germ, Ital and Fran", "", new string('x', 5000) + " Germany", null }) Assert.StartsWith("Sum of Amount: 1700.00 € (from 5 rows)", await AskAsync(tables, sum, said: plain));
         foreach (var asked in new[] { "Amount where Country = Germany", "Country != Germany" }) // what the model has thought of stays as it is
             Assert.DoesNotContain("For all rows", await AskAsync(tables, new { operation = "sum", column = "Amount", where = asked.Replace("Amount where ", "") }, said: "And without Germany?"));
@@ -269,6 +274,8 @@ public class TableTests(ITestOutputHelper output)
         Assert.Equal("Say which table: Sales, Staff.", await AskAsync(tables, new { operation = "count" }, fails: true));
         Assert.Contains("There is no table", await AskAsync(tables, new { table = "Stock", operation = "count" }, fails: true));
         Assert.Null(TableTool.For([]));
+        Assert.DoesNotContain(CodeTool.Name, tool.Hint);
+        Assert.EndsWith($"call {CodeTool.Name}.", TableTool.For(tables, programs: true)!.Hint);
         Assert.DoesNotContain("\"table\"", TableTool.For([tables[1]])!.Schema);
         var wide = await OfAsync(string.Join(',', Enumerable.Range(1, 300).Select(i => $"A rather long title of a column {i}")) + "\n" + string.Join(',', Enumerable.Range(1, 300)) + "\n" + string.Join(',', Enumerable.Range(1, 300)));
         Assert.InRange(Gist.Tokens(Tools.Definition(TableTool.For(wide)!)), 100, 900);
