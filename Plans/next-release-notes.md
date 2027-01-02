@@ -2,7 +2,13 @@
 
 Goes into RELEASE-NOTES.md when the version is raised. Add a line with each finished feature, and check every sentence in the app before the release.
 
+**Online models**
+
+- **Use models that run somewhere else:** at a company you have an account with, or in another program such as LM Studio or vLLM. Add a provider on the Models page and choose the models you want. It works with every provider that has an OpenAI-compatible API. While you use such a model, the chat shows where your words are sent. Your own models stay the default, and BrainSpawn never switches to an online one by itself.
+
 **The website**
+
+- **Use models you already have:** choose the folder of Ollama, Unsloth or LM Studio, or any other model files, in Chrome or Edge. They are read where they are, without a download or a copy. (Still on the test branch.)
 
 - **Install it as an app:** BrainSpawn gets its own window and icon. The button is in Settings, and on an iPhone it's Share, then Add to Home Screen.
 - **The screen stays on** while a model is downloaded, or while BrainSpawn answers or makes something. A phone that shares its models with your hive can keep its screen on all the time if you want it to.

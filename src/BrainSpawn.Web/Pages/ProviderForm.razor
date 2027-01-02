@@ -7,7 +7,7 @@
     <label>Name<input id="provider-name" maxlength="@ToolServer.LongestName" autocomplete="off" placeholder="Name" value="@_name" @oninput="e => _name = Text(e)" /></label>
     <label>Address<input id="provider-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.example.com/v1" value="@_address" @oninput="e => (_address, _all) = (Text(e), null)" /></label>
     <label>Key<input type="password" id="provider-key" autocomplete="off" placeholder="@(Of.HasKey ? "Leave empty to keep the one you entered" : "Leave empty if it needs none")" value="@_key" @oninput="e => (_key, _all) = (Text(e), null)" /></label>
-    <p class="note">This works with every provider and program that has an OpenAI-compatible API, and most do. Your key stays on this device.</p>
+    <p class="note">This works with every provider and program that has an OpenAI-compatible API, and most do. Your key is kept on this device and only sent to this provider.</p>
     @if (_all is { } all)
     {
         <strong>Which models do you want to use?</strong>
