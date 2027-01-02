@@ -17,6 +17,9 @@ public sealed class ChipTurns
     /// <summary>How many draw, film or shape, or wait for that.</summary>
     public int Alone { get { lock (_lock) return (_alone ? 1 : 0) + _waiting.Count(w => w.Alone); } }
 
+    /// <summary>Somebody computes, or waits for it.</summary>
+    public bool Busy { get { lock (_lock) return _alone || _together > 0 || _waiting.Count > 0; } }
+
     /// <summary>Waits for a turn. It is over when the result is disposed of.</summary>
     /// <param name="waits">Told true when it has to wait, and false when that is over.</param>
     public async Task<IDisposable> EnterAsync(bool alone, CancellationToken stop, Action<bool>? waits = null)

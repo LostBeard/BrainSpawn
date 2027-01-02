@@ -182,6 +182,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     /// <summary>Chats and drawings, one after the other.</summary>
     public ChipTurns Turns { get; } = new();
+
+    /// <summary>This page computes or downloads something, for its user or for another device.</summary>
+    public bool Busy => Turns.Busy || Downloads.Busy;
+
     public bool ChipGone => worker.DeviceGone;
 
     public int Restarts { get; private set; }

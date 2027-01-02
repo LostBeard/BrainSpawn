@@ -4,6 +4,7 @@
 @inject AssistantList Assistants
 @inject DesktopClient Desktop
 @inject NewerPage Newer
+@inject StayAwake Awake
 @inject SidebarPins Pins
 @inject TaskList Tasks
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
@@ -116,7 +117,7 @@
         Newer.Changed += OnChanged;
         Tasks.Changed += OnChanged;
         Tasks.Watch();
-        if (!Desktop.Available) _ = Newer.WatchAsync();
+        if (!Desktop.Available) (_, _) = (Newer.WatchAsync(), Awake.WatchAsync());
         _ = Chat.LoadAsync();
     }
 
