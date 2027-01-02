@@ -37,7 +37,7 @@ public sealed class LocalFilesTests(Site site) : IClassFixture<Site>
         page.Request += (_, r) => { lock (asked) asked.Add(r.Url); };
 
         await page.Locator("#choose-folder").ClickAsync();
-        await Assertions.Expect(page.Locator("#local-told")).ToHaveTextAsync("Added My-Stories-F32.", new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("#local-told")).ToHaveTextAsync("Added My-Stories-F32. These can't be used:", new() { Timeout = 60_000 });
         await Assertions.Expect(page.Locator("#local-left li")).ToHaveCountAsync(2);
         await Assertions.Expect(page.Locator("#local-left")).ToContainTextAsync("Broken-Q8_0: This file is damaged or isn't a model.");
         await Assertions.Expect(page.Locator("#local-left")).ToContainTextAsync("Lonely-Q8_0: Some of its 2 files are missing.");

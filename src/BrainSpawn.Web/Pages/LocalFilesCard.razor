@@ -34,7 +34,8 @@
         {
             if (await choose(text => { _busy = text; InvokeAsync(StateHasChanged); }) is not { } outcome) return;
             _left = outcome.Left;
-            _told = outcome.Added.Count switch { 0 when outcome.Left.Count == 0 => "No models were found there.", 0 => "None of the models there can be used:", 1 => $"Added {outcome.Added[0]}.", var count => $"Added {count} models." };
+            var others = outcome.Added.Count > 0 && outcome.Left.Count > 0 ? " These can't be used:" : "";
+            _told = outcome.Added.Count switch { 0 when outcome.Left.Count == 0 => "No models were found there.", 0 => "None of the models there can be used:", 1 => $"Added {outcome.Added[0]}.{others}", var count => $"Added {count} models.{others}" };
         }
         catch (Exception ex)
         {
