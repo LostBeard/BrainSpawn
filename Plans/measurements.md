@@ -2,6 +2,22 @@
 
 The newest first. Same computer, same questions, or it says so.
 
+## Numbers for the next version, measured 2027-01-02 on the same computer, in the app itself
+
+Test branch 4dd67ce with packages that are not final: SpawnDev.AI 1.8.3-local.4, ILGPU.ML 5.8.91-local.4. One run each, temperature 0, 200 tokens written. Driver, questions and llama.cpp's numbers as below.
+
+| Qwen 4 35B UD-Q4_K_XL | 0.5.0 | next version | llama.cpp, Unsloth's settings |
+|---|---|---|---|
+| Chat of 32k, tokens/s (short, short, after reading 2,886) | 28.2, 30.2, 26.7 | 29.8, 32.1, 28.8 | 37.5, 39.9, 31.9 |
+| The same with a chat of 262k | 16.3, 17.4, 14.5 | 30.0, 32.5, 28.6 | 26.0, 28.4, 21.5 |
+
+| One chat with a long text, room for 262k | first question: until the first word | second question | last question changed and sent again | tokens/s |
+|---|---|---|---|---|
+| 33,336 tokens | 64 s | 0.75 s | 0.72 s | 27 to 29 |
+| 112,695 tokens | 281 s | 0.86 s | 0.90 s | 21 to 23 |
+
+All facts asked from the text were right. llama.cpp was not measured with these long texts. Loading the model took 99 s.
+
 ## Numbers for 0.5.0, measured 2027-01-01 on NV1080 (GeForce RTX 2060 12 GB, 32 GB RAM)
 
 | | 0.4.0 | 0.5.0 (final packages) | llama.cpp, Unsloth's settings |

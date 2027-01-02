@@ -140,15 +140,22 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     /// <param name="chosen">In tokens. 0: nothing is chosen.</param>
     /// <param name="memory">All of the chip's, or of the computer's.</param>
     /// <param name="processor">It runs without a graphics chip.</param>
-    public int ChatOn(int chosen, long memory, bool processor)
+    /// <param name="grows">Of a mixture that is not all on the chip: the memory for its chat grows with the chat, and until then the experts have it.</param>
+    public int ChatOn(int chosen, long memory, bool processor, bool grows = false)
     {
         if (chosen > 0) return Math.Min(chosen, LongestChat);
         if (CachePerToken == 0) return Math.Min(ModelCatalogue.ShortestChat, LongestChat); // what a longer one costs is not known yet
         if (processor) return ChatWithin((long)(memory * 0.6), 8192);
+        // A long chat costs nothing here before it is long. On an RTX 2060 (12 GB) Qwen4 35B-A3B wrote 30 to 32 tokens a second in a short chat with room for 32,768 as with room for 262,144, and 23 behind 112,000 (2027-01-02).
+        // Where the whole model has room on the chip, nothing is shared, and all of the chat's memory is taken at once.
+        if (grows && MemoryWith(ModelCatalogue.ShortestChat) + Outside > memory - ForOthers) return LongestWith(int.MaxValue, l => MemoryWith(l) <= memory - ForOthers);
         var room = (long)(memory * 0.7);
         // The chat takes its memory from the experts. On an RTX 2060 (12 GB) Qwen4 35B-A3B wrote as fast with 32,768 tokens, a sixteenth of the memory, as with 8,192. With 131,072, a quarter, it took a fifth longer (2026-12-28).
         return LongestWith(int.MaxValue, l => MemoryWith(l) + Outside <= room || (MemoryWith(l) <= room && (long)CachePerToken * l <= memory / 10));
     }
+
+    /// <summary>What the screen and other programs need of a graphics chip, about.</summary>
+    const long ForOthers = 1_500_000_000;
 
     /// <summary>A file on Hugging Face.</summary>
     /// <param name="start">What its first kilobytes say. Without that the cost of a chat is not known (0), and it gets a short one until the file is here.</param>

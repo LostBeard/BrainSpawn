@@ -483,7 +483,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var own = ChoiceOf(model);
         if (own.Chat > 0) chosen = own.Chat;
         if (own.KvBits == 32) model = model with { CachePerToken = model.CachePerToken * 2 };
-        return chip.AcceleratorType == AcceleratorType.Velocity ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false);
+        return chip.AcceleratorType == AcceleratorType.Velocity ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false, grows: model.Outside > 0 && chip.AcceleratorType == AcceleratorType.Cuda);
     }
 
     string KeyOf(ModelInfo model) => model.IsFromOllama ? HubModelSource.OllamaCacheKey(OllamaRegistry.Split(model.Name)!.Value.Model, model.File, "model") : _source.CacheKey(model.Repo, model.File);

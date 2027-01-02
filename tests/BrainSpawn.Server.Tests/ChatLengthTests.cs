@@ -39,6 +39,15 @@ public class ChatLengthTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("qwen3:0.6b-q8_0", 2, 4096)]
     public void By_itself_the_length_follows_the_memory(string model, int gigabytes, int expected) => Assert.Equal(expected, Named(model).ChatOn(0, (long)gigabytes << 30, processor: false));
 
+    /// <summary>On NVIDIA the experts give their memory back only when the chat needs it.</summary>
+    [Theory]
+    [InlineData("qwen4", 6, 8192)]
+    [InlineData("qwen4", 8, 65_536)]
+    [InlineData("qwen4", 12, 262_144)]
+    [InlineData("qwen4", 24, 524_288)]
+    [InlineData("qwen4", 48, 262_144)] // all of it is on the chip, and there nothing grows
+    public void Where_its_memory_grows_a_chat_can_be_long_by_itself(string model, int gigabytes, int expected) => Assert.Equal(expected, Named(model).ChatOn(0, (long)gigabytes << 30, processor: false, grows: true));
+
     [Fact]
     public void Without_a_graphics_chip_it_stays_short_by_itself() => Assert.Equal(8192, ModelCatalogue.Default.ChatOn(0, 64L << 30, processor: true));
 
