@@ -183,7 +183,7 @@ public sealed class NetworkTests(ITestOutputHelper output)
     }
 
     /// <summary>With a real model: the toy has written everything before anybody can stop it.</summary>
-    [ModelsFact(Skip = "The engine does not report an answer that was stopped (seen 2027-01-02). Waits for a version of SpawnDev.AI.Server that does.")]
+    [ModelsFact]
     public async Task What_a_model_has_written_counts_also_when_the_device_does_not_wait_for_the_end()
     {
         const string model = "qwen3:0.6b-q8_0";
@@ -207,7 +207,7 @@ public sealed class NetworkTests(ITestOutputHelper output)
             }
             for (var i = 0; i < 300 && brain.Activity.Requests[0].State == "running"; i++) await Task.Delay(100);
             output.WriteLine($"broken off: {brain.Activity.Requests[0]}, counted {api.State.Keys[0].Used}");
-            Assert.NotEqual("running", brain.Activity.Requests[0].State);
+            Assert.Equal("stopped", brain.Activity.Requests[0].State);
             Assert.InRange(brain.Activity.Requests[0].Written, 5, 250); // it really was stopped
             Assert.True(api.State.Keys[0].Used >= brain.Activity.Requests[0].Written + 10);
         }

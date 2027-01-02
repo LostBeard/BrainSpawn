@@ -966,7 +966,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0, SettingsFor = SettingsFor };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
-            PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokens, pass.ReusedPrefixTokens, pass.GeneratedTokens) }; // the numbers, and nothing that was said
+            PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokensRead, pass.ReusedPrefixTokens, pass.GeneratedTokens, pass.Complete) }; // the numbers, and nothing that was said
         var embeddings = new AiEmbeddingEngine(_source, accelerator, residency, provider.Models);
         var ears = new AiSpeechEngine(_source, _http, accelerator);
         residency.Register("speech", () => ears.IsLoaded, () => ears.NeededBytes, async () => { await ears.EvictAsync(); return !ears.IsLoaded; });

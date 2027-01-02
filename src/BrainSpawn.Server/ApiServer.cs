@@ -30,7 +30,7 @@ public sealed class ApiServer : IAsyncDisposable
     /// <summary>What is not for other devices.</summary>
     static readonly string[] Changes = ["/api/pull", "/api/delete"];
 
-    /// <summary>Where a model reads and writes tokens, which a key can have a limit for. An answer that has begun is finished, also when it goes over the limit. One that the device stops is not counted yet: the engine says nothing about it.</summary>
+    /// <summary>Where a model reads and writes tokens, which a key can have a limit for. An answer that has begun is finished, also when it goes over the limit. One that the device stops counts as far as it came.</summary>
     static readonly string[] Counted = ["/api/chat", "/api/generate", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/messages"];
 
     /// <summary>Answers a request, given who asks, the method, the path and the body. False: there is no such route.</summary>

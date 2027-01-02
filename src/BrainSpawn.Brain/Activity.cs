@@ -94,13 +94,14 @@ public sealed class Activity
     }
 
     /// <summary>The engine has read and written something for the request that is being answered.</summary>
-    public void Add(AiChatTimings timings, int prompt, int kept, int written)
+    /// <param name="complete">False: it was stopped on the way.</param>
+    public void Add(AiChatTimings timings, int prompt, int kept, int written, bool complete = true)
     {
         Counter.Value?.Invoke(Math.Max(0, prompt - kept) + written);
         if (Current.Value is not { } entry) return;
         lock (_lock)
         {
-            entry.Passes++;
+            if (complete) entry.Passes++;
             if (written > 0) entry.First ??= Math.Max(0, entry.Clock.Elapsed.TotalSeconds - (timings.EvalMs ?? 0) / 1000); // this is told at the end of a pass: what it wrote for began with the first word
             entry.Read += Math.Max(0, prompt - kept);
             entry.Kept += kept;
