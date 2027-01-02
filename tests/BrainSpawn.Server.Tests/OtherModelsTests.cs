@@ -58,6 +58,34 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         return to;
     }
 
+    [System.Runtime.InteropServices.DllImport("winsqlite3", EntryPoint = "sqlite3_open")] static extern int OpenDatabase([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)] string file, out IntPtr database);
+    [System.Runtime.InteropServices.DllImport("winsqlite3", EntryPoint = "sqlite3_exec")] static extern int Execute(IntPtr database, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)] string sql, IntPtr each, IntPtr its, IntPtr error);
+    [System.Runtime.InteropServices.DllImport("winsqlite3", EntryPoint = "sqlite3_close")] static extern int CloseDatabase(IntPtr database);
+
+    /// <summary>Its user has moved the folder to another disk: only Unsloth's own settings say where it is.</summary>
+    [Fact]
+    public async Task Unsloths_models_are_found_where_its_user_has_moved_them()
+    {
+        if (!OperatingSystem.IsWindows()) return; // the test writes the settings with Windows' own SQLite
+        var file = Put("stories-Q8_0.gguf", "moved", "hub", "models--some-one--Stories-GGUF", "snapshots", "0123456789abcdef");
+        var settings = Path.Combine(_place, "studio", "studio.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        Assert.Equal(0, OpenDatabase(settings, out var database));
+        var where = JsonSerializer.Serialize(Path.Combine(_place, "moved"));
+        Assert.Equal(0, Execute(database, $"CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT); CREATE TABLE scan_folders (id INTEGER PRIMARY KEY, path TEXT); INSERT INTO app_settings VALUES ('hugging_face_cache_home', '{where}');", 0, 0, 0));
+        Assert.Equal(0, CloseDatabase(database));
+
+        await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindUnsloth(settings));
+        using var window = await rig.WindowAsync();
+        var states = await StatesAsync(window);
+        foreach (var state in states) output.WriteLine(state.ToString());
+        var found = Assert.Single(states, s => s.Owner is not null);
+        Assert.Equal("Hugging Face", found.Owner); // whose way of keeping them it is
+        Assert.NotEmpty(await AnswerAsync(window, "/brain/ai/api/chat", found.Name));
+        Assert.True(File.Exists(file));
+        Assert.Equal([settings], Directory.GetFiles(Path.GetDirectoryName(settings)!)); // and nothing is left beside them
+    }
+
     [Fact]
     public async Task A_model_of_another_program_answers_from_where_it_is_and_nobody_can_delete_it_here()
     {

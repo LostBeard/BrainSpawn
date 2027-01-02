@@ -31,7 +31,7 @@
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
             </select>
         </div>
-        <label class="switch"><span><strong>Use models from other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Use models from other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio, Unsloth or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
         @if (state.Models.Own is { } own)
         {
             <div class="switch column" id="own-folder-row">

@@ -78,7 +78,7 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Find models** on Hugging Face. See what's popular, trending or new, and filter by memory, family, license and what a model can do. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
   they're interrupted.
 - **Try any model you like.** If a model may need more memory than you have, BrainSpawn warns you, but doesn't stop you.
-- **Use the models you already have.** The desktop app finds models from Ollama, LM Studio and Hugging Face tools and uses them where they are, without making a copy.
+- **Use the models you already have.** The desktop app finds models from Ollama, LM Studio, Unsloth and Hugging Face tools and uses them where they are, without making a copy.
 - **Train models** on your own examples (desktop app), using a table of questions and answers or your own chats. You can see what the model learns from, test it on examples it hasn't seen, compare it with the
   original, and chat with it. The result is a small PEFT file that also works in other programs.
 - **Run an AI server** for other programs on your computer. It's compatible with Ollama, OpenAI and Anthropic. See [Use it with other programs](#use-it-with-other-programs).
@@ -144,7 +144,7 @@ Other programs can use the models on your computer and download more by name:
 
 ### Models from other programs
 
-Models you've downloaded with Ollama, LM Studio or Hugging Face tools also appear on the *Models* page. Other programs can use them by the name shown there. For Hugging Face models, add `hf.co/` in front, just as
+Models you've downloaded with Ollama, LM Studio, Unsloth or Hugging Face tools also appear on the *Models* page. Other programs can use them by the name shown there. For Hugging Face models, add `hf.co/` in front, just as
 in Ollama. BrainSpawn only reads these files and never changes them.
 
 Most popular types of models work, including Llama, Mistral, Qwen, Gemma, Phi and gpt-oss.

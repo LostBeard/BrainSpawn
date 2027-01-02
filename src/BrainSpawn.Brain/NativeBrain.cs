@@ -154,7 +154,7 @@ public sealed class NativeBrain : IAsyncDisposable
 
     /// <param name="folder">Where downloaded models are kept.</param>
     /// <param name="device">"cuda", "opencl" or "cpu" to use only that; null takes the best there is.</param>
-    /// <param name="others">Finds the models of other programs. Null looks where Ollama, LM Studio and Hugging Face's tools keep theirs.</param>
+    /// <param name="others">Finds the models of other programs. Null looks where Ollama, LM Studio, Unsloth and Hugging Face's tools keep theirs.</param>
     /// <param name="added">The file that remembers which models the user has added. Null: they are forgotten at the end.</param>
     /// <param name="ollama">Where a model like "llama3.2:1b" comes from. Null: Ollama's registry.</param>
     public NativeBrain(string folder, Action<string> log, string? device = null, Func<IReadOnlyList<LocalModel>>? others = null, string? added = null, OllamaModelSource? ollama = null)
