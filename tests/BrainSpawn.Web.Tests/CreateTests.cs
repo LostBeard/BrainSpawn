@@ -853,7 +853,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await MakeAsync(Talk, 5);
         await Assertions.Expect(page.Locator(".made .made-foot .note").First).ToContainTextAsync("The voices of Ann and Ben");
 
-        await page.EvaluateAsync("saying = document.querySelectorAll('.made[data-kind=speech] audio')[2].src; 0");
+        await page.EvaluateAsync("saying = document.querySelectorAll('.made[data-kind=speech] audio')[2].src; window.said = false; 0"); // it still says so from the first time
         await page.EvaluateAsync("location.hash = '#/'");
         await page.Locator("#dictate").ClickAsync();
         await VoiceTests.UntilAsync(app, "window.said === true", 60);
