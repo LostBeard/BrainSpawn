@@ -248,12 +248,12 @@ public static class ModelCatalogue
     ];
 
     /// <summary>
-    /// Not for chat: it turns texts into numbers that are close together when the texts mean something similar. Other programs search with it. Only the desktop app offers it, because
-    /// nothing else can ask a page.
+    /// Not for chat: it turns texts into numbers that are close together when the texts mean something similar. It finds the skill that fits a question, and other programs
+    /// can search with it in the desktop app.
     /// </summary>
     public static readonly ModelInfo ForSearch = new(AiEmbeddingEngine.AllMiniLm.Name, "MiniLM", "Compares what texts mean. BrainSpawn finds fitting skills with it, and other programs can search your texts. English only.",
         AiEmbeddingEngine.AllMiniLm.ApproxSizeBytes, AiEmbeddingEngine.AllMiniLm.Repo, AiEmbeddingEngine.AllMiniLm.File, 0, LongestChat: AiEmbeddingEngine.AllMiniLm.Embedding!.MaxTokens,
-        MoreFiles: [AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile]);
+        MoreFiles: AiEmbeddingEngine.AllMiniLm.Embedding!.TokenizerFile is { } words ? [words] : null);
 
     /// <summary>Not for chat either: it writes down what the user says.</summary>
     public static readonly ModelInfo ForListening = new(AiSpeechEngine.WhisperTiny.Name, "Whisper tiny", "Turns your speech into text so you can dictate messages.",
@@ -342,6 +342,7 @@ public static class ModelCatalogue
         options.ServerTools = false; // they would load an image model nobody agreed to
         foreach (var m in All) options.Models.Add(new HubModelOption(m.Name, m.Repo, m.File, m.Bytes, m.About) { Thinks = m.Thinks, VisionFile = m.Eyes, VisionBytes = m.EyesBytes });
         options.Models.Add(AiSpeechEngine.WhisperTiny);
+        options.Models.Add(AiEmbeddingEngine.AllMiniLm);
         options.Models.AddRange([AiVoiceEngine.Kokoro, AiVoiceEngine.ZipVoice]);
         options.Models.AddRange([AiImageEngine.Flux2Klein, AiImageEngine.SdTurbo, AiVideoEngine.LtxVideo, AiMeshEngine.Trellis2]);
     }

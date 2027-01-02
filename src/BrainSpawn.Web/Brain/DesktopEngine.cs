@@ -49,9 +49,13 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         if (OllamaWords.WarmFailed(answer) is { } why) throw new IOException(why);
     }
 
-    public async Task<string> HearAsync(Float32Array sound, string language)
+    public async Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language) => JsonSerializer.Deserialize(await HearAsync(sound, language, "&times=true"), BrainJson.Default.ListSaidPart) ?? [];
+
+    public Task<string> HearAsync(Float32Array sound, string language) => HearAsync(sound, language, "");
+
+    async Task<string> HearAsync(Float32Array sound, string language, string more)
     {
-        using var response = await js.Fetch(js.AppBaseUri + $"brain/hear?rate={Chat.Dictation.Rate}&language={Uri.EscapeDataString(language)}", new FetchOptions { Method = "POST", Body = sound });
+        using var response = await js.Fetch(js.AppBaseUri + $"brain/hear?rate={Chat.Dictation.Rate}&language={Uri.EscapeDataString(language)}{more}", new FetchOptions { Method = "POST", Body = sound });
         var text = await response.Text();
         return response.Ok ? text : throw new IOException(text is { Length: > 0 } ? text : $"The app returned an error ({response.Status}).");
     }

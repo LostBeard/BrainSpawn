@@ -22,6 +22,12 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
     /// <summary>What it needs is here.</summary>
     public bool Ready => brain.StateOf(Model) is { Complete: true };
 
+    /// <summary>Why no skill could be looked for the last time. Null: it worked, or nobody has asked yet.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>Which skill was the closest to the last question, and how close. For tests: whether it was close enough is another matter.</summary>
+    public string? Last { get; private set; }
+
     public bool On { get => store.Get(Key) == "on"; set => store.Set(Key, value ? "on" : null); }
 
     /// <summary>The one that fits. Null: none does, or it could not be found out. That never stops an answer.</summary>
@@ -39,12 +45,17 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
             var words = all.ConvertAll(SkillChoice.Words);
             var missing = words.Where(w => !_known.ContainsKey(w)).Distinct().ToList();
             var made = await brain.MeaningsAsync([question, .. missing], soon.Token);
+            Problem = null;
             for (var i = 0; i < missing.Count; i++) _known[missing[i]] = made[i + 1];
+            var close = words.ConvertAll(w => SkillChoice.Closeness(made[0], _known[w]));
+            Last = $"{all[close.IndexOf(close.Max())].Name} {close.Max().ToString("F4", System.Globalization.CultureInfo.InvariantCulture)}";
             return SkillChoice.Closest(made[0], words.ConvertAll(w => _known[w])) is { } place ? new(all[place].Name, all[place].Text, Found: true) : null;
         }
         catch (Exception ex)
         {
-            if (!stop.IsCancellationRequested) Console.WriteLine($"[brainspawn] no skill was looked for: {ex.Message}");
+            if (stop.IsCancellationRequested) return null;
+            Problem = ex is OperationCanceledException ? "It took too long." : ex.Message;
+            Console.WriteLine($"[brainspawn] no skill was looked for: {ex.Message}");
             return null;
         }
     }

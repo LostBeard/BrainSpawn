@@ -117,8 +117,7 @@ public sealed class Transcriber(BrainClient brain, ChatSession chat, LocalStore 
             while (chat.Busy) await Task.Delay(200, stop); // an answer that is being written comes first
             stop.ThrowIfCancellationRequested();
             using var samples = channel.Slice((long)(piece.From * Rate), (long)(piece.To * Rate)); // of its own: it is handed over to the worker
-            var text = await brain.HearAsync(samples, language);
-            if (text.Any(char.IsLetterOrDigit)) _parts.Add(new(piece.From, piece.To, text));
+            _parts.AddRange(SoundPieces.Placed(piece, "", await brain.HearSentencesAsync(samples, language)));
         }
         stop.ThrowIfCancellationRequested();
         if (_parts.Count == 0) Note = "No words were found in it. Is the language right?";
@@ -169,6 +168,8 @@ public sealed class Transcriber(BrainClient brain, ChatSession chat, LocalStore 
     string Title => ChatFile.Safe(Path.GetFileNameWithoutExtension(Name ?? ""), "Recording");
 
     public void Save(bool times) => ChatFile.Save(js, Title + ".txt", SoundPieces.Text(_parts, times), "text/plain");
+
+    public void SaveSubtitles(bool web) => ChatFile.Save(js, Title + (web ? ".vtt" : ".srt"), SoundPieces.Subtitles(_parts, web), web ? "text/vtt" : "application/x-subrip");
 
     /// <summary>A new chat has it as a file, so that the user can ask about it or have it summed up.</summary>
     public Task AskAboutAsync()

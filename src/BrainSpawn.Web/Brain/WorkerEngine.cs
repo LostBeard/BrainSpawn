@@ -65,6 +65,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     /// <summary>Tells the worker how the model is to be loaded. The same again costs nothing, and after a restart it knows nothing any more: so before each question.</summary>
     async Task SettleAsync(ModelInfo model)
     {
+        Watch();
         var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
         await worker.SendAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
             choice.ExpertBytes > 0 ? choice.ExpertBytes : null, choice.Drafts), WorkerJson.Default.HowJson), Check);
@@ -114,20 +115,17 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true);
+        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most);
     }
-
-    /// <summary>Nothing else can ask a page, so nobody needs the one for searching.</summary>
-    static readonly IReadOnlyList<ModelInfo> ForPages = [.. ModelCatalogue.NotForChat.Where(m => m != ModelCatalogue.ForSearch)];
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         var (states, choices) = (new Dictionary<string, ModelState>(), Choices);
-        foreach (var m in ModelCatalogue.All.Concat(ForPages).Concat(Added))
+        foreach (var m in ModelCatalogue.All.Concat(ModelCatalogue.NotForChat).Concat(Added))
         {
             var (here, download, added) = (Here(m, files), Downloads.Of(m.Name), ModelCatalogue.Known(m.Name) is null);
-            if (here.SizeBytes > 0 || download is not null || added || ForPages.Contains(m)) 
+            if (here.SizeBytes > 0 || download is not null || added || ModelCatalogue.NotForChat.Contains(m)) 
             {
                 var (choice, (run, length)) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : default);
                 var full = length is { Automatic: true, NoRoomForMore: true }; // then it is the device that sets the limit
@@ -186,6 +184,21 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public ChipTurns Turns { get; } = new();
     public bool ChipGone => worker.DeviceGone;
 
+    public int Restarts { get; private set; }
+    bool _watches;
+
+    void Watch()
+    {
+        if (_watches) return;
+        _watches = true;
+        worker.OnWorkerGone += () =>
+        {
+            Restarts++;
+            lock (_used) _used.Clear();
+            Console.WriteLine("[engine] the worker is gone; the next question starts a new one");
+        };
+    }
+
     /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
     public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
@@ -228,15 +241,18 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await IntroduceAsync(model);
         string? error = null;
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
+        Watch();
         var both = new PullSum(report, Here(model, files).Complete, SeesHere(model, files) ? 0 : model.EyesBytes);
-        await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
+        try { await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
         {
+            if (frame is { T: "error", Name: AiWireFrame.WorkerGone }) throw new AiWorkerGoneException();
             Check(frame);
             if (frame.T != "event" || frame.Data is null) return;
             using var json = JsonDocument.Parse(frame.Data);
             if (json.RootElement.TryGetProperty("error", out var wrong)) error = wrong.GetString();
             else if (json.RootElement.TryGetProperty("completed", out var completed)) both.Take(json.RootElement.TryGetProperty("digest", out var digest) ? digest.GetString() : null, completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
-        }, stop);
+        }, stop); }
+        catch (AiWorkerGoneException ex) { throw new IOException("The download stopped when this page was left. What is here already is kept.", ex); } // the card has a button that goes on from there
         if (error is not null) throw new IOException(Plainly(error));
         ModelsChanged?.Invoke();
     }
@@ -280,7 +296,23 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         await worker.SendAsync("POST", "/api/generate", JsonSerializer.Serialize(new UnloadJson(model.Name, 0), WorkerJson.Default.UnloadJson), Check);
     }
 
+    public async Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language)
+    {
+        var seconds = (double)sound.Length / Chat.Dictation.Rate; // before it is handed over
+        var heard = await worker.TranscribeAsync(sound, Chat.Dictation.Rate, new AiTranscribeOptions { Language = language, Times = true });
+        return SoundPieces.Placed(new(0, seconds), heard.Text, (heard.Sentences ?? []).Select(s => new SaidPart(s.Start, s.End, s.Text)));
+    }
+
     public async Task<string> HearAsync(Float32Array sound, string language) => (await worker.TranscribeAsync(sound, Chat.Dictation.Rate, language)).Text.Trim();
+
+    public async Task<List<float[]>> MeaningsAsync(IReadOnlyList<string> texts, CancellationToken stop)
+    {
+        try { return [.. await worker.EmbedAsync(ModelCatalogue.ForSearch.Name, texts, stop)]; }
+        catch (AiRequestException ex) when (ex.Code == AiRequestException.NoRoom)
+        {
+            throw new InsufficientMemoryException($"There isn't enough memory for {ModelCatalogue.ForSearch.Title} beside your chat model. A smaller chat model leaves more room.", ex);
+        }
+    }
 
     public async Task<Float32Array> SpeakAsync(string text, NaturalVoice voice) => (await worker.SpeakInVoicePcmJsAsync(text, voice.Id)).Item1;
 

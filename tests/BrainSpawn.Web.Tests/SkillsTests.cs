@@ -278,6 +278,41 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>With the real model that compares, 91 MB from Hugging Face.</summary>
+    [Fact]
+    public async Task The_app_chooses_a_fitting_one()
+    {
+        await using var app = await AppRig.OpenAsync(site, "skills");
+        var page = app.Page;
+        async Task ClosestAsync(string skill)
+        {
+            await GoAsync(page, "#/skills");
+            await Assertions.Expect(page.Locator("#skill-finder")).ToHaveAttributeAsync("data-last", new Regex("^" + skill));
+            await GoAsync(page, "#/");
+        }
+        await ReadyAsync(page);
+        await Assertions.Expect(page.Locator("#skill-finder")).ToHaveCountAsync(0); // there is nothing to choose from
+        await WriteAsync(page, "recipe-scaler", "Changes a cooking recipe to another number of people and converts cups and ounces to grams.", "Once there was a cook.");
+        await Assertions.Expect(page.Locator("#my-skills [data-skill]")).ToHaveCountAsync(1);
+        await WriteAsync(page, "travel-plan", "Plans trips day by day with trains, hotels and sights within a budget.", "Once there was a train.");
+        await page.GetByRole(AriaRole.Switch, new() { Name = "Choose a fitting skill for me" }).CheckAsync();
+        await page.Locator("#skill-finder [data-model='all-minilm'] button").ClickAsync();
+        await Assertions.Expect(page.Locator("#skill-finder-needs")).ToHaveCountAsync(0, new() { Timeout = 180_000 });
+        await GoAsync(page, "#/");
+        await ToyAsync(page);
+        var (box, with) = (page.Locator("#composer"), page.Locator("[data-with]"));
+        async Task AskAsync(string question) { await box.FillAsync(question); await box.PressAsync("Enter"); }
+        await AnswerAsync(page, async () => { await AskAsync("This pancake recipe is for 2 people, I need it for 7."); await page.Locator("#agree").ClickAsync(); });
+        await Assertions.Expect(with).ToHaveAttributeAsync("data-with", "recipe-scaler");
+        await ClosestAsync("recipe-scaler 0\\.3"); // as on a processor
+        await AnswerAsync(page, async () => { await with.Locator("summary").ClickAsync(); await with.Locator("[data-plainly]").ClickAsync(); });
+        await Assertions.Expect(with).ToHaveCountAsync(0);
+        await AnswerAsync(page, () => AskAsync("Why is the sky blue?"));
+        await Assertions.Expect(with).ToHaveCountAsync(0);
+        await ClosestAsync("[a-z-]+ 0\\.[01]"); // it was looked for, and was not close enough
+        app.AssertClean();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

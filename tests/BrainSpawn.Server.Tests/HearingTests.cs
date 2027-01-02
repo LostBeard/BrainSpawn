@@ -142,11 +142,33 @@ public sealed class HearingTests(ITestOutputHelper output)
         Assert.Equal((HttpStatusCode.NotFound, "Whisper tiny isn't on this device yet. Download it in BrainSpawn: the microphone in a chat asks for it."), await AskAsync(bread, ("model", "whisper-1")));
         Assert.Equal((HttpStatusCode.NotFound, "The model 'gpt-5' can't transcribe speech. Use whisper-tiny."), await AskAsync(bread, ("model", "gpt-5")));
         Assert.Equal((HttpStatusCode.BadRequest, "'file' is missing: the sound."), await AskAsync(null, ("model", "whisper-1")));
-        Assert.Contains("There is no answer as 'srt'", (await AskAsync(bread, ("response_format", "srt"))).Item2);
+        Assert.Contains("There is no answer as 'diarized_json'", (await AskAsync(bread, ("response_format", "diarized_json"))).Item2);
+        Assert.Contains("not for single words", (await AskAsync(bread, ("response_format", "verbose_json"), ("timestamp_granularities[]", "word"))).Item2);
+        Assert.Contains("isn't on this device yet", (await AskAsync(bread, ("response_format", "srt"))).Item2);
         Assert.Contains("short code", (await AskAsync(bread, ("language", "English"))).Item2);
         Assert.Contains("multipart/form-data", (await ToldAsync(await http.PostAsync("/v1/audio/transcriptions", new StringContent("Hello.")))).Item2);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await http.GetAsync("/v1/audio/transcriptions")).StatusCode);
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.DataPath, "*", SearchOption.AllDirectories), f => f.Contains("whisper"));
+    }
+
+    /// <summary>The same words with their times, as OpenAI's own client asks for them, and as subtitles.</summary>
+    [ModelsFact]
+    public async Task OpenAIs_client_gets_the_times_and_subtitles()
+    {
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, output.WriteLine, Device);
+        await using var api = await ApiServer.StartAsync(brain, ApiTests.FreePort());
+        var client = Client(api.Address).GetAudioClient("whisper-1");
+        var (bread, rate) = (Bread(), 24_000);
+        var file = WaveOf([.. new float[3 * rate], .. bread], rate, 1, 16); // it begins after three seconds
+        async Task<OpenAI.Audio.AudioTranscription> AskAsync(OpenAI.Audio.AudioTranscriptionFormat format) => (await client.TranscribeAudioAsync(new MemoryStream(file), "a.wav", new() { ResponseFormat = format, Language = "en" })).Value;
+        var told = await AskAsync(OpenAI.Audio.AudioTranscriptionFormat.Verbose);
+        output.WriteLine(string.Join(" | ", told.Segments.Select(s => $"{s.StartTime.TotalSeconds:0.00}-{s.EndTime.TotalSeconds:0.00} {s.Text}")));
+        Assert.Equal(3 + ((double)bread.Length / rate), told.Duration!.Value.TotalSeconds, 0.1);
+        Assert.Contains("bread is ready", told.Text);
+        Assert.InRange(told.Segments[0].StartTime.TotalSeconds, 2, 4.5);
+        Assert.All(told.Segments, s => Assert.InRange(s.EndTime, s.StartTime, told.Duration.Value));
+        Assert.Matches(@"^1\n00:00:0[234],\d{3} --> 00:00:0\d,\d{3}\n", (await AskAsync(OpenAI.Audio.AudioTranscriptionFormat.Srt)).Text);
+        Assert.StartsWith("WEBVTT\n\n00:00:0", (await AskAsync(OpenAI.Audio.AudioTranscriptionFormat.Vtt)).Text);
     }
 
     /// <summary>OpenAI's own client sends the files, as WAV, FLAC, MP3 and Ogg Opus. A damaged one is no more than a refusal.</summary>

@@ -7,11 +7,18 @@ namespace BrainSpawn.Web.Device;
 /// <param name="CanCompute">It has WebGPU.</param>
 /// <param name="Large">A PC with room for a model of about 2 GB.</param>
 /// <param name="Handheld">A phone, a tablet or a headset.</param>
-public sealed record Fit(bool CanCompute, bool Large, bool Handheld = false);
+/// <param name="Most">What a model may need here at most, in bytes as <see cref="BrainSpawn.Brain.ModelInfo.MemoryWith"/> estimates it. 0: not known.</param>
+public sealed record Fit(bool CanCompute, bool Large, bool Handheld = false, long Most = 0);
 
 public sealed class DeviceFit(SpawnJSRuntime js)
 {
     Task<Fit>? _fit;
+
+    /// <summary>
+    /// An iPhone ends a page that takes more than about 1.9 GB of graphics memory, and the library stops at 1,152 MB to be safe (measured on iPhone 14, 17 and 17 Pro, 2027-01-01). Qwen3 0.6B took up to
+    /// 1,091 MB there, and is estimated at 1,219: so this is about an eighth more, or it would be doubted although it works.
+    /// </summary>
+    const long OnAPhoneOfApple = 1_300_000_000;
 
     public Task<Fit> LookAsync() => _fit ??= MeasureAsync();
 
@@ -29,7 +36,9 @@ public sealed class DeviceFit(SpawnJSRuntime js)
             if (adapter is null) return new(false, false);
             using var limits = adapter.Limits;
             var handheld = js.Get<string?>("navigator.userAgent") is { } agent && (agent.Contains("Mobi") || agent.Contains("Android") || agent.Contains("Quest"));
-            return new(true, !handheld && (js.Get<float?>("navigator.deviceMemory") ?? 0) >= 16 && (limits.MaxBufferSize ?? 0) >= 2_000_000_000, handheld);
+            // An iPad says that it is a Mac. No Mac has a screen that is touched.
+            var apple = js.Get<string?>("navigator.userAgent") is { } name && (name.Contains("iPhone") || name.Contains("iPad") || name.Contains("Macintosh") && js.Get<int?>("navigator.maxTouchPoints") > 1);
+            return new(true, !handheld && !apple && (js.Get<float?>("navigator.deviceMemory") ?? 0) >= 16 && (limits.MaxBufferSize ?? 0) >= 2_000_000_000, handheld || apple, apple ? OnAPhoneOfApple : 0);
         }
         catch (Exception ex)
         {

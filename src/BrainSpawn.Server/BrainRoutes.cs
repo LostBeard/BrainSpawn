@@ -38,13 +38,17 @@ static class BrainRoutes
         app.MapPost("/brain/models/download", (string name) => TryAsync(brain.DownloadAsync(name), Results.Accepted()));
         app.MapDelete("/brain/models/download", async (string name) => { await brain.StopDownloadAsync(name); return Results.NoContent(); });
         // The sound as it is, 32-bit floats: as numbers in JSON a minute of it would be ten megabytes.
-        app.MapPost("/brain/hear", async (string? language, int? rate, HttpContext context) =>
+        app.MapPost("/brain/hear", async (string? language, int? rate, bool? times, HttpContext context) =>
         {
             using var sound = new MemoryStream();
             await context.Request.Body.CopyToAsync(sound, context.RequestAborted);
             var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(sound.GetBuffer().AsSpan(0, (int)sound.Length)).ToArray();
             if (samples.Length == 0 || rate is <= 0) return Results.Text("This request contains no audio.", statusCode: StatusCodes.Status400BadRequest);
-            try { return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted)); }
+            try
+            {
+                if (times is true) return Results.Json(await brain.HearSentencesAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted), BrainJson.Default.ListSaidPart);
+                return Results.Text(await brain.HearAsync(samples, rate ?? 16_000, language ?? "en", context.RequestAborted));
+            }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return Results.Empty; }
             catch (Exception ex) { return Results.Text(ex.Message, statusCode: ex is IOException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError); }
         });

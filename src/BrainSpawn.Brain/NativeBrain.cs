@@ -507,11 +507,27 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <param name="samples">One channel, each from -1 to 1.</param>
     /// <param name="rate">Samples per second.</param>
     /// <param name="language">What is spoken, as Whisper's short code.</param>
-    public Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default) => HearAsync(_ => Task.FromResult((samples, rate)), language, stop);
+    public async Task<string> HearAsync(float[] samples, int rate, string language, CancellationToken stop = default) => (await HearAsync(_ => Task.FromResult((samples, rate)), language, false, stop)).Said.Text.Trim();
+
+    /// <summary>The same, and when each sentence was said, in seconds from the beginning of the sound.</summary>
+    public async Task<List<SaidPart>> HearSentencesAsync(float[] samples, int rate, string language, CancellationToken stop = default)
+    {
+        return Sentences(await HearAsync(_ => Task.FromResult((samples, rate)), language, true, stop));
+    }
+
+    /// <summary>The same for a sound file of another program, and how many seconds it has.</summary>
+    /// <exception cref="ArgumentException">With a sentence: it cannot be read, or there is nothing in it.</exception>
+    public async Task<(List<SaidPart> Parts, double Seconds)> HearSentencesAsync(byte[] file, string language, CancellationToken stop = default)
+    {
+        var heard = await HearAsync(_ => AnySound.ReadAsync(file, _accelerator!, stop), language, true, stop);
+        return (Sentences(heard), heard.Seconds);
+    }
+
+    static List<SaidPart> Sentences((AiTranscription Said, double Seconds) heard) => SoundPieces.Placed(new(0, heard.Seconds), heard.Said.Text, (heard.Said.Sentences ?? []).Select(s => new SaidPart(s.Start, s.End, s.Text)));
 
     /// <summary>The same for a sound file of another program (<see cref="AnySound"/>).</summary>
     /// <exception cref="ArgumentException">With a sentence: it cannot be read, or there is nothing in it.</exception>
-    public Task<string> HearAsync(byte[] file, string language, CancellationToken stop = default) => HearAsync(_ => AnySound.ReadAsync(file, _accelerator!, stop), language, stop);
+    public async Task<string> HearAsync(byte[] file, string language, CancellationToken stop = default) => (await HearAsync(_ => AnySound.ReadAsync(file, _accelerator!, stop), language, false, stop)).Said.Text.Trim();
 
     /// <summary>Speech as a file of one of the <see cref="AnySound.Kinds"/>. The chip makes that, too.</summary>
     public async Task<byte[]> PackAsync(string kind, float[] sound, int rate)
@@ -538,20 +554,20 @@ public sealed class NativeBrain : IAsyncDisposable
         return read;
     }
 
-    async Task<string> HearAsync(Func<Engine, Task<(float[] Samples, int Rate)>> read, string language, CancellationToken stop)
+    async Task<(AiTranscription Said, double Seconds)> HearAsync(Func<Engine, Task<(float[] Samples, int Rate)>> read, string language, bool times, CancellationToken stop)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
         await NeedAsync(ModelCatalogue.ForListening, stop);
-        var text = "";
+        (AiTranscription, double) heard = default;
         await UseAsync(engine => InWordsAsync(HearAsync(engine), null, ModelCatalogue.ForListening), chip: true);
-        return text;
+        return heard;
 
         async Task<bool> HearAsync(Engine engine)
         {
             var (samples, rate) = await read(engine);
             if (samples.Length == 0) throw new ArgumentException("This file contains no audio.");
-            text = (await engine.Ears.TranscribeAsync(samples, rate, stop, language)).Text.Trim();
+            heard = (await engine.Ears.TranscribeAsync(samples, rate, new AiTranscribeOptions { Language = language, Times = times }, stop), (double)samples.Length / rate);
             return true;
         }
     }

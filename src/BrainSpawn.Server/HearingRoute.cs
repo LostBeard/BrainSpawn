@@ -21,14 +21,28 @@ static class HearingRoute
             string? Text(string name) => form.TryGetValue(name, out var value) && value.ToString().Trim() is { Length: > 0 } text ? text : null;
             if (Text("model") is { } model && !Models.Contains(model, StringComparer.OrdinalIgnoreCase)) { await RefuseAsync($"The model '{model}' can't transcribe speech. Use {ModelCatalogue.ForListening.Name}.", StatusCodes.Status404NotFound); return; }
             if (form.Files.GetFile("file") is not { Length: > 0 } file) throw new ArgumentException("'file' is missing: the sound.");
-            if ((Text("response_format") ?? "json") is not ("json" or "text") and var other) throw new ArgumentException($"There is no answer as '{other}', because the model does not say when a word was spoken. Ask for \"response_format\": \"json\" or \"text\".");
+            var format = Text("response_format") ?? "json";
+            if (format is not ("json" or "text" or "srt" or "vtt" or "verbose_json")) throw new ArgumentException($"There is no answer as '{format}'. Ask for \"response_format\": \"json\", \"text\", \"srt\", \"vtt\" or \"verbose_json\".");
+            if (form["timestamp_granularities[]"].Contains("word")) throw new ArgumentException("There are times for sentences (\"segment\"), but not for single words.");
             var language = (Text("language") ?? "en").ToLowerInvariant();
             if (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetterLower)) throw new ArgumentException("'language' is a short code, \"en\" or \"de\" for example.");
 
             var sound = new byte[file.Length];
             await using (var stream = file.OpenReadStream()) await stream.ReadExactlyAsync(sound, context.RequestAborted);
+            if (format is "srt" or "vtt" or "verbose_json")
+            {
+                var (parts, seconds) = await brain.HearSentencesAsync(sound, language, context.RequestAborted);
+                if (format == "verbose_json")
+                    await context.Response.WriteAsJsonAsync(new { task = "transcribe", language, duration = seconds, text = string.Join(" ", parts.Select(p => p.Text)), segments = parts.Select((p, i) => new { id = i, start = p.From, end = p.To, text = p.Text }) }, context.RequestAborted);
+                else
+                {
+                    context.Response.ContentType = "text/plain; charset=utf-8";
+                    await context.Response.WriteAsync(SoundPieces.Subtitles(parts, web: format == "vtt"), context.RequestAborted);
+                }
+                return;
+            }
             var words = await brain.HearAsync(sound, language, context.RequestAborted);
-            if (Text("response_format") == "text")
+            if (format == "text")
             {
                 context.Response.ContentType = "text/plain; charset=utf-8";
                 await context.Response.WriteAsync(words + "\n", context.RequestAborted);

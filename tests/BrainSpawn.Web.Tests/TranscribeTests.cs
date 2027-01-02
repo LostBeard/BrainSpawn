@@ -80,6 +80,15 @@ public sealed class TranscribeTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("transcribe-done");
         await page.Locator(".said .time").Last.ClickAsync();
         await page.WaitForFunctionAsync("document.querySelector('#transcribe-player').currentTime > 30.5");
+        foreach (var (kind, start) in new[] { ("srt", "1\n00:00:0"), ("vtt", "WEBVTT\n\n00:00:0") })
+        {
+            var saved = await page.RunAndWaitForDownloadAsync(() => page.Locator("#transcribe-" + kind).ClickAsync());
+            Assert.Equal("The baker." + kind, saved.SuggestedFilename);
+            var subtitles = await System.IO.File.ReadAllTextAsync(await saved.PathAsync());
+            Assert.StartsWith(start, subtitles);
+            Assert.Contains("\n00:00:3", subtitles); // the second one, half a minute later
+            Assert.Equal(2, subtitles.Split("bread is ready").Length - 1);
+        }
         await page.Locator("#transcribe-times").UncheckAsync();
         await Assertions.Expect(page.Locator("#transcribe-text p")).ToHaveTextAsync([Said, Said]);
         await page.Locator("#transcribe-ask").ClickAsync();

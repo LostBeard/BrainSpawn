@@ -15,7 +15,7 @@
         @if (There is null && Brain.PaceOf(Model) is { } pace) { <span class="note" data-pace>@char.ToUpperInvariant(pace[0])@pace[1..]</span> }
         @if (There is null && MakingTime.Of(Model, Library.Made, Library.NeedsPage) is { } takes) { <span class="note" data-takes>@takes</span> }
         @if (There is null && State?.Run is { FromFile: true }) { <span class="note" role="alert" data-from-file>This model is slow right now because there wasn't enough free memory when it was loaded. Close other programs, then free the memory on the <a href="#/activity">Activity</a> page. The next answer loads it again.</span> }
-        @if (MayNotFit) { <span class="note">@Doubt</span> }
+        @if (MayNotFit) { <span class="note">@(There is null ? DoubtIn(Brain) : Doubt)</span> }
         @if ((State?.WhyNot ?? WhyNot) is { } why) { <span class="note">@why</span> }
         else if (!Short && Model.OtherFormat) { <span class="note">BrainSpawn doesn't fully support this model's chat format yet, so its answers may be worse than they should be.</span> }
         @if (Short && ModelKinds.IsCoarse(Model.File)) { <span class="note">Uses less memory, but gives worse answers than the usual 4-bit version, especially with small models.</span> }
@@ -93,6 +93,8 @@
     HiveDevice? There => Here ? null : Brain.Shown;
     Fitting Fits => Weighing ? Fitting.Unknown : Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     bool MayNotFit => !Weighing && (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
+    /// <summary>What an iPhone ends or refuses is no question of speed.</summary>
+    internal static string DoubtIn(BrainClient brain) => brain is { Memory: 0, Most: > 0 } ? "This model needs more memory than an iPhone or iPad gives a page in the browser, so it probably won't start here. Choose a smaller one, or use this one on a computer in your hive." : Doubt;
     internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
     /// <summary>On the Models page, for a chat model that is on this device.</summary>
     bool CanChoose => !Here && There is null && Brain.TakesChoices && State is { Complete: true, WhyNot: null } && !ModelCatalogue.NotForChat.Contains(Model);

@@ -44,6 +44,8 @@
             <label class="tick"><input type="checkbox" id="transcribe-times" checked="@_times" @onchange="e => { _times = e.Value is true; _copied = false; }" /> <span>Show times</span></label>
             <div class="actions">
                 <button type="button" class="button" id="transcribe-ask" disabled="@Transcriber.Busy" @onclick="AskAsync">Ask about it</button>
+                <button type="button" class="button" id="transcribe-srt" title="Subtitles for video players (SRT)" disabled="@Transcriber.Busy" @onclick="() => Transcriber.SaveSubtitles(false)">Subtitles (SRT)</button>
+                <button type="button" class="button" id="transcribe-vtt" title="Subtitles for websites (WebVTT)" disabled="@Transcriber.Busy" @onclick="() => Transcriber.SaveSubtitles(true)">Subtitles (VTT)</button>
                 <button type="button" class="icon-button" id="transcribe-copy" aria-label="Copy" title="@(_copied ? "Copied" : "Copy")" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /></button>
                 <button type="button" class="icon-button" id="transcribe-save" aria-label="Save as a file" title="Save as a file" @onclick="() => Transcriber.Save(_times)"><Icon Name="save" /></button>
             </div>

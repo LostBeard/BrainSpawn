@@ -31,6 +31,9 @@ public interface IEngine
     /// <summary>The browser has taken the graphics chip away and gives no new one: only a new page can go on.</summary>
     bool ChipGone => false;
 
+    /// <summary>How often it has begun anew with nothing in memory: Safari's page in the background gives its worker up, and a browser ends one that needs too much. No model is loaded then, and no chat is known.</summary>
+    int Restarts => 0;
+
     /// <summary>Lets a loaded model read a chat while the user still writes, pictures too, so that the question waits for its own words only. The question can come at any time and goes on behind it. Any other goes first and ends it.</summary>
     /// <param name="messages">Exactly as the question will have them, like the rest. A picture that is not asked about yet is in a last message without words.</param>
     /// <returns>Null: this engine does not do so.</returns>
@@ -40,6 +43,9 @@ public interface IEngine
     /// <param name="sound">One channel, <see cref="Chat.Dictation.Rate"/> samples a second. It is handed over: nothing is left in it afterwards.</param>
     /// <param name="language">What is spoken, as Whisper's short code.</param>
     Task<string> HearAsync(Float32Array sound, string language);
+
+    /// <summary>The same, and when each sentence was said, in seconds from the beginning of this sound.</summary>
+    Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language);
 
     /// <summary>Says a short text with <see cref="ModelCatalogue.ForSpeaking"/>, which has to be here. The sound, of <see cref="NaturalVoice.Rate"/> samples for a second, stays outside .NET.</summary>
     Task<Float32Array> SpeakAsync(string text, NaturalVoice voice);
@@ -90,4 +96,5 @@ public enum Shortage { Disk }
 /// <param name="Large">It can take a model of about 2 GB.</param>
 /// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
 /// <param name="Unknown">Nobody can know how much memory there is, as in a browser.</param>
-public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false, long Ram = 0, long Free = 0, bool Drafts = false);
+/// <param name="Most">Where nobody knows: what the system gives a page at most, as on an iPhone. 0: no such limit is known.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false, long Ram = 0, long Free = 0, bool Drafts = false, long Most = 0);

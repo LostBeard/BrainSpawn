@@ -1,35 +1,36 @@
-BrainSpawn 0.4.0 is the largest update so far. You can ask about pictures, keep related chats together in projects, let BrainSpawn search the web, translate, back up your data, and more.
-
-**In your chats**
-
-- **Pictures:** attach a photo, drop it into the chat or paste it, and ask about it. This needs a model that understands pictures. If yours doesn't, BrainSpawn offers you a small one that does. Qwen 4 can do it too, but it can take most of a minute to look at a picture.
-- **Shorter waits:** BrainSpawn loads the model as soon as you choose it or start to write, not only when you send your question. It tells you when the model is ready. You don't have to wait for that to send your question.
-- **Web search and research:** search with your own Tavily key, your own SearXNG server or, in the desktop app, your own Brave key. For a bigger question, BrainSpawn can run a few searches, read up to six pages and write an answer with numbered sources. Assistants can also look things up in Wikipedia.
-- **Skills:** save instructions you need again and again, or import them from other programs, and choose one by typing `/`.
-- **Temporary chats:** nothing of them is saved, unless you decide to keep one.
-- **Long chats:** you can see how full a chat is, and in the browser you can choose how much of a chat a model remembers.
+BrainSpawn 0.5.0 turns recordings into text, runs tasks at set times, and lets your assistants write and run small programs. You can also bring your chats along from ChatGPT, Claude or Open WebUI.
 
 **New pages**
 
-- **Projects:** keep chats about the same thing together, with instructions, files and notes that all of them know.
-- **Translate:** texts, documents and subtitles in 45 languages, with both versions side by side.
-- **Characters:** create characters with a picture, a description and a greeting, or import character cards from other programs.
-- **Recipes:** turn documents, tables and public data sets into examples for training a model.
+- **Transcribe:** turn a recording or a video into text with times, or into subtitles. It runs on your device.
+- **Scheduled tasks (desktop app):** let an assistant do something at a set time, once or again and again. Windows tells you when a task is done.
 
-**Models**
+**In your chats**
 
-- **Find models:** switch between *My models* and *Discover*. Sort by trending or newest, filter by license or for models that see pictures, and read what a model's makers say about it. Give a star to the models you use most, and they come first.
-- **Newer versions:** BrainSpawn tells you when a model you have was updated. You decide whether to download it.
-- **Memory:** for large models such as Qwen 4, BrainSpawn tells you how much graphics memory and how much regular memory each version needs.
+- **Chats from other apps:** import your chats from ChatGPT, Claude or Open WebUI in Settings.
+- **Questions back:** an assistant can ask you what you mean, with answers to choose from. Larger models do this better than small ones.
+- **Running code:** an assistant can write a small Python program and use its result, for counting, dates and sums. Code in an answer has a button to copy it, and Python and JavaScript have one to run it. It can also work with the tables you add to a chat, draw charts, and write files for you to save. Programs can't reach your other files or the internet. Needs a model like Qwen3 1.7B or larger.
+- **Skills:** BrainSpawn can choose a fitting skill for your question. The desktop app also finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
 
 **Everything else**
 
-- **Backup:** save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. You can include what you made on the Create page, too. Keys and passwords are never in it.
-- **Sidebar:** pin the pages you use. The others are under *More*.
-- **iPhone and iPad:** BrainSpawn runs in Safari with iOS 26 or later. Start with one of the small models.
-- **Large screens:** every page now uses the space of a large screen.
-- **Your devices together:** they find each other again sooner after the connection was interrupted.
-- **In the browser:** if you leave BrainSpawn open for a long time, the sidebar tells you when there is a newer version.
+- **Claude Code (desktop app):** start it with a model on your computer from *Settings, Other programs*.
+- **Colors:** choose one of six for buttons and links.
+- **Phones:** Translate, Create and Settings fit narrow screens with large fonts.
+- **Your devices together:** better connections in Safari and on iPhones.
+- **Speed:** Qwen 4 writes a little faster than in 0.4.0: 27 to 30 tokens per second on a GeForce RTX 2060 with 12 GB. In Chrome, Dory 2.0 starts to answer a second long question in about half the time.
+- **Fast answers:** the window keeps up with models that write hundreds of tokens per second.
+- **A new icon.**
+- **Reporting a problem:** *Settings > About* has a link that opens a report on GitHub with your version filled in. The licenses of everything inside BrainSpawn are there, too.
+
+**Known problems**
+
+- On an iPhone, the page can freeze if you open BrainSpawn's address again in the same tab and use a model that only just fits. Reloading the page instead avoids this.
+- On the website, looking for a newer version of a large model may not finish. The model itself keeps working.
+
+**A license to know about**
+
+One library in BrainSpawn has a condition of its own. The license of SIPSorcery, which connects the desktop app to your other devices, doesn't allow use or distribution inside Israel and the Occupied Territories. We are replacing it with our own code under the MIT license.
 
 You can find the changes in earlier versions on the [releases page](https://github.com/LostBeard/BrainSpawn/releases).
 
