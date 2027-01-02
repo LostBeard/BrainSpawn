@@ -19,7 +19,8 @@ public sealed record ProviderModel(string Name, string? Title = null, int Chat =
 /// <param name="Key">A page is never told it.</param>
 /// <param name="HasKey">There is one. What a page sends back with this and without a <paramref name="Key"/> leaves the key as it is.</param>
 /// <param name="Models">Those the user has chosen. Only these are on any list.</param>
-public sealed record Provider(string Id, string Name, string Address, string? Key = null, bool HasKey = false, IReadOnlyList<ProviderModel>? Models = null)
+/// <param name="Off">It came out of a backup, which can be from anybody: nothing is sent to it, and its models are on no list, until the user has looked at it and saved it.</param>
+public sealed record Provider(string Id, string Name, string Address, string? Key = null, bool HasKey = false, IReadOnlyList<ProviderModel>? Models = null, bool Off = false)
 {
     /// <summary>What another version or a curious user may have stored or typed, brought back to what the app takes. Null when it leads nowhere.</summary>
     public static Provider? Checked(Provider? read)

@@ -22,6 +22,7 @@ State: the first part is done on `warm` (Worf, 2026-12-30), tested in the browse
 ## What never goes in
 
 - The hive's identity and its keys, and API keys. Whoever has the file could otherwise act as this device.
+- The keys of providers of online models. The providers go in (since 2027-01-02) and are switched off when they are restored ([outside-providers.md](outside-providers.md)).
 - Passwords and tokens of tool servers. The servers themselves go in, and the page says which of them need their key again.
 - Temporary chats: they are not saved anywhere.
 - Model files, and what a model has learned. The second has its own export on the Train page.

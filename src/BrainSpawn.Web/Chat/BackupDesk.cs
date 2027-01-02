@@ -26,7 +26,7 @@ public sealed record RestorePlan(DateTime Made, IReadOnlyDictionary<string, Dict
 /// Everything the user has here, in one file, and back. The same in a browser and in the desktop app: chats, files, pictures and recipes are in the storage of the page in both, and assistants,
 /// their notes and skills come from wherever this one keeps them.
 /// </summary>
-public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IEngine engine, IWorkshop workshop, LocalStore store, DesktopClient desktop)
+public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories, ISkillStore skills, IToolServers servers, IProviders providers, IEngine engine, IWorkshop workshop, LocalStore store, DesktopClient desktop)
 {
     /// <summary>In the storage of the page. Files before the chats they belong to: a restore that breaks off leaves no chat without its files, and can be repeated.</summary>
     static readonly string[] Here = ["documents", "pictures", "projects", "chats", "recipe-files", "recipes", "recipe-results"];
@@ -53,12 +53,14 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
         var count = new Dictionary<string, int> { ["assistants"] = (await assistants.ListAsync()).Count, ["skills"] = (await skills.ListAsync()).Count };
         foreach (var kind in Here) count[kind] = (await texts.NamesAsync(kind)).Count;
         if (desktop.Available) count["scheduled"] = (await desktop.TasksAsync()).Count;
-        (count["tool-servers"], count["models"]) = ((await ServersAsync()).Count, (await AddedAsync()).Count);
+        (count["tool-servers"], count[Backup.Providers], count["models"]) = ((await ServersAsync()).Count, (await ProvidersAsync()).Count, (await AddedAsync()).Count);
         return count;
     }
 
     /// <summary>Not one whose id could not be the name of a file in the backup.</summary>
     async Task<List<ToolServer>> ServersAsync() => [.. (await servers.ServersAsync()).Where(s => ToolServer.IsId(s.Id) && s.Id[0] != '-')];
+
+    async Task<List<Provider>> ProvidersAsync() => [.. (await providers.ProvidersAsync()).Where(p => ToolServer.IsId(p.Id) && p.Id[0] != '-')];
 
     /// <summary>The models that the user has added, from places where everybody finds them again.</summary>
     async Task<List<ModelInfo>> AddedAsync() => [.. (await engine.OnDeviceAsync()).Values.Where(s => s is { Owner: null, Other: not null }).Select(s => s.Other!).Where(IsPublic)];
@@ -147,6 +149,11 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             yield return new("tool-servers", one.Id, JsonSerializer.Serialize(one.WithoutKeys(), BrainJson.Default.ToolServer));
             progress(++done);
         }
+        foreach (var one in await ProvidersAsync())
+        {
+            yield return new(Backup.Providers, one.Id, JsonSerializer.Serialize(one with { Key = null, HasKey = false, Off = false }, BrainJson.Default.Provider));
+            progress(++done);
+        }
         if (desktop.Available)
             foreach (var one in await desktop.TasksAsync())
             {
@@ -182,6 +189,7 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
                 "assistants" => Assistant.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Assistant))?.Id == item.Id,
                 "skills" => SavedSkill.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.SavedSkill))?.Id == item.Id,
                 "tool-servers" => ToolServer.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.ToolServer))?.Id == item.Id,
+                Backup.Providers => Provider.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Provider))?.Id == item.Id,
                 "models" => item.Id == AddedModels && JsonSerializer.Deserialize(item.Text, BrainJson.Default.ListModelInfo) is { Count: <= 10_000 },
                 "scheduled" => TaskCopy.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.TaskCopy))?.Task.Id == item.Id,
                 "made" => Creation.ForBackup(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Creation))?.Id == item.Id,
@@ -275,6 +283,15 @@ public sealed class BackupDesk(IAssistantStore assistants, IMemoryStore memories
             Count("tool-servers", what);
             // The file may be somebody else's, and a server may be any program: nothing is started or asked before the user has switched it on.
             if (what == Restoring.Added) steps.Add(() => servers.SaveAsync(one with { On = false, Secrets = null })); // a key without a value is none, and the page says that they are missing
+        }
+
+        var asked = (await providers.ProvidersAsync()).ToDictionary(p => p.Id);
+        foreach (var item in backup.Items.Where(i => i.Kind == Backup.Providers))
+        {
+            var one = Provider.Checked(JsonSerializer.Deserialize(item.Text, BrainJson.Default.Provider))!;
+            var what = !asked.TryGetValue(one.Id, out var ours) ? Restoring.Added : ours.Address == one.Address ? Restoring.Same : Restoring.Kept; // as with tool servers
+            Count(Backup.Providers, what);
+            if (what == Restoring.Added) steps.Add(() => providers.SaveAsync(one with { Key = null, HasKey = false, Off = true }));
         }
 
         var (planned, left) = (desktop.Available ? (await desktop.TasksAsync()).ToDictionary(t => t.Task.Id, t => t.Task) : [], 0);

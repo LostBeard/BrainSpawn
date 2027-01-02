@@ -41,6 +41,22 @@ public sealed class BackupTests
         Assert.Equal("dark", Assert.Single(read.Settings).Value);
     }
 
+    /// <summary>BrainSpawn 0.5.0 reads only format 1, and would call a file with providers a damaged one.</summary>
+    [Fact]
+    public async Task Only_a_backup_with_providers_needs_a_newer_version()
+    {
+        async Task<string> FormatAsync(params BackupItem[] items)
+        {
+            using var zip = new ZipArchive(await WrittenAsync(items));
+            using var list = new StreamReader(zip.GetEntry("backup.json")!.Open());
+            return System.Text.Json.JsonDocument.Parse(await list.ReadToEndAsync()).RootElement.GetProperty("format").GetString()!;
+        }
+        var provider = new BackupItem(Backup.Providers, "work", "{}");
+        Assert.Equal("1", await FormatAsync(Chat));
+        Assert.Equal("2", await FormatAsync(Chat, provider));
+        Assert.Equal([Chat, provider], (await Backup.ReadAsync(await WrittenAsync(Chat, provider))).Items);
+    }
+
     [Theory]
     [InlineData("../chats/a.json")]
     [InlineData("chats/../../a.json")]
@@ -58,7 +74,7 @@ public sealed class BackupTests
         Assert.Contains("isn't a backup", await WhyNotAsync(new MemoryStream("Hello"u8.ToArray())));
         Assert.Contains("isn't a backup", await WhyNotAsync(Zip(("chats/a.json", "{}"))));
         Assert.Contains("isn't a backup", await WhyNotAsync(Zip(("backup.json", """{"app":"Other","format":"1"}"""))));
-        Assert.Contains("newer version", await WhyNotAsync(Zip(("backup.json", List(0, "2")))));
+        Assert.Contains("newer version", await WhyNotAsync(Zip(("backup.json", List(0, "3")))));
         Assert.Contains("damaged", await WhyNotAsync(Zip(("chats/a.json", "{}"), ("backup.json", List(2))))); // one is missing
         Assert.Contains("damaged", await WhyNotAsync(Zip(("chats/a.json", "{ broken"), ("backup.json", List(1)))));
         Assert.Contains("damaged", await WhyNotAsync(Zip(("chats/a.json", "{}"), ("chats/a.json", "[]"), ("backup.json", List(2))))); // which one counts?

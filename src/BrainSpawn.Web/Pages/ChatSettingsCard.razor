@@ -1,4 +1,5 @@
 @inject ChatSettings Settings
+@inject BrainClient Brain
 
 <div class="card form" id="chat-settings" role="group" aria-labelledby="chat-settings-title">
     <div class="head">
@@ -26,6 +27,7 @@
     </div>
     @if (_refused) { <p class="note" role="alert">This browser doesn't let BrainSpawn save the preset, so it will be lost when you close this page.</p> }
     <ChoicesFields Value="Now" ValueChanged="Set" Hint="What the model should know or do. For example: Answer in short sentences." />
+    @if (Brain.ProviderOf(Brain.Model) is { Anthropic: true }) { <p class="note" id="no-creativity">@Brain.Model.Title chooses its words by itself, so creativity, likely words and repetition have no effect on its answers.</p> }
 </div>
 
 @code {

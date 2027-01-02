@@ -74,7 +74,7 @@
                 if (_all.Count == 1) _chosen.Add(_all[0].Name);
                 return;
             }
-            await Brain.SaveProviderAsync(Typed with { Models = _all.FindAll(m => _chosen.Contains(m.Name)) });
+            await Brain.SaveProviderAsync(Typed with { Models = _all.FindAll(m => _chosen.Contains(m.Name)), Off = false });
             await OnDone.InvokeAsync();
         }
         catch (Exception ex) { _problem = ex.Message; }
