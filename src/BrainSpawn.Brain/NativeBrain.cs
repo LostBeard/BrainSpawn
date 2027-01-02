@@ -1006,6 +1006,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var provider = _provider;
         var progress = new AiProgressTracker(_source);
         provider.OnLoadProgress = (stage, percent) => progress.ReportStage(provider.LoadingModel, stage, percent);
+        _others.Provider.OnLoadProgress = (stage, percent) => progress.ReportStage(_others.Provider.LoadingModel, stage, percent); // Qwen 4 from Unsloth's folder takes a minute and a half on a card of 12 GB, and nothing said so
         // Only CUDA says how much is free, and in Windows that is not enough: with a chat model and one that draws on a card of 12 GB, beside a browser, Windows moved memory out of the card. A step of a drawing
         // took minutes then, and nothing could be stopped. With both, the smaller one counts. The limit does not know what a browser or a game holds, and the driver not what it takes next: so a second model
         // is loaded only if a quarter of the card stays free beside it. A model that is alone may have nearly all: Qwen4 35B-A3B with a chat of 262,144 tokens needs 11 of 12 GB.

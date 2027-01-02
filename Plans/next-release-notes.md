@@ -26,9 +26,10 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 **Long chats**
 
 - **Switch between long chats without waiting:** the desktop app saves what the model has read of a chat while you use another one, so it doesn't have to read everything again when you go back. This takes up to 8 GB on your disk, or 16 GB if there is plenty of room. It's deleted when you delete the chat and when you quit BrainSpawn, unless you choose to keep it in Settings. Temporary chats are never saved. (Still only on the branch try-meanings.)
+- **Half the memory for long chats:** in a model's settings, "Chat memory" can now be 8-bit. It takes about half as much memory as 16-bit, which leaves more room on your graphics card for the model. (Still only on the branch try-meanings.)
 
 ## Open before the release
 
-- Final versions of SpawnDev.AI (1.8.3-local.7), SpawnDev.ILGPU.ML (5.8.91-local.7) and SpawnJS (3.0.26-local.2). Only on the branch try-meanings so far.
+- Final versions of SpawnDev.AI (1.8.3-local.8), SpawnDev.ILGPU.ML (5.8.91-local.7) and SpawnJS (3.0.26-local.2). Only on the branch try-meanings so far.
 - Opening the website without internet: TJ decides about the service worker (PLANS.md).
 - Known problems of 0.5.0 that stay: see RELEASE-NOTES.md, and add: Chrome can't use WebGPU on some phones, for example a Galaxy S24 with Samsung's own chip (Xclipse 940, Android 14, tried on 01-02).
