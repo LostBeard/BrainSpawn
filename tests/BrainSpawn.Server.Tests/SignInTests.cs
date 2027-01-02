@@ -80,7 +80,7 @@ public sealed class SignInTests : IAsyncLifetime
         Assert.False(waiting.IsCompleted);
         Assert.True(_back.Arrived((await PressAsync(page.AbsoluteUri, "agree")).Query));
         var state = await waiting;
-        Assert.Equal((null, false, 8), (state.Problem, state.SignIn, state.Tools.Count));
+        Assert.Equal((null, false, 9), (state.Problem, state.SignIn, state.Tools.Count));
         Assert.Equal("r is 2 times in carrot.", await CountAsync());
 
         // What it got is kept, told to nobody, and good after the app was closed.
@@ -219,7 +219,7 @@ public sealed class SignInTests : IAsyncLifetime
         Assert.Contains("default-src 'none'", answer.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Contains("You can close this page", await answer.Content.ReadAsStringAsync());
         var state = await (await waiting).Content.ReadFromJsonAsync(BrainJson.Default.ToolServerState);
-        Assert.Equal((null, 8), (state!.Problem, state.Tools.Count));
+        Assert.Equal((null, 9), (state!.Problem, state.Tools.Count));
         var told = await window.GetStringAsync("/brain/tools/servers");
         Assert.Contains("\"pass\":{", told);
         Assert.DoesNotContain("Bearer", told);

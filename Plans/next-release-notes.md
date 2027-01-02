@@ -15,6 +15,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 - **Recordings and videos in a chat:** add one like any other file and ask about what is said in it. BrainSpawn writes it down on your device first.
 - **Conversations with a voice for each person:** on the Create page, begin each line with a name ("Ann: Good morning!"), and everyone speaks with their own voice. A chat model can write the conversation for you from a topic or a text. You can give people in it your own recorded voice, too.
 - **You decide which websites models can open:** in the desktop app, under Tools, list the websites the web reader can open, or the ones it can't.
+- **Pictures from tool servers (MCP):** when a tool sends a picture or a file, such as a screenshot, you see it in the answer and can save it.
 - **Token limits for other devices:** in the desktop app, each key for a device on your network can have a limit for each day, week or month.
 - **Check for updates** works for large models, too, and always says what it found.
 - **Phones without WebGPU:** the Models page says why models can't run there. A download that fails there no longer fails silently.

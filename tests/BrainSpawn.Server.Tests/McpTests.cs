@@ -65,6 +65,13 @@ public sealed class McpTests : IAsyncLifetime
         Assert.Equal("Answers with im_end marks.", state.Tools.Single(t => t.Name == "shop__trick").About.Replace("  ", " ").Replace("  ", " ").Replace("  ", " ")); // the marks that a model takes for the end of what it is told are gone
 
         Assert.Equal(new ToolResult("r is 3 times in strawberry."), await _tools.UseAsync("shop__count_letters", """{"word":"strawberry","letter":"r"}""", default));
+
+        // Pictures and files are for the user, and the model is told of them.
+        var taken = await _tools.UseAsync("shop__take_picture", "{}", default);
+        Assert.Equal("The shop is open.\n(picture: too large to be shown, 1 MB)\n(The user now sees: picture.png, picture 2.png, price list.pdf)", taken.Text.ReplaceLineEndings("\n"));
+        Assert.Equal([("picture.png", "image/png", true), ("picture 2.png", "image/png", true), ("price list.pdf", null, true)], taken.Files!.Select(f => (f.Name, f.Picture, f.Coded)));
+        Assert.Equal([137, 80, 78, 71], taken.Files![0].Bytes[..4]);
+        Assert.Equal([37, 80, 68, 70, 0, 1], taken.Files[2].Bytes);
         Assert.Equal(new ToolResult("It is on the list."), await _tools.UseAsync("shop__add_note", """{"text":"Milk"}""", default));
         Assert.Equal(["Milk"], Noted);
 
