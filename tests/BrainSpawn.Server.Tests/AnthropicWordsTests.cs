@@ -33,7 +33,7 @@ public sealed class AnthropicWordsTests(ITestOutputHelper output)
         var why = await Providers.AskAsync(providers, "home", Toy, [new("system", "Tell stories."), new("user", "Once upon a time")], new() { MaxOutputTokens = 30 }, null, null, pieces.Add, u => usage = u, null, default);
         output.WriteLine($"{why}: {string.Concat(pieces)} {usage}");
         Assert.True(pieces.Count > 3, $"{pieces.Count} pieces");
-        Assert.True(usage is { GeneratedTokens: > 3 }); // how much it read, our own server does not tell here yet (2027-01-02, Data knows)
+        Assert.True(usage is { PromptTokens: > 3, GeneratedTokens: > 3 });
         Assert.Equal("/v1/messages", rig.Brain.Activity.Requests[0].Route);
         Assert.Contains("nobody:1b", (await Assert.ThrowsAsync<IOException>(() => Providers.AskAsync(providers, "home", "nobody:1b", [new("user", "Hi")], new(), null, null, _ => { }, _ => { }, null, default))).Message);
     }
