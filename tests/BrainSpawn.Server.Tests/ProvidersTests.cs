@@ -77,6 +77,40 @@ public sealed class ProvidersTests(ITestOutputHelper output)
         lock (here.Log) Assert.DoesNotContain(here.Log, line => line.Contains(Secret));
     }
 
+    /// <summary>It asks for a tool, gets what the tool said, and answers with that.</summary>
+    [ModelsFact]
+    public async Task A_model_that_runs_elsewhere_uses_a_tool()
+    {
+        const string model = "qwen3:0.6b-q8_0", tool = """{"type":"function","function":{"name":"get_weather","description":"The weather in a city right now","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}""";
+        var folder = Directory.CreateTempSubdirectory("brainspawn-far-").FullName;
+        try
+        {
+            void Log(string line) { try { output.WriteLine(line); } catch (InvalidOperationException) { } } // the test is over
+            await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, Log, Device, () => []) { LongestChat = 4096 };
+            var data = new DataFolder(folder);
+            data.Change(s => s.ApiPort = ApiTests.FreePort());
+            await using var api = new ApiHost(brain, data, Log);
+            await api.ApplyAsync();
+            var providers = new Providers(new ProviderFiles(Path.Combine(folder, "providers"), Log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+            await providers.SaveAsync(new("home", "Home", api.State.Address!, Models: [new(model)]));
+
+            List<AiChatMessage> chat = [new("user", "What is the weather in Oslo? Use the tool.")];
+            var (calls, text) = (new List<AiToolCall>(), new StringBuilder());
+            var why = await Providers.AskAsync(providers, "home", model, chat, new() { MaxOutputTokens = 400, Temperature = 0 }, [tool], null, p => text.Append(p), _ => { }, calls.Add, default);
+            output.WriteLine($"{why}: {text} | {string.Join(", ", calls)}");
+            var call = Assert.Single(calls);
+            Assert.Equal("get_weather", call.Name);
+            Assert.Contains("Oslo", call.ArgumentsJson);
+
+            chat.AddRange(Tools.Told(new ToolStep(call.Name, "Weather", call.ArgumentsJson, "It is snowing in Oslo, minus 7 degrees.", Before: "")));
+            text.Clear();
+            why = await Providers.AskAsync(providers, "home", model, chat, new() { MaxOutputTokens = 400, Temperature = 0 }, [tool], null, p => text.Append(p), _ => { }, null, default);
+            output.WriteLine($"{why}: {text}");
+            Assert.Contains("7", text.ToString());
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
     [Theory]
     [InlineData("api.example.com", "https://api.example.com/v1")]
     [InlineData(" https://openrouter.ai/api/v1/ ", "https://openrouter.ai/api/v1")]

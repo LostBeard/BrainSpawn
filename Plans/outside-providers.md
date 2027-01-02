@@ -4,7 +4,9 @@ Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 
 
 **Built (on `warm`):** adding, changing and removing a provider, choosing its models, and chatting with them, in the desktop app and on the website. Tested with a second BrainSpawn and a real small model as the provider (`ProvidersTests`, `ProvidersWindowTests`).
 
-**Not tried yet:** a real provider with a real key, tools and pictures with such a model, and the website with a provider that allows it. **Not built yet:** the thinking of such a model is not shown, Anthropic's own API, and providers in a backup (without their keys).
+Tools were tried with a real Qwen3 0.6B as the provider's model.
+
+**Not tried yet:** a real provider with a real key, pictures with such a model, and the website with a provider that allows it. **Not built yet:** the thinking of such a model is not shown, Anthropic's own API, and providers in a backup (without their keys).
 
 ## What the user gets
 
