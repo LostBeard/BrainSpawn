@@ -298,6 +298,7 @@ public class SkillsTests(Site site) : IClassFixture<Site>
         await page.GetByRole(AriaRole.Switch, new() { Name = "Choose a fitting skill for me" }).CheckAsync();
         await page.Locator("#skill-finder [data-model='all-minilm'] button").ClickAsync();
         await Assertions.Expect(page.Locator("#skill-finder-needs")).ToHaveCountAsync(0, new() { Timeout = 180_000 });
+        await Assertions.Expect(page.Locator("#skill-finder")).ToHaveAttributeAsync("data-prepared", "yes", new() { Timeout = 120_000 }); // a question does not wait for this long
         await GoAsync(page, "#/");
         await ToyAsync(page);
         var (box, with) = (page.Locator("#composer"), page.Locator("[data-with]"));
