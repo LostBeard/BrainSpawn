@@ -8,7 +8,7 @@ namespace BrainSpawn.Web.Device;
 /// <param name="Large">A PC with room for a model of about 2 GB.</param>
 /// <param name="Handheld">A phone, a tablet or a headset.</param>
 /// <param name="Most">What a model may need here at most, in bytes as <see cref="BrainSpawn.Brain.ModelInfo.MemoryWith"/> estimates it. 0: not known.</param>
-public sealed record Fit(bool CanCompute, bool Large, bool Handheld = false, long Most = 0);
+public sealed record Fit(bool CanCompute, bool Large, bool Handheld = false, long Most = 0, bool NoChip = false);
 
 public sealed class DeviceFit(SpawnJSRuntime js)
 {
@@ -22,6 +22,9 @@ public sealed class DeviceFit(SpawnJSRuntime js)
 
     public Task<Fit> LookAsync() => _fit ??= MeasureAsync();
 
+    /// <summary>Null until it has been looked at.</summary>
+    public Fit? Known => _fit is { IsCompletedSuccessfully: true } done ? done.Result : null;
+
     /// <summary>
     /// Browsers do not tell how much graphics memory there is. What they do tell: the largest buffer, the memory of the machine (Chromium only, in
     /// steps), and whether it is a phone, tablet or headset. In doubt the small model is chosen: it works in more places, and a larger one is one click away.
@@ -33,7 +36,7 @@ public sealed class DeviceFit(SpawnJSRuntime js)
             using var navigator = new Navigator();
             using var gpu = js.Get<GPU?>("navigator.gpu");
             using var adapter = gpu is null ? null : await gpu.RequestAdapter();
-            if (adapter is null) return new(false, false);
+            if (adapter is null) return new(false, false, NoChip: gpu is not null);
             using var limits = adapter.Limits;
             var handheld = js.Get<string?>("navigator.userAgent") is { } agent && (agent.Contains("Mobi") || agent.Contains("Android") || agent.Contains("Quest"));
             // An iPad says that it is a Mac. No Mac has a screen that is touched.

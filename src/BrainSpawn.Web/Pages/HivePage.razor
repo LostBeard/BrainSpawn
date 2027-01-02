@@ -1,6 +1,8 @@
 @implements IDisposable
 @inject IHive Hive
 @inject AppNav Nav
+@inject DesktopClient Desktop
+@inject StayAwake Awake
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <section class="page-body wide pairs" id="hive" data-known="@(_known ? "yes" : "no")">
@@ -155,6 +157,13 @@
                     <span><strong>Let other devices download models here</strong><span class="note">For example, you can use your phone to add models to this device. They come from models.spawndev.com or Hugging Face and take up space here. Other devices can't delete anything.</span></span>
                     <input type="checkbox" id="take-models" checked="@Now.TakesModels" @onchange="e => TryAsync(() => Hive.TakeModelsAsync(e.Value is true))" />
                 </label>
+                @if (!Desktop.Available && Awake.Possible)
+                {
+                    <label class="switch">
+                        <span><strong>Keep the screen on</strong><span class="note">Your other devices can only use this one while BrainSpawn is open on its screen. This uses more battery.</span></span>
+                        <input type="checkbox" id="stay-awake" checked="@Awake.ForOthers" @onchange="e => Awake.ForOthers = e.Value is true" />
+                    </label>
+                }
             }
         </div>
         @if (_leaving)

@@ -21,6 +21,7 @@
     }
     @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" Models you choose here are downloaded there.")</p> }
     else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.UnknownThere ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
+    @if (Brain.Shown is null && Brain.Missing is { } missing) { <div class="card" id="cannot-run" role="alert"><strong>Models can't run here</strong><p class="note">@missing</p></div> }
     @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, you can use the models on a device that has a graphics card.</p> }
     @if (Brain.UnknownThere) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Large models are faster in the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
     <div class="hub-head">

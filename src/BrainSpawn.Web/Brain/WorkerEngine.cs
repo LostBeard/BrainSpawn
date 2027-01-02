@@ -67,7 +67,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         Watch();
         var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
-        await worker.SendAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
+        await AskAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
             choice.ExpertBytes > 0 ? choice.ExpertBytes : null, choice.Drafts), WorkerJson.Default.HowJson), Check);
         lock (_used) _used.Add(model.Name);
     }
@@ -99,7 +99,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3)); // a page is waiting
         try
         {
-            await worker.SendAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(name), null, frame =>
+            await AskAsync("GET", "/ai/models/settings?name=" + Uri.EscapeDataString(name), null, frame =>
             {
                 if (frame.T == "error" || frame.Status >= 400 || frame.Data is not { Length: > 0 } data) return;
                 var told = JsonSerializer.Deserialize(data, WorkerJson.Default.RunsJson);
@@ -115,7 +115,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most);
+        return new(fit.CanCompute ? null : fit.NoChip ? "This browser supports WebGPU, which the models need, but can't use it with this device's graphics chip. That's the case on some phones and older computers, and a later version of the browser may change it." : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most);
     }
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
@@ -182,6 +182,10 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
 
     /// <summary>Chats and drawings, one after the other.</summary>
     public ChipTurns Turns { get; } = new();
+
+    /// <summary>This page computes or downloads something, for its user or for another device.</summary>
+    public bool Busy => Turns.Busy || Downloads.Busy;
+
     public bool ChipGone => worker.DeviceGone;
 
     public int Restarts { get; private set; }
@@ -199,6 +203,31 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         };
     }
 
+    /// <summary>
+    /// Every request to the worker. What goes wrong with a piece of its answer counts for the whole request: the pieces arrive as messages, and what is thrown there reaches nobody
+    /// (a phone without WebGPU, 01-02: the download failed at once, and the page said nothing).
+    /// </summary>
+    async Task AskAsync(string method, string path, string? body, Action<AiWireFrame> onFrame, CancellationToken stop = default)
+    {
+        Exception? wrong = null;
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        try
+        {
+            await worker.SendAsync(method, path, body, frame =>
+            {
+                if (wrong is not null) return;
+                try { onFrame(frame); }
+                catch (Exception ex)
+                {
+                    wrong = ex;
+                    end.Cancel();
+                }
+            }, end.Token);
+        }
+        catch when (wrong is not null) { } // it ended because of that
+        if (wrong is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(wrong);
+    }
+
     /// <summary>Passes a question to the worker, and the answer back as it comes.</summary>
     public async Task ServeAsync(ModelInfo model, string path, string body, Action<AiWireFrame> onFrame, CancellationToken stop)
     {
@@ -209,7 +238,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         var began = false;
         Times.Mark("turn");
         await SettleAsync(model);
-        await worker.SendAsync("POST", path, body, frame =>
+        await AskAsync("POST", path, body, frame =>
         {
             if (!began) { began = true; Times.Mark("engine began to answer"); }
             if (frame is { T: "event", Data: { } data } && data.Contains("\"eval_duration\"")) measured.Read(data);
@@ -221,7 +250,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task IntroduceAsync(ModelInfo model)
     {
         if (ModelCatalogue.Known(model.Name) is not null) return;
-        await worker.SendAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About, model.Eyes, model.EyesBytes), WorkerJson.Default.HubModelJson), Check);
+        await AskAsync("POST", "/ai/models", JsonSerializer.Serialize(new HubModelJson(model.Name, model.Repo, model.File, model.Bytes, model.About, model.Eyes, model.EyesBytes), WorkerJson.Default.HubModelJson), Check);
     }
 
     static void Check(AiWireFrame frame)
@@ -243,7 +272,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         var files = (await source.Store.ListAsync()).ToDictionary(e => e.Key);
         Watch();
         var both = new PullSum(report, Here(model, files).Complete, SeesHere(model, files) ? 0 : model.EyesBytes);
-        try { await worker.SendAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
+        try { await AskAsync("POST", "/api/pull", JsonSerializer.Serialize(new PullJson(model.Name), WorkerJson.Default.PullJson), frame =>
         {
             if (frame is { T: "error", Name: AiWireFrame.WorkerGone }) throw new AiWorkerGoneException();
             Check(frame);
@@ -253,6 +282,11 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
             else if (json.RootElement.TryGetProperty("completed", out var completed)) both.Take(json.RootElement.TryGetProperty("digest", out var digest) ? digest.GetString() : null, completed.GetInt64(), json.RootElement.TryGetProperty("total", out var total) ? total.GetInt64() : model.Bytes);
         }, stop); }
         catch (AiWorkerGoneException ex) { throw new IOException("The download stopped when this page was left. What is here already is kept.", ex); } // the card has a button that goes on from there
+        catch (Exception ex) when (ex is not OperationCanceledException && device.Known is { CanCompute: false })
+        {
+            Console.WriteLine("[models] " + ex.Message);
+            throw new IOException("Models can't be downloaded here, because this browser can't run them.", ex);
+        }
         if (error is not null) throw new IOException(Plainly(error));
         ModelsChanged?.Invoke();
     }
@@ -293,7 +327,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         if (ModelCatalogue.NotForChat.Contains(model) || !(await device.LookAsync()).CanCompute) return;
         await IntroduceAsync(model);
         using var turn = await Turns.EnterAsync(false, default);
-        await worker.SendAsync("POST", "/api/generate", JsonSerializer.Serialize(new UnloadJson(model.Name, 0), WorkerJson.Default.UnloadJson), Check);
+        await AskAsync("POST", "/api/generate", JsonSerializer.Serialize(new UnloadJson(model.Name, 0), WorkerJson.Default.UnloadJson), Check);
     }
 
     public async Task<List<SaidPart>> HearSentencesAsync(Float32Array sound, string language)

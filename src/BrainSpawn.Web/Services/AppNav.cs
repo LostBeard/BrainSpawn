@@ -77,6 +77,13 @@ public sealed class AppNav : IDisposable
         Follow();
     }
 
+    /// <summary>Goes to what follows "#/" in an address.</summary>
+    public void Open(string path)
+    {
+        using (var location = _window.Location) location.JSRef!.Set("hash", "#/" + path);
+        Follow();
+    }
+
     (AppPage, string) Read()
     {
         using var location = _window.Location;

@@ -37,6 +37,7 @@ jobs:
           mv next ../next   # out of the reach of master's Directory.Build.props and nuget.config
           cd ../next && GITHUB_SHA=$(git rev-parse HEAD) dotnet publish src/BrainSpawn.Web -c Release --nologo -o "$RUNNER_TEMP/next"
           sed -i 's|<base href="/" />|<base href="/next/" /><meta name="robots" content="noindex" />|' "$RUNNER_TEMP/next/wwwroot/index.html"
+          sed -i '/rel="manifest"/d' "$RUNNER_TEMP/next/wwwroot/index.html"   # a test page is not to be installed
           grep -q '<base href="/next/" />' "$RUNNER_TEMP/next/wwwroot/index.html"
       - name: Publish master
         run: |
