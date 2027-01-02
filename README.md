@@ -5,10 +5,15 @@ Run, serve, train and share AI models on your own devices, in a browser tab or a
 > **Status: early preview.** You can already chat, create assistants, connect your devices into a hive, and make pictures, short videos, 3D objects and speech. All of this works both in the browser and in the
 > Windows app, with small and medium-sized models. Training models requires the desktop app. See [the plan](Plans/PLAN-BrainSpawn.md) for what comes next.
 
-![A chat with five assistants and a picture of a fox in front of a lighthouse at sunset](docs/media/hive-five-computers-picture.jpg)
+![A chat with five assistants: the last one has painted a little fox beside an old lighthouse at night, with a crystal on a compass and a pile of books](docs/media/hive-five-devices-picture.png)
 
-*Five computers in one chat: two Windows PCs and three Macs. Each assistant runs on a different computer. The PC with the most powerful graphics card (a GeForce RTX 2060) drew the picture in 23 seconds.
-[Watch the video](https://brain.spawndev.com/film/five-computers-one-chat.webm) (two minutes, real time).*
+*Five devices in one chat: a Windows PC, a laptop, two Macs and an iPhone. Each assistant runs on a different device and adds to the story of Felix the fox. The PC, with a GeForce RTX 2060, painted the picture in about 23 seconds.
+[Watch the video](https://brain.spawndev.com/film/hive-five-devices.webm) (one minute, real time).*
+
+![The desktop app: Qwen 4 has written a Python program that rolls two dice 10,000 times, and a bar chart shows the results](docs/media/qwen4-window-dark.png)
+
+*Qwen 4 wrote this program on a PC with a GeForce RTX 2060, and BrainSpawn drew the chart. Watch [Qwen 4 in the desktop app](https://brain.spawndev.com/film/qwen4-dice.webm) or
+[Dory 2.0 in Chrome](https://brain.spawndev.com/film/dory-chart-in-chrome.webm) (half a minute each, real time).*
 
 ## Get it
 
@@ -27,11 +32,13 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Ask about pictures.** Attach a photo, drop it into the chat or paste it, and a model that understands pictures can answer questions about it. The smallest one we recommend, Qwen3.5 0.8B, is a 738 MB
   download. On a graphics card with 6 GB or more, try Gemma 4 E4B: it described our test photo well and read the text in a picture
   without a mistake, in a few seconds. Qwen 4 can do that too, but takes much longer.
+- **Run small programs.** An assistant can write a Python program and use its result, for counting, dates and sums. You can also run the Python and JavaScript in an answer yourself. Programs can work
+  with the tables you add to a chat, draw charts and write files for you to save. They can't reach your other files or the internet.
 - **Search the web.** Use your own Tavily key, your own SearXNG server or, in the desktop app, your own Brave key. For bigger questions, BrainSpawn can run a few searches, read the pages and write an answer
   with numbered sources.
 - **Keep things together in projects.** All chats of a project know its instructions, files and notes.
-- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. The desktop app can also pick a fitting one for you.
-- **Turn recordings into text.** Choose a recording or a video, read what was said with the time of each part, and ask questions about it in a chat.
+- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. BrainSpawn can also pick a fitting one for you.
+- **Turn recordings into text.** Choose a recording or a video, read what was said with the time of each part, save it as subtitles, and ask questions about it in a chat.
 - **Schedule tasks.** The desktop app can ask a question every morning, on chosen days or every few hours, even while its window is closed. You pick which tools it may use.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering. Or create characters with a picture and a greeting, and import character cards from other programs.
@@ -41,6 +48,10 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Translate** texts, documents and subtitles in 45 languages, with both versions side by side.
 - **Back up your data.** Save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. You can include what you made on the Create page, too.
 - **Bring your chats along.** Import your chats from ChatGPT, Claude or Open WebUI, and continue them here with a model on your own device.
+
+| ![A recording of 26 seconds as text, with times](docs/media/transcribe.png) | ![A task that teaches one Spanish word every morning, with its first result](docs/media/scheduled-task.png) |
+|---|---|
+| *Transcribe turns a recording into text or subtitles.* | *A scheduled task asks Qwen 4 for a new word every morning.* |
 
 ### Your devices together
 
@@ -61,9 +72,9 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 
 - **Start with a recommended model**, from Qwen3 0.6B for almost any device to Qwen3 4B and Dory 2.0 4B for a PC with a strong graphics card.
 - **Run Gemma 4 and Qwen 4**, in the browser or in the desktop app. We tested Gemma 4 E4B and Qwen 4 35B-A3B on a GeForce RTX 2060 with 12 GB. Qwen 4 is a 37.5 GB download in the version we tested and needs a PC with
-  32 GB of memory, about 26 GB of it free. In the desktop app, on that card, it remembers about the last 24,500 words of a chat and writes about 23 tokens per second. If you choose a longer chat in the settings, it can
-  remember 196,500 words, but then it writes only 8 to 9 tokens per second. In the browser, it writes about 4 tokens
-  per second, and its smaller version (a 29 GB download) about 10. Gemma 4 E4B is a 6 GB download and writes about 13 there.
+  32 GB of memory, about 26 GB of it free. In the desktop app, on that card, it remembers about the last 24,500 words of a chat and writes 27 to 30 tokens per second. If you choose a longer chat in the settings, it can
+  remember 196,500 words, but then it writes only 14 to 17 tokens per second. In the browser, an earlier version wrote about 4 tokens
+  per second, and the smaller Qwen 4 (a 29 GB download) about 10. Gemma 4 E4B is a 6 GB download and writes about 13 there.
 - **Find models** on Hugging Face. See what's popular, trending or new, and filter by memory, family, license and what a model can do. BrainSpawn shows which files should fit on your device and roughly how fast they'll run, and recommends one. Downloads continue in the background and resume if
   they're interrupted.
 - **Try any model you like.** If a model may need more memory than you have, BrainSpawn warns you, but doesn't stop you.
@@ -76,7 +87,10 @@ Not sure what your phone, tablet, headset or PC can handle? Run the [device chec
 
 ## Found a problem?
 
-[Tell us on GitHub](https://github.com/LostBeard/BrainSpawn/issues), or use *Settings > About > Report a problem* in the app, which fills in your version. Suggestions are welcome, too.
+[Tell us on GitHub](https://github.com/LostBeard/BrainSpawn/issues), or use *Settings > About > Report a problem* in the app, which fills in your version. For questions, ideas and what you made with BrainSpawn, there are [Discussions](https://github.com/LostBeard/BrainSpawn/discussions).
+
+**Early testers are very welcome.** BrainSpawn is a preview, and it runs on many more kinds of devices than we own. It helps us most to hear which device and graphics card you have, which model you used, what you did, and what
+happened instead of what you expected.
 
 ## Made with BrainSpawn
 
@@ -86,7 +100,7 @@ Not sure what your phone, tablet, headset or PC can handle? Run the [device chec
 
 *All made on a GeForce RTX 2060 with 12 GB of memory.*
 
-![A chat with five assistants, each running on its own computer](docs/media/hive-five-computers.png)
+![The Hive page of a PC that is connected to an iPhone, a laptop and two Macs](docs/media/hive-five-devices.png)
 
 *Under each answer, you can see which model wrote it, on which device, and how fast.*
 

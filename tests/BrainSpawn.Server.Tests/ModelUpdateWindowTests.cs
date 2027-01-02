@@ -30,6 +30,7 @@ public sealed class ModelUpdateWindowTests(ITestOutputHelper output)
             await app.ShotAsync("model-update-unknown");
             await check.ClickAsync();
             await Assertions.Expect(check).ToHaveCountAsync(0, Slow);
+            await Assertions.Expect(page.Locator("[data-version-found]")).ToHaveTextAsync("There is a newer version of this model.");
         }
         await Assertions.Expect(note).ToHaveCountAsync(1, Slow);
         await Assertions.Expect(note).ToContainTextAsync("A newer version");

@@ -40,6 +40,7 @@
             <button type="button" class="button" data-check-version disabled="@_busy" @onclick="CheckVersionAsync">@(_reading ? "Checking" : "Check for updates")</button>
         </div>
     }
+    @if (_found is { } found) { <p class="note" role="status" data-version-found>@found</p> }
     <div class="choices-foot">
         <span class="note" role="status">@InWords</span>
         @if (Now != ModelChoice.Automatic) { <button type="button" class="button" data-choice="reset" disabled="@_busy" @onclick="() => ChooseAsync(ModelChoice.Automatic)">Reset all</button> }
@@ -48,7 +49,7 @@
 </div>
 
 @code {
-    string? _error;
+    string? _error, _found;
     bool _busy, _reading;
     ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLElement> _card;
 
@@ -85,9 +86,16 @@
 
     async Task CheckVersionAsync()
     {
-        _reading = true;
+        (_reading, _found) = (true, null);
         try { await DoAsync(() => Brain.CheckVersionAsync(Model)); }
         finally { _reading = false; }
+        if (_error is { } wrong) Console.WriteLine($"[models] the version of {Model.Name} could not be found out: {wrong}");
+        (_error, _found) = (null, _error is null ? Brain.UpdateOf(Model) : null) switch
+        {
+            (_, { Newer: true }) => (null, "There is a newer version of this model."), // its row says what to do
+            (_, { Known: true }) => (null, "You have the newest version."),
+            _ => ("BrainSpawn couldn't find out which version this is. The model keeps working.", (string?)null),
+        };
     }
 
     static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);
