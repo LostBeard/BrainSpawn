@@ -130,7 +130,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
                 var (choice, (run, length)) = (choices.GetValueOrDefault(m.Name), here.Complete ? await RunOfAsync(m.Name) : default);
                 var full = length is { Automatic: true, NoRoomForMore: true }; // then it is the device that sets the limit
                 states[m.Name] = new(m.Name, here.SizeBytes, here.Complete, Fits: true, Chat: choice is { Chat: > 0 } ? Math.Min(choice.Chat, m.LongestChat) : length?.MayGrowTo ?? run?.Chat ?? 0, Other: added ? m : null, Download: download)
-                    { Sees = here.Complete && SeesHere(m, files), Choice = choice, Run = run, NoRoomFor = full ? m.LongestChat : 0 };
+                    { Sees = here.Complete && SeesHere(m, files), Choice = choice, Run = run, NoRoomFor = full ? m.LongestChat : 0, Linked = LinksOf(m, files).Any(), Locked = await LockedAsync(m, files) };
             }
         }
         return states;
@@ -148,6 +148,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         // The engine would answer without a file as well, straight from the network. With a full disk nothing would be kept then, and nobody would know.
         if (!Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).Complete) await FetchAsync(model, delegate { }, stop);
+        await OpenUpAsync(model);
         Times.Mark("files listed");
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
         Exception? wrong = null;
@@ -389,6 +390,40 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         var made = await worker.MakeMeshAsync(request, picture, stop);
         return (made.Glb, made.Seed);
+    }
+
+    // ------------------------------------------------------------------ files of the user (LocalFiles)
+
+    IEnumerable<string> LinksOf(ModelInfo model, Dictionary<string, ModelStoreEntry> files) =>
+        model.Files.Append((model.Repo, model.Eyes ?? model.File)).Select(f => source.CacheKey(f.Item1, f.Item2)).Distinct().Where(key => files.GetValueOrDefault(key).LinkedFile is not null);
+
+    async Task<string?> LockedAsync(ModelInfo model, Dictionary<string, ModelStoreEntry> files)
+    {
+        foreach (var key in LinksOf(model, files))
+            if (await source.Cache.CheckLinkAsync(key) is { } fault) return InWords(fault);
+        return null;
+    }
+
+    static string InWords(ModelLinkFault fault) => fault switch
+    {
+        ModelLinkFault.PermissionNeeded => "Your browser asks you again before BrainSpawn can read this file.",
+        ModelLinkFault.Changed => "This file has changed since you chose it. Choose it again to use it.",
+        _ => "This file isn't where it was. Choose it again to use it.",
+    };
+
+    /// <summary>After a restart the browser wants to ask the user again, and may do so only right after a click or a key: so at the beginning of a question.</summary>
+    async Task OpenUpAsync(ModelInfo model)
+    {
+        foreach (var key in LinksOf(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).ToList())
+        {
+            if (await source.Cache.CheckLinkAsync(key) is not { } fault) continue;
+            var may = false;
+            if (fault == ModelLinkFault.PermissionNeeded)
+                try { may = await source.Cache.RequestLinkPermissionAsync(key); }
+                catch (Exception ex) { Console.WriteLine($"[models] the browser did not ask: {ex.Message}"); }
+            if (!may) throw new IOException(fault == ModelLinkFault.PermissionNeeded ? "BrainSpawn needs your permission to read this model's file. Try again, and choose Allow when your browser asks." : InWords(fault));
+            ModelsChanged?.Invoke();
+        }
     }
 
     bool SeesHere(ModelInfo model, Dictionary<string, ModelStoreEntry> files) => model.Eyes is { } eyes && files.GetValueOrDefault(source.CacheKey(model.Repo, eyes)).Complete;

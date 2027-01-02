@@ -47,6 +47,12 @@ public sealed record ModelState(string Name, long Bytes, bool Complete, bool Fit
 
     /// <summary>What it runs with. Null: it is not in memory.</summary>
     public ModelRun? Run { get; init; }
+
+    /// <summary>In a browser: a file of the user, which is read where it is.</summary>
+    public bool Linked { get; init; }
+
+    /// <summary>What keeps that file from being read right now, in words. Null: nothing.</summary>
+    public string? Locked { get; init; }
 }
 
 /// <summary>What a name means in Ollama's registry.</summary>

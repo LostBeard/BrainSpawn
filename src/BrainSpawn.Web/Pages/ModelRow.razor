@@ -24,6 +24,7 @@
             @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
             <span class="note" role="status">@Progress(load)</span>
         }
+        @if (State?.Locked is { } locked) { <span class="note" data-locked>@locked</span> }
         @if (_checking) { <span class="note" role="status">Checking if it runs here</span> }
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
     </span>
@@ -32,7 +33,7 @@
         else
         {
             @if (CanChoose) { <button type="button" class="icon-button" aria-label="@($"Settings for {Model.Title}")" title="Settings" aria-expanded="@(_open ? "true" : "false")" data-settings @onclick="() => _open = !_open"><Icon Name="sliders" /></button> }
-            @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@($"Delete {Model.Title} from this device")" disabled="@(Chat.Busy || _deleting)" @onclick="() => State.Bytes >= WorthAsking ? Task.FromResult(_asking = true) : DeleteAsync()"><Icon Name="trash" /></button> }
+            @if (There is null && State is { Owner: null } && (State.Bytes > 0 || State.Other is not null)) { <button type="button" class="icon-button" aria-label="@(State.Linked ? $"Remove {Model.Title} from BrainSpawn" : $"Delete {Model.Title} from this device")" disabled="@(Chat.Busy || _deleting)" @onclick="() => State.Bytes >= WorthAsking ? Task.FromResult(_asking = true) : DeleteAsync()"><Icon Name="trash" /></button> }
             @if ((State?.WhyNot ?? WhyNot) is not null) { <span class="tag bad">Doesn't work yet</span> }
             else if (_refused) { <span class="tag bad">Doesn't work yet</span> }
             else if (State is not { Complete: true }) { <button type="button" class="button" disabled="@_checking" @onclick="() => DoAsync(DownloadAsync)">@(State is { Bytes: > 0 } ? "Continue" : "Download")</button> }
@@ -48,10 +49,10 @@
 {
     <div class="model-choices" role="group" aria-label="@($"Delete {Model.Title}?")" data-delete="@Model.Name">
         <div class="choices-foot">
-            <span class="note">Delete this model? You would have to download @ModelInfo.InWords(large.Bytes) again to use it.</span>
+            <span class="note">@(large.Linked ? "Remove this model from BrainSpawn? Your file stays where it is." : $"Delete this model? You would have to download {ModelInfo.InWords(large.Bytes)} again to use it.")</span>
             <span class="actions">
                 <button type="button" class="button" @onclick="() => _asking = false">Cancel</button>
-                <button type="button" class="button primary" data-agree disabled="@(Chat.Busy || _deleting)" @onclick="DeleteAsync">@(_deleting ? "Deleting" : "Delete")</button>
+                <button type="button" class="button primary" data-agree disabled="@(Chat.Busy || _deleting)" @onclick="DeleteAsync">@(large.Linked ? "Remove" : _deleting ? "Deleting" : "Delete")</button>
             </span>
         </div>
     </div>
@@ -103,13 +104,13 @@
     string Quantization => ModelInfo.VariantOf(Model.Name, Model.Parts.Count);
 
     /// <summary>It is here, but came without the part that sees: before BrainSpawn knew that part.</summary>
-    bool Blind => State is { Complete: true, Sees: false, Owner: null, WhyNot: null, Download: null } && Model.Eyes is not null;
+    bool Blind => State is { Linked: false, Complete: true, Sees: false, Owner: null, WhyNot: null, Download: null } && Model.Eyes is not null;
 
     /// <summary>It came without the small model that guesses ahead.</summary>
-    bool Slower => State is { Complete: true, LacksDrafts: true, Owner: null, WhyNot: null, Download: null };
+    bool Slower => State is { Linked: false, Complete: true, LacksDrafts: true, Owner: null, WhyNot: null, Download: null };
 
     /// <summary>Another version is where it came from. Only for our own downloads on this device.</summary>
-    ModelUpdate? Newer => There is null && State is { Complete: true, Owner: null, WhyNot: null, Download: null } && Brain.UpdateOf(Model) is { Newer: true } update ? update : null;
+    ModelUpdate? Newer => There is null && State is { Linked: false, Complete: true, Owner: null, WhyNot: null, Download: null } && Brain.UpdateOf(Model) is { Newer: true } update ? update : null;
 
     string? Pictures => ModelCatalogue.NotForChat.Contains(Model) || State?.WhyNot is not null ? null
         : Blind ? $"To understand pictures, it needs another {Brain.SizeOfRest(Model)}."

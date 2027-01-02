@@ -64,6 +64,7 @@
                 @foreach (var model in Brain.Added.Where(NotLiked)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }
             </div>
         }
+        <LocalFilesCard />
         <h2>Recommended@(Brain is { Missing: not null, OnOthers.Count: > 0 } ? " for this device" : "")</h2>
         <div class="card list" id="models">
             @foreach (var model in ModelCatalogue.All.Where(NotLiked).OrderBy(m => HereAtFirst?.Contains(m.Name) == true ? 0 : 1)) { <ModelRow @key="model.Name" Model="model" Star="true" /> }

@@ -1,0 +1,46 @@
+@* Models that are on this computer already, for the website. *@
+@inject LocalFiles Files
+@inject DesktopClient Desktop
+
+@if (!Desktop.Available && Files.CanChoose)
+{
+    <h2>Already on this computer</h2>
+    <div class="card" id="local-files">
+        <div class="switch">
+            <div>
+                <strong>Use model files you already have</strong>
+                <p class="note">Choose the folder of Ollama, Unsloth or LM Studio, or any other folder with GGUF files. BrainSpawn reads them where they are. They aren't copied, changed or uploaded.</p>
+            </div>
+            <span class="actions">
+                <button type="button" class="button" id="choose-folder" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFolderAsync)">Choose a folder</button>
+                <button type="button" class="button" id="choose-files" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFilesAsync)">Choose files</button>
+            </span>
+        </div>
+        @if (_busy is { } busy) { <p class="note" id="local-busy" role="status"><span class="spinner"></span>@busy</p> }
+        @if (_told is { } told) { <p class="note" id="local-told" role="status">@told</p> }
+        @if (_left is { Count: > 0 } left) { <ul class="note" id="local-left">@foreach (var (name, why) in left) { <li><strong>@name</strong>: @why</li> }</ul> }
+        @if (_error is { } error) { <p class="note" id="local-error" role="alert">@error</p> }
+    </div>
+}
+
+@code {
+    string? _busy, _told, _error;
+    List<(string Name, string Why)>? _left;
+
+    async Task DoAsync(Func<Action<string>, Task<LocalFiles.Outcome?>> choose)
+    {
+        (_told, _error, _left, _busy) = (null, null, null, "Waiting for your choice");
+        try
+        {
+            if (await choose(text => { _busy = text; InvokeAsync(StateHasChanged); }) is not { } outcome) return;
+            _left = outcome.Left;
+            _told = outcome.Added.Count switch { 0 when outcome.Left.Count == 0 => "No models were found there.", 0 => "None of the models there can be used:", 1 => $"Added {outcome.Added[0]}.", var count => $"Added {count} models." };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[models] choosing a folder failed: {ex}");
+            _error = "BrainSpawn couldn't use that: " + ex.Message;
+        }
+        finally { _busy = null; }
+    }
+}
