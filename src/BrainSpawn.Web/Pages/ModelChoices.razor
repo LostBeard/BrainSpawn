@@ -90,12 +90,10 @@
         try { await DoAsync(() => Brain.CheckVersionAsync(Model)); }
         finally { _reading = false; }
         if (_error is { } wrong) Console.WriteLine($"[models] the version of {Model.Name} could not be found out: {wrong}");
-        (_error, _found) = (null, _error is null ? Brain.UpdateOf(Model) : null) switch
-        {
-            (_, { Newer: true }) => (null, "There is a newer version of this model."), // its row says what to do
-            (_, { Known: true }) => (null, "You have the newest version."),
-            _ => ("BrainSpawn couldn't find out which version this is. The model keeps working.", (string?)null),
-        };
+        var told = _error is null ? Brain.UpdateOf(Model) : null;
+        _found = told is { Newer: true } ? "There is a newer version of this model." // its row says what to do
+            : told is { Known: true } ? "You have the newest version." : null;
+        _error = _found is null ? "BrainSpawn couldn't find out which version this is. The model keeps working." : null;
     }
 
     static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);
