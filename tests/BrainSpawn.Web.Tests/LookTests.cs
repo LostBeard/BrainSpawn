@@ -171,6 +171,7 @@ public class LookTests(Site site) : IClassFixture<Site>
         var address = new Uri((await link.GetAttributeAsync("href"))!);
         Assert.Equal("https://github.com/LostBeard/BrainSpawn/issues/new", address.GetLeftPart(UriPartial.Path));
         var body = Uri.UnescapeDataString(address.Query["?body=".Length..]);
+        Assert.Contains("**Which device, graphics card and model?**", body);
         Assert.EndsWith($"BrainSpawn {await app.Page.Locator("#build").InnerTextAsync()}, website", body);
         await link.ScrollIntoViewIfNeededAsync();
         await app.ShotAsync("settings-report");
