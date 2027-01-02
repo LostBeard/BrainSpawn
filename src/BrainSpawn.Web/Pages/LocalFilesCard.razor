@@ -6,15 +6,11 @@
 {
     <h2>Already on this computer</h2>
     <div class="card" id="local-files">
-        <div class="switch">
-            <div>
-                <strong>Use model files you already have</strong>
-                <p class="note">Choose the folder of Ollama, Unsloth or LM Studio, or any other folder with GGUF files. BrainSpawn reads them where they are. They aren't copied, changed or uploaded.</p>
-            </div>
-            <span class="actions">
-                <button type="button" class="button" id="choose-folder" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFolderAsync)">Choose a folder</button>
-                <button type="button" class="button" id="choose-files" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFilesAsync)">Choose files</button>
-            </span>
+        <strong>Use model files you already have</strong>
+        <p class="note">Choose the folder of Ollama, Unsloth or LM Studio, or any other folder with GGUF files. BrainSpawn reads them where they are. They aren't copied, changed or uploaded.</p>
+        <div class="actions">
+            <button type="button" class="button" id="choose-folder" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFolderAsync)">Choose a folder</button>
+            <button type="button" class="button" id="choose-files" disabled="@(_busy is not null)" @onclick="() => DoAsync(Files.ChooseFilesAsync)">Choose files</button>
         </div>
         @if (_busy is { } busy) { <p class="note" id="local-busy" role="status"><span class="spinner"></span>@busy</p> }
         @if (_told is { } told) { <p class="note" id="local-told" role="status">@told</p> }
