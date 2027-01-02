@@ -58,7 +58,7 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
     {
         var chat = model.Chat > 0 ? model.Chat : 32768;
         var about = string.Join(". ", new[] { model.Title is null ? null : model.Name, model.Chat > 0 ? $"Reads about {Words(model.Chat)} words at once" : null, model.Sees == true ? "Understands pictures" : null }.Where(s => s is not null));
-        return new ModelInfo($"{model.Name}@{AtProvider}{provider.Id}", $"{model.Title ?? model.Name} at {provider.Name}", about, 0, "", "", 0, chat, Math.Min(8192, chat / 4), KnowsTools: model.Tools ?? true) { On = AtProvider + provider.Id };
+        return new ModelInfo($"{model.Name}@{AtProvider}{provider.Id}", $"{model.Title ?? model.Name} at {provider.Name}", about, 0, "", "", 0, chat, Math.Min(8192, chat / 4), Thinks: model.Thinks ?? true, KnowsTools: model.Tools ?? true) { On = AtProvider + provider.Id };
     }
 
     /// <summary>The name of the model itself, when this is the name of one that may be anywhere. Otherwise null.</summary>
