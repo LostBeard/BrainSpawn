@@ -15,6 +15,7 @@ else if (Brain.Looked && Speaker is null)
     <label>What should it say? (English only)
         <textarea id="create-text" rows="6" maxlength="@Creation.LongestPrompt" placeholder="Good morning, and welcome to the show." value="@Library.Text" @oninput="e => { Library.Text = (string?)e.Value ?? string.Empty; LookForNames(); }"></textarea>
     </label>
+    <ScriptWriter OnText="LookForNames" />
     @if (_names.Count == 0) { <p class="note" id="create-how-cast">For a conversation, begin each line with a name, for example "Ann: Good morning!"</p> }
     else
     {

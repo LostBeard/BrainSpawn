@@ -318,6 +318,8 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .form summary { cursor: pointer; color: var(--fg-2); font-size: 14.5px; }
 .form details[open] summary { margin-bottom: 12px; }
 .form .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
+#write-script[open] summary { margin-bottom: 0; }
+#write-script > * + * { margin-top: 14px; }
 .picker select { max-width: 100%; text-overflow: ellipsis; min-height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
 .picker select:hover:not(:disabled) { background: var(--hover); }
 .select { flex: none; max-width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }

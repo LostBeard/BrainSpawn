@@ -1,0 +1,93 @@
+@* A chat model writes a conversation, which is then said with several voices. It stands in the form for speech, so it is no form itself. *@
+@using System.Text
+@using System.Diagnostics
+@implements IDisposable
+@inject BrainClient Brain
+@inject Library Library
+
+<details id="write-script">
+    <summary>Have a chat model write a conversation</summary>
+    <label>What should they talk about?
+        <textarea id="script-topic" rows="2" maxlength="@Script.LongestTopic" placeholder="Why bread rises. You can also paste a text here." value="@Library.Topic" @oninput="e => Library.Topic = (string?)e.Value ?? string.Empty"></textarea>
+    </label>
+    <div class="pair">
+        <label>Model
+            <select class="select" id="script-model" disabled="@(Busy || Brain.Finding)" @onchange="e => _model = (string?)e.Value">
+                @if (Brain.Finding) { <option value="" selected="@true">One moment...</option> } else { <ModelOptions Chosen="@Model.Name" /> }
+            </select>
+        </label>
+        <label>Length
+            <select class="select" id="script-length" disabled="@Busy" @onchange="e => _lines = int.Parse((string)e.Value!)">
+                @foreach (var (lines, name) in Lengths) { <option @key="lines" value="@lines" selected="@(lines == _lines)">@name</option> }
+            </select>
+        </label>
+    </div>
+    @if (Brain.ProviderOf(Model) is { Outside: true } far) { <p class="note" id="script-sent">Your topic is sent to @far.Host.</p> }
+    <div class="actions">
+        @if (Busy) { <button type="button" class="button" id="script-stop" @onclick="() => _stop!.Cancel()">Stop</button> <span class="note" role="status"><span class="spinner"></span>@(_wrote ? "Writing" : "Starting")</span> }
+        else { <button type="button" class="button" id="script-write" disabled="@(Brain.Finding || string.IsNullOrWhiteSpace(Library.Topic))" @onclick="WriteAsync">Write</button> }
+    </div>
+    @if (_problem is not null) { <p class="note" role="alert" id="script-problem">@_problem</p> }
+    else if (_last is not null) { <p class="note" id="script-check">Models can make mistakes, so read it before you use it. You can change anything.</p> }
+</details>
+
+@code {
+    /// <summary>The text has changed.</summary>
+    [Parameter] public EventCallback OnText { get; set; }
+
+    // Somebody says about twelve words in a line, and 150 in a minute.
+    static readonly (int Lines, string Name)[] Lengths = [(12, "About 1 minute"), (36, "About 3 minutes"), (72, "About 6 minutes")];
+
+    CancellationTokenSource? _stop;
+    string? _model, _problem, _last;
+    int _lines = 12;
+    bool _wrote;
+
+    bool Busy => _stop is not null;
+    ModelInfo Model => (_model is { } name ? Brain.Find(name) : null) ?? Brain.Model;
+
+    async Task WriteAsync()
+    {
+        var model = Model;
+        (_problem, _wrote) = (null, false);
+        if (!await Brain.AgreedAsync(model)) { _problem = $"{model.Title} isn't on this device yet. Download it on the Models page, or choose another model."; return; }
+        // What the user has written stays. Only what came from here before is replaced.
+        var before = Library.Text.Trim() is { Length: > 0 } own && own != _last ? own + "\n\n" : "";
+        using var stop = _stop = new CancellationTokenSource();
+        var (said, drawn) = (new StringBuilder(), Stopwatch.StartNew());
+        try
+        {
+            await Brain.AskAsync(model, Script.Ask(Library.Topic, _lines), new() { MaxOutputTokens = Script.LongestAnswer(_lines), Temperature = 0.7f, TopP = 0.9f }, null, piece =>
+            {
+                said.Append(piece);
+                if (_wrote && drawn.ElapsedMilliseconds < 200) return;
+                _wrote = true;
+                drawn.Restart();
+                _ = InvokeAsync(ShowAsync);
+            }, _ => { }, stop.Token, think: false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) { _problem = ex.Message; }
+        finally { _stop = null; }
+        await ShowAsync();
+        if (_last is not { Length: > 0 } && _problem is null && !stop.IsCancellationRequested) _problem = $"{model.Title} didn't write anything. Try again, or choose another model.";
+
+        Task ShowAsync()
+        {
+            if (Script.Clean(said.ToString()) is not { Length: > 0 } text) return Task.CompletedTask;
+            Library.Text = (before + text) is var all && all.Length > Creation.LongestPrompt ? all[..Creation.LongestPrompt] : all;
+            _last = Library.Text.Trim();
+            StateHasChanged();
+            return OnText.InvokeAsync();
+        }
+    }
+
+    protected override void OnInitialized() => Brain.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Brain.Changed -= OnChanged;
+        _stop?.Cancel(); // nobody sees any more what it writes
+    }
+}

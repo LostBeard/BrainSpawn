@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using SpawnDev.AI;
 using SpawnDev.AI.Server;
 
 namespace BrainSpawn.Brain;
@@ -74,6 +75,29 @@ public static partial class Script
     /// <summary>Comes from a file or another device.</summary>
     public static bool IsCast(IReadOnlyList<Role>? cast) => cast is { Count: > 0 and <= MostRoles } && cast.All(r => r is { Name: { Length: > 0 and <= LongestName }, Voice: not null } && NaturalVoice.Find(r.Voice)?.Id == r.Voice)
         && cast.Select(r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == cast.Count;
+
+    /// <summary>In letters. It may be a text to talk about.</summary>
+    public const int LongestTopic = 8_000;
+
+    /// <summary>How a chat model is asked to write one.</summary>
+    /// <param name="lines">About how many.</param>
+    public static List<AiChatMessage> Ask(string topic, int lines) => [new("user", $"""
+        Write a friendly conversation in English between two people, Ann and Ben. Ann asks, and Ben knows a lot about the topic. It is for a podcast, so write only what they say.
+        Begin each line with the name of the person who speaks, like this:
+        Ann: Good morning, Ben!
+        Ben: Good morning! It's nice to be here.
+        Write about {lines} lines. Don't write headings, lists, sounds or stage directions.
+
+        The topic: {topic.Trim()}
+        """)];
+
+    /// <summary>Enough for that many lines, and for a model that talks a lot.</summary>
+    public static int LongestAnswer(int lines) => 80 * lines;
+
+    /// <summary>What a model has written, without what nobody can say: marks for bold text, lines between parts, and "(laughs)" or "[music]".</summary>
+    public static string Clean(string written) => string.Join('\n', written.Replace("**", "").Split('\n').Select(line => Directions().Replace(line, " ").Trim()).Where(line => line.Length == 0 || line.Any(char.IsLetterOrDigit))).Trim();
+
+    [GeneratedRegex(@"\s*(?:\[[^\]]{1,60}\]|(?<=:\s*)\([^)]{1,60}\)|(?<=:\s*)\*[^*]{1,60}\*)\s*")] private static partial Regex Directions();
 
     static (string Name, string After)? NameOf(string line)
     {

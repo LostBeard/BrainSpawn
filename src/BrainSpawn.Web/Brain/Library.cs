@@ -29,6 +29,9 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
     /// <summary>The id of a <see cref="NaturalVoice"/>, or that of a recording in the library.</summary>
     public string? Voice { get; set; }
 
+    /// <summary>What a conversation is to be about that a model writes.</summary>
+    public string Topic { get; set; } = "";
+
     /// <summary>Whose lines are said with which voice, as the user has chosen it, by name.</summary>
     public Dictionary<string, string> Cast { get; } = new(StringComparer.OrdinalIgnoreCase);
 
