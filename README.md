@@ -89,6 +89,9 @@ Not sure what your phone, tablet, headset or PC can handle? Run the [device chec
 
 [Tell us on GitHub](https://github.com/LostBeard/BrainSpawn/issues), or use *Settings > About > Report a problem* in the app, which fills in your version. For questions, ideas and what you made with BrainSpawn, there are [Discussions](https://github.com/LostBeard/BrainSpawn/discussions).
 
+**Early testers are very welcome.** BrainSpawn is a preview, and it runs on many more kinds of devices than we own. It helps us most to hear which device and graphics card you have, which model you used, what you did, and what
+happened instead of what you expected.
+
 ## Made with BrainSpawn
 
 | ![A bookshop on a rainy street](docs/media/made-bookshop.jpg) | ![A green ceramic dragon](docs/media/made-dragon.jpg) | ![A lighthouse in a storm](docs/media/made-lighthouse.jpg) |
