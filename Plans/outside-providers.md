@@ -6,7 +6,14 @@ Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 
 
 Tools and thinking were tried with a real Qwen3 0.6B as the provider's model.
 
-**Not tried yet:** a real provider with a real key, pictures with such a model, and an answer from a provider on the website. There, OpenRouter's public list of models was read and its refusal without a key was shown (01-02). **Not built yet:** Anthropic's own API, and providers in a backup (without their keys).
+**Not tried yet:** a real provider with a real key, pictures with such a model, and an answer from a provider on the website. There, OpenRouter's public list of models was read and its refusal without a key was shown (01-02). **Not built yet:** providers in a backup (without their keys).
+
+**Anthropic's own API** (built on 01-02, `AnthropicWords`): the address decides, so the user has no setting for it. `api.anthropic.com`, or any address that ends with `/messages`, is asked in Anthropic's words, version 2026-10-21.
+- Tried: BrainSpawn's own `/v1/messages` as the provider, with a real Qwen3 0.6B that used a tool and thought when asked to. Anthropic itself answers a page, with a refusal, as there was no key. **Not tried:** any answer from Anthropic.
+- That version takes no temperature, so "choice of words" in the chat settings has no effect there. The app doesn't say so yet.
+- Newer models think whenever they find it useful. What they think is shown, as a summary, only with "Think first". Their thoughts are not sent back with the next question, also not between the steps of a tool.
+- If a model declines to answer, the chat says so. No other model is asked in its place, because the user has chosen this one.
+- The chat is marked to be kept for a few minutes at Anthropic (`cache_control`), so that the next question costs less.
 
 ## What the user gets
 

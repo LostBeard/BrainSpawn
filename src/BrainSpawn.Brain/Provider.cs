@@ -13,9 +13,9 @@ namespace BrainSpawn.Brain;
 /// <param name="Thinks">It can think first. Null: likewise.</param>
 public sealed record ProviderModel(string Name, string? Title = null, int Chat = 0, bool? Sees = null, bool? Tools = null, bool? Thinks = null);
 
-/// <summary>Somebody who runs models and is asked over the network in OpenAI's words: a company, or a program on this computer or at home (Plans/outside-providers.md).</summary>
+/// <summary>Somebody who runs models and is asked over the network in OpenAI's or Anthropic's words: a company, or a program on this computer or at home (Plans/outside-providers.md).</summary>
 /// <param name="Id">It stays when the user calls the provider something else.</param>
-/// <param name="Address">Up to where "/chat/completions" would follow.</param>
+/// <param name="Address">Up to where "/chat/completions" would follow. One that ends with "/messages" is asked in Anthropic's words (<see cref="Anthropic"/>).</param>
 /// <param name="Key">A page is never told it.</param>
 /// <param name="HasKey">There is one. What a page sends back with this and without a <paramref name="Key"/> leaves the key as it is.</param>
 /// <param name="Models">Those the user has chosen. Only these are on any list.</param>
@@ -33,6 +33,17 @@ public sealed record Provider(string Id, string Name, string Address, string? Ke
         };
     }
 
+    const string Messages = "/messages", AnthropicsHost = "api.anthropic.com";
+
+    /// <summary>It is asked in the words of Anthropic's API, and not in OpenAI's.</summary>
+    public bool Anthropic => Address.EndsWith(Messages, StringComparison.Ordinal);
+
+    /// <summary>Where questions go.</summary>
+    public string AskAt => Anthropic ? Address : Address + "/chat/completions";
+
+    /// <summary>Where the list of its models is. Anthropic gives 20 at once if not asked for more.</summary>
+    public string ListAt => Anthropic ? Address[..^Messages.Length] + "/models?limit=1000" : Address + "/models";
+
     /// <summary>People paste what they find: with or without /v1, with /chat/completions, without https. Null: it is no address.</summary>
     public static string? AddressOf(string? typed)
     {
@@ -42,7 +53,10 @@ public sealed record Provider(string Id, string Name, string Address, string? Ke
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp || uri.UserInfo.Length > 0) return null;
         var path = uri.AbsolutePath.TrimEnd('/');
         foreach (var end in (string[])["/chat/completions", "/models"]) if (path.EndsWith(end, StringComparison.OrdinalIgnoreCase)) path = path[..^end.Length];
-        return uri.GetLeftPart(UriPartial.Authority) + (path.Length == 0 ? "/v1" : path);
+        if (path.Length == 0) path = "/v1";
+        if (path.EndsWith(Messages, StringComparison.OrdinalIgnoreCase)) path = path[..^Messages.Length] + Messages;
+        else if (uri.Host.Equals(AnthropicsHost, StringComparison.OrdinalIgnoreCase)) path += Messages;
+        return uri.GetLeftPart(UriPartial.Authority) + path;
     }
 
     /// <summary>Why nothing may be sent to this address, in words. Null: it may.</summary>
@@ -88,15 +102,20 @@ public sealed record Provider(string Id, string Name, string Address, string? Ke
         foreach (var m in root.EnumerateArray())
         {
             if (m.ValueKind != JsonValueKind.Object || Text(m, "id") is not { } name) continue;
-            var chat = Number(m, "context_length") ?? Number(m, "max_model_len") ?? Number(m, "max_context_length") ?? (m.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object ? Number(meta, "n_ctx") ?? Number(meta, "n_ctx_train") : null) ?? 0;
+            var chat = Number(m, "context_length") ?? Number(m, "max_model_len") ?? Number(m, "max_context_length") ?? Number(m, "max_input_tokens") ?? (m.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object ? Number(meta, "n_ctx") ?? Number(meta, "n_ctx_train") : null) ?? 0;
             var takes = m.TryGetProperty("architecture", out var kind) && kind.ValueKind == JsonValueKind.Object ? Words(kind, "input_modalities") : null;
             var gives = kind.ValueKind == JsonValueKind.Object ? Words(kind, "output_modalities") : null;
             if (gives is not null && !gives.Contains("text")) continue; // it draws or speaks
             var knows = Words(m, "supported_parameters");
-            found.Add(new(name, Text(m, "name") is { } title && title != name ? title : null, chat, takes?.Contains("image"), knows?.Contains("tools"), knows?.Contains("reasoning")));
+            var can = m.TryGetProperty("capabilities", out var told) && told.ValueKind == JsonValueKind.Object ? told : default; // Anthropic's list
+            bool? thinks = Can(can, "thinking") is null ? null : can.GetProperty("thinking") is var ways && ways.TryGetProperty("types", out var types) && Can(types, "adaptive") == true;
+            found.Add(new(name, (Text(m, "name") ?? Text(m, "display_name")) is { } title && title != name ? title : null, chat, takes?.Contains("image") ?? Can(can, "image_input"), knows?.Contains("tools"), knows?.Contains("reasoning") ?? thinks));
         }
         return [.. found.DistinctBy(m => m.Name).OrderBy(m => m.Title ?? m.Name, StringComparer.OrdinalIgnoreCase)];
     }
+
+    static bool? Can(JsonElement of, string what) => of.ValueKind == JsonValueKind.Object && of.TryGetProperty(what, out var one) && one.ValueKind == JsonValueKind.Object
+        && one.TryGetProperty("supported", out var yes) && yes.ValueKind is JsonValueKind.True or JsonValueKind.False ? yes.GetBoolean() : null;
 
     static string? Text(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
     static int? Number(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number > 0 ? (int)Math.Min(number, int.MaxValue) : null;
@@ -124,6 +143,6 @@ public interface IProviders
     Task SaveAsync(Provider provider);
     Task RemoveAsync(string id);
 
-    /// <summary>Passes a question on, as <see cref="OpenAiWords.Question"/> writes it, and comes back when the answer begins.</summary>
+    /// <summary>Passes a question on, as <see cref="OpenAiWords.Question"/> or <see cref="AnthropicWords.Question"/> writes it, and comes back when the answer begins.</summary>
     Task<HttpResponseMessage> SendAsync(string id, string question, CancellationToken stop);
 }
