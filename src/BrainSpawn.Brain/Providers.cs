@@ -45,6 +45,8 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     {
         using var request = new HttpRequestMessage(method, provider.Address + path);
         if (provider.Key is { } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        // In a browser: not to another address, and without telling where the question comes from.
+        if (OperatingSystem.IsBrowser()) request.Options.Set(new HttpRequestOptionsKey<IDictionary<string, object>>("WebAssemblyFetchOptions"), new Dictionary<string, object> { ["redirect"] = "error", ["credentials"] = "omit", ["referrerPolicy"] = "no-referrer" });
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         try { return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop); }
         catch (HttpRequestException ex)
@@ -56,14 +58,20 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     /// <summary>Asks a model and passes the answer on as it comes. Returns why it ended: "stop", or "length" at the limit.</summary>
     public static async Task<string> AskAsync(IProviders providers, string id, string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall, CancellationToken stop)
     {
-        for (var bare = false; ; bare = true)
+        for (var bare = false; ;)
         {
             var answer = new OpenAiWords.Answer(onThought, onText, onUsage, onCall);
             using var response = await providers.SendAsync(id, OpenAiWords.Question(model, messages, options, tools, bare), stop);
             if (!response.IsSuccessStatusCode)
             {
                 var why = OpenAiWords.Refusal((int)response.StatusCode, await response.Content.ReadAsStringAsync(stop));
-                if (!bare && (int)response.StatusCode is 400 or 422 && ((string[])["max_tokens", "temperature", "top_p"]).Any(w => why.Contains(w, StringComparison.OrdinalIgnoreCase))) continue; // some of OpenAI's models take less
+                if (!bare && (int)response.StatusCode is 400 or 422 && ((string[])["max_tokens", "temperature", "top_p"]).Any(w => why.Contains(w, StringComparison.OrdinalIgnoreCase))) { bare = true; continue; } // some of OpenAI's models take less
+                if (tools is { Count: > 0 } && (int)response.StatusCode is 400 or 404 or 422 && why.Contains("tool", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"[providers] {model} is asked without tools: {why}");
+                    tools = null;
+                    continue;
+                }
                 throw new IOException(why);
             }
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));

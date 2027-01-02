@@ -1,0 +1,49 @@
+@* Models that others run: companies, or a program at home. *@
+@inject BrainClient Brain
+@inject ChatSession Chat
+
+<div class="title-row"><h2>Online models</h2>@if (_form is null) { <button type="button" class="button" id="add-provider" @onclick="() => _form = New">Add a provider</button> }</div>
+@if (_form is null && Brain.Providers.Count == 0) { <p class="note" id="providers-why">Use models that run somewhere else: at a company you have an account with, or in another program such as LM Studio or vLLM. What you write to them is sent there.</p> }
+@if (_form is { } form) { <ProviderForm @key="@($"form {form.Id}")" Of="form" OnDone="() => _form = null" /> }
+@foreach (var provider in Brain.Providers.Where(p => p.Id != _form?.Id))
+{
+    <div class="card" @key="provider.Id" data-provider="@provider.Name">
+        <div class="switch">
+            <span><strong>@provider.Name</strong><span class="note">@(provider.Outside ? $"What you write to these models is sent to {provider.Host}." : $"Runs on this computer, at {provider.Host}.")@(provider.Open ? " The connection isn't encrypted." : "")</span></span>
+            <span class="actions">
+                <button type="button" class="button" aria-label="@($"Edit {provider.Name}")" @onclick="() => _form = provider">Edit</button>
+                <button type="button" class="button" aria-label="@($"Remove {provider.Name}")" @onclick="() => _removing = provider.Id">Remove</button>
+            </span>
+        </div>
+        @if (_removing == provider.Id)
+        {
+            <div role="alertdialog" aria-label="@($"Remove {provider.Name}?")">
+                <p class="note">Remove @provider.Name? Its models leave your list, and its key is deleted from this device.</p>
+                <div class="actions"><button type="button" class="button" @onclick="() => _removing = null">Keep</button><button type="button" class="button primary" id="remove-provider" disabled="@Chat.Busy" @onclick="() => RemoveAsync(provider)">Remove</button></div>
+            </div>
+        }
+        @foreach (var model in Brain.Outside.Where(m => m.ProviderId == provider.Id))
+        {
+            <div class="switch" @key="model.Name" data-model="@model.Name">
+                <span><strong>@model.Title</strong><span class="note">@model.About</span></span>
+                <span class="actions">
+                    @if (Brain.Model.Name == model.Name) { <span class="tag">Selected</span> }
+                    else { <button type="button" class="button" disabled="@Chat.Busy" @onclick="() => Brain.Choose(model)">Use</button> }
+                </span>
+            </div>
+        }
+    </div>
+}
+@if (_problem is not null) { <p class="note" role="alert">@_problem</p> }
+
+@code {
+    static Provider New => new("", "", "");
+    Provider? _form;
+    string? _removing, _problem;
+
+    async Task RemoveAsync(Provider provider)
+    {
+        try { await Brain.RemoveProviderAsync(provider.Id); (_removing, _problem) = (null, null); }
+        catch (Exception ex) { _problem = ex.Message; }
+    }
+}

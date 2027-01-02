@@ -1,0 +1,82 @@
+@* Adds or changes a provider of models. Its models are asked for first, because only what the user ticks is ever on a list. *@
+@inject IProviders Providers
+@inject BrainClient Brain
+
+<form class="card form" id="provider-form" @onsubmit="NextAsync" @onsubmit:preventDefault>
+    <strong>@(IsNew ? "Add a provider" : $"Edit {Of.Name}")</strong>
+    <label>Name<input id="provider-name" maxlength="@ToolServer.LongestName" autocomplete="off" placeholder="Name" value="@_name" @oninput="e => _name = Text(e)" /></label>
+    <label>Address<input id="provider-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.example.com/v1" value="@_address" @oninput="e => (_address, _all) = (Text(e), null)" /></label>
+    <label>Key<input type="password" id="provider-key" autocomplete="off" placeholder="@(Of.HasKey ? "Leave empty to keep the one you entered" : "Leave empty if it needs none")" value="@_key" @oninput="e => (_key, _all) = (Text(e), null)" /></label>
+    <p class="note">This works with every provider and program that has an OpenAI-compatible API, and most do. Your key stays on this device.</p>
+    @if (_all is { } all)
+    {
+        <strong>Which models do you want to use?</strong>
+        @if (all.Count > 12) { <label>Search<input type="search" id="provider-search" autocomplete="off" value="@_search" @oninput="e => _search = Text(e)" /></label> }
+        <div id="provider-models" role="group" aria-label="Models">
+            @foreach (var model in Shown.Take(Most))
+            {
+                <label class="tick" @key="model.Name">
+                    <input type="checkbox" value="@model.Name" checked="@_chosen.Contains(model.Name)" @onchange="e => Tick(model.Name, e.Value is true)" />
+                    <span>@(model.Title ?? model.Name)@if (model.Title is not null) { <span class="note"> @model.Name</span> }</span>
+                </label>
+            }
+        </div>
+        @if (Shown.Count() > Most) { <p class="note">And @(Shown.Count() - Most) more. Search to find them.</p> }
+        <p class="note" id="provider-sent">When you chat with one of these models, your messages are sent to @Host, together with the files, notes and tool results used in that chat. BrainSpawn also asks the model for small things, such as notes to remember.@(Typed.Outside ? " Your provider may charge for all of this." : "") Scheduled tasks and your other devices don't use these models.</p>
+    }
+    @if (_problem is not null) { <p class="note" role="alert" id="provider-problem">@_problem</p> }
+    <div class="actions">
+        @if (_all is null) { <button type="submit" class="button primary" id="provider-look" disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_address))">@(_busy ? "Looking for models" : "Find models")</button> }
+        else { <button type="submit" class="button primary" id="provider-save" disabled="@(_busy || _chosen.Count == 0 || string.IsNullOrWhiteSpace(_name))">Save</button> }
+        <button type="button" class="button" @onclick="() => OnDone.InvokeAsync()">Cancel</button>
+    </div>
+</form>
+
+@code {
+    const int Most = 60;
+
+    /// <summary>The provider to change. One without an id is new.</summary>
+    [Parameter, EditorRequired] public Provider Of { get; set; } = null!;
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    bool IsNew => Of.Id.Length == 0;
+    string _name = "", _address = "", _key = "", _search = "", _id = "";
+    bool _busy;
+    string? _problem;
+    List<ProviderModel>? _all;
+    readonly HashSet<string> _chosen = [];
+
+    static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    string Host => Typed.Host;
+    IEnumerable<ProviderModel> Shown => (_all ?? []).Where(m => _search.Length == 0 || $"{m.Title} {m.Name}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        (_name, _address) = (Of.Name, Of.Address);
+        foreach (var model in Of.Models ?? []) _chosen.Add(model.Name);
+    }
+
+    void Tick(string name, bool on) { if (on) _chosen.Add(name); else _chosen.Remove(name); }
+
+    Provider Typed => Of with { Id = IsNew ? _id : Of.Id, Name = _name.Trim(), Address = Provider.AddressOf(_address) ?? _address, Key = _key.Trim() is { Length: > 0 } key ? key : null };
+
+    async Task NextAsync()
+    {
+        (_busy, _problem) = (true, null);
+        try
+        {
+            if (IsNew) _id = ToolServer.NewId(_name, Brain.Providers.Select(p => p.Id));
+            if (_all is null)
+            {
+                _all = await Providers.ModelsAsync(Typed);
+                _chosen.RemoveWhere(name => _all.All(m => m.Name != name)); // no longer there
+                if (_all.Count == 1) _chosen.Add(_all[0].Name);
+                return;
+            }
+            await Brain.SaveProviderAsync(Typed with { Models = _all.FindAll(m => _chosen.Contains(m.Name)) });
+            await OnDone.InvokeAsync();
+        }
+        catch (Exception ex) { _problem = ex.Message; }
+        finally { _busy = false; }
+    }
+}

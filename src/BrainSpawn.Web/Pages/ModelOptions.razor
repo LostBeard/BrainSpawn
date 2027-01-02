@@ -28,6 +28,15 @@
         @foreach (var model in Brain.Anywhere) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
     </optgroup>
 }
+@if (On is null)
+{
+    @foreach (var provider in Brain.Providers)
+    {
+        <optgroup label="@($"Online, at {provider.Name}")">
+            @foreach (var model in Brain.Outside.Where(m => m.ProviderId == provider.Id)) { <option @key="model.Name" value="@model.Name" selected="@(model.Name == Chosen)">@model.Title</option> }
+        </optgroup>
+    }
+}
 @if (Brain.OnOthers.Any(Fits))
 {
     <optgroup label="On your other devices">

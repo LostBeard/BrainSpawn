@@ -85,6 +85,7 @@
         }
         @if (Desktop.Available) { <p class="note" id="own-files">Do you already have model files (GGUF) in a folder? <a href="#/settings">Choose it in the settings</a> to use them right where they are.</p> }
         @if (Brain.Missing is null) { @OnOthers }
+        <ProvidersCard />
     }
     @if (_error is not null) { <p class="note" role="alert">@_error</p> }
 </section>
