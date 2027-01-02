@@ -7,6 +7,12 @@
     <meta name="description" content="Run, serve and train AI models on your own devices." />
     <base href="/" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/icon-180-filled.png" />
+    <meta name="theme-color" content="#1e1e22" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)" />
+    <!-- The browser says once that the page can be installed, often before .NET runs. Kept for the button in the settings (InstallApp). -->
+    <script>addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.brainspawnInstall = e; });</script>
     <!-- A fixed theme choice, applied before the first paint. Without one the stylesheet follows the system. -->
     <script>try { const t = localStorage.getItem("brainspawn.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; const a = localStorage.getItem("brainspawn.accent"); if (a) document.documentElement.dataset.accent = a; } catch { }</script>
     <link rel="stylesheet" href="css/app.css" />

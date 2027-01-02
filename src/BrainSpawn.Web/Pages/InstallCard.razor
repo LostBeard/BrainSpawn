@@ -1,0 +1,35 @@
+@* The website as an app. Shown where the browser can do it, with what the user has to know. *@
+@inject InstallApp App
+@inject DesktopClient Desktop
+@implements IDisposable
+
+@if (!Desktop.Available && (App.Installed || App.Done || App.Offered || App.OnAPhoneOfApple || App.InSafariOnAMac))
+{
+    <h2>App</h2>
+    <div class="card list" id="install-card">
+        <div class="switch">
+            @if (App.Installed)
+            {
+                <div>
+                    <strong>BrainSpawn is installed</strong>
+                    @if (App.OnWindows) { <p class="note" id="install-start">It can start when you sign in to Windows, so this PC is always there for your hive. In Chrome, open chrome://apps, right-click BrainSpawn and choose to start it when you sign in. Edge asks about it when you install an app.</p> }
+                    else { <p class="note">You opened it as an app. Your browser can remove it again.</p> }
+                </div>
+            }
+            else if (App.Done) { <div><strong>BrainSpawn is installed</strong><p class="note">Open it from its icon. Your chats and models are there too.</p></div> }
+            else if (App.Offered)
+            {
+                <div><strong>Install BrainSpawn</strong><p class="note">It gets its own window and icon, like any other app. Your chats and models stay as they are.</p></div>
+                <button type="button" class="button" id="install" @onclick="App.AskAsync">Install</button>
+            }
+            else if (App.OnAPhoneOfApple) { <div><strong>Add BrainSpawn to your home screen</strong><p class="note" id="install-how">Tap Share, then Add to Home Screen. The app starts empty: chats and models in this browser stay here. To take your chats along, save a backup below and restore it in the app.</p></div> }
+            else { <div><strong>Add BrainSpawn to your Dock</strong><p class="note" id="install-how">In Safari's File menu, choose Add to Dock. The app may start without the chats and models you have in Safari. To take your chats along, save a backup below and restore it in the app.</p></div> }
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => App.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => App.Changed -= OnChanged;
+}

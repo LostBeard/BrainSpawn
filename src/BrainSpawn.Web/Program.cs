@@ -86,6 +86,7 @@ builder.Services.AddSingleton<ChatSession>();
 builder.Services.AddSingleton<Reader>();
 builder.Services.AddSingleton<NewerPage>();
 builder.Services.AddSingleton<StayAwake>();
+builder.Services.AddSingleton<InstallApp>();
 builder.Services.AddSingleton<Dictation>();
 
 static WayBack WayBackHere(IServiceProvider services)
