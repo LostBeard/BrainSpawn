@@ -24,7 +24,7 @@ public sealed record ToolQuestion(Assistant? Who, ToolInfo Tool, string Argument
 }
 
 /// <summary>The open chat. It lives as long as the page, so an answer goes on being written while the user looks at another page of the app.</summary>
-public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder, SkillList skills, ICodeRunner programs)
+public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf shelf, PictureShelf pictures, ChatSettings settings, AssistantList assistants, MemoryBook book, IToolBox toolBox, IWebPages pages, Coaching coaching, Library library, ProjectList projects, SkillFinder finder, FileFinder passages, SkillList skills, ICodeRunner programs)
 {
     /// <summary>What an answer goes on with when the user opens another chat meanwhile.</summary>
     sealed class OpenChat(SavedChat? saved = null, string? assistant = null, ChatGroup? group = null)
@@ -369,6 +369,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         if (chat != Id) { await shelf.DeleteAsync(added); return; }
         _chat.Files.Add(added);
         Changed?.Invoke();
+        _ = passages.PrepareAsync((await shelf.OpenAsync([added]))[0].Text);
         if (Messages.Count > 0 && !Busy) await SaveAsync(_chat, false);
     }
 
@@ -889,7 +890,9 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
             var since = chat.Tree.Shown.Skip(chat.Tree.Shown.Count - chat.Tree.Shown.Select(m => m.Message).ToList().InShort().Since.Count).ToList();
             if (since.FindLast(m => m.Message.Role == "user") is not { } asked || FilesOf(chat).Count == 0 && asked.Message.Read is null) return;
             var earlier = since.TakeWhile(m => m != asked).ToList();
-            var read = FileRead.For(await shelf.OpenAsync(FilesOf(chat)), [asked.Message.Text, .. earlier.Where(m => m.Message.Role == "user").TakeLast(2).Select(m => m.Message.Text)], room, [.. earlier.SelectMany(m => m.Message.Read ?? [])]);
+            var open = await shelf.OpenAsync(FilesOf(chat));
+            List<string> questions = [asked.Message.Text, .. earlier.Where(m => m.Message.Role == "user").TakeLast(2).Select(m => m.Message.Text)];
+            var read = FileRead.For(open, questions, room, [.. earlier.SelectMany(m => m.Message.Read ?? [])], await passages.MeantAsync(open, questions, room, stop.Token));
             chat.Tree.Note(asked.Index, m => m with { Read = read.Count > 0 ? read : null });
         }
 

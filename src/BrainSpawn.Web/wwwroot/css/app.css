@@ -719,6 +719,11 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 .said { display: flex; gap: 12px; }
 .said .time { flex: none; align-self: start; min-width: 52px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--fg-2); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .said .time:hover { color: var(--fg); text-decoration: underline; }
+div.said { margin: 6px 0; }
+.said textarea { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); font: inherit; resize: none; field-sizing: content; }
+#transcribe #transcribe-replace { justify-content: start; margin: 0 0 12px; }
+#transcribe-replace .field { flex: 0 1 260px; }
+#transcribe-replace .field input { flex: 1; width: auto; min-width: 0; }
 
 #question { display: grid; gap: 12px; }
 #question .choices { display: flex; flex-wrap: wrap; gap: 8px; }

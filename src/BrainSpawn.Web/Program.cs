@@ -69,6 +69,7 @@ builder.Services.AddSingleton<MemoryBook>();
 builder.Services.AddSingleton<ISkillStore>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new BrowserSkills());
 builder.Services.AddSingleton<SkillList>();
 builder.Services.AddSingleton<SkillFinder>();
+builder.Services.AddSingleton<FileFinder>();
 builder.Services.AddSingleton<TaskList>();
 builder.Services.AddSingleton<WayBack>();
 builder.Services.AddSingleton<TabWayBack>();

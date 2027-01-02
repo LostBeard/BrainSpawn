@@ -41,7 +41,9 @@ public sealed partial class Passages
     readonly Dictionary<string, List<(int Place, int Times)>> _with = []; // the passages that have a word
     readonly List<int> _lengths = [];
     readonly List<Passage> _all = [];
+    readonly Dictionary<int, float[]> _meanings = []; // of those passages that were compared by it already
     double _usual = 1;
+    bool? _english;
 
     Passages() { }
 
@@ -135,11 +137,9 @@ public sealed partial class Passages
         }
     }
 
-    /// <summary>Those that fit best to what is asked, in the order in which they stand in the file. When none does ("What is this about?"), its beginning and some from everywhere.</summary>
-    /// <param name="asked">The question first, and then what was said before it: "And how much is that?" says little alone.</param>
-    /// <param name="room">For all of them, in tokens.</param>
-    /// <param name="known">The places of those that the model has already.</param>
-    public List<Passage> Find(IReadOnlyList<string> asked, int room, IReadOnlySet<int>? known = null)
+    /// <summary>How well each passage fits to what is asked, by the words that both have (BM25). 0: they share none.</summary>
+    /// <param name="asked">See <see cref="Find"/>.</param>
+    public double[] Scores(IReadOnlyList<string> asked)
     {
         const double K = 1.2, B = 0.75;
         var scores = new double[All.Count];
@@ -150,10 +150,50 @@ public sealed partial class Passages
                 var telling = Math.Log(1 + (All.Count - with.Count + .5) / (with.Count + .5)) * (a == 0 ? 1 : .3) * (term[0] == Beginning ? .5 : 1);
                 foreach (var (i, times) in with) scores[i] += telling * times * (K + 1) / (times + K * (1 - B + B * _lengths[i] / _usual));
             }
+        return scores;
+    }
+
+    /// <summary>It can be searched by meaning, too: see <see cref="BrainSpawn.Brain.English"/>. Seen from some passages out of all parts.</summary>
+    public bool InEnglish => _english ??= English.Is(string.Join('\n', Spread(All.Count).Take(8).Select(i => All[i].Text)));
+
+    /// <summary>The passages whose meaning should be found out for this question, the most promising first: those that share words with it, then some from everywhere. Reading the meaning of a whole book takes
+    /// minutes, and the best few bring most of what there is to win (Plans/files.md).</summary>
+    public List<int> Promising(IReadOnlyList<string> asked, int most)
+    {
+        var scores = Scores(asked);
+        return [.. Enumerable.Range(0, All.Count).Where(i => scores[i] > 0).OrderByDescending(i => scores[i]).Concat(Spread(All.Count)).Distinct().Take(most).Where(i => !_meanings.ContainsKey(i))];
+    }
+
+    /// <summary>Of so many passages it is known what they mean.</summary>
+    public int Compared => _meanings.Count;
+
+    /// <summary>Keeps what passages mean, for this question and all that follow.</summary>
+    public void Learn(IReadOnlyList<int> places, IReadOnlyList<float[]> meanings)
+    {
+        for (var i = 0; i < places.Count; i++) _meanings[places[i]] = meanings[i];
+    }
+
+    /// <summary>Best first. By words alone, or by words and meaning: then the share of the best score and the closeness are added. That found more than adding their places in two orders, which forgets how
+    /// much better the best one is (Plans/files.md).</summary>
+    IEnumerable<int> Ranked(double[] scores, float[]? meant)
+    {
         var best = scores.DefaultIfEmpty().Max();
-        var ranked = best > 0 ? Enumerable.Range(0, All.Count).Where(i => scores[i] >= best / 4).OrderByDescending(i => scores[i]).ThenBy(i => i) : Spread(All.Count);
+        var close = meant is null ? [] : _meanings.ToDictionary(m => m.Key, m => Math.Max(0, SkillChoice.Closeness(meant, m.Value)));
+        if (best <= 0 && close.Count == 0) return Spread(All.Count);
+        var closest = close.Values.DefaultIfEmpty().Max();
+        double Words(int i) => best > 0 ? scores[i] / best : 0;
+        return Enumerable.Range(0, All.Count).Where(i => Words(i) >= .25 || close.TryGetValue(i, out var c) && c >= closest * .7).OrderByDescending(i => Words(i) + close.GetValueOrDefault(i)).ThenBy(i => i);
+    }
+
+    /// <summary>Those that fit best to what is asked, in the order in which they stand in the file. When none does ("What is this about?"), its beginning and some from everywhere.</summary>
+    /// <param name="asked">The question first, and then what was said before it: "And how much is that?" says little alone.</param>
+    /// <param name="room">For all of them, in tokens.</param>
+    /// <param name="known">The places of those that the model has already.</param>
+    /// <param name="meant">The meaning of the question, when it can be compared with that of passages (<see cref="Learn"/>).</param>
+    public List<Passage> Find(IReadOnlyList<string> asked, int room, IReadOnlySet<int>? known = null, float[]? meant = null)
+    {
         var chosen = new List<Passage>();
-        foreach (var i in ranked)
+        foreach (var i in Ranked(Scores(asked), meant))
         {
             if (known?.Contains(i) == true) continue;
             var size = Size(All[i]) + (All[i].Titles is { } titles && !chosen.Exists(c => c.Page == All[i].Page) ? Gist.Tokens(titles) : 0);
@@ -275,7 +315,8 @@ public sealed record FileRead(string File, string Name, string Text, List<int>? 
     /// <param name="asked">See <see cref="Passages.Find"/>.</param>
     /// <param name="room">For all of them, in tokens.</param>
     /// <param name="known">What the model gets with the earlier questions.</param>
-    public static List<FileRead> For(IReadOnlyList<(TextFile File, Passages Text)> files, IReadOnlyList<string> asked, int room, IReadOnlyList<FileRead> known)
+    /// <param name="meant">See <see cref="Passages.Find"/>.</param>
+    public static List<FileRead> For(IReadOnlyList<(TextFile File, Passages Text)> files, IReadOnlyList<string> asked, int room, IReadOnlyList<FileRead> known, float[]? meant = null)
     {
         const int Around = 50; // the words around the passages, with the name of the file
         var (read, longer) = (new Dictionary<string, FileRead>(), new List<(TextFile File, Passages Text, HashSet<int> Known)>());
@@ -293,7 +334,7 @@ public sealed record FileRead(string File, string Name, string Text, List<int>? 
         for (var i = 0; i < longer.Count; i++)
         {
             var (file, text, places) = longer[i];
-            var found = text.Find(asked, room / (longer.Count - i) - Around, places);
+            var found = text.Find(asked, room / (longer.Count - i) - Around, places, text.InEnglish ? meant : null);
             if (found.Count == 0) continue;
             var pages = file.Pages.Count > 1 ? found.Select(p => p.Page).Distinct().ToList() : null;
             read[file.Id] = new(file.Id, file.Name, Passages.Told(file, found, all: false), found.ConvertAll(p => p.Place), pages, file.Sheets is { } sheets ? pages?.ConvertAll(p => sheets[p - 1]) : null);

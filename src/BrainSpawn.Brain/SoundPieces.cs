@@ -93,6 +93,24 @@ public static class SoundPieces
         return parts.Count > 0 ? parts : text.Any(char.IsLetterOrDigit) ? [new(piece.From, piece.To, text.Trim())] : [];
     }
 
+    /// <summary>A name that was heard wrong is wrong all along. Only whole words count, or "Ann" would be found in "announce"; large and small letters are the same.</summary>
+    /// <returns>In how many places it was replaced.</returns>
+    public static int Replace(List<SaidPart> parts, string find, string with)
+    {
+        find = find.Trim();
+        if (find.Length == 0) return 0;
+        // Chinese, Japanese and Thai have no spaces between words, so there is nothing to tell a whole one by.
+        bool Joins(char c) => char.IsLetterOrDigit(c) && c < 0x0E00;
+        var (words, count) = (new System.Text.RegularExpressions.Regex((Joins(find[0]) ? @"(?<![\p{L}\p{N}])" : "") + System.Text.RegularExpressions.Regex.Escape(find) + (Joins(find[^1]) ? @"(?![\p{L}\p{N}])" : ""), System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant), 0);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var text = words.Replace(parts[i].Text, _ => { count++; return with.Trim(); });
+            if (text != parts[i].Text) parts[i] = parts[i] with { Text = text.Trim() };
+        }
+        parts.RemoveAll(p => p.Text.Length == 0);
+        return count;
+    }
+
     const int Line = 42; // letters that are read at a glance, as broadcasters do it: two lines of them at once
     const double Glance = 1; // second
 

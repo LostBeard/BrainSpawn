@@ -6,7 +6,7 @@ using Microsoft.Playwright;
 namespace BrainSpawn.Web.Tests;
 
 /// <summary>Files in a chat: they are read in the page, and each question brings what fits from them.</summary>
-public class FilesTests(Site site) : IClassFixture<Site>
+public class FilesTests(Site site, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<Site>
 {
     static Task<AppRig> OpenAsync(Site site, bool phone = false) => AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
 
@@ -64,6 +64,47 @@ public class FilesTests(Site site) : IClassFixture<Site>
     static async Task NothingKeptAsync(IPage page)
     {
         for (var i = 0; (await KeptAsync(page)).Count > 0; i++) { Assert.True(i < 50, "The file is still on the device."); await Task.Delay(100); }
+    }
+
+    /// <summary>With the real model that compares, 46 MB from Hugging Face. The question and its answer share no word, so words alone never find it.</summary>
+    [Fact]
+    public async Task A_long_file_is_searched_by_meaning_when_the_user_wants_that()
+    {
+        const string Answer = "Animals are not allowed.";
+        await using var app = await OpenAsync(site);
+        var page = app.Page;
+        string Page(int i) => i == 20 ? Answer : string.Concat(Enumerable.Repeat($"The rent of flat {i} is paid by the tenant on the first day of the month. ", 9));
+        var contract = Of("contract.txt", string.Join('\n', Enumerable.Range(0, 40).Select(Page)));
+        var finder = page.Locator("#file-finder");
+        async Task<string> ReadAsync(bool prepared = false)
+        {
+            await page.EvaluateAsync("location.hash = '#/'");
+            await page.GetByRole(AriaRole.Link, new() { Name = "New chat" }).First.ClickAsync();
+            await ToyAsync(page);
+            await page.Locator("#add-files").SetInputFilesAsync(contract);
+            await Assertions.Expect(page.Locator("#files")).ToContainTextAsync("contract.txt");
+            if (prepared) // a software chip needs longer for it than a question waits
+            {
+                await page.EvaluateAsync("location.hash = '#/settings'");
+                for (var i = 0; await finder.GetAttributeAsync("data-prepared") is null or "0"; i++) { Assert.True(i < 180, "Nothing was compared ahead."); await Task.Delay(1000); await page.EvaluateAsync("location.hash = '#/models'"); await page.EvaluateAsync("location.hash = '#/settings'"); }
+                output.WriteLine($"Compared ahead: {await finder.GetAttributeAsync("data-prepared")}");
+                await page.EvaluateAsync("location.hash = '#/'");
+            }
+            await AskAsync(page, "Could she keep her dog?");
+            await Assertions.Expect(page.Locator(".from-file")).ToHaveCountAsync(1);
+            return await page.Locator(".from-file").TextContentAsync() ?? "";
+        }
+        Assert.DoesNotContain(Answer, await ReadAsync());
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        await page.GetByRole(AriaRole.Switch, new() { Name = "Search long files by meaning" }).CheckAsync();
+        await page.Locator("#file-finder [data-model='all-minilm'] button").ClickAsync();
+        await Assertions.Expect(page.Locator("#file-finder-needs")).ToHaveCountAsync(0, new() { Timeout = 180_000 });
+        var read = await ReadAsync(prepared: true);
+        await page.EvaluateAsync("location.hash = '#/settings'");
+        output.WriteLine($"Compared {await finder.GetAttributeAsync("data-last")}");
+        await Assertions.Expect(page.Locator("#file-finder-problem")).ToHaveCountAsync(0);
+        Assert.Contains(Answer, read);
+        app.AssertClean();
     }
 
     /// <summary>Who drops a file and presses Enter at once means that file, too: the question waits for it. If it cannot be read, the question stays in the box.</summary>

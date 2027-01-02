@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject BrainClient Brain
 @inject Transcriber Transcriber
+@inject Translator Translator
 @inject AppNav Nav
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
@@ -41,17 +42,35 @@
     @if (Transcriber.Parts.Count > 0)
     {
         <div class="row" id="transcribe-tools">
-            <label class="tick"><input type="checkbox" id="transcribe-times" checked="@_times" @onchange="e => { _times = e.Value is true; _copied = false; }" /> <span>Show times</span></label>
+            @if (!Correcting) { <label class="tick"><input type="checkbox" id="transcribe-times" checked="@_times" @onchange="e => { _times = e.Value is true; _copied = false; }" /> <span>Show times</span></label> }
             <div class="actions">
+                <button type="button" class="button" id="transcribe-correct" aria-pressed="@(_correcting ? "true" : "false")" disabled="@Transcriber.Busy" @onclick="() => (_correcting, _replaced) = (!_correcting, null)">@(_correcting ? "Done" : "Correct")</button>
                 <button type="button" class="button" id="transcribe-ask" disabled="@Transcriber.Busy" @onclick="AskAsync">Ask about it</button>
+                <button type="button" class="button" id="transcribe-translate" title="With its times, as subtitles" disabled="@(Transcriber.Busy || Translator.Busy)" @onclick="Translate">Translate</button>
                 <button type="button" class="button" id="transcribe-srt" title="Subtitles for video players (SRT)" disabled="@Transcriber.Busy" @onclick="() => Transcriber.SaveSubtitles(false)">Subtitles (SRT)</button>
                 <button type="button" class="button" id="transcribe-vtt" title="Subtitles for websites (WebVTT)" disabled="@Transcriber.Busy" @onclick="() => Transcriber.SaveSubtitles(true)">Subtitles (VTT)</button>
                 <button type="button" class="icon-button" id="transcribe-copy" aria-label="Copy" title="@(_copied ? "Copied" : "Copy")" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /></button>
                 <button type="button" class="icon-button" id="transcribe-save" aria-label="Save as a file" title="Save as a file" @onclick="() => Transcriber.Save(_times)"><Icon Name="save" /></button>
             </div>
         </div>
+        @if (Correcting)
+        {
+            <form class="row" id="transcribe-replace" @onsubmit="Replace" @onsubmit:preventDefault>
+                <label class="field">Replace <input type="text" id="transcribe-find" maxlength="200" autocomplete="off" @bind="_find" @bind:event="oninput" /></label>
+                <label class="field">with <input type="text" id="transcribe-with" maxlength="200" autocomplete="off" @bind="_with" /></label>
+                <button type="submit" class="button" id="transcribe-everywhere" disabled="@string.IsNullOrWhiteSpace(_find)">Replace everywhere</button>
+                <span class="note" id="transcribe-replaced" role="status">@_replaced</span>
+            </form>
+        }
         <div id="transcribe-text" lang="@Transcriber.Language" dir="auto">
-            @if (_times)
+            @if (Correcting)
+            {
+                @foreach (var part in Transcriber.Parts)
+                {
+                    <div class="said" @key="part"><button type="button" class="time" aria-label="@($"Play from {SoundPieces.Time(part.From)}")" @onclick="() => Play(part.From)">@SoundPieces.Time(part.From)</button><textarea rows="@(1 + part.Text.Length / 70)" aria-label="@($"What is said at {SoundPieces.Time(part.From)}")" value="@part.Text" @onchange="e => Transcriber.Correct(part, (string?)e.Value ?? string.Empty)"></textarea></div>
+                }
+            }
+            else if (_times)
             {
                 @foreach (var part in Transcriber.Parts)
                 {
@@ -64,13 +83,17 @@
             }
         </div>
     }
-    <p class="note">Check names and numbers: they are often wrong. It doesn't tell speakers apart.</p>
+    <p class="note">Check names and numbers: they are often wrong@(Transcriber.Parts.Count > 0 ? ", and you can correct them here" : ""). It doesn't tell speakers apart.</p>
 </section>
 
 @code {
     ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLInputElement> _input;
     ElementRef<SpawnDev.SpawnJS.JSObjects.HTMLAudioElement> _player;
-    bool _times = true, _copied;
+    bool _times = true, _copied, _correcting;
+    string _find = "", _with = "";
+    string? _replaced;
+
+    bool Correcting => _correcting && !Transcriber.Busy;
 
     string? Now => Transcriber switch
     {
@@ -118,6 +141,19 @@
         if (player is null) return;
         player.CurrentTime = from;
         _ = player.Play();
+    }
+
+    void Replace()
+    {
+        var count = Transcriber.Replace(_find, _with);
+        _replaced = count switch { 0 => $"\"{_find.Trim()}\" isn't in the text.", 1 => "Replaced in one place.", _ => $"Replaced in {count} places." };
+        _copied = false;
+    }
+
+    void Translate()
+    {
+        Transcriber.HandTo(Translator);
+        Nav.Go(AppNav.Translate);
     }
 
     async Task AskAsync()

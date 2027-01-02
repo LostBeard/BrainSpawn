@@ -196,6 +196,31 @@ public sealed class Transcriber(BrainClient brain, ChatSession chat, LocalStore 
         return [.. levels];
     }
 
+    /// <summary>The user knows better what was said. Without words, the line goes.</summary>
+    public void Correct(SaidPart part, string text)
+    {
+        if (Busy || _parts.IndexOf(part) is not (>= 0 and var at)) return;
+        text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length == 0) _parts.RemoveAt(at);
+        else _parts[at] = part with { Text = text };
+        Changed?.Invoke();
+    }
+
+    /// <inheritdoc cref="SoundPieces.Replace"/>
+    public int Replace(string find, string with)
+    {
+        var count = Busy ? 0 : SoundPieces.Replace(_parts, find, with);
+        Changed?.Invoke();
+        return count;
+    }
+
+    /// <summary>The Translate page gets it as subtitles, so that the times stay.</summary>
+    public void HandTo(Translator translator)
+    {
+        translator.From = Translation.Find(Language);
+        translator.Take(new(Guid.NewGuid().ToString("N"), Title + ".srt", [SoundPieces.Subtitles(_parts, web: false)]));
+    }
+
     string Title => ChatFile.Safe(Path.GetFileNameWithoutExtension(Name ?? ""), "Recording");
 
     public void Save(bool times) => ChatFile.Save(js, Title + ".txt", SoundPieces.Text(_parts, times), "text/plain");
