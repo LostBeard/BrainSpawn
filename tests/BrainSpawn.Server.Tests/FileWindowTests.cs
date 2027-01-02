@@ -71,6 +71,16 @@ public sealed class FileWindowTests(ITestOutputHelper output)
             await Assertions.Expect(page.Locator("#file-finder")).ToHaveAttributeAsync("data-last", new Regex(@"^\d+ in \d+ ms$"));
             output.WriteLine($"Compared {await page.Locator("#file-finder").GetAttributeAsync("data-last")}");
             await Assertions.Expect(page.Locator("#file-finder-problem")).ToHaveCountAsync(0);
+
+            // After a start of the app nothing is compared a second time.
+            await page.ReloadAsync();
+            await page.Locator(".chats a").First.ClickAsync(new() { Timeout = 60_000 });
+            await page.Locator("#composer").FillAsync(Question);
+            await page.Locator("#composer").PressAsync("Enter");
+            await Assertions.Expect(page.Locator(".message.assistant:not(.writing) .under")).ToHaveCountAsync(2, new() { Timeout = 240_000 }); // below a finished answer
+            await ShotAsync("files-again");
+            await page.EvaluateAsync("location.hash = '#/settings'");
+            await Assertions.Expect(page.Locator("#file-finder")).ToHaveAttributeAsync("data-last", new Regex(@"^0 in \d+ ms$"));
             lock (said) Assert.DoesNotContain(said, s => s.StartsWith("page error") || s.Contains("by words alone"));
         }
         catch { await ShotAsync("files-failed"); lock (said) output.WriteLine(string.Join('\n', said.TakeLast(20))); throw; }

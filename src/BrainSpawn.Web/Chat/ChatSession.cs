@@ -1241,7 +1241,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         Changed?.Invoke();
         try
         {
-            await shelf.SaveAsync(open.Files);
+            await shelf.SaveAsync(FilesOf(open)); // those of its project, too: what was compared in them
             await pictures.SaveAsync(open.Id, chat.Pictures);
             await store.SaveAsync(chat);
         }

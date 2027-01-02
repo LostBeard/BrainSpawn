@@ -173,6 +173,44 @@ public sealed partial class Passages
         for (var i = 0; i < places.Count; i++) _meanings[places[i]] = meanings[i];
     }
 
+    /// <summary>What is known of their meaning, to be kept beside the file. Null: nothing.</summary>
+    public KeptMeanings? Meanings()
+    {
+        if (_meanings.Count == 0) return null;
+        var (places, size) = (_meanings.Keys.Order().ToList(), _meanings.Values.First().Length);
+        var numbers = new byte[places.Count * size];
+        for (var p = 0; p < places.Count; p++)
+        {
+            var one = _meanings[places[p]];
+            var largest = Math.Max(one.Max(MathF.Abs), 1e-9f);
+            for (var i = 0; i < size; i++) numbers[(p * size) + i] = (byte)(sbyte)MathF.Round(one[i] / largest * 127);
+        }
+        return new(ModelCatalogue.ForSearch.Name, Print, size, places, Convert.ToBase64String(numbers));
+    }
+
+    /// <summary>Takes them in again. Those of another model, or of a text that is taken apart in another way by now, are left out.</summary>
+    /// <returns>Whether they were good.</returns>
+    public bool Learn(KeptMeanings kept)
+    {
+        if (kept.Model != ModelCatalogue.ForSearch.Name || kept.Of != Print || kept.Places is not { Count: > 0 } places || places.Exists(p => p < 0 || p >= All.Count)) return false;
+        byte[] numbers;
+        try { numbers = Convert.FromBase64String(kept.Numbers ?? ""); }
+        catch (FormatException) { return false; }
+        var size = kept.Size;
+        if (size <= 0 || (long)size * places.Count != numbers.Length) return false;
+        for (var p = 0; p < places.Count; p++)
+        {
+            var one = new float[size];
+            for (var i = 0; i < size; i++) one[i] = (sbyte)numbers[(p * size) + i];
+            var length = MathF.Sqrt(one.Sum(n => n * n));
+            if (length > 0) _meanings[places[p]] = [.. one.Select(n => n / length)];
+        }
+        return true;
+    }
+
+    /// <summary>The same for the same text, as long as it is taken apart in the same way.</summary>
+    string Print => $"{All.Count} passages, {Tokens} tokens";
+
     /// <summary>Best first. By words alone, or by words and meaning: then the share of the best score and the closeness are added. That found more than adding their places in two orders, which forgets how
     /// much better the best one is (Plans/files.md).</summary>
     IEnumerable<int> Ranked(double[] scores, float[]? meant)
@@ -276,6 +314,14 @@ public sealed partial class Passages
     [GeneratedRegex(@"(?<=[^\d\s])[.!?\u2026][""'\u201D\u00BB)]*\s+|[\u3002\uFF01\uFF1F]")]
     private static partial Regex Sentence();
 }
+
+/// <summary>What the passages of a file mean, as it is kept on the device: a byte for a number is exact enough, and a quarter of the room.</summary>
+/// <param name="Model">That has read them. The numbers of two models have nothing to do with each other.</param>
+/// <param name="Of">Which text, taken apart in which way.</param>
+/// <param name="Size">So many numbers for a passage.</param>
+/// <param name="Places">Of the passages.</param>
+/// <param name="Numbers">Of all of them, one after the other, in Base64.</param>
+public sealed record KeptMeanings(string Model, string Of, int Size, List<int> Places, string Numbers);
 
 /// <summary>A piece of a line, as pdf.js gives it.</summary>
 /// <param name="HasEOL">A line ends with it.</param>

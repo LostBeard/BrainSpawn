@@ -77,7 +77,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | Connected apps (26 services) | through MCP, for those that take a key, and those where one can sign in without a client ID agreed before | M2 |
 | Scheduled tasks | yes in the desktop app, on `warm` since 01-01: once, daily, on chosen days or every few hours, by a model or an assistant, also while the window is closed; results can be continued as a chat. Not in a browser yet (Plans/scheduled-tasks.md) | M6 |
 | Outside providers (OpenAI, Anthropic, vLLM) | yes, on `warm` since 01-02: everything with an OpenAI-compatible API, and Anthropic's own API (no answer from Anthropic itself tried yet, that needs a key) | [outside-providers.md](outside-providers.md) |
-| Projects and folders for chats, with instructions, memory and files of their own | part: on `warm` since 12-30: projects with instructions, files and notes of their own that every chat in them knows, also with an assistant on another device, and in a backup (Plans/projects.md). Long files are searched by words, and since 01-02 by meaning, too, when the user switches it on (English only, Plans/files.md) | M6 |
+| Projects and folders for chats, with instructions, memory and files of their own | part: on `warm` since 12-30: projects with instructions, files and notes of their own that every chat in them knows, also with an assistant on another device, and in a backup (Plans/projects.md). Long files are searched by words, and since 01-02 by meaning, too, when the user switches it on (English only, kept on the device, Plans/files.md) | M6 |
 
 ## Create
 

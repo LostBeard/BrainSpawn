@@ -66,6 +66,7 @@ public sealed record SavedChat(string Id, string Title, DateTime Updated, List<C
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SavedChat))]
 [JsonSerializable(typeof(TextFile))]
+[JsonSerializable(typeof(KeptMeanings))]
 [JsonSerializable(typeof(Project))]
 [JsonSerializable(typeof(SavedPicture))]
 [JsonSerializable(typeof(List<PdfPiece>))]

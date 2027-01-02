@@ -14,6 +14,8 @@ For each question, MiniLM reads the 32 passages that are most promising by their
 
 When a long file is added, its passages are compared ahead while the user is still writing, for up to 20 seconds. At 30 to 40 ms for a passage on a GeForce 940MX that is enough for about 500, which is a file of more than 100 pages (calculated, not measured). The first question then has more than 32 to choose from, and does not wait for the model.
 
+What was compared is kept on the device beside the file (folder `meanings`, a byte for each of the 384 numbers, about 0.5 KB for a passage) and deleted with it. It is in no backup, because it can be found out again. Nothing is kept for temporary chats.
+
 ### Measured on 2027-01-02
 
 With the room of a chat of 4,096 tokens, which is about seven passages. "Found": the passage with the answer is among them. The sets are public: SciFact (claims about 980 abstracts of papers, 3,197 passages) and XQuAD (questions about Wikipedia). The plan is this project's own, with questions in other words than its text.
@@ -31,5 +33,5 @@ With the room of a chat of 4,096 tokens, which is about seven passages. "Found":
 ## Open
 
 - A model for other languages: multilingual E5 or BGE-M3, when SpawnDev.AI can run one.
-- Keeping what was compared on the disk, so that it is there after a restart, too, for a project's files above all. With all passages compared it is about 91% instead of 88.7%.
+- Comparing the rest of a long file while nothing else is going on. With all passages compared it is about 91% instead of 88.7%.
 - Faster in a browser: on PIGEON's HD 620 a passage takes 170 ms there, so a question compares 24 and not 32.

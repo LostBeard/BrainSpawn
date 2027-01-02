@@ -25,7 +25,7 @@ public sealed record Project(string Id, string Name, string Instructions = "", L
 }
 
 /// <summary>The projects of this device, in the browser's private storage of this site, in the desktop app too.</summary>
-public sealed class ProjectList(FileShelf shelf, MemoryBook book)
+public sealed class ProjectList(FileShelf shelf, MemoryBook book, FileFinder passages)
 {
     readonly JsonFolder<Project> _files = new("projects", ChatJson.Default.Project);
     Task? _loading;
@@ -63,8 +63,15 @@ public sealed class ProjectList(FileShelf shelf, MemoryBook book)
     {
         var added = await shelf.AddAsync(file);
         await shelf.SaveAsync([added]);
-        if (Find(project) is { } now) await SaveAsync(now with { Files = [.. now.Files ?? [], added] });
-        else await shelf.DeleteAsync(added); // it was deleted while the file was read
+        if (Find(project) is not { } now) { await shelf.DeleteAsync(added); return; } // it was deleted while the file was read
+        await SaveAsync(now with { Files = [.. now.Files ?? [], added] });
+        _ = CompareAheadAsync();
+
+        async Task CompareAheadAsync()
+        {
+            await passages.PrepareAsync((await shelf.OpenAsync([added]))[0].Text);
+            await shelf.SaveAsync([added]);
+        }
     }
 
     public async Task RemoveAsync(string project, AddedFile file)
