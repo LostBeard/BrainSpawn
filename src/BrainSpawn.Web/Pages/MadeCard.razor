@@ -54,7 +54,7 @@
             Creation.Object => $"{ModelCatalogue.Known(Of.Model)?.Title}, seed {Of.Seed}",
             Creation.Given => $"Yours, {Of.Width} x {Of.Height}",
             Creation.Recording => $"The voice of {Of.Voice}, {Length}",
-            Creation.Speech => $"{(Of.IsInOwnVoice ? $"The voice of {Of.Voice}" : Of.Cast is { } cast ? $"The voices of {Named(cast)}" : NaturalVoice.Find(Of.Voice)?.Name)}, {Length}",
+            Creation.Speech => $"{(Of.Cast is { } cast ? $"The voices of {Named(cast)}" : Of.IsInOwnVoice ? $"The voice of {Of.Voice}" : NaturalVoice.Find(Of.Voice)?.Name)}, {Length}",
             _ => $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, {(Of.Kind == Creation.Video ? $"{Of.Seconds:0} s, " : "")}seed {Of.Seed}",
         }
         + (Brain.NameOf(Of.On) is { } there ? $", made by {there}" : "")

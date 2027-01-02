@@ -71,19 +71,24 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
         var (bytes, said) = (0L, 0);
         await write(new Bytes(Wave.Header(0)));
         var lines = wish.Lines();
-        var parts = lines.SelectMany(l => NaturalVoice.Parts(l.Text, wish.IsInOwnVoice ? NaturalVoice.LongestPart : NaturalVoice.ShortPart)).ToList();
+        var people = new Dictionary<string, NativeBrain.KeptVoice>();
+        foreach (var (id, file) in wish.IsInOwnVoice ? wish.Sources().Zip(sources) : [])
+        {
+            var (sound, rate) = Wave.Read(((Bytes)file).Data);
+            people[wish.Cast is null ? wish.Voice! : id] = new(new(sound, rate, wish.Words!));
+        }
+        var parts = lines.SelectMany(l => NaturalVoice.Parts(l.Text, people.ContainsKey(l.Voice) ? NaturalVoice.LongestPart : NaturalVoice.ShortPart)).ToList();
         var (left, total) = (new Queue<string>(parts), parts.Sum(p => p.Length));
-        if (!wish.IsInOwnVoice)
+        try
+        {
             foreach (var line in lines)
             {
                 if (bytes > 0) await WriteAsync(new byte[(int)(Script.Pause * NaturalVoice.Rate) * 2]);
-                await brain.SpeakAsync(line.Text, NaturalVoice.Find(line.Voice)!, KeepAsync, stop);
+                if (people.TryGetValue(line.Voice, out var person)) await brain.SpeakAsync(line.Text, person, KeepAsync, stop);
+                else await brain.SpeakAsync(line.Text, NaturalVoice.Find(line.Voice)!, KeepAsync, stop);
             }
-        else
-        {
-            var (sound, rate) = Wave.Read(((Bytes)sources[0]).Data);
-            await brain.SpeakAsync(wish.Prompt, new RecordedVoice(sound, rate, wish.Words!), KeepAsync, stop);
         }
+        finally { foreach (var person in people.Values) person.Dispose(); }
         await write(new Bytes(Wave.MadeByAi));
         return new(wish with { Seconds = bytes / 2.0 / NaturalVoice.Rate }, Wave.Header(bytes, after: Wave.MadeByAi.Length));
 

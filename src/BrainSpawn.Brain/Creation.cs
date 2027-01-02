@@ -14,11 +14,11 @@ namespace BrainSpawn.Brain;
 /// <param name="Seconds">How long it plays. Of a video this is known from the beginning.</param>
 /// <param name="Width">Of a picture or a video, like <paramref name="Height"/>.</param>
 /// <param name="Seed">The same one draws the same picture or video again. Null: any, and once it is made, this says which it was.</param>
-/// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second. Of speech: the recording with whose voice it is said, or null.</param>
+/// <param name="From">The pictures it is made from: their ids, with a space between. A video begins with the first one, and ends with the second. Of speech: the recordings with whose voices it is said, or null.</param>
 /// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
 /// <param name="Words">Of speech with the voice of a recording: what is said in that, word for word. The model needs both.</param>
 /// <param name="Took">How long it was made, in seconds, with loading the model. 0: not known.</param>
-/// <param name="Cast">Of speech with several voices (<see cref="Script"/>): whose lines each of them says. <paramref name="Voice"/> says everything else.</param>
+/// <param name="Cast">Of speech with several voices (<see cref="Script"/>): whose lines each of them says. <paramref name="Voice"/> says everything else. With several voices each is the id of a <see cref="NaturalVoice"/> or of a recording.</param>
 public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null, double Took = 0, IReadOnlyList<Role>? Cast = null)
 {
     public const string Speech = "speech", Picture = "picture", Video = "video", Object = "object", Given = "given", Recording = "recording";
@@ -44,7 +44,25 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     /// <exception cref="ArgumentException">There are only names in it.</exception>
     public static Creation Say(string text, NaturalVoice narrator, IReadOnlyList<Role> cast) => Say(text, narrator) with { Cast = cast } is var all && all.Lines().Count > 0 ? all : throw new ArgumentException("There's nothing to say yet.");
 
-    /// <summary>What is to be said, and with which <see cref="NaturalVoice"/>, one after the other.</summary>
+    /// <summary>The same, and some of them speak with voices that were recorded.</summary>
+    /// <param name="narrator">The id of a <see cref="NaturalVoice"/> or of a recording, like the voices of the cast.</param>
+    /// <param name="recordings">Those that there are.</param>
+    /// <exception cref="ArgumentException">There are only names in it, or the recordings cannot be used together.</exception>
+    public static Creation Say(string text, string narrator, IReadOnlyList<Role> cast, IReadOnlyList<Creation> recordings)
+    {
+        var heard = Script.Lines(text.Trim(), cast, narrator).Select(l => l.Voice).ToHashSet();
+        string Used(string voice) => heard.Contains(voice) ? voice : NaturalVoice.Default.Id; // the recording of somebody who says nothing is not needed
+        var all = Say(text, NaturalVoice.Default, [.. cast.Select(r => r with { Voice = Used(r.Voice) })]) with { Voice = Used(narrator) };
+        List<Creation> own = [.. recordings.Where(r => heard.Contains(r.Id))];
+        if (own.Count == 0) return all;
+        if (own.Exists(r => r.Prompt != own[0].Prompt)) throw new ArgumentException("These voices were recorded with different versions of BrainSpawn. Record the older ones again to use them together.");
+        return all with { Model = ModelCatalogue.ForOwnVoices.Name, From = string.Join(' ', own.Select(r => r.Id)), Words = own[0].Prompt };
+    }
+
+    /// <summary>The names of the models that are needed for it. Natural voices and recorded ones have different models.</summary>
+    public IReadOnlyList<string> Models() => Cast is null ? [Model] : [.. Lines().Select(l => Sources().Contains(l.Voice) ? ModelCatalogue.ForOwnVoices.Name : ModelCatalogue.ForSpeaking.Name).Distinct()];
+
+    /// <summary>What is to be said, and with which voice, one after the other.</summary>
     public IReadOnlyList<SpokenLine> Lines() => Cast is { Count: > 0 } cast ? Script.Lines(Prompt, cast, Voice!) : [new(Prompt, Voice!)];
 
     /// <summary>Speech with the voice of a recording.</summary>
@@ -62,7 +80,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         return new(Guid.NewGuid().ToString("N"), Recording, RecordedVoice.ToRead, "", DateTimeOffset.Now, name, Seconds: seconds);
     }
 
-    /// <summary>Speech with the voice of a recording, not with a <see cref="NaturalVoice"/>.</summary>
+    /// <summary>Speech with the voice of a recording, not with a <see cref="NaturalVoice"/>. Of several voices, at least one.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsInOwnVoice => Kind == Speech && Model == ModelCatalogue.ForOwnVoices.Name;
 
     /// <summary>The user has brought it. No model makes such a thing.</summary>
@@ -72,7 +90,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public bool Suits(Creation source) => Kind == Speech ? source.Kind == Recording && source.Prompt == Words : source.Kind is Picture or Given;
 
     /// <summary>For the user, when one of <see cref="Sources"/> cannot be found.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string SourceIsGone => Kind == Speech ? "The recording of this voice is no longer in the library." : "A picture needed for this is no longer in the library.";
+    [System.Text.Json.Serialization.JsonIgnore] public string SourceIsGone => Kind == Speech ? Cast is not null ? "A recording of one of these voices is no longer in the library." : "The recording of this voice is no longer in the library." : "A picture needed for this is no longer in the library.";
 
     /// <param name="painter">One of <see cref="ModelCatalogue.Painters"/>, by name.</param>
     public static Creation Draw(string description, string painter, int width, int height, int? seed = null)
@@ -112,6 +130,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
         read is { Prompt: not null, Id: not null } && !string.IsNullOrWhiteSpace(read.Prompt) && Assistant.IsId(read.Id) && read.Kind switch
         {
             Speech => read.Prompt.Length <= LongestPrompt && (!read.IsInOwnVoice ? NaturalVoice.Find(read.Voice) is not null
+                : read.Cast is not null ? read.Words is { Length: > 0 and <= LongestDescription } && read.Sources() is { Count: > 0 and <= Script.MostRoles + 1 } voices && voices.All(Assistant.IsId) && (voices.Contains(read.Voice) || NaturalVoice.Find(read.Voice) is not null)
                 : IsName(read.Voice) && read.Words is { Length: > 0 and <= LongestDescription } && read.Sources() is [var recording] && Assistant.IsId(recording)),
             Recording => read is { FileName: not null, Seconds: > 0 } && IsName(read.Voice) && read.Prompt.Length <= LongestDescription,
             Picture => read.Prompt.Length <= LongestDescription && ModelCatalogue.Painting(read.Model) is { } painter && painter.WrongSize(read.Width, read.Height) is null
@@ -122,7 +141,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
             Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
-        && (read.Cast is null || read is { Kind: Speech, IsInOwnVoice: false } && Script.IsCast(read.Cast))
+        && (read.Cast is null || read.Kind == Speech && Script.IsCast(read.Cast, read.IsInOwnVoice ? read.Sources() : []))
         && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
@@ -152,7 +171,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
 
     int Frames => ModelCatalogue.Filming.FramesFor(Seconds);
 
-    /// <summary>The ids of the pictures it is made from.</summary>
+    /// <summary>The ids of the pictures it is made from, or of the recordings.</summary>
     public IReadOnlyList<string> Sources() => From?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
     /// <summary>What a browser has to know about its file.</summary>

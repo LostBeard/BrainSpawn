@@ -23,14 +23,15 @@ public sealed record PageWish(string Address, string LookingFor);
 
 /// <summary>See Plans/web-search.md. Only where the program itself makes the connections: a browser hides them.</summary>
 /// <param name="http">Made by <see cref="Client"/>, except in tests.</param>
-public sealed partial class WebPage(HttpClient http) : IWebPages
+/// <param name="rules">The limits that the user has set. Null: there are none.</param>
+public sealed partial class WebPage(HttpClient http, IWebRules? rules = null) : IWebPages
 {
     public const string Name = "read_web_page";
     public static readonly ToolInfo Info = new(Name, "Web reader", "Reads a page on the internet. The website sees that somebody opened it.",
         """{"type":"object","properties":{"address":{"type":"string","description":"For example: https://example.com/news"},"looking_for":{"type":"string","description":"What you want to know from the page, in a few words"}},"required":["address"]}""",
         Risky: true, Hint: "Use it when the user gives an address.");
 
-    const int MostBytes = 3_000_000, Room = 1200; // in tokens
+    const int MostBytes = 3_000_000, MostRedirects = 5, Room = 1200; // in tokens
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     /// <summary>
@@ -41,7 +42,7 @@ public sealed partial class WebPage(HttpClient http) : IWebPages
     {
         UseProxy = false, // it would make the connection, and nobody could look
         UseCookies = false,
-        MaxAutomaticRedirections = 5,
+        AllowAutoRedirect = false, // each address on the way is looked at, see FollowAsync
         AutomaticDecompression = DecompressionMethods.All,
         ConnectTimeout = TimeSpan.FromSeconds(15),
         ConnectCallback = async (context, stop) =>
@@ -92,9 +93,7 @@ public sealed partial class WebPage(HttpClient http) : IWebPages
         patience.CancelAfter(Patience);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, page);
-            request.Headers.Accept.ParseAdd("text/html, text/plain;q=0.9, */*;q=0.1");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, patience.Token);
+            using var response = await FollowAsync(page, patience.Token);
             if (!response.IsSuccessStatusCode) return new($"The page could not be read. The website answered with {(int)response.StatusCode}.", Failed: true);
             var kind = response.Content.Headers.ContentType;
             var isHtml = kind?.MediaType is null or "text/html" or "application/xhtml+xml";
@@ -112,6 +111,24 @@ public sealed partial class WebPage(HttpClient http) : IWebPages
         }
         catch (OperationCanceledException) when (!stop.IsCancellationRequested) { return new("The website did not answer in time.", Failed: true); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or SocketException) { return new("The page could not be read. " + (ex.InnerException is HttpRequestException inner ? inner.Message : ex.Message), Failed: true); }
+    }
+
+    /// <summary>Goes where the website sends it, as a browser does, if the user allows each of these places.</summary>
+    async Task<HttpResponseMessage> FollowAsync(Uri page, CancellationToken stop)
+    {
+        for (var turn = 0; ; turn++)
+        {
+            if (rules is not null && (await rules.RulesAsync()).WhyNot(page) is { } why) throw new HttpRequestException(why);
+            using var request = new HttpRequestMessage(HttpMethod.Get, page);
+            request.Headers.Accept.ParseAdd("text/html, text/plain;q=0.9, */*;q=0.1");
+            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
+            if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308) || response.Headers.Location is not { } to) return response;
+            response.Dispose();
+            if (turn == MostRedirects) throw new HttpRequestException("The website sends its visitors on again and again.");
+            to = new Uri(page, to);
+            if (to.Scheme != "https" && (to.Scheme != "http" || page.Scheme == "https")) throw new HttpRequestException("The website sends its visitors to an address that isn't safe.");
+            page = to;
+        }
     }
 
     /// <summary>Only the beginning of what is very long.</summary>

@@ -622,31 +622,42 @@ public sealed class NativeBrain : IAsyncDisposable
     /// </summary>
     public async Task SpeakAsync(string text, RecordedVoice voice, Func<float[], Task> onSound, CancellationToken stop = default)
     {
+        using var kept = new KeptVoice(voice);
+        await SpeakAsync(text, kept, onSound, stop);
+    }
+
+    /// <summary>A person's voice for more than one text, so that the engine gets to know it only once. It is forgotten at the end.</summary>
+    public sealed class KeptVoice(RecordedVoice voice) : IDisposable
+    {
+        internal RecordedVoice Voice => voice;
+        internal string Id { get; } = "own:" + Guid.NewGuid().ToString("N");
+        internal Action? Forget { get; set; }
+        public void Dispose() => Forget?.Invoke();
+    }
+
+    public async Task SpeakAsync(string text, KeptVoice kept, Func<float[], Task> onSound, CancellationToken stop = default)
+    {
+        var (id, voice) = (kept.Id, kept.Voice);
         using var both = CancellationTokenSource.CreateLinkedTokenSource(stop, _closed.Token);
         stop = both.Token;
         await NeedAsync(ModelCatalogue.ForOwnVoices, stop);
         var listens = true;
         foreach (var key in KeysOf(ModelCatalogue.ForListening)) listens &= await _store.ExistsAsync(key, stop);
-        var (id, last) = ("own:" + Guid.NewGuid().ToString("N"), (Engine?)null);
-        try
+        foreach (var part in NaturalVoice.Parts(text))
         {
-            foreach (var part in NaturalVoice.Parts(text))
-            {
-                stop.ThrowIfCancellationRequested();
-                float[] sound = [];
-                await UseAsync(engine => InWordsAsync(SayAsync(engine), null, ModelCatalogue.ForOwnVoices), chip: true);
-                await onSound(sound);
+            stop.ThrowIfCancellationRequested();
+            float[] sound = [];
+            await UseAsync(engine => InWordsAsync(SayAsync(engine), null, ModelCatalogue.ForOwnVoices), chip: true);
+            await onSound(sound);
 
-                async Task<bool> SayAsync(Engine engine)
-                {
-                    last = engine; // it may be another one than for the part before
-                    if (!engine.Mouth.HasVoice(id)) await engine.Mouth.PrepareVoiceAsync(id, "", voice.Words, voice.Sound, voice.Rate, stop);
-                    sound = (await engine.Mouth.SpeakWithVoiceAsync(part, id, transcribe: listens ? async (said, rate) => (await engine.Ears.TranscribeAsync(said, rate, stop, "en")).Text : null, ct: stop)).Samples;
-                    return true;
-                }
+            async Task<bool> SayAsync(Engine engine)
+            {
+                kept.Forget = () => engine.Mouth.ForgetVoice(id); // it may be another one than for the part before
+                if (!engine.Mouth.HasVoice(id)) await engine.Mouth.PrepareVoiceAsync(id, "", voice.Words, voice.Sound, voice.Rate, stop);
+                sound = (await engine.Mouth.SpeakWithVoiceAsync(part, id, transcribe: listens ? async (said, rate) => (await engine.Ears.TranscribeAsync(said, rate, stop, "en")).Text : null, ct: stop)).Samples;
+                return true;
             }
         }
-        finally { last?.Mouth.ForgetVoice(id); }
     }
 
     /// <summary>Draws a picture with one of <see cref="ModelCatalogue.Painters"/>, which has to be on the disk. Without a name it takes the best one that is.</summary>

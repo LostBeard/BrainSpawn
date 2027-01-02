@@ -31,6 +31,96 @@ public class WebPageTests
 
     static Task<ToolResult> ReadAsync(HttpResponseMessage page, string lookingFor = "", string address = "example.com/a") => new WebPage(new(new Web(_ => page))).ReadAsync(address, lookingFor, default);
 
+    sealed class Given(WebRules rules) : IWebRules
+    {
+        public Task<WebRules> RulesAsync() => Task.FromResult(rules);
+        public Task SaveAsync(WebRules _) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a", true)]
+    [InlineData("https://EXAMPLE.com./a", true)]
+    [InlineData("http://news.example.com", true)]
+    [InlineData("https://notexample.com", false)]
+    [InlineData("https://example.com.other.org", false)]
+    [InlineData("https://other.org/example.com", false)]
+    [InlineData("https://xn--mnchen-3ya.de", true)]
+    [InlineData("https://münchen.de", true)]
+    public void The_user_says_which_websites_are_opened(string address, bool listed)
+    {
+        const string Typed = "https://www.Example.com/news?x=1\n\n  münchen.de, example.com";
+        var (only, except) = (WebRules.Of(WebReach.Only, Typed), WebRules.Of(WebReach.Except, Typed));
+        Assert.Equal(["example.com", "xn--mnchen-3ya.de"], only.Sites!);
+        Assert.Equal(listed, only.WhyNot(new(address)) is null);
+        Assert.Equal(!listed, except.WhyNot(new(address)) is null);
+        Assert.Null(WebRules.Of(WebReach.All, Typed).WhyNot(new(address)));
+    }
+
+    [Theory]
+    [InlineData(WebReach.Only, "", "at least one")]
+    [InlineData(WebReach.Except, " \n ", "at least one")]
+    [InlineData(WebReach.Only, "example", "\"example\" isn't the name of a website")]
+    [InlineData(WebReach.Only, "example.com\nfile:///c:/x.txt", "isn't the name of a website")]
+    [InlineData(WebReach.All, "exam ple.com", "\"exam\" isn't the name of a website")]
+    public void What_is_no_website_is_refused_in_words(WebReach reach, string typed, string why) => Assert.Contains(why, Assert.Throws<ArgumentException>(() => WebRules.Of(reach, typed)).Message);
+
+    /// <summary>A page that may be opened could send the reader to one that may not.</summary>
+    [Fact]
+    public async Task Each_address_on_the_way_has_to_be_allowed()
+    {
+        var asked = new List<string>();
+        HttpResponseMessage Answer(HttpRequestMessage request)
+        {
+            asked.Add(request.RequestUri!.AbsoluteUri);
+            return request.RequestUri!.AbsolutePath switch
+            {
+                "/out" => new(HttpStatusCode.Found) { Headers = { Location = new("https://other.org/b") } },
+                "/on" => new(HttpStatusCode.MovedPermanently) { Headers = { Location = new("/end", UriKind.Relative) } },
+                "/round" => new(HttpStatusCode.Found) { Headers = { Location = new("/round", UriKind.Relative) } },
+                "/down" => new(HttpStatusCode.Found) { Headers = { Location = new("http://example.com/end") } },
+                _ => Page("<title>The end</title><p>Hello</p>"u8.ToArray()),
+            };
+        }
+        Task<ToolResult> Read(string address, WebRules rules) { asked.Clear(); return new WebPage(new(new Web(Answer)), new Given(rules)).ReadAsync(address, "", default); }
+        var only = WebRules.Of(WebReach.Only, "example.com");
+
+        var result = await Read("https://example.com/on", only);
+        Assert.False(result.Failed);
+        Assert.Equal("https://example.com/end", Assert.Single(result.Sources!).Address);
+        result = await Read("https://example.com/out", only);
+        Assert.Contains("don't allow opening other.org", result.Text);
+        Assert.True(result.Failed);
+        Assert.Equal(["https://example.com/out"], asked); // the other one was never asked
+        Assert.True((await Read("https://other.org", only)).Failed);
+        Assert.Empty(asked);
+        Assert.False((await Read("https://example.com/out", new())).Failed);
+        Assert.Contains("again and again", (await Read("https://example.com/round", only)).Text);
+        Assert.Equal(6, asked.Count);
+        Assert.Contains("isn't safe", (await Read("https://example.com/down", only)).Text);
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_opens_nothing()
+    {
+        var folder = Directory.CreateTempSubdirectory("brainspawn-rules-").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "websites.json");
+            var rules = new WebRulesFile(file);
+            Assert.Equal(WebReach.All, (await rules.RulesAsync()).Reach);
+            await rules.SaveAsync(new(WebReach.Except, ["https://Example.com/"]));
+            Assert.Equal(["example.com"], (await new WebRulesFile(file).RulesAsync()).Sites!);
+            await Assert.ThrowsAsync<ArgumentException>(() => rules.SaveAsync(new(WebReach.Only, [])));
+            Assert.Equal(WebReach.Except, (await rules.RulesAsync()).Reach);
+            await File.WriteAllTextAsync(file, "{\"reach\":");
+            var result = await new WebPage(new(new Web(_ => throw new InvalidOperationException("It was opened."))), rules).ReadAsync("example.org", "", default);
+            Assert.Contains("can't read your list of websites", result.Text);
+            await rules.SaveAsync(new());
+            Assert.False(File.Exists(file));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     [Theory]
     [InlineData("8.8.8.8", true)]
     [InlineData("93.184.216.34", true)]

@@ -13,6 +13,8 @@ public sealed class AssistantsHost : IAsyncDisposable
         Skills = new SkillFiles(Path.Combine(data, "skills"), log);
         Tools = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log, Back);
         Providers = new Providers(new ProviderFiles(Path.Combine(data, "providers"), log), new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan });
+        Rules = new WebRulesFile(Path.Combine(data, "websites.json"));
+        Pages = new WebPage(WebPage.Client(), Rules);
         Search = new WebSearch(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "local-ai-chat/1.0" } } }, new SearchFile(Path.Combine(data, "search.json"), log));
     }
 
@@ -26,7 +28,8 @@ public sealed class AssistantsHost : IAsyncDisposable
     /// <summary>Runs the programs that a model writes. Null: this is not BrainSpawn's own program, so there is nothing that could be started for it.</summary>
     public ICodeRunner? Code { get; init; }
     /// <summary>For the window and for the other devices.</summary>
-    public IWebPages Pages { get; init; } = new WebPage(WebPage.Client());
+    public IWebPages Pages { get; init; }
+    public IWebRules Rules { get; }
 
     /// <summary>For users who sign in to a server with tools. The window's server takes them in, once it runs.</summary>
     public WayBack Back { get; } = new();

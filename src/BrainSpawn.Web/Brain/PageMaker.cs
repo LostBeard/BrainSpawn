@@ -26,17 +26,21 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
     public async Task<Made> MakeAsync(Creation wish, IReadOnlyList<IPiece> sources, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var here = await engine.OnDeviceAsync();
-        if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is no longer on this device. Download it and try again."); // it would do so without asking
+        if (wish.Models().FirstOrDefault(m => here.GetValueOrDefault(m) is not { Complete: true }) is { } gone) throw new IOException($"{ModelCatalogue.Known(gone)?.Title} is no longer on this device. Download it and try again."); // it would do so without asking
         if (wish.Kind != Creation.Speech)
             using (await engine.Turns.EnterAsync(true, stop, wish.Waits(report))) return await ShowAsync(wish, sources, write, report, stop);
-        if (!wish.IsInOwnVoice) return await SayAsync(wish, (part, by) => engine.SpeakAsync(part, NaturalVoice.Find(by)!), write, report, stop);
-        var (voice, listens) = ("own:" + Guid.NewGuid().ToString("N"), here.GetValueOrDefault(ModelCatalogue.ForListening.Name) is { Complete: true });
+        var (people, listens) = (new Dictionary<string, string>(), here.GetValueOrDefault(ModelCatalogue.ForListening.Name) is { Complete: true });
         try
         {
-            using (var sound = await SoundFile.ReadAsync(sources[0], NaturalVoice.Rate)) await engine.PrepareVoiceAsync(voice, sound, wish.Words!, stop);
-            return await SayAsync(wish, (part, _) => engine.SpeakLikeAsync(part, voice, listens, stop), write, report, stop);
+            foreach (var (id, file) in wish.IsInOwnVoice ? wish.Sources().Zip(sources) : [])
+            {
+                var voice = people[wish.Cast is null ? wish.Voice! : id] = "own:" + Guid.NewGuid().ToString("N");
+                using var sound = await SoundFile.ReadAsync(file, NaturalVoice.Rate);
+                await engine.PrepareVoiceAsync(voice, sound, wish.Words!, stop);
+            }
+            return await SayAsync(wish, (part, by) => people.TryGetValue(by, out var voice) ? engine.SpeakLikeAsync(part, voice, listens, stop) : engine.SpeakAsync(part, NaturalVoice.Find(by)!), write, report, stop);
         }
-        finally { await engine.ForgetVoiceAsync(voice); }
+        finally { foreach (var voice in people.Values) await engine.ForgetVoiceAsync(voice); }
     }
 
     /// <summary>A picture, a video or an object.</summary>

@@ -32,7 +32,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, IToolServers, IProviders, IWebPages, IWebSearch, IWorkshop, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, IToolServers, IProviders, IWebPages, IWebRules, IWebSearch, IWorkshop, IDisposable
 {
     readonly SpawnJSRuntime _js;
     readonly HttpClient _http;
@@ -195,6 +195,14 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
     // It reads pages of the web, too: a page in a browser may only read those that allow it.
     async Task<ToolResult> IWebPages.ReadAsync(string address, string lookingFor, CancellationToken stop) =>
         await ReadAsync(_http.PostAsJsonAsync("brain/pages/read", new PageWish(address, lookingFor), BrainJson.Default.PageWish, stop), BrainJson.Default.ToolResult);
+
+    async Task<WebRules> IWebRules.RulesAsync()
+    {
+        using var response = await _http.GetAsync("brain/pages/rules");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.WebRules) ?? new();
+    }
+    async Task IWebRules.SaveAsync(WebRules rules) => await DoneAsync(_http.PutAsJsonAsync("brain/pages/rules", rules, BrainJson.Default.WebRules));
 
     async Task<SearchSettings> IWebSearch.SettingsAsync() => await ReadAsync(_http.GetAsync("brain/search/settings"), BrainJson.Default.SearchSettings);
     async Task IWebSearch.SaveAsync(SearchSettings settings) => await DoneAsync(_http.PutAsJsonAsync("brain/search/settings", settings, BrainJson.Default.SearchSettings));

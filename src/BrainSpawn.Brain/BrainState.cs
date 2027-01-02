@@ -89,6 +89,7 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSerializable(typeof(ToolResult))]
 [JsonSerializable(typeof(PageWish))]
 [JsonSerializable(typeof(SearchSettings))]
+[JsonSerializable(typeof(WebRules))]
 [JsonSerializable(typeof(WorkshopState))]
 [JsonSerializable(typeof(Creation))]
 [JsonSerializable(typeof(SchoolState))]
