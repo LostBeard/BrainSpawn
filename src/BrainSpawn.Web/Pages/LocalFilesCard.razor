@@ -31,7 +31,7 @@
             if (await choose(text => { _busy = text; InvokeAsync(StateHasChanged); }) is not { } outcome) return;
             _left = outcome.Left;
             var others = outcome.Added.Count > 0 && outcome.Left.Count > 0 ? " These can't be used:" : "";
-            _told = outcome.Added.Count switch { 0 when outcome.Left.Count == 0 => "No models were found there.", 0 => "None of the models there can be used:", 1 => $"Added {outcome.Added[0]}.{others}", var count => $"Added {count} models.{others}" };
+            _told = outcome.Added.Count switch { 0 when outcome.Above => "The files of this model are in the folder above it. Choose the folder named hub instead.", 0 when outcome.Left.Count == 0 => "No models were found there.", 0 => "None of the models there can be used:", 1 => $"Added {outcome.Added[0]}.{others}", var count => $"Added {count} models.{others}" };
         }
         catch (Exception ex)
         {

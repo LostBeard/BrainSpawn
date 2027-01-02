@@ -19,7 +19,8 @@ public sealed partial class LocalFiles(SpawnJSRuntime js, HubModelSource source,
 {
     /// <param name="Added">The models that are on the list now.</param>
     /// <param name="Left">Those that cannot be used, and why.</param>
-    public sealed record Outcome(List<string> Added, List<(string Name, string Why)> Left, int Files);
+    /// <param name="Above">The folder is one model of Hugging Face's cache, whose files are in the folder above it.</param>
+    public sealed record Outcome(List<string> Added, List<(string Name, string Why)> Left, int Files, bool Above = false);
 
     public bool CanChoose { get { using var window = js.Get<Window>("window"); return window.ShowDirectoryPickerSupported(); } }
 
@@ -100,7 +101,7 @@ public sealed partial class LocalFiles(SpawnJSRuntime js, HubModelSource source,
             using var bytes = await part.ArrayBuffer();
             return bytes.ReadBytes();
         });
-        var outcome = new Outcome([], [], files.Count);
+        var outcome = new Outcome([], [], files.Count, folder is not null && LocalModels.IsInFolderAbove(folder, files));
         foreach (var model in found)
         {
             report($"Adding {model.Name}");

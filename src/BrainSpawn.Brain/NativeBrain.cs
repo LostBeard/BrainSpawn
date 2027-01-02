@@ -90,10 +90,6 @@ public sealed class NativeBrain : IAsyncDisposable
 
     readonly KeptChats? _kept;
 
-    /// <summary>From how many tokens on a chat is kept: when it takes this device more than about five seconds to read them again. A fast chip reads 4,096 in less, but then the disk is no slower.</summary>
-    /// <returns>Null: too little was read to say how fast it goes.</returns>
-    public static int? WorthKeeping(int read, double milliseconds) => read < 200 || milliseconds <= 0 ? null : (int)Math.Clamp(read / milliseconds * 5000, 512, 4096);
-
     /// <summary>
     /// What all kept chats together may take. One of Qwen 4 35B with 240,000 tokens is about 6 GB (25 KB a token, Data on NV1080, 2027-01-02), and with room for only one of them two such chats would push each
     /// other out every time. So a tenth of what is free, and at least the 8 GB that the library takes by itself; it stops before the disk is full in any case.
@@ -1004,11 +1000,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0, SettingsFor = SettingsFor };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
-            PassObserver = pass =>
-            {
-                Activity.Add(pass.Timings, pass.PromptTokensRead, pass.ReusedPrefixTokens, pass.GeneratedTokens, pass.Complete); // the numbers, and nothing that was said
-                if (_kept is { } kept && WorthKeeping(pass.PromptTokensRead - pass.ReusedPrefixTokens, pass.Timings.PromptEvalMs ?? 0) is { } tokens) kept.FewestTokens = tokens;
-            } };
+            PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokensRead, pass.ReusedPrefixTokens, pass.GeneratedTokens, pass.Complete) }; // the numbers, and nothing that was said
         if (_kept is not null)
         {
             _kept.Working = work =>

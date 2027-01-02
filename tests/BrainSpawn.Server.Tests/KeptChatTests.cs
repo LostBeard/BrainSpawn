@@ -9,19 +9,6 @@ namespace BrainSpawn.Server.Tests;
 public sealed class KeptChatTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(2774, 25_700, 540)] // a GeForce 940MX with SmolLM2 360M
-    [InlineData(3000, 10_000, 1500)]
-    [InlineData(3000, 1_000, 4096)]
-    [InlineData(3000, 100_000, 512)]
-    [InlineData(20, 1_000, null)]
-    [InlineData(3000, 0, null)]
-    public void The_slower_a_device_reads_the_shorter_chats_are_kept(int read, double milliseconds, int? tokens)
-    {
-        if (tokens is not { } expected) Assert.Null(NativeBrain.WorthKeeping(read, milliseconds));
-        else Assert.InRange(NativeBrain.WorthKeeping(read, milliseconds)!.Value, expected - 5, expected + 5);
-    }
-
-    [Theory]
     [InlineData(0, 8)]
     [InlineData(18, 8)]
     [InlineData(120, 12)]

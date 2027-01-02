@@ -28,6 +28,6 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 
 ## Open before the release
 
-- Final versions of SpawnDev.AI (1.8.3-local.6), SpawnDev.ILGPU.ML (5.8.91-local.6) and SpawnJS (3.0.26-local.2). Only on the branch try-meanings so far.
+- Final versions of SpawnDev.AI (1.8.3-local.7), SpawnDev.ILGPU.ML (5.8.91-local.6) and SpawnJS (3.0.26-local.2). Only on the branch try-meanings so far.
 - Opening the website without internet: TJ decides about the service worker (PLANS.md).
 - Known problems of 0.5.0 that stay: see RELEASE-NOTES.md, and add: Chrome can't use WebGPU on some phones, for example a Galaxy S24 with Samsung's own chip (Xclipse 940, Android 14, tried on 01-02).
