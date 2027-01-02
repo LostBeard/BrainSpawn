@@ -24,6 +24,7 @@
             @if (!load.Waiting) { <progress max="1000" value="@(load.Total > 0 ? load.Done * 1000 / load.Total : 0)" aria-label="@($"Download of {Model.Title}")"></progress> }
             <span class="note" role="status">@Progress(load)</span>
         }
+        @if (State is { Linked: true, Other: null }) { <span class="note" data-linked>BrainSpawn reads it from your own file and leaves that as it is.</span> }
         @if (State?.Locked is { } locked) { <span class="note" data-locked>@locked</span> }
         @if (_checking) { <span class="note" role="status">Checking if it runs here</span> }
         @if ((_error ?? State?.Download?.Error) is { } error) { <span class="note" role="alert">@error</span> }
