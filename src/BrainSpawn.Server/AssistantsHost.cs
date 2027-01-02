@@ -12,6 +12,7 @@ public sealed class AssistantsHost : IAsyncDisposable
         Memories = new MemoryFiles(Path.Combine(data, "memories"));
         Skills = new SkillFiles(Path.Combine(data, "skills"), log);
         Tools = new(new ToolServerFiles(Path.Combine(data, "tools"), log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: true, log, Back);
+        Providers = new Providers(new ProviderFiles(Path.Combine(data, "providers"), log), new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan });
         Search = new WebSearch(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "local-ai-chat/1.0" } } }, new SearchFile(Path.Combine(data, "search.json"), log));
     }
 
@@ -20,6 +21,8 @@ public sealed class AssistantsHost : IAsyncDisposable
     public ISkillStore Skills { get; init; }
     public McpTools Tools { get; }
     public IWebSearch Search { get; init; }
+    /// <summary>Models that others run. For the window only: a device of the hive could spend the user's money with them.</summary>
+    public IProviders Providers { get; }
     /// <summary>Runs the programs that a model writes. Null: this is not BrainSpawn's own program, so there is nothing that could be started for it.</summary>
     public ICodeRunner? Code { get; init; }
     /// <summary>For the window and for the other devices.</summary>
