@@ -796,7 +796,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 try
                 {
                     end = await Turn.RunAsync(messages, given,
-                        (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.DecodeTokensPerSecond; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }, whole && steps.Count == 0)),
+                        (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) ? OnThought : null, OnText, u => { speed = u.GeneratedTokens >= DeviceWork.Enough ? u.DecodeTokensPerSecond : null; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }, whole && steps.Count == 0)),
                         async call =>
                         {
                             var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
