@@ -115,7 +115,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : fit.NoChip ? "This browser supports WebGPU, which the models need, but can't use it with this device's graphics chip. That's the case on some phones and older computers, and a later version of the browser may change it." : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most);
+        return new(fit.CanCompute ? null : fit.NoChip ? "This browser supports WebGPU, but can't use it with this device's graphics chip. That's the case on some phones and older computers, and a later version of the browser may change it." : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most, Crawls: !fit.CanCompute);
     }
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
@@ -286,7 +286,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         catch (Exception ex) when (ex is not OperationCanceledException && device.Known is { CanCompute: false })
         {
             Console.WriteLine("[models] " + ex.Message);
-            throw new IOException("Models can't be downloaded here, because this browser can't run them.", ex);
+            throw new IOException("This model can't be downloaded here. The browser can't use the graphics chip, and the download didn't work without it.", ex);
         }
         if (error is not null) throw new IOException(Plainly(error));
         ModelsChanged?.Invoke();

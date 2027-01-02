@@ -1181,23 +1181,24 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await using var app = await AppRig.OpenAsync(site);
         await app.Context.AddInitScriptAsync("if (window.GPU) GPU.prototype.requestAdapter = async () => null;");
         await app.ReloadAsync();
-        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("with this device's graphics chip");
+        await Assertions.Expect(app.Page.Locator("#crawls-here")).ToContainTextAsync("with this device's graphics chip");
         await app.Page.GotoAsync(app.Url + "#/models");
         await Assertions.Expect(app.Page.Locator("#cannot-run")).ToContainTextAsync("with this device's graphics chip");
+        await Assertions.Expect(app.Page.Locator("#cannot-run strong")).ToHaveTextAsync("Models are very slow here");
         await app.ShotAsync("models-no-chip");
         app.AssertClean();
     }
 
     [Fact]
-    public async Task Without_webgpu_the_chat_says_so_and_offers_no_download()
+    public async Task Without_webgpu_the_chat_says_how_slow_it_is_and_offers_a_small_model()
     {
         await using var app = await AppRig.OpenAsync(site);
         await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });");
         await app.ReloadAsync();
-        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("WebGPU");
+        await Assertions.Expect(app.Page.Locator("#crawls-here")).ToContainTextAsync("WebGPU");
+        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToHaveCountAsync(0);
         await AskAsync(app, "Hello");
-        await Assertions.Expect(app.Page.Locator("#send")).ToBeDisabledAsync();
-        await Assertions.Expect(app.Page.Locator("#consent")).ToHaveCountAsync(0);
+        await Assertions.Expect(app.Page.Locator("#consent")).ToContainTextAsync("SmolLM2 360M");
         await app.ShotAsync("chat-no-gpu");
         app.AssertClean();
     }

@@ -19,7 +19,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
     string? _preferred;
 
     /// <summary>The one that answers now: what the open chat's assistant prefers, or the one chosen for chats.</summary>
-    public ModelInfo Model => Find(_preferred) ?? (Missing is null || _chosen.On is not null || store.Get(ModelKey) is not null ? _chosen : OnOthers.FirstOrDefault(IsHere) ?? OnOthers.FirstOrDefault() ?? _chosen);
+    public ModelInfo Model => Find(_preferred) ?? (Missing is null || _chosen.On is not null || store.Get(ModelKey) is not null ? _chosen : OnOthers.FirstOrDefault(IsHere) ?? OnOthers.FirstOrDefault() ?? (Crawls ? ModelCatalogue.ForProcessorsInBrowsers : _chosen));
 
     /// <summary>The one for chats that prefer no other.</summary>
     public ModelInfo Chosen => _chosen;
@@ -84,7 +84,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
     public IReadOnlyList<ModelInfo> Anywhere { get; private set; } = [];
 
     /// <summary>Whether it is on this device, and could answer.</summary>
-    bool IsOurs(string name) => Missing is null && StateOf(name) is { Complete: true };
+    bool IsOurs(string name) => (Missing is null || Crawls) && StateOf(name) is { Complete: true };
 
     /// <summary>The other devices that have it.</summary>
     public IEnumerable<HiveDevice> With(ModelInfo model) => hive.State.Devices.Where(d => !d.Me && d.Offer?.Models.Exists(m => m.Name == model.NameThere) == true);
@@ -236,11 +236,17 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
     /// <summary>True once <see cref="LookAsync"/> has settled what suits the device.</summary>
     public bool Looked { get; private set; }
 
-    /// <summary>Why no model can run here, or null. Known after <see cref="LookAsync"/>.</summary>
+    /// <summary>What keeps models from running here as they should, or null. Known after <see cref="LookAsync"/>.</summary>
     public string? Missing { get; private set; }
 
     /// <summary>Why the chosen model cannot answer, or null. One on another device needs nothing of this one.</summary>
-    public string? Blocked => Model.On is null ? Missing : null;
+    public string? Blocked => Model.On is null && !Crawls ? Missing : null;
+
+    /// <summary>The browser can't use a graphics chip, see <see cref="Missing"/>. Chat models run on the processor all the same, if they are small: about one word in 5 seconds on a good phone. Nothing else does.</summary>
+    public bool Crawls { get; private set; }
+
+    /// <summary>The model that answers now does it that way.</summary>
+    public bool Crawling => Crawls && Model is { On: null, Bytes: > 10_000_000 };
 
     /// <summary>There is no graphics chip for the models of this device, or the user wants the processor.</summary>
     public bool OnProcessor => Missing is null && Device == BrainState.Processor;
@@ -263,7 +269,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
         {
             var state = await engine.LookAsync();
             (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
-            Most = state.Most;
+            (Most, Crawls) = (state.Most, state.Crawls);
             try { await OnDeviceAsync(); }
             catch (Exception ex) { Console.WriteLine($"[storage] what is here is unknown: {ex.Message}"); } // then nothing is, until the user agrees to a download
             if (store.Get(ModelKey) is null && state.Large && await ShortOfRoomAsync(ModelCatalogue.ForLargeDevices) is null && store.Get(ModelKey) is null) _chosen = ModelCatalogue.ForLargeDevices; // the user may have chosen meanwhile
@@ -279,7 +285,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
         await LookAsync();
         var state = await engine.LookAsync();
         (Missing, Device, Memory, _unknown, _large, Ram, Free, _drafts) = (state.Missing, state.Device, state.Memory, state.Unknown, state.Large, state.Ram, state.Free, state.Drafts);
-        Most = state.Most;
+        (Most, Crawls) = (state.Most, state.Crawls);
         await OnDeviceAsync();
         Changed?.Invoke();
     }

@@ -20,6 +20,12 @@ public sealed class DeviceFit(SpawnJSRuntime js)
     /// </summary>
     const long OnAPhoneOfApple = 1_300_000_000;
 
+    /// <summary>
+    /// Without a graphics chip the processor has to do it, in the page's own memory. On a Galaxy S24 with 8 GB SmolLM2 360M answered, and Chrome ended the page with Qwen3 0.6B (Data, 2027-01-02). They are
+    /// estimated at 0.8 and 1.7 GB. The line between them is a guess.
+    /// </summary>
+    const long OnAProcessor = 1_000_000_000;
+
     public Task<Fit> LookAsync() => _fit ??= MeasureAsync();
 
     /// <summary>Null until it has been looked at.</summary>
@@ -36,11 +42,11 @@ public sealed class DeviceFit(SpawnJSRuntime js)
             using var navigator = new Navigator();
             using var gpu = js.Get<GPU?>("navigator.gpu");
             using var adapter = gpu is null ? null : await gpu.RequestAdapter();
-            if (adapter is null) return new(false, false, NoChip: gpu is not null);
-            using var limits = adapter.Limits;
             var handheld = js.Get<string?>("navigator.userAgent") is { } agent && (agent.Contains("Mobi") || agent.Contains("Android") || agent.Contains("Quest"));
             // An iPad says that it is a Mac. No Mac has a screen that is touched.
             var apple = js.Get<string?>("navigator.userAgent") is { } name && (name.Contains("iPhone") || name.Contains("iPad") || name.Contains("Macintosh") && js.Get<int?>("navigator.maxTouchPoints") > 1);
+            if (adapter is null) return new(false, false, handheld || apple, handheld || apple ? OnAProcessor : 0, NoChip: gpu is not null);
+            using var limits = adapter.Limits;
             return new(true, !handheld && !apple && (js.Get<float?>("navigator.deviceMemory") ?? 0) >= 16 && (limits.MaxBufferSize ?? 0) >= 2_000_000_000, handheld || apple, apple ? OnAPhoneOfApple : 0);
         }
         catch (Exception ex)

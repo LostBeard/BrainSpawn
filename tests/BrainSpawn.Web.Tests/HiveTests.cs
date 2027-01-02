@@ -117,8 +117,8 @@ public sealed class HiveTests(Site site, Xunit.Abstractions.ITestOutputHelper ou
             await pc.ShotAsync("hive-none-desktop");
             await BeginAsync(pc.Page, "The PC");
 
-            await Assertions.Expect(phone.Page.Locator("#cannot-chat")).ToContainTextAsync("With a hive, this device can use the models on your PC.", Texts);
-            await phone.Page.Locator("#cannot-chat a").ClickAsync();
+            await Assertions.Expect(phone.Page.Locator("#crawls-here")).ToContainTextAsync("much faster with the models of another device in a hive", Texts);
+            await phone.Page.Locator("#crawls-here a[href='#/hive']").ClickAsync();
             await phone.Page.Locator("#begin").WaitForAsync();
             await phone.ShotAsync("hive-none-phone");
 

@@ -96,7 +96,7 @@
     Fitting Fits => Weighing ? Fitting.Unknown : Model.In(Here ? Brain.Memory : Brain.MemoryThere);
     bool MayNotFit => !Weighing && (State?.WhyNot ?? WhyNot) is null && (Here ? Brain.TooLarge(Model) : Brain.TooLargeThere(Model));
     /// <summary>What an iPhone ends or refuses is no question of speed.</summary>
-    internal static string DoubtIn(BrainClient brain) => brain is { Memory: 0, Most: > 0 } ? "This model needs more memory than an iPhone or iPad gives a page in the browser, so it probably won't start here. Choose a smaller one, or use this one on a computer in your hive." : Doubt;
+    internal static string DoubtIn(BrainClient brain) => brain.Crawls ? "This model is probably too large for a phone or tablet that can't use its graphics chip. You can still try it, but the page may crash while it answers." : brain is { Memory: 0, Most: > 0 } ? "This model needs more memory than an iPhone or iPad gives a page in the browser, so it probably won't start here. Choose a smaller one, or use this one on a computer in your hive." : Doubt;
     internal const string Doubt = "This model probably needs more memory than you have available. You can still try it, but it may be very slow, stop with an error, or freeze your screen for a while.";
     /// <summary>On the Models page, for a chat model that is on this device.</summary>
     bool CanChoose => !Here && There is null && Brain.TakesChoices && State is { Complete: true, WhyNot: null } && !ModelCatalogue.NotForChat.Contains(Model);

@@ -97,4 +97,5 @@ public enum Shortage { Disk }
 /// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
 /// <param name="Unknown">Nobody can know how much memory there is, as in a browser.</param>
 /// <param name="Most">Where nobody knows: what the system gives a page at most, as on an iPhone. 0: no such limit is known.</param>
-public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false, long Ram = 0, long Free = 0, bool Drafts = false, long Most = 0);
+/// <param name="Crawls">Something is missing, but chat models run all the same, on the processor and very slowly.</param>
+public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false, long Ram = 0, long Free = 0, bool Drafts = false, long Most = 0, bool Crawls = false);

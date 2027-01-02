@@ -21,9 +21,9 @@
     }
     @if (Brain.Shown is { } shown) { <p class="lead">These run on @shown.Name@(shown.Offer!.Chip is { } chip ? $", on {chip}" : "").@(" Models you choose here are downloaded there.")</p> }
     else { <p class="lead">These run on this device@(Brain.Device is { } device ? $", on {device}" : Brain.UnknownThere ? ", in the background of this page" : ""). Each model is downloaded only once, and only if you agree.</p> }
-    @if (Brain.Shown is null && Brain.Missing is { } missing) { <div class="card" id="cannot-run" role="alert"><strong>Models can't run here</strong><p class="note">@missing</p></div> }
+    @if (Brain.Shown is null && Brain.Missing is { } missing) { <div class="card" id="cannot-run" role="alert"><strong>@(Brain.Crawls ? "Models are very slow here" : "Models can't run here")</strong><p class="note">@missing</p>@if (Brain.Crawls) { <p class="note">Without the graphics chip, they run on the processor, and a small model writes about one word in 5 seconds on a recent phone. The models of another device in <a href="#/hive">a hive</a> and online models are much faster.</p> }</div> }
     @if (Brain.OnProcessor && Brain.Shown is null) { <p class="note" id="slow-here">The processor is too slow for a real chat. Even the first word of an answer can take several minutes. With <a href="#/hive">a hive</a>, you can use the models on a device that has a graphics card.</p> }
-    @if (Brain.UnknownThere) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Large models are faster in the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
+    @if (Brain.UnknownThere && !(Brain.Crawls && Brain.Shown is null)) { <p class="note" id="memory-unknown">Browsers don't say how much graphics memory you have, so compare it with what each model needs. Large models are faster in the desktop app.@(Brain.PaceUnknown && Brain.Shown is null ? " You'll see how fast models run here after your first answer." : "")</p> }
     <div class="hub-head">
     <div class="segments" role="group" aria-label="Which models to show">
         <button type="button" id="search-close" aria-pressed="@(Search.Shown ? "false" : "true")" @onclick="Search.Hide">@(Brain.Shown is { } looked ? $"On {looked.Name}" : "My models")</button>
@@ -49,7 +49,7 @@
     }
     else
     {
-        @if (Brain.Missing is not null) { @OnOthers } @* the only ones that can answer *@
+        @if (Brain.Missing is not null) { @OnOthers } @* the only ones that answer fast *@
         @if (Liked.ToList() is { Count: > 0 } liked)
         {
             <h2>Favorites</h2>

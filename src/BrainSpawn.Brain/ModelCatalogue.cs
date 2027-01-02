@@ -340,6 +340,9 @@ public static class ModelCatalogue
 
     public static ModelInfo Default => All[0];
     public static ModelInfo ForLargeDevices => Find("qwen3:1.7b-q8_0")!;
+
+    /// <summary>For a browser that can't use a graphics chip. The next larger one has made the page crash on a phone.</summary>
+    public static ModelInfo ForProcessorsInBrowsers => Find("smollm2:360m-instruct-q8_0")!;
     public static ModelInfo? Find(string? name) => All.FirstOrDefault(m => m.Name == name) ?? (name is not null && Earlier.TryGetValue(name, out var now) ? All.First(m => m.Name == now) : null);
 
     /// <summary>What some of ours were called when a user added them, before they were on the list. Chats and settings still use these names.</summary>
