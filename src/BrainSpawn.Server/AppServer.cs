@@ -135,6 +135,7 @@ public sealed class AppServer : IAsyncDisposable
                 return Results.Ok(desktop.State);
             });
             app.MapPost("/brain/desktop/keys", (NewKey wanted) => new NewKey(wanted.Name, desktop.AddKey(wanted.Name)));
+            app.MapPut("/brain/desktop/keys", (KeyLimit limit) => limit.Tokens is < 0 or > ApiKeys.HighestLimit || limit.Tokens > 0 && !ApiKeys.Times.Contains(limit.Per) ? Results.BadRequest() : desktop.LimitKey(limit) ? Results.NoContent() : Results.NotFound());
             app.MapDelete("/brain/desktop/keys", (string start) => desktop.RemoveKey(start) ? Results.NoContent() : Results.NotFound());
             app.MapPost("/brain/desktop/models/browse", () => { desktop.BrowseForModels(); return Results.Accepted(); });
             app.MapPost("/brain/desktop/models/browse-own", () => { desktop.BrowseForOwn(); return Results.Accepted(); });

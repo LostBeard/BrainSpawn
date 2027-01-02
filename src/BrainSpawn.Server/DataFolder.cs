@@ -38,6 +38,7 @@ public sealed class HostSettings
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(HostSettings))]
+[JsonSerializable(typeof(Dictionary<string, Dictionary<DateOnly, long>>))] // what the keys have used
 sealed partial class SettingsJson : JsonSerializerContext;
 
 /// <summary>

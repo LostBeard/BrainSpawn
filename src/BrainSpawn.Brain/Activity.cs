@@ -63,7 +63,11 @@ public sealed class Activity
     readonly Lock _lock = new();
     readonly LinkedList<Entry> _entries = [];
     static readonly AsyncLocal<Entry?> Current = new(); // a tool-calling answer has several passes, and they all belong to one request
+    static readonly AsyncLocal<Action<int>?> Counter = new();
     int _last;
+
+    /// <summary>From here on, until the calling method is over, this is told how many tokens were read and written. What a model still had in memory is not read again, and not counted.</summary>
+    public static void CountWith(Action<int> counter) => Counter.Value = counter;
 
     /// <summary>Notes a request while it is answered.</summary>
     /// <param name="work">Answers, and says whether there was such a route.</param>
@@ -92,6 +96,7 @@ public sealed class Activity
     /// <summary>The engine has read and written something for the request that is being answered.</summary>
     public void Add(AiChatTimings timings, int prompt, int kept, int written)
     {
+        Counter.Value?.Invoke(Math.Max(0, prompt - kept) + written);
         if (Current.Value is not { } entry) return;
         lock (_lock)
         {

@@ -30,6 +30,9 @@ public sealed class ApiServer : IAsyncDisposable
     /// <summary>What is not for other devices.</summary>
     static readonly string[] Changes = ["/api/pull", "/api/delete"];
 
+    /// <summary>Where a model reads and writes tokens, which a key can have a limit for. An answer that has begun is finished, also when it goes over the limit. One that the device stops is not counted yet: the engine says nothing about it.</summary>
+    static readonly string[] Counted = ["/api/chat", "/api/generate", "/v1/chat/completions", "/v1/responses", "/v1/completions", "/v1/messages"];
+
     /// <summary>Answers a request, given who asks, the method, the path and the body. False: there is no such route.</summary>
     public delegate Task<bool> Handler(string from, string method, string path, JsonElement? body, IAiServerTransport answer);
 
@@ -42,9 +45,9 @@ public sealed class ApiServer : IAsyncDisposable
 
     /// <summary>Throws an <see cref="IOException"/> when the port is taken, for example by Ollama itself.</summary>
     /// <param name="network">Also listen here: <see cref="IPAddress.Any"/> for every network there is, or the address of one. Null: only this machine is answered.</param>
-    /// <param name="nameOf">The name of the device that has a key, or null: then it may not come in. Without this, none may.</param>
+    /// <param name="keys">The keys of the devices that may come in. Without this, none may.</param>
     /// <param name="handle">Answers the programs of this machine in the place of the engine.</param>
-    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, Func<string?, string?>? nameOf = null, Handler? handle = null)
+    public static async Task<ApiServer> StartAsync(NativeBrain brain, int port = OllamasPort, IPAddress? network = null, ApiKeys? keys = null, Handler? handle = null)
     {
         handle ??= brain.HandleProgramAsync;
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -66,11 +69,12 @@ public sealed class ApiServer : IAsyncDisposable
             var path = request.Path.Value!.Length > 1 ? request.Path.Value.TrimEnd('/') : "/";
             if (!IsThisMachine(context.Connection.RemoteIpAddress))
             {
-                if (await LetInAsync(context, path, nameOf) is not { } device) return;
+                if (await LetInAsync(context, path, keys) is not { } device) return;
+                Activity.CountWith(tokens => keys!.Count(device.Start, tokens));
                 if (path == SpeechRoute.Path) await SpeechRoute.AnswerAsync(context, brain);
                 else if (path == HearingRoute.Path) await HearingRoute.AnswerAsync(context, brain);
                 else if (path is PictureRoute.Path or PictureRoute.Edits) await PictureRoute.AnswerAsync(context, brain);
-                else await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device, method, route, body, answer));
+                else await BrainRoutes.AnswerAsync(context, path, (method, route, body, answer) => brain.HandleProgramAsync(device.Name, method, route, body, answer));
                 return;
             }
             // A page can point its own name at 127.0.0.1, so the name counts, not only where the request arrives.
@@ -114,8 +118,8 @@ public sealed class ApiServer : IAsyncDisposable
     }
 
     /// <summary>Another device: the key decides, and nothing is answered without one. A page may ask from anywhere, because it can only have the key from the user.</summary>
-    /// <returns>Its name, or null when it has been turned away.</returns>
-    static async Task<string?> LetInAsync(HttpContext context, string path, Func<string?, string?>? nameOf)
+    /// <returns>Its key, or null when it has been turned away.</returns>
+    static async Task<ApiKey?> LetInAsync(HttpContext context, string path, ApiKeys? keys)
     {
         var (request, headers) = (context.Request, context.Response.Headers);
         if (request.Headers.Origin is [{ Length: > 0 } origin, ..])
@@ -125,7 +129,7 @@ public sealed class ApiServer : IAsyncDisposable
         }
         const string Bearer = "Bearer ";
         var key = request.Headers.Authorization is [{ } given, ..] && given.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase) ? given[Bearer.Length..].Trim() : request.Headers["x-api-key"].ToString();
-        if (nameOf?.Invoke(key) is not { } name)
+        if (keys?.Find(key) is not { } device)
         {
             headers.WWWAuthenticate = "Bearer";
             await RefuseAsync(context, path, StatusCodes.Status401Unauthorized, "authentication_error", "This device needs a key. Create one in BrainSpawn on the computer that has the models, under Settings, Other programs.");
@@ -136,7 +140,12 @@ public sealed class ApiServer : IAsyncDisposable
             await RefuseAsync(context, path, StatusCodes.Status403Forbidden, "permission_error", "With a key, a device can use the models but not download or delete them. Do that in BrainSpawn itself.");
             return null;
         }
-        if (Routes.Contains(path)) return name;
+        if (Counted.Contains(path) && keys.WhyNot(device) is { } why)
+        {
+            await RefuseAsync(context, path, StatusCodes.Status429TooManyRequests, "rate_limit_error", why); // no Retry-After: some programs would wait for hours without a word
+            return null;
+        }
+        if (Routes.Contains(path)) return device;
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return null;
     }

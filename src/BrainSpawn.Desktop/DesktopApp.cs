@@ -182,6 +182,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
 
     public string AddKey(string? name) => _api!.Keys.Add(name);
     public bool RemoveKey(string start) => _api!.Keys.Remove(start);
+    public bool LimitKey(KeyLimit limit) => _api!.Keys.SetLimit(limit.Start, limit.Tokens, limit.Per);
 
     public void BrowseForModels() => Browse("Where should BrainSpawn keep its models?", _models!.Brain.Folder, folder => _ = _models.MoveAsync(folder));
     public void BrowseForOwn() => Browse("Which folder contains your model files?", _models!.Brain.OwnFolder is { } own && Directory.Exists(own) ? own : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder => _models.UseFolder(folder));
