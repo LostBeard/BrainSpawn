@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using BrainSpawn.Brain;
 using Xunit.Abstractions;
@@ -47,6 +48,29 @@ public sealed class ScriptTests(ITestOutputHelper output)
         Assert.Null(Creation.Checked(Creation.Draw("A teapot", "sd-turbo", 512, 512) with { Cast = Cast }));
         Assert.Contains("nothing to say", Assert.Throws<ArgumentException>(() => Creation.Say("Ann:\nBen: ", narrator, Cast)).Message);
         Assert.Equal("Ann: Hi.", Assert.Single(Creation.Say("Ann: Hi.", narrator).Lines()).Text); // without a cast everything is said
+    }
+
+    [Fact]
+    public void What_a_model_wrote_is_left_without_what_nobody_can_say() =>
+        Assert.Equal("Ann: Hello (again), Ben.\nBen: Good to see you.\n\nAnn: Well, yes.\nBen: Yes!",
+            Script.Clean("---\n**Ann:** (laughs) Hello (again), Ben.\n**Ben:** Good to see you.\n\n***\nAnn: Well, [music] yes.\nBen: *smiles* Yes!\n---"));
+
+    /// <summary>Even the smallest model writes one that can be said with two voices.</summary>
+    [ModelsFact]
+    public async Task A_chat_model_writes_a_conversation()
+    {
+        await using var brain = new NativeBrain(ModelsFactAttribute.Folder!, output.WriteLine, Environment.GetEnvironmentVariable("BRAINSPAWN_DEVICE") is { Length: > 0 } chip ? chip : null, () => []) { LongestChat = 4096 };
+        await using var api = await ApiServer.StartAsync(brain, ApiTests.FreePort());
+        using var http = new HttpClient { BaseAddress = new Uri(api.Address) };
+        foreach (var topic in (string[])["Why bread rises", "A weekend in Oslo with children"])
+        {
+            using var answer = await http.PostAsJsonAsync("/api/chat", new { model = "qwen3:0.6b-q8_0", stream = false, think = false, messages = Script.Ask(topic, 12).Select(m => new { role = m.Role, content = m.Content }), options = new { num_predict = Script.LongestAnswer(12), temperature = 0.7 } });
+            var said = (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetProperty("content").GetString()!;
+            var text = Script.Clean(said);
+            output.WriteLine($"{topic}:\n{said}\n");
+            var names = Script.Names(text);
+            Assert.True(names.Take(2).Select(n => n.Name).Order().SequenceEqual(["Ann", "Ben"]) && names.Take(2).All(n => n.Lines > 2), string.Join(", ", names));
+        }
     }
 
     [ModelsFact]

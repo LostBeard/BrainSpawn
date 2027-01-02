@@ -128,6 +128,43 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         app.AssertClean();
     }
 
+    /// <summary>The toy knows nothing but children's stories, so this is about the page. What a real model writes is in the server's ScriptTests.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chat_model_writes_what_is_to_be_said(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "create", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, text, write) = (app.Page, app.Page.Locator("#create-text"), app.Page.Locator("#script-write"));
+        await page.Locator("#make-speech").ClickAsync();
+        await text.FillAsync("This is mine.");
+        await page.Locator("#write-script summary").ClickAsync();
+        await Assertions.Expect(page.Locator("#script-model")).ToBeEnabledAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(write).ToBeDisabledAsync();
+        await page.Locator("#script-topic").FillAsync("A dog and a red ball");
+        await page.Locator("#script-model").SelectOptionAsync("tinystories:260k");
+        await write.ClickAsync();
+        await Assertions.Expect(page.Locator("#script-problem")).ToContainTextAsync("isn't on this device yet");
+
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await page.Locator("[data-model='tinystories:260k']").GetByText("Download", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("[data-model='tinystories:260k']").GetByText("Use", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 120_000 });
+        await page.EvaluateAsync("location.hash = '#/create'");
+        await page.Locator("#write-script summary").ClickAsync();
+        await Assertions.Expect(page.Locator("#script-topic")).ToHaveValueAsync("A dog and a red ball"); // still there
+        await page.Locator("#script-model").SelectOptionAsync("tinystories:260k");
+        await write.ClickAsync();
+        await Assertions.Expect(text).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^This is mine\\.\n\n.{20}"), new() { Timeout = 180_000 });
+        await page.Locator("#script-stop").ClickAsync();
+        await Assertions.Expect(write).ToBeEnabledAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("#script-check")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#script-problem")).ToHaveCountAsync(0);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await page.Locator("#write-script").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync($"create-write{(phone ? "-phone" : "")}");
+        app.AssertClean();
+    }
+
     /// <summary>Two pictures that were made before, one square and one tall, as the page keeps them.</summary>
     [Theory]
     [InlineData(false)]
