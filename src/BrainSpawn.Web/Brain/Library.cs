@@ -29,6 +29,12 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
     /// <summary>The id of a <see cref="NaturalVoice"/>, or that of a recording in the library.</summary>
     public string? Voice { get; set; }
 
+    /// <summary>Whose lines are said with which voice, as the user has chosen it, by name.</summary>
+    public Dictionary<string, string> Cast { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Each person in the text has an own voice. Null: the user has not said.</summary>
+    public bool? Casting { get; set; }
+
     /// <summary>The voices of people in the library, the newest first.</summary>
     public List<Creation> Voices => Made?.FindAll(c => c.Kind == Creation.Recording) ?? [];
 
@@ -128,7 +134,11 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
     public void TakeAgain(Creation made)
     {
         Kind = made.Kind;
-        if (made.Kind == Creation.Speech) (Text, Voice, Speaker) = (made.Prompt, made.IsInOwnVoice ? made.From : made.Voice, made.On);
+        if (made.Kind == Creation.Speech)
+        {
+            (Text, Voice, Speaker, Casting) = (made.Prompt, made.IsInOwnVoice ? made.From : made.Voice, made.On, made.Cast is not null);
+            foreach (var role in made.Cast ?? []) Cast[role.Name] = role.Voice;
+        }
         else
         {
             (Words, Seed) = (made.Kind == Creation.Object ? Words : made.Prompt, "");

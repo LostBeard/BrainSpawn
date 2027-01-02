@@ -29,12 +29,12 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
         if (here.GetValueOrDefault(wish.Model) is not { Complete: true }) throw new IOException($"{ModelCatalogue.Known(wish.Model)?.Title} is no longer on this device. Download it and try again."); // it would do so without asking
         if (wish.Kind != Creation.Speech)
             using (await engine.Turns.EnterAsync(true, stop, wish.Waits(report))) return await ShowAsync(wish, sources, write, report, stop);
-        if (!wish.IsInOwnVoice) return await SayAsync(wish, part => engine.SpeakAsync(part, NaturalVoice.Find(wish.Voice)!), write, report, stop);
+        if (!wish.IsInOwnVoice) return await SayAsync(wish, (part, by) => engine.SpeakAsync(part, NaturalVoice.Find(by)!), write, report, stop);
         var (voice, listens) = ("own:" + Guid.NewGuid().ToString("N"), here.GetValueOrDefault(ModelCatalogue.ForListening.Name) is { Complete: true });
         try
         {
             using (var sound = await SoundFile.ReadAsync(sources[0], NaturalVoice.Rate)) await engine.PrepareVoiceAsync(voice, sound, wish.Words!, stop);
-            return await SayAsync(wish, part => engine.SpeakLikeAsync(part, voice, listens, stop), write, report, stop);
+            return await SayAsync(wish, (part, _) => engine.SpeakLikeAsync(part, voice, listens, stop), write, report, stop);
         }
         finally { await engine.ForgetVoiceAsync(voice); }
     }
@@ -83,19 +83,29 @@ public sealed class PageMaker(WorkerEngine engine) : IMaker
         finally { foreach (var one in ours) one.Dispose(); }
     }
 
-    static async Task<Made> SayAsync(Creation wish, Func<string, Task<Float32Array>> say, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
+    static async Task<Made> SayAsync(Creation wish, Func<string, string, Task<Float32Array>> say, Func<IPiece, Task> write, JobReport report, CancellationToken stop)
     {
         var (bytes, said) = (0L, 0);
         await write(new Bytes(Wave.Header(0)));
-        var parts = NaturalVoice.Parts(wish.Prompt);
-        foreach (var part in parts)
+        var lines = wish.Lines().Select(l => (Parts: NaturalVoice.Parts(l.Text), l.Voice)).ToList();
+        var total = lines.Sum(l => l.Parts.Sum(p => p.Length));
+        foreach (var (parts, voice) in lines)
         {
-            stop.ThrowIfCancellationRequested();
-            using var sound = new ArrayPiece(await say(part));
-            stop.ThrowIfCancellationRequested();
-            await write(sound);
-            bytes += sound.Length;
-            report(said += part.Length, parts.Sum(p => p.Length));
+            if (bytes > 0)
+            {
+                var silence = new byte[(int)(Script.Pause * NaturalVoice.Rate) * 4];
+                await write(new Bytes(silence));
+                bytes += silence.Length;
+            }
+            foreach (var part in parts)
+            {
+                stop.ThrowIfCancellationRequested();
+                using var sound = new ArrayPiece(await say(part, voice));
+                stop.ThrowIfCancellationRequested();
+                await write(sound);
+                bytes += sound.Length;
+                report(said += part.Length, total);
+            }
         }
         await write(new Bytes(Wave.MadeByAi));
         return new(wish with { Seconds = bytes / 4.0 / NaturalVoice.Rate }, Wave.Header(bytes, floats: true, after: Wave.MadeByAi.Length));

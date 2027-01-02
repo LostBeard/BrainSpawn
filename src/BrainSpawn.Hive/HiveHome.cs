@@ -855,6 +855,7 @@ public sealed class HiveHome(IPortableCrypto crypto, IHiveRecords records, ILend
                 await asking;
                 over.Token.ThrowIfCancellationRequested();
                 if (end is not { Made: { } made }) throw new IOException(end?.Error ?? $"{name} stopped it.");
+                if (wish.Cast is not null && made.Cast is null) throw new IOException($"{name} has an older version of BrainSpawn, which knows only one voice at a time. Update it, or create this on another device.");
                 await coming.WholeAsync(made.Bytes, over.Token); // the lines are quicker than the file
                 return new(made, end.Start);
             }

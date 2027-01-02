@@ -13,7 +13,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
     const string Emma = "kokoro:bf_emma", Bread = "Good morning. The bread is ready, and it is still warm. Put the butter on the table and call the children, and tell them to wash their hands before they sit down. Then open the window, because the kitchen is far too warm, and bring the good knife and the wooden board. There is honey in the cupboard on the left, behind the tea, and the milk is in the fridge. When everybody has eaten, somebody has to clean the table and put the rest of the bread into the box.";
 
     /// <summary>Something that was made before: a tone of two seconds, as the page writes it.</summary>
-    static async Task<(string Id, string Name, byte[] File)> PutAsync(AppRig app, string prompt, string name, int minutesAgo, string kind = "speech", string voice = Emma)
+    static async Task<(string Id, string Name, byte[] File)> PutAsync(AppRig app, string prompt, string name, int minutesAgo, string kind = "speech", string voice = Emma, Dictionary<string, string>? cast = null)
     {
         const int Rate = 24_000;
         var file = new MemoryStream();
@@ -26,7 +26,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             for (var i = 0; i < Rate * 2; i++) writer.Write(MathF.Sin(i * .1f) / 4);
         }
         var id = Guid.NewGuid().ToString("N");
-        var about = JsonSerializer.Serialize(new { id, kind, prompt, model = "kokoro-82m", at = DateTimeOffset.Now.AddMinutes(-minutesAgo), voice, fileName = name, bytes = file.Length, seconds = 2 });
+        var about = JsonSerializer.Serialize(new { id, kind, prompt, model = "kokoro-82m", at = DateTimeOffset.Now.AddMinutes(-minutesAgo), voice, fileName = name, bytes = file.Length, seconds = 2, cast = cast?.Select(r => new { name = r.Key, voice = r.Value }) });
         await app.Page.EvaluateAsync("""
             async ([id, about, name, sound]) => {
                 const root = await navigator.storage.getDirectory();
@@ -86,6 +86,45 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         Assert.DoesNotContain(id, await FilesAsync(page));
         await app.ReloadAsync();
         await Assertions.Expect(cards).ToHaveCountAsync(1);
+        app.AssertClean();
+    }
+
+    /// <summary>The page finds the people in a text by itself. Nothing is said here, there is no model.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_conversation_gets_a_voice_for_each_person(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "create", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, text) = (app.Page, app.Page.Locator("#create-text"));
+        await page.Locator("#make-speech").ClickAsync();
+        await Assertions.Expect(page.Locator("#create-how-cast")).ToBeVisibleAsync();
+        await text.FillAsync("Ingredients: flour and water.\nMethod: mix them.");
+        await Assertions.Expect(page.Locator("#create-cast")).Not.ToBeCheckedAsync(); // these may be headings
+        await Assertions.Expect(page.Locator("#create-roles")).ToHaveCountAsync(0);
+        await text.FillAsync("The kitchen was quiet.\n\nAnn: Is the bread ready?\nBen: Give it five more minutes.\nAnn: Then I'll lay the table.");
+        await Assertions.Expect(page.Locator("#create-cast")).ToBeCheckedAsync();
+        var roles = page.Locator("#create-roles [data-role]");
+        await Assertions.Expect(roles).ToHaveCountAsync(2);
+        var ann = page.GetByLabel("Voice of Ann", new() { Exact = true });
+        Assert.NotEqual(await ann.InputValueAsync(), await page.GetByLabel("Voice of Ben", new() { Exact = true }).InputValueAsync());
+        await ann.SelectOptionAsync(Emma);
+        await text.FillAsync("Ann: Is the bread ready?\nBen: Give it five more minutes.\nAnn: Then I'll lay the table.\nCleo: And I'll get the butter.");
+        await Assertions.Expect(roles).ToHaveCountAsync(3);
+        await Assertions.Expect(ann).ToHaveValueAsync(Emma); // as chosen, whatever else is typed
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await page.Locator("#create-roles").ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync($"create-conversation{(phone ? "-phone" : "")}");
+        await page.Locator("#create-cast").UncheckAsync();
+        await Assertions.Expect(roles).ToHaveCountAsync(0);
+
+        // One that was made before says who is in it, and can be made again with the same voices.
+        await PutAsync(app, "Ann: Hello.\nBen: Hi.", "Ann Hello Ben Hi 7a8b9c.wav", 3, cast: new() { ["Ann"] = "kokoro:af_bella", ["Ben"] = Emma });
+        await page.EvaluateAsync("location.hash = '#/library'");
+        await app.ReloadAsync();
+        await Assertions.Expect(page.Locator(".made .made-foot .note")).ToContainTextAsync("The voices of Ann and Ben, 0:02, ");
+        await page.GetByLabel("Reuse the description").ClickAsync();
+        await Assertions.Expect(page.GetByLabel("Voice of Ben", new() { Exact = true })).ToHaveValueAsync(Emma);
         app.AssertClean();
     }
 

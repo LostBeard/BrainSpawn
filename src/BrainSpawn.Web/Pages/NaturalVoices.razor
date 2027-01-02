@@ -1,0 +1,11 @@
+@* The natural voices, as the options of a list. *@
+@foreach (var accent in NaturalVoice.All.GroupBy(v => v.Language).ToList())
+{
+    <optgroup @key="accent.Key" label="@(accent.Key == "en-GB" ? "British" : "American")">
+        @foreach (var voice in accent) { <option @key="voice.Id" value="@voice.Id" selected="@(voice.Id == Chosen)">@voice.Name</option> }
+    </optgroup>
+}
+
+@code {
+    [Parameter] public string? Chosen { get; set; }
+}

@@ -18,7 +18,8 @@ namespace BrainSpawn.Brain;
 /// <param name="On">The device of the hive that makes it, by its id. Null: this one. It is kept here all the same.</param>
 /// <param name="Words">Of speech with the voice of a recording: what is said in that, word for word. The model needs both.</param>
 /// <param name="Took">How long it was made, in seconds, with loading the model. 0: not known.</param>
-public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null, double Took = 0)
+/// <param name="Cast">Of speech with several voices (<see cref="Script"/>): whose lines each of them says. <paramref name="Voice"/> says everything else.</param>
+public sealed record Creation(string Id, string Kind, string Prompt, string Model, DateTimeOffset At, string? Voice = null, string? FileName = null, long Bytes = 0, double Seconds = 0, int Width = 0, int Height = 0, int? Seed = null, string? From = null, string? On = null, string? Words = null, double Took = 0, IReadOnlyList<Role>? Cast = null)
 {
     public const string Speech = "speech", Picture = "picture", Video = "video", Object = "object", Given = "given", Recording = "recording";
 
@@ -38,6 +39,13 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
     public const int LongestDescription = 2_000;
 
     public static Creation Say(string text, NaturalVoice voice) => new(Guid.NewGuid().ToString("N"), Speech, text.Trim(), ModelCatalogue.ForSpeaking.Name, DateTimeOffset.Now, voice.Id);
+
+    /// <summary>A conversation or a story: each of them has a voice, and the narrator, too.</summary>
+    /// <exception cref="ArgumentException">There are only names in it.</exception>
+    public static Creation Say(string text, NaturalVoice narrator, IReadOnlyList<Role> cast) => Say(text, narrator) with { Cast = cast } is var all && all.Lines().Count > 0 ? all : throw new ArgumentException("There's nothing to say yet.");
+
+    /// <summary>What is to be said, and with which <see cref="NaturalVoice"/>, one after the other.</summary>
+    public IReadOnlyList<SpokenLine> Lines() => Cast is { Count: > 0 } cast ? Script.Lines(Prompt, cast, Voice!) : [new(Prompt, Voice!)];
 
     /// <summary>Speech with the voice of a recording.</summary>
     public static Creation SayAs(string text, Creation recording)
@@ -114,6 +122,7 @@ public sealed record Creation(string Id, string Kind, string Prompt, string Mode
             Given => read is { FileName: not null, Width: > 0, Height: > 0 },
             _ => false,
         }
+        && (read.Cast is null || read is { Kind: Speech, IsInOwnVoice: false } && Script.IsCast(read.Cast))
         && read.On is null or { Length: >= 8 and <= 128 } && (read.On?.All(char.IsAsciiHexDigit) ?? true)
         && (read.FileName is null || read.FileName == Path.GetFileName(read.FileName) && read.FileName.EndsWith(read.Ending, StringComparison.Ordinal)) ? read : null;
 
