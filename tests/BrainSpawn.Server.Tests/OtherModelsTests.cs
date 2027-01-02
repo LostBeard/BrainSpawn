@@ -80,7 +80,7 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         var states = await StatesAsync(window);
         foreach (var state in states) output.WriteLine(state.ToString());
         var found = Assert.Single(states, s => s.Owner is not null);
-        Assert.Equal("Hugging Face", found.Owner); // whose way of keeping them it is
+        Assert.Equal("Unsloth", found.Owner);
         Assert.NotEmpty(await AnswerAsync(window, "/brain/ai/api/chat", found.Name));
         Assert.True(File.Exists(file));
         Assert.Equal([settings], Directory.GetFiles(Path.GetDirectoryName(settings)!)); // and nothing is left beside them
