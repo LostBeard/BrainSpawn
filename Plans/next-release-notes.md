@@ -4,7 +4,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 
 **Online models**
 
-- **Use models that run somewhere else:** at a company you have an account with, or in another program such as LM Studio or vLLM. Add a provider on the Models page and choose the models you want. It works with every provider that has an OpenAI-compatible API. While you use such a model, the chat shows where your words are sent. Your own models stay the default, and BrainSpawn never switches to an online one by itself.
+- **Use models that run somewhere else:** at a company you have an account with, or in another program such as LM Studio or vLLM. Add a provider on the Models page and choose the models you want. It works with Anthropic and with every provider that has an OpenAI-compatible API. While you use such a model, the chat shows where your words are sent. Your own models stay the default, and BrainSpawn never switches to an online one by itself.
 
 **The website**
 
