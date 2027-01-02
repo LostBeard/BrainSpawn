@@ -13,6 +13,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 - **Install it as an app:** BrainSpawn gets its own window and icon. The button is in Settings, and on an iPhone it's Share, then Add to Home Screen.
 - **The screen stays on** while a model is downloaded, or while BrainSpawn answers or makes something. A phone that shares its models with your hive can keep its screen on all the time if you want it to.
 - **Recordings and videos in a chat:** add one like any other file and ask about what is said in it. BrainSpawn writes it down on your device first.
+- **Search long files by meaning:** ask "Can I keep a dog?" and find "Animals are not allowed". Switch it on in Settings. It needs a small model (46 MB) and understands English only; files in other languages are searched by their words, as before.
 - **Correct a transcription:** on the Transcribe page, change any line, or replace a name that was misheard everywhere at once. Then save it as subtitles, or translate them.
 - **Conversations with a voice for each person:** on the Create page, begin each line with a name ("Ann: Good morning!"), and everyone speaks with their own voice. A chat model can write the conversation for you from a topic or a text. You can give people in it your own recorded voice, too.
 - **You decide which websites models can open:** in the desktop app, under Tools, list the websites the web reader can open, or the ones it can't.

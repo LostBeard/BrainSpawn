@@ -152,6 +152,46 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.Equal("", Page());
     }
 
+    /// <summary>The numbers stand for what the real model gives (<see cref="FileWindowTests"/>): here it is about the order.</summary>
+    [Fact]
+    public void A_passage_that_means_the_same_is_found_without_a_common_word()
+    {
+        string Filler(int i) => string.Join(' ', Enumerable.Repeat($"The rent of flat {i} is paid by the tenant, and it is due on the first day.", 9));
+        const string Answer = "Animals are not allowed.";
+        string[] asked = ["Could she keep her dog?"];
+        var file = new Passages([.. Enumerable.Range(1, 60).Select(i => i == 41 ? Answer : Filler(i))]);
+        Assert.True(file.InEnglish);
+        int At() => file.All.Single(p => p.Text == Answer).Place;
+        Assert.DoesNotContain(file.Find(asked, 600), p => p.Text == Answer);
+        Assert.DoesNotContain(file.Find(asked, 600, meant: [1, 0]), p => p.Text == Answer); // nothing was compared yet
+
+        var all = file.Promising(asked, 60);
+        Assert.Equal(Enumerable.Range(0, 60), all.Order());
+        file.Learn(all, all.ConvertAll(i => i == At() ? new float[] { .9f, .1f } : [.1f, .9f]));
+        Assert.Contains(file.Find(asked, 600, meant: [1, 0]), p => p.Text == Answer);
+        Assert.DoesNotContain(file.Find(asked, 600, new HashSet<int> { At() }, [1, 0]), p => p.Text == Answer); // the model has it already
+        Assert.Empty(file.Promising(asked, 60)); // each passage once
+        Assert.Contains(file.Find(["Is the rent of flat 17 paid?"], 600, meant: [0, 1]), p => p.Text.Contains("flat 17 ")); // and what is said in the same words comes first still
+
+        // Only files in English: the model that compares knows no other language.
+        TextFile named = new("1", "lease.pdf", ["x", "y"]);
+        Assert.Contains(FileRead.For([(named, file)], asked, 700, [], [1, 0])[0].Places!, p => p == At());
+        var german = new Passages([.. Enumerable.Range(1, 60).Select(i => i == 41 ? "Tiere sind nicht erlaubt." : string.Join(' ', Enumerable.Repeat($"Die Miete der Wohnung {i} wird vom Mieter am ersten Tag bezahlt.", 9)))]);
+        Assert.False(german.InEnglish);
+        german.Learn([40], [[1, 0]]);
+        Assert.DoesNotContain(FileRead.For([(named, german)], ["Darf sie ihren Hund behalten?"], 700, [], [1, 0])[0].Places!, p => p == 40);
+    }
+
+    [Theory]
+    [InlineData("How much is the rent?", true)]
+    [InlineData("When was Warsaw's first stock exchange established?", true)]
+    [InlineData("Was ist die Miete in Wien?", false)]
+    [InlineData("¿Cuánto cuesta el alquiler?", false)]
+    [InlineData("家賃はいくらですか", false)]
+    [InlineData("4711", false)]
+    [InlineData("", false)]
+    public void English_is_told_from_other_languages(string text, bool english) => Assert.Equal(english, English.Is(text));
+
     /// <summary>Questions in other words than the text's, as people ask them, about this project's plan as it was on 2026-12-25. Measured, so that a change of the search shows whether it finds more or less.</summary>
     [Fact]
     public void Most_questions_about_a_real_text_find_their_answer()

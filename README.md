@@ -136,7 +136,7 @@ Other programs can use the models on your computer and download more by name:
 | A model from BrainSpawn's list | `ollama pull qwen3:0.6b-q8_0` |
 | A model from Hugging Face | `ollama pull hf.co/owner/repository:Q4_K_M` |
 | A model from Ollama's library (desktop app) | `ollama pull llama3.2:1b` |
-| A small model for searching text by meaning (90 MB, English) | `ollama pull all-minilm` |
+| A small model for searching text by meaning (46 MB, English) | `ollama pull all-minilm` |
 
 - You don't need to have Ollama's own server running. You can also find all of these on the *Models* page.
 - If BrainSpawn can't run a model, it tells you why before downloading it. Models that require a Hugging Face account aren't supported yet.

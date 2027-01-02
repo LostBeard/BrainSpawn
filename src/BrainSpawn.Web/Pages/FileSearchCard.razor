@@ -1,0 +1,24 @@
+@* How long files in chats and projects are searched. *@
+@inject FileFinder Finder
+@inject BrainClient Brain
+@implements IDisposable
+
+@if (Finder.Possible)
+{
+    <div class="card list" id="file-finder" data-last="@Finder.Last" data-prepared="@Finder.Prepared">
+        <div class="switch">
+            <span><strong>Search long files by meaning</strong><span class="note">BrainSpawn then also finds passages that answer your question in other words. It only understands English. Files in other languages are searched by their words, as before.</span></span>
+            <input type="checkbox" role="switch" aria-label="Search long files by meaning" checked="@Finder.On" @onchange="e => Finder.On = e.Value is true" />
+        </div>
+        @if (Finder.On && Finder.Ready && Finder.Problem is { } trouble) { <p class="note" role="alert" id="file-finder-problem">For your last question, only the words were compared: @trouble</p> }
+        @if (Finder.On && !Finder.Ready) { <p class="note" id="file-finder-needs">This needs a small model that isn't on this device yet.</p> <ModelRow Model="FileFinder.Model" Here /> }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Brain.Changed += OnChanged;
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Brain.Changed -= OnChanged;
+}
