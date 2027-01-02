@@ -4,7 +4,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` 
 
 **New pages**
 
-- **Transcribe:** turn a recording or a video into text with times. It runs on your device.
+- **Transcribe:** turn a recording or a video into text with times, or into subtitles. It runs on your device.
 - **Scheduled tasks (desktop app):** let an assistant do something at a set time, once or again and again. Windows tells you when a task is done.
 
 **In your chats**
@@ -12,7 +12,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Only what is on `master` 
 - **Chats from other apps:** import your chats from ChatGPT, Claude or Open WebUI in Settings.
 - **Questions back:** an assistant can ask you what you mean, with answers to choose from. Larger models do this better than small ones.
 - **Running code:** an assistant can write a small Python program and use its result, for counting, dates and sums. Code in an answer has a button to copy it, and Python and JavaScript have one to run it. It can also work with the tables you add to a chat, draw charts, and write files for you to save. Programs can't reach your other files or the internet. Needs a model like Qwen3 1.7B or larger.
-- **Skills:** the desktop app can choose a fitting skill for your question, finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
+- **Skills:** BrainSpawn can choose a fitting skill for your question. The desktop app also finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
 
 **Everything else**
 
