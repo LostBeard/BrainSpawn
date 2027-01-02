@@ -127,9 +127,14 @@ public sealed class BrainTests(ITestOutputHelper output)
         Assert.Equal(choice, new DataFolder(rig.Data.Path).Settings.Models[Toy]);
 
         Assert.StartsWith("400 A chat needs", await ChooseAsync(Toy, new(Chat: 3)));
-        Assert.StartsWith("400 The memory for the chat", await ChooseAsync(Toy, new(KvBits: 8)));
+        Assert.StartsWith("400 The memory for the chat", await ChooseAsync(Toy, new(KvBits: 4)));
         Assert.StartsWith("400 There is no chat model", await ChooseAsync("nobody:1b", new(Chat: 4096)));
         Assert.Equal(choice, (await StateAsync()).Choice);
+
+        Assert.Equal("204", await ChooseAsync(Toy, new(KvBits: 8)));
+        await AnswerAsync();
+        output.WriteLine($"8 bits: {(await StateAsync()).Run}");
+        Assert.True(await StateAsync() is { Choice.KvBits: 8, Run: { Chat: 2048, KvBits: 16 } }); // this one can't, and what it runs with says so
 
         Assert.Equal("204", await ChooseAsync(Toy, ModelChoice.Automatic));
         await AnswerAsync();

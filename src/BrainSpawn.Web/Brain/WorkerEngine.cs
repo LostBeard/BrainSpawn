@@ -67,7 +67,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     {
         Watch();
         var choice = Choices.GetValueOrDefault(model.Name) ?? ModelChoice.Automatic;
-        await AskAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", _ => null },
+        await AskAsync("POST", "/ai/models/settings", JsonSerializer.Serialize(new HowJson(model.Name, choice.Chat > 0 ? choice.Chat : null, choice.KvBits switch { 32 => "F32", 16 => "F16", 8 => "Q8", _ => null },
             choice.ExpertBytes > 0 ? choice.ExpertBytes : null, choice.Drafts), WorkerJson.Default.HowJson), Check);
         lock (_used) _used.Add(model.Name);
     }
@@ -105,7 +105,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
                 var told = JsonSerializer.Deserialize(data, WorkerJson.Default.RunsJson);
                 all.Length = told?.Length;
                 if (told?.Running is { } now)
-                    all.Run = new(now.ContextLength, now.KvPrecision switch { "F32" => 32, null => 0, _ => 16 }, now.Drafts, now.ExpertMemoryBytes ?? 0, false); // in a browser experts always come from the file: no news for anybody
+                    all.Run = new(now.ContextLength, now.KvPrecision switch { "F32" => 32, "Q8" => 8, null => 0, _ => 16 }, now.Drafts, now.ExpertMemoryBytes ?? 0, false); // in a browser experts always come from the file: no news for anybody
             }, limit.Token);
         }
         catch (Exception ex) when (ex is OperationCanceledException or JsonException or IOException or HttpRequestException) { Console.WriteLine($"[models] what {name} runs with is unknown: {ex.Message}"); }

@@ -27,6 +27,9 @@ public sealed class ChoicesWindowTests(ITestOutputHelper output)
         Assert.Equal(["As in Settings", "2,048 tokens"], await choices.Locator("[data-choice=chat] option").AllInnerTextsAsync());
 
         await choices.Locator("[data-choice=chat]").SelectOptionAsync("2048");
+        Assert.Equal(["8-bit", "16-bit", "32-bit"], await choices.Locator("[data-choice=kv] option").AllInnerTextsAsync());
+        await choices.Locator("[data-choice=kv]").SelectOptionAsync("8");
+        await UntilAsync(() => app.Chosen(Toy) is { KvBits: 8 });
         await choices.Locator("[data-choice=kv]").SelectOptionAsync("32");
         await choices.Locator("[data-choice=drafts]").SelectOptionAsync("2");
         await Assertions.Expect(choices.Locator("[data-choice=reset]")).ToBeVisibleAsync();

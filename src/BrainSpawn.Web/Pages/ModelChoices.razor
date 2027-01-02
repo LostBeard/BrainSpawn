@@ -9,9 +9,10 @@
         </select>
     </div>
     <div class="switch">
-        <span><strong>Chat memory (KV cache)</strong><span class="note">How precisely the model remembers the chat. 32-bit is more precise, but takes twice as much memory.</span></span>
+        <span><strong>Chat memory (KV cache)</strong><span class="note">How precisely the model remembers the chat. 8-bit takes about half as much memory as 16-bit, which helps with long chats. 32-bit is the most precise and takes twice as much. Models that can't use 8-bit run with 16-bit.</span></span>
         <select class="select" data-choice="kv" aria-label="Precision of the chat memory" disabled="@_busy" @onchange="e => ChooseAsync(Now with { KvBits = Number(e) })">
-            <option value="0" selected="@(Now.KvBits != 32)">16-bit</option>
+            <option value="8" selected="@(Now.KvBits == 8)">8-bit</option>
+            <option value="0" selected="@(Now.KvBits is not (8 or 32))">16-bit</option>
             <option value="32" selected="@(Now.KvBits == 32)">32-bit</option>
         </select>
     </div>

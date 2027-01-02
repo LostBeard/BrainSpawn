@@ -141,10 +141,10 @@ public sealed class NativeBrain : IAsyncDisposable
     ModelChoice ChoiceOf(ModelInfo model) => _choices.GetValueOrDefault(model.Name, ModelChoice.Automatic);
 
     ModelSettings? SettingsFor(string name) => Find(name) is { } model && ChoiceOf(model) is var choice && choice != ModelChoice.Automatic
-        ? new() { KvPrecision = choice.KvBits switch { 32 => KVCachePrecision.F32, 16 => KVCachePrecision.F16, _ => null }, ExpertCacheBytes = choice.ExpertBytes > 0 ? choice.ExpertBytes : null, Drafts = choice.Drafts } : null;
+        ? new() { KvPrecision = choice.KvBits switch { 32 => KVCachePrecision.F32, 16 => KVCachePrecision.F16, 8 => KVCachePrecision.Q8, _ => null }, ExpertCacheBytes = choice.ExpertBytes > 0 ? choice.ExpertBytes : null, Drafts = choice.Drafts } : null;
 
     ModelRun? RunOf(string name) => _engine?.Registry.RunInfo(name) is { } run
-        ? new(run.ContextLength, run.KvPrecision switch { KVCachePrecision.F32 => 32, null => 0, _ => 16 }, run.Drafts, run.ExpertMemoryBytes ?? 0, run.ExpertsStayInFile) : null;
+        ? new(run.ContextLength, run.KvPrecision switch { KVCachePrecision.F32 => 32, KVCachePrecision.Q8 => 8, null => 0, _ => 16 }, run.Drafts, run.ExpertMemoryBytes ?? 0, run.ExpertsStayInFile) : null;
 
     /// <summary>The chip that runs the models, one of <see cref="Chips"/>. Null, or one that is not there: the best there is. Counts like <see cref="LongestChat"/>.</summary>
     public string? ChosenChip { get; set { if (field != value) _shorter.Clear(); field = value; } }
@@ -506,6 +506,7 @@ public sealed class NativeBrain : IAsyncDisposable
         var own = ChoiceOf(model);
         if (own.Chat > 0) chosen = own.Chat;
         if (own.KvBits == 32) model = model with { CachePerToken = model.CachePerToken * 2 };
+        else if (own.KvBits == 8) model = model with { CachePerToken = model.CachePerToken * 17 / 32 }; // 8.5 bits a value: 32 of them share a step
         return chip.AcceleratorType == AcceleratorType.Velocity ? model.ChatOn(chosen, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, true) : model.ChatOn(chosen, chip.MemorySize, false, grows: model.Outside > 0 && chip.AcceleratorType == AcceleratorType.Cuda);
     }
 
