@@ -1174,6 +1174,20 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         await Assertions.Expect(app.Page.Locator("#chat-error")).ToHaveCountAsync(0);
     }
 
+    /// <summary>A Galaxy S24 is such a phone: Chrome has WebGPU there, and nothing for it to run on.</summary>
+    [Fact]
+    public async Task With_webgpu_but_no_chip_for_it_the_pages_say_so()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await app.Context.AddInitScriptAsync("if (window.GPU) GPU.prototype.requestAdapter = async () => null;");
+        await app.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("with this device's graphics chip");
+        await app.Page.GotoAsync(app.Url + "#/models");
+        await Assertions.Expect(app.Page.Locator("#cannot-run")).ToContainTextAsync("with this device's graphics chip");
+        await app.ShotAsync("models-no-chip");
+        app.AssertClean();
+    }
+
     [Fact]
     public async Task Without_webgpu_the_chat_says_so_and_offers_no_download()
     {

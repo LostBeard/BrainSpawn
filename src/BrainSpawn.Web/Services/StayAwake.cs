@@ -7,7 +7,7 @@ namespace BrainSpawn.Web.Services;
 
 /// <summary>
 /// Keeps the screen on while this page computes or downloads something. A phone turns its screen off after a minute or less, and then its browser stops the page: the download stands still, and the other
-/// devices lose this one. The browser takes the lock back whenever the page is out of sight, so it is asked for again. Locking the phone by hand or changing to another app still stops the page.
+/// devices lose this one. The browser takes the lock back whenever the page is out of sight, so it is asked for again and again: Safari gives it only in the seconds after a tap (iPhone 17, 01-02). Locking the phone by hand or changing to another app still stops the page.
 /// </summary>
 public sealed class StayAwake(SpawnJSRuntime js, WorkerEngine engine, IHive hive, LocalStore store)
 {
