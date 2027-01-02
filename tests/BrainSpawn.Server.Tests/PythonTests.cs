@@ -9,7 +9,7 @@ namespace BrainSpawn.Server.Tests;
 /// <summary>Starts once for all tests: the first time, Wasmtime needs a while to translate Python for this processor.</summary>
 public sealed class Snake : IDisposable
 {
-    public readonly string Kept = Path.Combine(Path.GetTempPath(), $"brainspawn-python-{Environment.ProcessId}.bin");
+    public readonly string Kept = Path.Combine(Path.GetTempPath(), $"brainspawn-python-{Guid.NewGuid():N}.bin");
     public readonly PythonHost Host;
     public readonly PythonPack Pack;
     public readonly TimeSpan First, Second;

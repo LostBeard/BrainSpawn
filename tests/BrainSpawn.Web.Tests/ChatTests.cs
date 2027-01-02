@@ -672,6 +672,25 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    /// <summary>"Hello!" came with "0 tokens/s" below it: a few words say nothing about the speed.</summary>
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(40, true)]
+    public async Task Only_a_longer_answer_says_how_fast_it_was(int longest, bool says)
+    {
+        await using var app = await OpenWithToyAsync(site, ColorScheme.Light, false);
+        await app.Page.EvaluateAsync("longest => localStorage.setItem('brainspawn.chat.settings', JSON.stringify({ longestAnswer: longest }))", longest);
+        await app.ReloadAsync();
+        await AskAsync(app, "Tell me about a dog");
+        await app.Page.Locator("#agree").ClickAsync();
+        await Assertions.Expect(app.Page.Locator("#again")).ToBeVisibleAsync(Slow);
+        var note = app.Page.Locator(".message.assistant .under .note");
+        await Assertions.Expect(note).ToContainTextAsync("ended at the length limit");
+        if (says) await Assertions.Expect(note).ToContainTextAsync("tokens/s");
+        else await Assertions.Expect(note).Not.ToContainTextAsync("tokens/s");
+        app.AssertClean();
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"temperature\":99,\"topP\":-1,\"longestAnswer\":-5,\"instructions\":null}")]
