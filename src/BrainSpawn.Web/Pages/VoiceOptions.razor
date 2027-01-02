@@ -1,0 +1,14 @@
+@* The voices to choose from, for a list: those of people, and the natural ones. *@
+@inject Library Library
+
+@if (Library.Voices is { Count: > 0 } people)
+{
+    <optgroup label="Recorded">
+        @foreach (var one in people) { <option @key="one.Id" value="@one.Id" selected="@(one.Id == Chosen)">@one.Voice</option> }
+    </optgroup>
+}
+<NaturalVoices Chosen="@Chosen" />
+
+@code {
+    [Parameter] public string? Chosen { get; set; }
+}

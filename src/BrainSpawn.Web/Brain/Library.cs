@@ -139,7 +139,7 @@ public sealed class Library(IWorkshop workshop, IEngine engine, Func<BrainClient
         Kind = made.Kind;
         if (made.Kind == Creation.Speech)
         {
-            (Text, Voice, Speaker, Casting) = (made.Prompt, made.IsInOwnVoice ? made.From : made.Voice, made.On, made.Cast is not null);
+            (Text, Voice, Speaker, Casting) = (made.Prompt, made is { IsInOwnVoice: true, Cast: null } ? made.From : made.Voice, made.On, made.Cast is not null);
             foreach (var role in made.Cast ?? []) Cast[role.Name] = role.Voice;
         }
         else

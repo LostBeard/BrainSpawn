@@ -7,7 +7,7 @@ namespace BrainSpawn.Brain;
 
 /// <summary>Somebody in a text that is spoken with several voices.</summary>
 /// <param name="Name">As it stands before their lines.</param>
-/// <param name="Voice">The id of a <see cref="NaturalVoice"/>.</param>
+/// <param name="Voice">The id of a <see cref="NaturalVoice"/>, or of a recording in the library.</param>
 public sealed record Role(string Name, string Voice);
 
 /// <summary>A piece of it that one voice says.</summary>
@@ -73,7 +73,8 @@ public static partial class Script
     }
 
     /// <summary>Comes from a file or another device.</summary>
-    public static bool IsCast(IReadOnlyList<Role>? cast) => cast is { Count: > 0 and <= MostRoles } && cast.All(r => r is { Name: { Length: > 0 and <= LongestName }, Voice: not null } && NaturalVoice.Find(r.Voice)?.Id == r.Voice)
+    /// <param name="recordings">Their ids.</param>
+    public static bool IsCast(IReadOnlyList<Role>? cast, IReadOnlyList<string> recordings) => cast is { Count: > 0 and <= MostRoles } && cast.All(r => r is { Name: { Length: > 0 and <= LongestName }, Voice: not null } && (NaturalVoice.Find(r.Voice)?.Id == r.Voice || recordings.Contains(r.Voice)))
         && cast.Select(r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == cast.Count;
 
     /// <summary>In letters. It may be a text to talk about.</summary>

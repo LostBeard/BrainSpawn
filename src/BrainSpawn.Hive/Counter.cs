@@ -98,7 +98,7 @@ sealed class Counter(string from, ILender lender, AssistantDesk? desk, HiveFiles
         {
             if (await offer() is not { Lends: true, Makes: { } makes } || files is null || lender.Maker is not { } maker) { Refuse(403, "That device isn't creating anything for others right now."); return; }
             if (Read(HiveJson.Default.MakeWish) is not { } wish || Creation.Checked(wish.What) is not { IsBrought: false } what) { Refuse(400, "This can't be created."); return; }
-            if (!makes.Contains(what.Model)) { Refuse(404, "That model is no longer on the other device."); return; }
+            if (!what.Models().All(makes.Contains)) { Refuse(404, "That model is no longer on the other device."); return; }
             var sizes = wish.Sources ?? [];
             if (sizes.Count != what.Sources().Count || sizes.Exists(s => s is < 1 or > Creation.LargestSource)) { Refuse(400, "The source files are too large to send."); return; }
             void Write(MakeLine line)
