@@ -6,7 +6,7 @@ namespace BrainSpawn.Server.Tests;
 /// <summary>Scheduled tasks as the user sees them: the real page on its real server, with a real model. Needs the web app in artifacts/web.</summary>
 public sealed class TaskWindowTests
 {
-    [Theory]
+    [WindowTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task One_is_made_runs_and_is_gone_on_with(bool small)
