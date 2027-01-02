@@ -92,7 +92,7 @@ public class DesktopTests
         await other.Locator("#agree").ClickAsync();
         await Assertions.Expect(other.Locator("body")).ToContainTextAsync("You can close this page", new() { Timeout = 30_000 });
         await ShotAsync(other, "desktop-signed-in-there");
-        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
         await ShotAsync(page, "desktop-signed-in");
         Assert.DoesNotContain("code=", rig.Log);
 
@@ -102,7 +102,7 @@ public class DesktopTests
         rig.Start();
         page = await rig.WindowAsync();
         await page.EvaluateAsync("location.hash = '#/tools'");
-        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
         Assert.Equal(1, (await File.ReadAllLinesAsync(desk)).Count(l => l == "signed in"));
     }
 
@@ -1401,7 +1401,7 @@ public class DesktopTests
         await Assertions.Expect(page.Locator("#server-command")).ToHaveValueAsync(new Regex("BrainSpawn.TestTools"));
         await ShotAsync(page, "desktop-tools-form");
         await page.Locator("#server-save").ClickAsync();
-        await Assertions.Expect(page.Locator("[data-server=shop] summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator("[data-server=shop] summary")).ToHaveTextAsync("9 tools", new() { Timeout = 60_000 });
 
         await page.EvaluateAsync("location.hash = '#/assistants/new'");
         await page.Locator("#assistant-name").FillAsync("Sam");

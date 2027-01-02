@@ -269,7 +269,8 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
             using var json = JsonDocument.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
             if (json.RootElement.ValueKind != JsonValueKind.Object) return new("The arguments have to be a JSON object.", Failed: true);
             var result = await connected.Client.CallToolAsync(new CallToolRequestParams { Name = tool, Arguments = json.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone()) }, stop);
-            return new(Read(result), result.IsError == true);
+            var (text, files) = Read(result);
+            return new(text, result.IsError == true, Files: files.Count > 0 ? files : null);
         }
         catch (Exception) when (stop.IsCancellationRequested) { throw new OperationCanceledException(stop); }
         catch (JsonException) { return new("The arguments are not valid JSON.", Failed: true); }
@@ -283,20 +284,56 @@ public sealed class McpTools(IToolServerStore store, HttpClient http, bool progr
         }
     }
 
-    static string Read(CallToolResult result)
+    /// <summary>A picture of a whole page is larger than what a program draws, and it stays with the answer all the same. Together no more than a program may make.</summary>
+    const int LongestFile = 1_200_000, LongestInAll = MadeFile.Most * MadeFile.Longest;
+
+    /// <summary>What the model is told, and what the user gets to see: pictures, and other files to save.</summary>
+    static (string Text, List<MadeFile> Files) Read(CallToolResult result)
     {
-        var text = new StringBuilder();
+        var (text, files, all) = (new StringBuilder(), new List<MadeFile>(), 0);
         foreach (var part in result.Content)
-            text.AppendLine(part switch
+            switch (part)
             {
-                TextContentBlock t => t.Text,
-                EmbeddedResourceBlock { Resource: TextResourceContents r } => r.Text,
-                ResourceLinkBlock l => $"{l.Title ?? l.Name}: {l.Uri}",
-                _ => $"({part.Type}: can't be shown yet)",
-            });
+                case TextContentBlock t: text.AppendLine(t.Text); break;
+                case EmbeddedResourceBlock { Resource: TextResourceContents r }: text.AppendLine(r.Text); break;
+                case ResourceLinkBlock l: text.AppendLine($"{l.Title ?? l.Name}: {l.Uri}"); break;
+                case ImageContentBlock p: Take("picture", p.MimeType, () => p.DecodedData); break;
+                case AudioContentBlock s: Take("sound", s.MimeType, () => s.DecodedData); break;
+                case EmbeddedResourceBlock { Resource: BlobResourceContents b }: Take(NameIn(b.Uri), b.MimeType, () => b.DecodedData); break;
+                default: text.AppendLine($"({part.Type}: can't be shown yet)"); break;
+            }
+        if (files.Count > 0) text.AppendLine($"(The user now sees: {string.Join(", ", files.Select(f => f.Name))})");
         if (text.Length == 0 && result.StructuredContent is { } structured) text.Append(structured.ToString());
-        return text.ToString().Trim() is { Length: > 0 } some ? some : "Done.";
+        return (text.ToString().Trim() is { Length: > 0 } some ? some : "Done.", files);
+
+        void Take(string name, string? kind, Func<ReadOnlyMemory<byte>> read)
+        {
+            ReadOnlyMemory<byte> bytes;
+            try { bytes = read(); }
+            catch (FormatException) { text.AppendLine($"({name}: it is damaged)"); return; }
+            if (bytes.Length > LongestFile || all + bytes.Length > LongestInAll || files.Count == MadeFile.Most) { text.AppendLine($"({name}: too large to be shown, {ModelInfo.InWords(bytes.Length)})"); return; }
+            all += bytes.Length;
+            if (Path.GetExtension(name).Length == 0) name += EndingOf(kind);
+            var (free, end) = (name, Path.GetExtension(name));
+            for (var i = 2; files.Exists(f => f.Name == free); i++) free = $"{name[..^end.Length]} {i}{end}";
+            files.Add(MadeFile.Of(free, bytes.Span));
+        }
     }
+
+    /// <summary>The last part of an address, as a name for a file.</summary>
+    static string NameIn(string? address)
+    {
+        var name = Uri.UnescapeDataString((address ?? "").Split('?', '#')[0].TrimEnd('/'));
+        name = new string([.. name[(name.LastIndexOfAny(['/', '\\', ':']) + 1)..].Where(c => !char.IsControl(c) && !"<>\"|?*".Contains(c))]).Trim(' ', '.');
+        return name.Length == 0 ? "file" : name.Length > 80 ? name[^80..] : name;
+    }
+
+    static string EndingOf(string? kind) => kind?.Split(';')[0].Trim().ToLowerInvariant() switch
+    {
+        "image/png" => ".png", "image/jpeg" or "image/jpg" => ".jpg", "image/gif" => ".gif", "image/webp" => ".webp", "image/svg+xml" => ".svg",
+        "audio/wav" or "audio/x-wav" or "audio/wave" => ".wav", "audio/mpeg" or "audio/mp3" => ".mp3", "audio/ogg" => ".ogg", "audio/flac" => ".flac",
+        "application/pdf" => ".pdf", "application/json" => ".json", "text/plain" => ".txt", "text/csv" => ".csv", "text/html" => ".html", "application/zip" => ".zip", _ => ".bin",
+    };
 
     static string Why(ToolServer server, Exception ex) => Inside<SignInException>(ex)?.Message ?? ex switch
     {

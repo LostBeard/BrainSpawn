@@ -84,27 +84,27 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await page.Locator("#server-secrets").FillAsync("Authorization: Bearer open sesame");
         await app.ShotAsync("tools-form" + kind);
         await save.ClickAsync();
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
         await card.Locator("summary").ClickAsync();
         await Assertions.Expect(card.Locator(".tool").First).ToContainTextAsync(new Regex("\\w"));
         await app.ShotAsync("tools" + kind);
 
         // It is still there after a reload. The key is kept and not shown, and stays when the user leaves it empty.
         await app.ReloadAsync();
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 60_000 });
         await page.GetByRole(AriaRole.Button, new() { Name = "Edit My shop" }).ClickAsync();
         await Assertions.Expect(page.Locator("#server-secrets")).ToHaveValueAsync("Authorization: ");
         await save.ClickAsync();
         await Assertions.Expect(page.Locator("#server-form")).ToHaveCountAsync(0);
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
 
         await GoAsync(page, "#/assistants/new");
         await page.Locator("#assistant-name").FillAsync("Cal");
         var group = page.Locator(".tool-group");
-        await Assertions.Expect(group.Locator("summary")).ToHaveTextAsync("My shop: 0 of 8");
+        await Assertions.Expect(group.Locator("summary")).ToHaveTextAsync("My shop: 0 of 9");
         await group.Locator("summary").ClickAsync();
         await group.Locator("input[value=my-shop__add_note]").CheckAsync();
-        await Assertions.Expect(group.Locator("summary")).ToHaveTextAsync("My shop: 1 of 8");
+        await Assertions.Expect(group.Locator("summary")).ToHaveTextAsync("My shop: 1 of 9");
         await page.Locator("#assistant-permission").SelectOptionAsync("NeverAsk");
         await Assertions.Expect(page.Locator("#never-asked")).ToBeVisibleAsync();
         await group.ScrollIntoViewIfNeededAsync();
@@ -134,6 +134,66 @@ public class ToolsTests(Site site) : IClassFixture<Site>
             await page.GetByRole(AriaRole.Link, new() { Name = "Edit Cal" }).ClickAsync();
             await Assertions.Expect(page.Locator("#assistant-tools input[value=calculate]")).ToBeVisibleAsync();
         }
+    }
+
+    /// <summary>The server and the page are real. The words of the model are written down here, because a small one doesn't call a tool each time, and that is not the question.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_picture_from_a_server_is_shown_in_the_answer(bool phone)
+    {
+        await using var shop = await ToolsRig.ServeAsync();
+        await using var app = await AppRig.OpenAsync(site, "tools", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var (page, kind, questions) = (app.Page, phone ? "-phone" : "", new List<string>());
+        await app.Context.RouteAsync("https://models.example.com/v1/**", async route =>
+        {
+            var headers = new Dictionary<string, string> { ["access-control-allow-origin"] = "*", ["access-control-allow-headers"] = "*" };
+            if (route.Request.Method == "OPTIONS") { await route.FulfillAsync(new() { Status = 204, Headers = headers }); return; }
+            if (route.Request.Url.EndsWith("/models", StringComparison.Ordinal)) { await route.FulfillAsync(new() { Headers = headers, ContentType = "application/json", Body = """{"object":"list","data":[{"id":"caller","object":"model"}]}""" }); return; }
+            lock (questions) questions.Add(route.Request.PostData ?? "");
+            var words = questions.Count == 1
+                ? """{"choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"a1","type":"function","function":{"name":"shop__take_picture","arguments":"{}"}}]}}]}"""
+                : """{"choices":[{"index":0,"delta":{"role":"assistant","content":"The shop is open, as you can see."}}]}""";
+            await route.FulfillAsync(new() { Headers = headers, ContentType = "text/event-stream", Body = $"data: {words}\n\ndata: {{\"choices\":[{{\"index\":0,\"delta\":{{}},\"finish_reason\":\"{(questions.Count == 1 ? "tool_calls" : "stop")}\"}}]}}\n\ndata: [DONE]\n\n" });
+        });
+        await page.Locator("#add-server").ClickAsync();
+        await page.Locator("#server-name").FillAsync("Shop");
+        await page.Locator("#server-address").FillAsync(shop.Address);
+        await page.Locator("#server-save").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-server=Shop] summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
+        await GoAsync(page, "#/models");
+        await page.Locator("#add-provider").ClickAsync();
+        await page.Locator("#provider-name").FillAsync("Example");
+        await page.Locator("#provider-address").FillAsync("https://models.example.com/v1");
+        await page.Locator("#provider-look").ClickAsync();
+        await page.Locator("#provider-models input").First.CheckAsync();
+        await page.Locator("#provider-save").ClickAsync();
+        await page.Locator("[data-provider]").GetByRole(AriaRole.Button, new() { Name = "Use", Exact = true }).ClickAsync();
+        await GoAsync(page, "#/assistants/new");
+        await page.Locator("#assistant-name").FillAsync("Ann");
+        await page.Locator(".tool-group summary").ClickAsync();
+        await page.Locator("input[value=shop__take_picture]").CheckAsync();
+        await page.Locator("#assistant-save").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Chat with Ann" }).ClickAsync();
+
+        await page.Locator("#composer").FillAsync("Show me the shop");
+        await page.Locator("#send").ClickAsync();
+        var answer = page.Locator(".message.assistant").Last;
+        await Assertions.Expect(answer).ToContainTextAsync("The shop is open, as you can see.", new() { Timeout = 30_000 });
+        await Assertions.Expect(answer.Locator(".made-file figcaption span")).ToHaveTextAsync(["picture.png", "picture 2.png", "price list.pdf"]);
+        Assert.Equal(120, await answer.Locator(".made-file img").First.EvaluateAsync<int>("async i => { await i.decode(); return i.naturalWidth; }"));
+        Assert.Contains("The user now sees: picture.png", questions[1]);
+        await answer.ScrollIntoViewIfNeededAsync();
+        await app.ShotAsync("tools-picture" + kind);
+
+        await app.ReloadAsync(); // it stays with the answer
+        if (phone) await page.Locator(".topbar .only-small").ClickAsync();
+        await page.Locator(".chats a", new() { HasText = "Show me the shop" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".made-file img")).ToHaveCountAsync(2, new() { Timeout = 30_000 });
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Save price list.pdf as a file" }).ClickAsync());
+        Assert.Equal("price list.pdf", download.SuggestedFilename);
+        Assert.Equal([37, 80, 68, 70, 0, 1], await File.ReadAllBytesAsync(await download.PathAsync()));
+        app.AssertClean();
     }
 
     /// <summary>With real tabs: the user goes to the server's page, agrees there, and finds BrainSpawn as they left it.</summary>
@@ -167,7 +227,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
 
         await button.ClickAsync();
         var there = await AnswerAsync("#agree", close: false);
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
         Assert.DoesNotContain("code=", there.Url);
         await there.ReloadAsync(); // it is the app itself, and the answer is no longer in its address
         await Assertions.Expect(there.Locator("#composer")).ToBeVisibleAsync(new() { Timeout = 60_000 });
@@ -176,7 +236,7 @@ public class ToolsTests(Site site) : IClassFixture<Site>
 
         // It stays, until the user signs out.
         await app.ReloadAsync();
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 60_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 60_000 });
         Assert.Equal(1, (await File.ReadAllLinesAsync(desk)).Count(l => l == "signed in"));
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign out of Shop" }).ClickAsync();
         await Assertions.Expect(button).ToBeVisibleAsync(new() { Timeout = 30_000 });
@@ -219,10 +279,10 @@ public class ToolsTests(Site site) : IClassFixture<Site>
         await app.ShotAsync("tools-unreachable");
         await using var back = await ToolsRig.ServeAsync(port: new Uri(shop.Address).Port);
         await page.GetByRole(AriaRole.Button, new() { Name = "Refresh Calculate" }).ClickAsync();
-        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("8 tools", new() { Timeout = 30_000 });
+        await Assertions.Expect(card.Locator("summary")).ToHaveTextAsync("9 tools", new() { Timeout = 30_000 });
         await GoAsync(page, "#/assistants/new");
-        await Assertions.Expect(page.Locator(".tool-group summary")).ToHaveTextAsync("Calculate: 0 of 8");
+        await Assertions.Expect(page.Locator(".tool-group summary")).ToHaveTextAsync("Calculate: 0 of 9");
         await page.Locator("#assistant-tools input[value=calculate]").CheckAsync();
-        await Assertions.Expect(page.Locator(".tool-group summary")).ToHaveTextAsync("Calculate: 0 of 8");
+        await Assertions.Expect(page.Locator(".tool-group summary")).ToHaveTextAsync("Calculate: 0 of 9");
     }
 }
