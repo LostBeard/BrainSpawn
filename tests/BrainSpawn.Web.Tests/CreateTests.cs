@@ -176,7 +176,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#script-topic")).ToHaveValueAsync("A dog and a red ball"); // still there
         await page.Locator("#script-model").SelectOptionAsync("tinystories:260k");
         await write.ClickAsync();
-        await Assertions.Expect(text).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^This is mine\\.\n\n.{20}"), new() { Timeout = 180_000 });
+        await Assertions.Expect(text).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^This is mine\\.\n\n[\\s\\S]{20}"), new() { Timeout = 180_000 });
         await page.Locator("#script-stop").ClickAsync();
         await Assertions.Expect(write).ToBeEnabledAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(page.Locator("#script-check")).ToBeVisibleAsync();
@@ -853,7 +853,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await MakeAsync(Talk, 5);
         await Assertions.Expect(page.Locator(".made .made-foot .note").First).ToContainTextAsync("The voices of Ann and Ben");
 
-        await page.EvaluateAsync("saying = document.querySelectorAll('.made[data-kind=speech] audio')[2].src; 0");
+        await page.EvaluateAsync("saying = document.querySelectorAll('.made[data-kind=speech] audio')[2].src; window.said = false; 0"); // it still says so from the first time
         await page.EvaluateAsync("location.hash = '#/'");
         await page.Locator("#dictate").ClickAsync();
         await VoiceTests.UntilAsync(app, "window.said === true", 60);
