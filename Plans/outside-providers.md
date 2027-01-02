@@ -6,11 +6,13 @@ Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 
 
 Tools and thinking were tried with a real Qwen3 0.6B as the provider's model.
 
-**Not tried yet:** a real provider with a real key, pictures with such a model, and an answer from a provider on the website. There, OpenRouter's public list of models was read and its refusal without a key was shown (01-02). **Not built yet:** providers in a backup (without their keys).
+**Not tried yet:** a real provider with a real key, pictures with such a model, and an answer from a provider on the website. There, OpenRouter's public list of models was read and its refusal without a key was shown (01-02).
+
+**In a backup** (01-02): providers go in without their keys. A backup can come from anybody, and a provider says where the user's words are sent, so a restored one is switched off: its models are on no list and nothing is sent to it until the user has looked at it and saved it. BrainSpawn 0.5.0 would take such a backup for a damaged one, so a backup with providers has format 2, and 0.5.0 asks for an update instead.
 
 **Anthropic's own API** (built on 01-02, `AnthropicWords`): the address decides, so the user has no setting for it. `api.anthropic.com`, or any address that ends with `/messages`, is asked in Anthropic's words, version 2026-10-21.
 - Tried: BrainSpawn's own `/v1/messages` as the provider, with a real Qwen3 0.6B that used a tool and thought when asked to. Anthropic itself answers a page, with a refusal, as there was no key. **Not tried:** any answer from Anthropic.
-- That version takes no temperature, so "choice of words" in the chat settings has no effect there. The app doesn't say so yet.
+- That version takes no temperature, so creativity, likely words and repetition in the chat settings have no effect there. The settings say so while such a model is chosen.
 - Newer models think whenever they find it useful. What they think is shown, as a summary, only with "Think first". Their thoughts are not sent back with the next question, also not between the steps of a tool.
 - If a model declines to answer, the chat says so. No other model is asked in its place, because the user has chosen this one.
 - The chat is marked to be kept for a few minutes at Anthropic (`cache_control`), so that the next question costs less.

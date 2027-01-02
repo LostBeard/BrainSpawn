@@ -44,6 +44,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
         await PutAsync(page, "memories", Summer, """[{"id":"n2","text":"The user sails in June."}]""");
         await PutAsync(page, "tools", "notes", """{"id":"notes","name":"Notes","address":"http://127.0.0.1:9/mcp?apiKey=SECRET-1","secrets":{"Authorization":"Bearer SECRET-2"},"on":false}""");
         await PutAsync(page, "tools", "files", """{"id":"files","name":"Files","program":"npx","arguments":["-y","files","--api-key","SECRET-3"],"on":false}""");
+        await PutAsync(page, "providers", "work", """{"id":"work","name":"Work","address":"https://models.example.com/v1","key":"SECRET-4","models":[{"name":"big-one","title":"Big One"}]}""");
         await page.EvaluateAsync("m => localStorage.setItem('brainspawn.models.added', m)", $"[{Added}]");
         await page.EvaluateAsync("localStorage.setItem('brainspawn.theme', 'light'); localStorage.setItem('brainspawn.hive', 'WHO THIS DEVICE IS')");
     }
@@ -72,7 +73,7 @@ public class BackupTests(Site site) : IClassFixture<Site>
             await FillAsync(first.Page);
             await first.ReloadAsync();
             await ReadyAsync(first.Page);
-            await Assertions.Expect(first.Page.Locator("#backup-what")).ToContainTextAsync("2 chats, 1 project, 2 files, 1 picture, 1 assistant, 1 skill, 2 tool servers and 1 added model");
+            await Assertions.Expect(first.Page.Locator("#backup-what")).ToContainTextAsync("2 chats, 1 project, 2 files, 1 picture, 1 assistant, 1 skill, 2 tool servers, 1 provider and 1 added model");
             await first.Page.Locator("#backup").ScrollIntoViewIfNeededAsync();
             await first.ShotAsync("backup-" + look);
             file = await SaveAsync(first.Page);
@@ -93,9 +94,10 @@ public class BackupTests(Site site) : IClassFixture<Site>
             var page = app.Page;
             await ReadyAsync(page);
             await page.Locator("#backup-file").SetInputFilesAsync(file);
-            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant, 2 notes, 1 skill, 1 tool server and 1 added model.");
+            await Assertions.Expect(page.Locator("#backup-plan")).ToContainTextAsync("This will add or update 2 chats, 1 project, 2 files, 1 picture, 1 assistant, 2 notes, 1 skill, 1 tool server, 1 provider and 1 added model.");
             await Assertions.Expect(page.Locator("#backup-servers")).ToContainTextAsync("Restored tool servers are switched off.");
             await Assertions.Expect(page.Locator("#backup-programs")).ToContainTextAsync("One tool server is a program");
+            await Assertions.Expect(page.Locator("#backup-providers")).ToContainTextAsync("switched off");
             await Assertions.Expect(page.Locator("#backup-models")).ToHaveCountAsync(1);
             Assert.Null(await ReadAsync(page, "chats", Chat)); // nothing yet
             await page.Locator("#backup-plan").ScrollIntoViewIfNeededAsync();
@@ -113,6 +115,9 @@ public class BackupTests(Site site) : IClassFixture<Site>
             var server = await ReadAsync(page, "tools", "notes");
             Assert.Contains("http://127.0.0.1:9/mcp", server);
             Assert.Contains("\"on\":false", server);
+            var provider = await ReadAsync(page, "providers", "work");
+            Assert.Contains("https://models.example.com/v1", provider);
+            Assert.Contains("\"off\":true", provider); // the file could be somebody else's
             Assert.Null(await ReadAsync(page, "tools", "files")); // a browser cannot start it
             Assert.Contains("hf.co/someone/Small-GGUF:Q4_K_M", await page.EvaluateAsync<string>("localStorage.getItem('brainspawn.models.added')"));
             Assert.Contains("The user has a boat.", await ReadAsync(page, "memories", Shared));

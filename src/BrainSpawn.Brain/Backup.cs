@@ -35,10 +35,13 @@ public sealed record BackupContent(DateTime Made, List<BackupItem> Items, Dictio
 public static partial class Backup
 {
     /// <summary>What there can be. Other folders in a file are refused.</summary>
-    public static readonly IReadOnlyList<string> Kinds = ["chats", "projects", "documents", "pictures", "assistants", "memories", "skills", "recipes", "recipe-files", "recipe-results", "tool-servers", "models", "made", "scheduled"];
+    public static readonly IReadOnlyList<string> Kinds = ["chats", "projects", "documents", "pictures", "assistants", "memories", "skills", "recipes", "recipe-files", "recipe-results", "tool-servers", "models", "made", "scheduled", Providers];
+
+    /// <summary>Not known to BrainSpawn 0.5.0, which takes a file with a folder it does not know for a damaged one. A backup with them has the next format, so that it asks for an update instead.</summary>
+    public const string Providers = "providers";
 
     /// <summary>Counted up when an older version could not read the file any more.</summary>
-    public const int Format = 1;
+    public const int Format = 2;
     public const int MostItems = 100_000;
     public const long LargestItem = 200_000_000, LargestInAll = 2_000_000_000;
     const string List = "backup.json", NotOurs = "This isn't a backup of BrainSpawn.", Damaged = "This backup is damaged, so nothing was changed.";
@@ -50,15 +53,16 @@ public static partial class Backup
     public static async Task WriteAsync(Stream to, DateTime made, IReadOnlyDictionary<string, string> settings, IAsyncEnumerable<BackupItem> items)
     {
         using var zip = new ZipArchive(to, ZipArchiveMode.Create, leaveOpen: true);
-        var count = 0;
+        var (count, format) = (0, 1); // the oldest that can read it
         await foreach (var item in items)
         {
+            if (item.Kind == Providers) format = 2;
             if (!Kinds.Contains(item.Kind) || !Ids().IsMatch(item.Id)) throw new ArgumentException($"{item.Kind}/{item.Id} can't be in a backup.");
             await PutAsync(zip, $"{item.Kind}/{item.Id}.json", item.Text);
             count++;
         }
         // Last, with the number of things: without it, or with another number, the file is not whole.
-        var list = new Dictionary<string, string> { ["app"] = "BrainSpawn", ["format"] = Format.ToString(), ["made"] = made.ToUniversalTime().ToString("O"), ["items"] = count.ToString() };
+        var list = new Dictionary<string, string> { ["app"] = "BrainSpawn", ["format"] = format.ToString(), ["made"] = made.ToUniversalTime().ToString("O"), ["items"] = count.ToString() };
         foreach (var (name, value) in settings) list["setting:" + name] = value;
         await PutAsync(zip, List, JsonSerializer.Serialize(list, BrainJson.Default.DictionaryStringString));
     }

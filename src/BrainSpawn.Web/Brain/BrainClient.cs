@@ -103,7 +103,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
     async Task LookAtProvidersAsync()
     {
         Providers = await providers.ProvidersAsync();
-        Outside = [.. Providers.SelectMany(p => (p.Models ?? []).Select(m => ModelInfo.Online(p, m)))];
+        Outside = [.. Providers.Where(p => !p.Off).SelectMany(p => (p.Models ?? []).Select(m => ModelInfo.Online(p, m)))];
         _asked = true;
     }
 

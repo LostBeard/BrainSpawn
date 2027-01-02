@@ -37,6 +37,7 @@
             else { <p>This will add or update @InWords(Changing(plan)).</p> }
             @if (Newer(plan) is > 0 and var newer) { <p class="note" id="backup-newer">@(newer == 1 ? "One thing is" : $"{newer} things are") different here and not older, so @(newer == 1 ? "it stays" : "they stay") as @(newer == 1 ? "it is" : "they are").</p> }
             @if (plan.Of("tool-servers", Restoring.Added) > 0) { <p class="note" id="backup-servers">Restored tool servers are switched off. On the <a href="#/tools">Tools</a> page, enter their keys again if they need any, and switch on only those you trust.</p> }
+            @if (plan.Of(Backup.Providers, Restoring.Added) > 0) { <p class="note" id="backup-providers">Restored providers of online models are switched off. On the <a href="#/models">Models</a> page, check where each one sends your messages, and enter its key again if it needs one.</p> }
             @if (plan.Of("models", Restoring.Added) > 0) { <p class="note" id="backup-models">Restored models are only on your list. You can download them again on the Models page.</p> }
             @if (plan.Programs > 0) { <p class="note" id="backup-programs">@(plan.Programs == 1 ? "One tool server is a program" : $"{plan.Programs} tool servers are programs"), which only the desktop app can start, so @(plan.Programs == 1 ? "it's" : "they're") left out here.</p> }
             @if (plan.Of("scheduled", Restoring.Added, Restoring.Renewed) > 0) { <p class="note" id="backup-tasks">Restored tasks are switched off. Look at what they ask and which tools they may use on the <a href="#/scheduled">Scheduled</a> page before you switch them on.</p> }
@@ -64,7 +65,7 @@
 @code {
     const string Without = "It doesn't include model files, keys or passwords.";
     static readonly (string Kind, string One, string Many)[] Words =
-        [("chats", "chat", "chats"), ("projects", "project", "projects"), ("documents", "file", "files"), ("pictures", "picture", "pictures"), ("assistants", "assistant", "assistants"), ("memories", "note", "notes"), ("skills", "skill", "skills"), ("made", "creation", "creations"), ("tool-servers", "tool server", "tool servers"), ("models", "added model", "added models"), ("scheduled", "scheduled task", "scheduled tasks"), ("recipes", "recipe", "recipes"), ("recipe-results", "recipe result", "recipe results")];
+        [("chats", "chat", "chats"), ("projects", "project", "projects"), ("documents", "file", "files"), ("pictures", "picture", "pictures"), ("assistants", "assistant", "assistants"), ("memories", "note", "notes"), ("skills", "skill", "skills"), ("made", "creation", "creations"), ("tool-servers", "tool server", "tool servers"), (Backup.Providers, "provider", "providers"), ("models", "added model", "added models"), ("scheduled", "scheduled task", "scheduled tasks"), ("recipes", "recipe", "recipes"), ("recipe-results", "recipe result", "recipe results")];
 
     ElementRef<HTMLInputElement> _input;
     Dictionary<string, int>? _count;

@@ -39,7 +39,12 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     }
 
     public async Task<HttpResponseMessage> SendAsync(string id, string question, CancellationToken stop) =>
-        await FindAsync(id) is { } provider ? await SendAsync(provider, HttpMethod.Post, provider.AskAt, question, stop) : throw new IOException("This provider has been removed.");
+        await FindAsync(id) switch
+        {
+            null => throw new IOException("This provider has been removed."),
+            { Off: true } provider => throw new IOException($"{provider.Name} is switched off. You can switch it on under Online models on the Models page."),
+            var provider => await SendAsync(provider, HttpMethod.Post, provider.AskAt, question, stop),
+        };
 
     async Task<HttpResponseMessage> SendAsync(Provider provider, HttpMethod method, string address, string? body, CancellationToken stop)
     {
