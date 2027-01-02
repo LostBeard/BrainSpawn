@@ -806,12 +806,13 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
             await VoiceTests.UntilAsync(app, $"document.querySelector('{place}') === null || document.querySelector('{place} [role=alert]') !== null", 900);
             Assert.Equal("", string.Join(' ', await page.Locator(place + " [role=alert]").AllInnerTextsAsync()));
         }
+        // The page shows the newest four.
         async Task MakeAsync(string text, int count)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await page.Locator("#create-text").FillAsync(text);
             await page.Locator("#create-start").ClickAsync();
-            await VoiceTests.UntilAsync(app, $"document.querySelectorAll('.made').length === {count} && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null", 600);
+            await VoiceTests.UntilAsync(app, $"document.querySelectorAll('.made').length === {Math.Min(count, 4)} && document.querySelector('.made').innerText.includes({System.Text.Json.JsonSerializer.Serialize(text[..12])}) && !document.querySelector('#making') || document.querySelector('#making [role=alert]') !== null", 600);
             Assert.Equal("", string.Join(' ', await page.Locator("#making [role=alert]").AllInnerTextsAsync()));
             output.WriteLine($"{await page.Locator(".made .note").First.InnerTextAsync()}: after {clock.Elapsed.TotalSeconds:0} s");
         }

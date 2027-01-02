@@ -24,6 +24,7 @@ State: all five steps are on `warm` (Worf, 2026-12-30). It belongs to parity wit
 ## Reading a page
 
 - The desktop app fetches it. Only http and https. Never an address of the own network or computer, also not after a redirect or through a name that leads there: a page could otherwise have the model ask the user's router.
+- Since 2027-01-02 the user can also list websites: only these, or all but these (`WebRules`, `websites.json` in the data folder). Each address is looked at before it is asked, also each one a website sends the reader on to. If the list cannot be read, nothing is opened.
 - A browser may only read pages that allow it, which most do not. The page says so then, and a device of the hive with the desktop app does it instead, if there is one.
 - "Allow in this chat" counts for the same website only. Otherwise a page could have the model open an address of its choice, with something from the chat in it.
 - Only the readable text goes to the model, as much as fits, and by the words of the question when it is longer (`FileRead` does that for files already).

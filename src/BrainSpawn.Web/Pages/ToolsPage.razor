@@ -1,11 +1,13 @@
 @implements IDisposable
 @inject IToolServers Servers
 @inject AssistantList Assistants
+@inject DesktopClient Desktop
 
 <section class="page-body wide" id="tools" data-looked="@(_servers is null ? "no" : "yes")">
     <h1>Tools</h1>
     <p class="lead">Tools let your assistants do more than write. Each assistant can only use the ones you select for it.</p>
     <SearchCard />
+    @if (Desktop.Available) { <WebRulesCard /> }
     <div class="title-row"><h2>More tools</h2>@if (_form is null) { <button type="button" class="button primary" id="add-server" @onclick="() => _form = New">Add tools</button> }</div>
     <p class="note">Programs and services that support MCP (Model Context Protocol) can give your assistants new abilities, such as reading files or managing a calendar.</p>
     @if (_problem is not null) { <div class="card" role="alert"><strong>That didn't work</strong><p class="note">@_problem</p></div> }

@@ -1,0 +1,54 @@
+@* Which websites the web reader of this computer may open. *@
+@inject DesktopClient Desktop
+
+<form class="card form" id="web-rules" data-looked="@(_known ? "yes" : "no")" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div><strong>Websites that models can open</strong><p class="note">These rules are for the web reader, and also apply when your other devices use it through this computer. Web search, Wikipedia and tools you've added yourself aren't limited by them.</p></div>
+    <label>Models can open
+        <select class="select" id="rules-reach" disabled="@(!_known)" @onchange="e => (_reach, _done) = (Enum.Parse<WebReach>((string)e.Value!), null)">
+            <option value="All" selected="@(_reach == WebReach.All)">All websites</option>
+            <option value="Only" selected="@(_reach == WebReach.Only)">Only the websites I list</option>
+            <option value="Except" selected="@(_reach == WebReach.Except)">All websites except the ones I list</option>
+        </select>
+    </label>
+    @if (_reach != WebReach.All)
+    {
+        <label>Websites, one per line
+            <textarea id="rules-sites" rows="5" spellcheck="false" autocapitalize="off" placeholder="example.com" value="@_sites" @oninput="e => (_sites, _done) = ((string?)e.Value ?? string.Empty, null)"></textarea>
+            <span class="note">Everything below a name is included: example.com also covers news.example.com.</span>
+        </label>
+    }
+    @if (_problem is not null) { <p class="note" role="alert" id="rules-problem">@_problem</p> }
+    else if (_done is not null) { <p class="note" role="status" id="rules-done">@_done</p> }
+    <div class="actions"><button type="submit" class="button" id="rules-save" disabled="@(!_known || _busy)">Save</button></div>
+</form>
+
+@code {
+    WebReach _reach;
+    string _sites = "";
+    string? _problem, _done;
+    bool _known, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Take(await ((IWebRules)Desktop).RulesAsync()); }
+        catch (Exception ex) { _problem = ex.Message; }
+        _known = true; // what could not be read can still be written anew
+    }
+
+    void Take(WebRules now) => (_reach, _sites) = (now.Reach, string.Join('\n', now.Sites ?? []));
+
+    async Task SaveAsync()
+    {
+        if (_busy) return;
+        (_busy, _problem, _done) = (true, null, null);
+        try
+        {
+            var rules = WebRules.Of(_reach, _sites);
+            await ((IWebRules)Desktop).SaveAsync(rules);
+            Take(rules);
+            _done = "Saved.";
+        }
+        catch (Exception ex) { _problem = ex.Message; }
+        _busy = false;
+    }
+}
