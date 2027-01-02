@@ -1,27 +1,8 @@
-BrainSpawn 0.5.0 turns recordings into text, runs tasks at set times, and lets your assistants write and run small programs. You can also bring your chats along from ChatGPT, Claude or Open WebUI.
+BrainSpawn 0.5.1 fixes one problem in the desktop app.
 
-**New pages**
+- **Your Qwen 4 from Unsloth is used again:** if you already had our recommended Qwen 4 from Unsloth or Hugging Face on your computer, BrainSpawn didn't show it and offered to download all 37.5 GB again. Now it uses the file you have. Other programs that use BrainSpawn see the model as `hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL`.
 
-- **Transcribe:** turn a recording or a video into text with times, or into subtitles. It runs on your device.
-- **Scheduled tasks (desktop app):** let an assistant do something at a set time, once or again and again. Windows tells you when a task is done.
-
-**In your chats**
-
-- **Chats from other apps:** import your chats from ChatGPT, Claude or Open WebUI in Settings.
-- **Questions back:** an assistant can ask you what you mean, with answers to choose from. Larger models do this better than small ones.
-- **Running code:** an assistant can write a small Python program and use its result, for counting, dates and sums. Code in an answer has a button to copy it, and Python and JavaScript have one to run it. It can also work with the tables you add to a chat, draw charts, and write files for you to save. Programs can't reach your other files or the internet. Needs a model like Qwen3 1.7B or larger.
-- **Skills:** BrainSpawn can choose a fitting skill for your question. The desktop app also finds skills of other programs on your computer, and reads the texts that came with a skill. An assistant can have skills of its own.
-
-**Everything else**
-
-- **Claude Code (desktop app):** start it with a model on your computer from *Settings, Other programs*.
-- **Colors:** choose one of six for buttons and links.
-- **Phones:** Translate, Create and Settings fit narrow screens with large fonts.
-- **Your devices together:** better connections in Safari and on iPhones.
-- **Speed:** Qwen 4 writes a little faster than in 0.4.0: 27 to 30 tokens per second on a GeForce RTX 2060 with 12 GB. In Chrome, Dory 2.0 starts to answer a second long question in about half the time.
-- **Fast answers:** the window keeps up with models that write hundreds of tokens per second.
-- **A new icon.**
-- **Reporting a problem:** *Settings > About* has a link that opens a report on GitHub with your version filled in. The licenses of everything inside BrainSpawn are there, too.
+Coming from 0.4.0 or earlier? Everything else that's new is in the [notes for 0.5.0](https://github.com/LostBeard/BrainSpawn/releases/tag/v0.5.0).
 
 **Known problems**
 

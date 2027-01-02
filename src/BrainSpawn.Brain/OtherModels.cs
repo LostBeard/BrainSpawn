@@ -57,7 +57,8 @@ sealed class OtherModels
             if (_found is null || Environment.TickCount64 - _looked > _fresh)
             {
                 var (began, ours) = (Environment.TickCount64, Path.TrimEndingDirectorySeparator(_downloads()) + Path.DirectorySeparatorChar);
-                var theirs = _wanted ? Try(_find) : [];
+                // The library names some files otherwise than our list does ("Q4_K_XL", and not "UD-Q4_K_XL"). With two names, the page would know it by neither and offer to download it again.
+                IReadOnlyList<LocalModel> theirs = _wanted ? [.. Try(_find).Select(m => ModelCatalogue.Find(m.Name) is { } ours && ours.Name != m.Name ? m with { Name = ours.Name } : m)] : [];
                 IReadOnlyList<LocalModel> own = _folder is { } folder ? [.. Try(() => LocalModels.FindFolder(folder)).Where(m => !m.Path.StartsWith(ours, StringComparison.OrdinalIgnoreCase)).Select(m => m with { Owner = Yours })] : [];
                 var known = theirs.Select(m => m.Path).ToHashSet(StringComparer.OrdinalIgnoreCase); // the folder of another program can lie in it
                 (_found, _inFolder, _looked) = ([.. theirs, .. own.Where(m => !known.Contains(m.Path))], own.Count, Environment.TickCount64);

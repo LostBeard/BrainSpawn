@@ -103,6 +103,25 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         await SoonAsync(async () => (await Names()).Contains(Theirs));
     }
 
+    /// <summary>Qwen 4 as Unsloth's program has it. The library calls the file Q4_K_XL and our list UD-Q4_K_XL, and from 0.3.9 to 0.5.0 the window left it out without a word and offered to download it.</summary>
+    [Fact]
+    public async Task Our_flagship_is_used_where_another_program_has_it_already()
+    {
+        const string Flagship = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
+        Put("Qwen4-35B-A3B-UD-Q4_K_XL.gguf", "hub", "models--unsloth--Qwen4-35B-A3B-GGUF", "snapshots", "abc");
+        await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindHuggingFace(Path.Combine(_place, "hub")));
+        using var window = await rig.WindowAsync();
+        var states = await StatesAsync(window);
+        var theirs = Assert.Single(states, s => s.Owner is not null);
+        Assert.Equal((Flagship, true), (theirs.Name, theirs.Complete));
+        Assert.Single(states, s => s.Name.Contains("Q4_K_XL")); // once, and not a second time under the other name
+        Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Flagship)).Length > 20);
+        Assert.Empty(Directory.GetFiles(rig.Brain.Folder));
+        using var programs = await ApiAsync(rig);
+        Assert.Contains(Flagship, await programs.Client.GetStringAsync("/api/tags"));
+        Assert.True((await AnswerAsync(programs.Client, "/api/chat", Flagship)).Length > 20);
+    }
+
     /// <summary>A GGUF file that says what kind of model it is, and nothing else.</summary>
     static void HeaderOnly(string kind, string path)
     {
