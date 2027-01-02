@@ -1,4 +1,4 @@
-# Notes for the version after 0.5.0 (draft)
+# Notes for the version after 0.5.1 (draft)
 
 Goes into RELEASE-NOTES.md when the version is raised. Add a line with each finished feature, and check every sentence in the app before the release.
 
@@ -19,7 +19,6 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 - **You decide which websites models can open:** in the desktop app, under Tools, list the websites the web reader can open, or the ones it can't.
 - **Pictures from tool servers (MCP):** when a tool sends a picture or a file, such as a screenshot, you see it in the answer and can save it.
 - **Token limits for other devices:** in the desktop app, each key for a device on your network can have a limit for each day, week or month.
-- **Qwen 4 from Unsloth is found again:** if you already had our recommended Qwen 4 in Unsloth or the Hugging Face folder, the desktop app didn't show it and offered to download it again (0.3.9 to 0.5.0). Other programs now see it under the name `hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL`.
 - **Check for updates** works for large models, too, and always says what it found.
 - **Phones without WebGPU:** the Models page says why models can't run there. A download that fails there no longer fails silently.
 
