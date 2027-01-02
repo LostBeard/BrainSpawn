@@ -5,10 +5,10 @@ Run, serve, train and share AI models on your own devices, in a browser tab or a
 > **Status: early preview.** You can already chat, create assistants, connect your devices into a hive, and make pictures, short videos, 3D objects and speech. All of this works both in the browser and in the
 > Windows app, with small and medium-sized models. Training models requires the desktop app. See [the plan](Plans/PLAN-BrainSpawn.md) for what comes next.
 
-![A chat with five assistants and a picture of a fox in front of a lighthouse at sunset](docs/media/hive-five-computers-picture.jpg)
+![A chat with five assistants: the last one has painted a little fox beside an old lighthouse at night, with a crystal on a compass and a pile of books](docs/media/hive-five-devices-picture.png)
 
-*Five computers in one chat: two Windows PCs and three Macs. Each assistant runs on a different computer. The PC with the most powerful graphics card (a GeForce RTX 2060) drew the picture in 23 seconds.
-[Watch the video](https://brain.spawndev.com/film/five-computers-one-chat.webm) (two minutes, real time).*
+*Five devices in one chat: a Windows PC, a laptop, two Macs and an iPhone. Each assistant runs on a different device and adds to the story of Felix the fox. The PC, with a GeForce RTX 2060, painted the picture in about 23 seconds.
+[Watch the video](https://brain.spawndev.com/film/hive-five-devices.webm) (one minute, real time).*
 
 ![The desktop app: Qwen 4 has written a Python program that rolls two dice 10,000 times, and a bar chart shows the results](docs/media/qwen4-window-dark.png)
 
@@ -100,7 +100,7 @@ happened instead of what you expected.
 
 *All made on a GeForce RTX 2060 with 12 GB of memory.*
 
-![A chat with five assistants, each running on its own computer](docs/media/hive-five-computers.png)
+![The Hive page of a PC that is connected to an iPhone, a laptop and two Macs](docs/media/hive-five-devices.png)
 
 *Under each answer, you can see which model wrote it, on which device, and how fast.*
 
