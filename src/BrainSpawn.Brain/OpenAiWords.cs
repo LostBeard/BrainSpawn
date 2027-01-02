@@ -6,6 +6,19 @@ using SpawnDev.AI;
 
 namespace BrainSpawn.Brain;
 
+/// <summary>Takes an answer apart as it comes. A tool's call comes in pieces, and is passed on when it is whole.</summary>
+public interface IAnswerReader
+{
+    /// <summary>"stop", or "length" at the limit. Null before the end.</summary>
+    string? Reason { get; }
+
+    /// <summary>True when nothing comes any more.</summary>
+    bool Read(string line);
+
+    /// <summary>The connection is at its end.</summary>
+    void End();
+}
+
 /// <summary>A chat in the words of OpenAI's /v1/chat/completions, which most providers and servers understand: vLLM, llama.cpp, LM Studio, OpenRouter and OpenAI itself (Plans/outside-providers.md).</summary>
 public static class OpenAiWords
 {
@@ -104,6 +117,13 @@ public static class OpenAiWords
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
+    /// <summary>What a tool said, out of a message of this app. Null when it is something else.</summary>
+    internal static string? Result(string text) => Between(text, ResultBegins, ResultEnds)?.Inside;
+
+    /// <summary>A tool's call in a message of this app, and the text before it.</summary>
+    internal static (string Before, string Name, string Arguments)? Call(string text) =>
+        Between(text, CallBegins, CallEnds) is { } call && Read(call.Inside) is var (name, arguments) ? (call.Before.TrimEnd('\n'), name, arguments) : null;
+
     static (string Before, string Inside)? Between(string text, string begins, string ends) =>
         text.EndsWith(ends, StringComparison.Ordinal) && text.IndexOf(begins, StringComparison.Ordinal) is >= 0 and var at && at + begins.Length <= text.Length - ends.Length
             ? (text[..at], text[(at + begins.Length)..^ends.Length]) : null;
@@ -118,7 +138,7 @@ public static class OpenAiWords
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return null; } // then it stays text
     }
 
-    static string KindOf(ReadOnlySpan<byte> file) => file switch
+    internal static string KindOf(ReadOnlySpan<byte> file) => file switch
     {
         [0x89, (byte)'P', ..] => "image/png",
         [(byte)'G', (byte)'I', ..] => "image/gif",
@@ -139,7 +159,7 @@ public static class OpenAiWords
         return status switch { 401 or 403 => "The provider doesn't accept the key, or needs one.", 404 => "The provider doesn't know this address or model.", 429 => "The provider takes no more questions for now.", _ => $"The provider answered with error {status}." };
     }
 
-    static string? Words(JsonElement error) => error.ValueKind switch
+    internal static string? Words(JsonElement error) => error.ValueKind switch
     {
         JsonValueKind.String => error.GetString(),
         JsonValueKind.Object when error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String => message.GetString(),
@@ -147,7 +167,7 @@ public static class OpenAiWords
     } is { Length: > 0 } words ? words.Length > 500 ? words[..500] : words : null;
 
     /// <summary>Takes an answer apart, line by line as it comes (server-sent events). A tool's call comes in pieces, and is passed on when it is whole.</summary>
-    public sealed class Answer(Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall)
+    public sealed class Answer(Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall) : IAnswerReader
     {
         readonly Stopwatch _clock = Stopwatch.StartNew();
         readonly SortedDictionary<int, (string Name, StringBuilder Arguments)> _calls = [];
@@ -208,8 +228,8 @@ public static class OpenAiWords
             }
             _calls[at] = (name, arguments);
         }
-
-        static string? Text(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
-        static int Number(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
     }
+
+    internal static string? Text(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
+    internal static int Number(JsonElement json, string name) => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
 }

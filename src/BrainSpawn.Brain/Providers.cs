@@ -29,7 +29,7 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
         patience.CancelAfter(Patience);
         try
         {
-            using var response = await SendAsync(provider, HttpMethod.Get, "/models", null, patience.Token);
+            using var response = await SendAsync(provider, HttpMethod.Get, provider.ListAt, null, patience.Token);
             var body = await response.Content.ReadAsStringAsync(patience.Token);
             if (!response.IsSuccessStatusCode) throw new IOException(OpenAiWords.Refusal((int)response.StatusCode, body));
             return Provider.ModelsIn(body) is { Count: > 0 } models ? models : throw new IOException($"{provider.Host} answers, but names no models.");
@@ -39,12 +39,18 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     }
 
     public async Task<HttpResponseMessage> SendAsync(string id, string question, CancellationToken stop) =>
-        await SendAsync(await FindAsync(id) ?? throw new IOException("This provider has been removed."), HttpMethod.Post, "/chat/completions", question, stop);
+        await FindAsync(id) is { } provider ? await SendAsync(provider, HttpMethod.Post, provider.AskAt, question, stop) : throw new IOException("This provider has been removed.");
 
-    async Task<HttpResponseMessage> SendAsync(Provider provider, HttpMethod method, string path, string? body, CancellationToken stop)
+    async Task<HttpResponseMessage> SendAsync(Provider provider, HttpMethod method, string address, string? body, CancellationToken stop)
     {
-        using var request = new HttpRequestMessage(method, provider.Address + path);
-        if (provider.Key is { } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        using var request = new HttpRequestMessage(method, address);
+        if (provider.Anthropic)
+        {
+            request.Headers.Add("anthropic-version", AnthropicWords.Version);
+            if (provider.Key is { } own) request.Headers.TryAddWithoutValidation("x-api-key", own);
+            if (OperatingSystem.IsBrowser()) request.Headers.Add("anthropic-dangerous-direct-browser-access", "true"); // what they ask of a page: the key in it is the user's own, and nobody else gets to see it
+        }
+        else if (provider.Key is { } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         // In a browser: not to another address, and without telling where the question comes from.
         if (OperatingSystem.IsBrowser()) request.Options.Set(new HttpRequestOptionsKey<IDictionary<string, object>>("WebAssemblyFetchOptions"), new Dictionary<string, object> { ["redirect"] = "error", ["credentials"] = "omit", ["referrerPolicy"] = "no-referrer" });
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -60,15 +66,17 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     /// <param name="think">It is asked to think first.</param>
     public static async Task<string> AskAsync(IProviders providers, string id, string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall, CancellationToken stop, bool think = false)
     {
+        var anthropic = (await providers.ProvidersAsync()).Find(p => p.Id == id)?.Anthropic == true;
         for (var bare = false; ;)
         {
-            var answer = new OpenAiWords.Answer(onThought, onText, onUsage, onCall);
-            using var response = await providers.SendAsync(id, OpenAiWords.Question(model, messages, options, tools, bare, think), stop);
+            IAnswerReader answer = anthropic ? new AnthropicWords.Answer(onThought, onText, onUsage, onCall) : new OpenAiWords.Answer(onThought, onText, onUsage, onCall);
+            var question = anthropic ? AnthropicWords.Question(model, messages, options, tools, bare, think) : OpenAiWords.Question(model, messages, options, tools, bare, think);
+            using var response = await providers.SendAsync(id, question, stop);
             if (!response.IsSuccessStatusCode)
             {
                 var why = OpenAiWords.Refusal((int)response.StatusCode, await response.Content.ReadAsStringAsync(stop));
                 if (!bare && (int)response.StatusCode is 400 or 422 && ((string[])["max_tokens", "temperature", "top_p"]).Any(w => why.Contains(w, StringComparison.OrdinalIgnoreCase))) { bare = true; continue; } // some of OpenAI's models take less
-                if (think && (int)response.StatusCode is 400 or 422 && why.Contains("reasoning", StringComparison.OrdinalIgnoreCase)) { think = false; continue; } // this one cannot
+                if (think && (int)response.StatusCode is 400 or 422 && (why.Contains("reasoning", StringComparison.OrdinalIgnoreCase) || why.Contains("thinking", StringComparison.OrdinalIgnoreCase))) { think = false; continue; } // this one cannot
                 if (tools is { Count: > 0 } && (int)response.StatusCode is 400 or 404 or 422 && why.Contains("tool", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine($"[providers] {model} is asked without tools: {why}");

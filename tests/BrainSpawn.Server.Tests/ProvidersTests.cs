@@ -79,7 +79,12 @@ public sealed class ProvidersTests(ITestOutputHelper output)
 
     /// <summary>It asks for a tool, gets what the tool said, and answers with that.</summary>
     [ModelsFact]
-    public async Task A_model_that_runs_elsewhere_uses_a_tool_and_thinks_when_it_is_asked_to()
+    public Task A_model_that_runs_elsewhere_uses_a_tool_and_thinks_when_it_is_asked_to() => UsesAndThinksAsync("");
+
+    [ModelsFact]
+    public Task The_same_in_the_words_of_anthropic() => UsesAndThinksAsync("/v1/messages");
+
+    async Task UsesAndThinksAsync(string words)
     {
         const string model = "qwen3:0.6b-q8_0", tool = """{"type":"function","function":{"name":"get_weather","description":"The weather in a city right now","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}""";
         var folder = Directory.CreateTempSubdirectory("brainspawn-far-").FullName;
@@ -92,7 +97,7 @@ public sealed class ProvidersTests(ITestOutputHelper output)
             await using var api = new ApiHost(brain, data, Log);
             await api.ApplyAsync();
             var providers = new Providers(new ProviderFiles(Path.Combine(folder, "providers"), Log), new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
-            await providers.SaveAsync(new("home", "Home", api.State.Address!, Models: [new(model)]));
+            await providers.SaveAsync(new("home", "Home", api.State.Address + words, Models: [new(model)]));
 
             List<AiChatMessage> chat = [new("user", "What is the weather in Oslo? Use the tool.")];
             var (calls, text) = (new List<AiToolCall>(), new StringBuilder());
@@ -130,6 +135,10 @@ public sealed class ProvidersTests(ITestOutputHelper output)
     [InlineData(" https://openrouter.ai/api/v1/ ", "https://openrouter.ai/api/v1")]
     [InlineData("https://api.example.com/v1/chat/completions", "https://api.example.com/v1")]
     [InlineData("localhost:1234", "http://localhost:1234/v1")]
+    [InlineData("api.anthropic.com", "https://api.anthropic.com/v1/messages")]
+    [InlineData("https://api.anthropic.com/v1/", "https://api.anthropic.com/v1/messages")]
+    [InlineData("https://api.anthropic.com/v1/messages", "https://api.anthropic.com/v1/messages")]
+    [InlineData("https://example.com/claude/v1/Messages/", "https://example.com/claude/v1/messages")]
     [InlineData("192.168.1.20:8000/v1", "http://192.168.1.20:8000/v1")]
     [InlineData("ftp://example.com", null)]
     [InlineData("https://me:secret@example.com", null)]
@@ -154,6 +163,8 @@ public sealed class ProvidersTests(ITestOutputHelper output)
         Assert.Equal(new ProviderModel("a/seer", "The Seer", 131072, true, true, false), Assert.Single(router));
         Assert.Equal(new ProviderModel("m", null, 8192), Assert.Single(Provider.ModelsIn("""{"object":"list","data":[{"id":"m","object":"model","max_model_len":8192}]}"""))); // vLLM
         Assert.Equal(new ProviderModel("x.gguf", null, 4096), Assert.Single(Provider.ModelsIn("""{"object":"list","data":[{"id":"x.gguf","meta":{"n_ctx_train":4096}}]}"""))); // llama.cpp
+        var anthropic = Provider.ModelsIn("""{"data":[{"type":"model","id":"claude-a","display_name":"Claude A","max_input_tokens":1000000,"max_tokens":128000,"capabilities":{"image_input":{"supported":true},"thinking":{"supported":true,"types":{"enabled":{"supported":false},"adaptive":{"supported":true}}}}},{"id":"claude-b","display_name":"Claude B","max_input_tokens":200000,"capabilities":{"image_input":{"supported":false},"thinking":{"supported":true,"types":{"enabled":{"supported":true},"adaptive":{"supported":false}}}}}],"has_more":false}""");
+        Assert.Equal([new("claude-a", "Claude A", 1_000_000, true, null, true), new("claude-b", "Claude B", 200_000, false, null, false)], anthropic);
         Assert.Empty(Provider.ModelsIn("""{"hello":1}"""));
     }
 }
