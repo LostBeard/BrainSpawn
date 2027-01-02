@@ -30,7 +30,7 @@ jobs:
         run: |
           dotnet publish src/BrainSpawn.Web -c Release --nologo -o artifacts/web
           mkdir artifacts/web/wwwroot/film   # for the website only: the installer goes without
-          cp docs/media/five-computers-one-chat.webm artifacts/web/wwwroot/film/
+          cp docs/media/*.webm artifacts/web/wwwroot/film/
       - uses: actions/upload-artifact@v4   # what is tested is what is published
         with:
           name: site

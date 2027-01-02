@@ -10,6 +10,11 @@ Run, serve, train and share AI models on your own devices, in a browser tab or a
 *Five computers in one chat: two Windows PCs and three Macs. Each assistant runs on a different computer. The PC with the most powerful graphics card (a GeForce RTX 2060) drew the picture in 23 seconds.
 [Watch the video](https://brain.spawndev.com/film/five-computers-one-chat.webm) (two minutes, real time).*
 
+![The desktop app: Qwen 4 has written a Python program that rolls two dice 10,000 times, and a bar chart shows the results](docs/media/qwen4-window-dark.png)
+
+*Qwen 4 wrote this program on a PC with a GeForce RTX 2060, and BrainSpawn drew the chart. Watch [Qwen 4 in the desktop app](https://brain.spawndev.com/film/qwen4-dice.webm) or
+[Dory 2.0 in Chrome](https://brain.spawndev.com/film/dory-chart-in-chrome.webm) (half a minute each, real time).*
+
 ## Get it
 
 - **In a browser:** go to [brain.spawndev.com](https://brain.spawndev.com). There is nothing to install. On an iPhone or iPad, you need iOS or iPadOS 26 or later.
@@ -27,11 +32,13 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Ask about pictures.** Attach a photo, drop it into the chat or paste it, and a model that understands pictures can answer questions about it. The smallest one we recommend, Qwen3.5 0.8B, is a 738 MB
   download. On a graphics card with 6 GB or more, try Gemma 4 E4B: it described our test photo well and read the text in a picture
   without a mistake, in a few seconds. Qwen 4 can do that too, but takes much longer.
+- **Run small programs.** An assistant can write a Python program and use its result, for counting, dates and sums. You can also run the Python and JavaScript in an answer yourself. Programs can work
+  with the tables you add to a chat, draw charts and write files for you to save. They can't reach your other files or the internet.
 - **Search the web.** Use your own Tavily key, your own SearXNG server or, in the desktop app, your own Brave key. For bigger questions, BrainSpawn can run a few searches, read the pages and write an answer
   with numbered sources.
 - **Keep things together in projects.** All chats of a project know its instructions, files and notes.
-- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. The desktop app can also pick a fitting one for you.
-- **Turn recordings into text.** Choose a recording or a video, read what was said with the time of each part, and ask questions about it in a chat.
+- **Save instructions as skills.** Write them yourself or import them from other programs, then choose one by typing `/` in a chat. BrainSpawn can also pick a fitting one for you.
+- **Turn recordings into text.** Choose a recording or a video, read what was said with the time of each part, save it as subtitles, and ask questions about it in a chat.
 - **Schedule tasks.** The desktop app can ask a question every morning, on chosen days or every few hours, even while its window is closed. You pick which tools it may use.
 - **Create assistants**, each with its own personality, model, voice, memory and tools. You can see what an assistant remembers and which tools it used, and undo either. You can also put several
   assistants in one chat, where they take turns answering. Or create characters with a picture and a greeting, and import character cards from other programs.
@@ -41,6 +48,10 @@ You can uninstall BrainSpawn like any other app. Your chats and models are kept 
 - **Translate** texts, documents and subtitles in 45 languages, with both versions side by side.
 - **Back up your data.** Save your chats, assistants, projects and settings to a file, and restore them in the browser or in the desktop app. You can include what you made on the Create page, too.
 - **Bring your chats along.** Import your chats from ChatGPT, Claude or Open WebUI, and continue them here with a model on your own device.
+
+| ![A recording of 26 seconds as text, with times](docs/media/transcribe.png) | ![A task that teaches one Spanish word every morning, with its first result](docs/media/scheduled-task.png) |
+|---|---|
+| *Transcribe turns a recording into text or subtitles.* | *A scheduled task asks Qwen 4 for a new word every morning.* |
 
 ### Your devices together
 
