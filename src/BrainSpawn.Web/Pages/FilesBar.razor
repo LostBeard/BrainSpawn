@@ -2,6 +2,8 @@
 @using SpawnDev.SpawnJS.JSObjects
 @implements IDisposable
 @inject ChatSession Chat
+@inject Transcriber Transcriber
+@inject BrainClient Brain
 @inject SpawnDev.SpawnJS.SpawnJSRuntime JS
 
 <input type="file" id="@Input" class="visually-hidden" multiple="@true" aria-label="Add files" @ref="_input" @onchange="ChosenAsync" />
@@ -24,8 +26,15 @@
         }
         @if (_reading is { } reading)
         {
-            <span class="file" id="reading-file" role="status"><span class="spinner"></span><span class="name">@reading.Name</span>@if (reading.Pages > 1) { <span class="note">@reading.Page of @reading.Pages</span> }</span>
+            <span class="file" id="reading-file" role="status"><span class="spinner"></span><span class="name">@reading.Name</span>@if (_listening is not null) { <span class="note">@Heard(reading)</span><button type="button" class="icon-button" id="stop-listening" aria-label="@($"Stop reading {reading.Name}")" title="Stop" @onclick="StopListening"><Icon Name="cross" /></button> } else if (reading.Pages > 1) { <span class="note">@reading.Page of @reading.Pages</span> }</span>
         }
+    </div>
+}
+@if (_asked is { } asked && _reading is { } recording)
+{
+    <div class="card row" id="listen-consent" role="alertdialog" aria-labelledby="listen-title">
+        <div><strong id="listen-title">Download @Transcriber.Model.Title (@Brain.SizeOf(Transcriber.Model))?</strong><p class="note">BrainSpawn needs it to write down what is said in @recording.Name. It's downloaded once and kept on this device. Dictation uses it too.</p></div>
+        <div class="actions"><button type="button" class="button" id="listen-not" @onclick="() => asked.TrySetResult(false)">Not now</button><button type="button" class="button primary" id="listen-agree" @onclick="() => asked.TrySetResult(true)">Download</button></div>
     </div>
 }
 @foreach (var (name, why) in _failed) { <p class="note unread" role="alert"><span><strong>@name</strong> couldn't be added. @why</span><button type="button" class="icon-button" aria-label="Close" title="Close" @onclick="() => _failed.Remove((name, why))"><Icon Name="cross" /></button></p> }
@@ -36,6 +45,9 @@
     SpawnDev.SpawnJS.JSObjects.Document? _document;
     (string Name, int Page, int Pages)? _reading;
     readonly List<(string Name, string Why)> _failed = [];
+    CancellationTokenSource? _listening; // to a recording, which can take a while
+    TaskCompletionSource<bool>? _asked;
+    string? _before; // the first piece of it
     bool _over;
     string? _chat;
 
@@ -47,8 +59,51 @@
 
     static string? Size(AddedFile file) => file.Cut ? "the first part" : file.Pages > 1 ? $"{file.Pages} {(file.Sheets ? "sheets" : "pages")}" : null;
 
+    string Heard((string Name, int Page, int Pages) reading) => _before switch
+    {
+        null => $"{reading.Page} of {reading.Pages}, {Languages.All[Transcriber.Language]}",
+        _ when Transcriber.Download is { Total: > 0 } load => $"{_before} ({load.Done * 100 / load.Total}%)",
+        _ => _before + "...",
+    };
+
+    void StopListening()
+    {
+        _listening?.Cancel();
+        _asked?.TrySetResult(false);
+    }
+
+    /// <summary>A recording or a video. Null when the user stops it or does not want the model.</summary>
+    async Task<TextFile?> ListenAsync(SpawnDev.SpawnJS.JSObjects.File file)
+    {
+        using var stop = _listening = new CancellationTokenSource();
+        _before = "Reading";
+        StateHasChanged();
+        try
+        {
+            return await Transcriber.ReadAsync(file, AskAsync, (what, now, all) =>
+            {
+                (_before, _reading) = (what, (file.Name, now, all));
+                StateHasChanged();
+            }, stop.Token);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
+        finally { _listening = null; }
+
+        async Task<bool> AskAsync()
+        {
+            if (_document is null) return false; // the page is gone, and nobody can answer
+            _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            StateHasChanged();
+            try { return await _asked.Task; }
+            finally { _asked = null; StateHasChanged(); }
+        }
+    }
+
+    void OnBrain() { if (_listening is not null && _before is not null) InvokeAsync(StateHasChanged); } // how far the download is
+
     protected override void OnInitialized()
     {
+        Brain.Changed += OnBrain;
         Chat.Changed += OnChanged;
         _document = JS.Get<SpawnDev.SpawnJS.JSObjects.Document>("document");
         _document.AddEventListener<DragEvent>("dragover", Over);
@@ -145,6 +200,11 @@
                         Chat.AddPicture(file.Name, await PictureFile.ToSeeAsync(file), chat);
                         continue;
                     }
+                    if (Transcriber.IsRecording(file.Name, file.Type))
+                    {
+                        if (await ListenAsync(file) is { } heard) await Chat.AddAsync(heard, chat);
+                        continue;
+                    }
                     await Chat.AddAsync(await FileText.ReadAsync(JS, file, (page, pages) =>
                     {
                         _reading = (file.Name, page, pages);
@@ -168,6 +228,8 @@
     public void Dispose()
     {
         Chat.Changed -= OnChanged;
+        Brain.Changed -= OnBrain;
+        _asked?.TrySetResult(false);
         if (_document is null) return;
         _document.RemoveEventListener<DragEvent>("dragover", Over);
         _document.RemoveEventListener<DragEvent>("dragleave", Left);

@@ -34,7 +34,7 @@ public class FilesTests(Site site) : IClassFixture<Site>
         finally { await page.CloseAsync(); }
     }
 
-    static async Task AskAsync(IPage page, string text)
+    internal static async Task AskAsync(IPage page, string text)
     {
         var before = await page.Locator(".message.assistant:not(.writing) .prose").CountAsync();
         await page.Locator("#composer").FillAsync(text);
@@ -45,10 +45,10 @@ public class FilesTests(Site site) : IClassFixture<Site>
         await Assertions.Expect(page.Locator("#send")).ToBeVisibleAsync(new() { Timeout = 180_000 });
     }
 
-    static Task ToyAsync(IPage page) => page.Locator("#model").SelectOptionAsync("tinystories:260k");
+    internal static Task ToyAsync(IPage page) => page.Locator("#model").SelectOptionAsync("tinystories:260k");
 
     /// <summary>What is kept on the device: the name of each file, and its pages.</summary>
-    static async Task<Dictionary<string, string[]>> KeptAsync(IPage page)
+    internal static async Task<Dictionary<string, string[]>> KeptAsync(IPage page)
     {
         var all = await page.EvaluateAsync<string[]>("""
             async () => {

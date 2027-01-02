@@ -78,7 +78,7 @@ public sealed class Transcriber(BrainClient brain, ChatSession chat, LocalStore 
         Changed?.Invoke();
         try
         {
-            await WriteDownAsync(file, language, agreed, stop.Token);
+            Note = await HearAsync(file, language, () => { Asking = !agreed; return Task.FromResult(agreed); }, (what, now, all) => { (Activity, Part) = (what, (now, all)); Changed?.Invoke(); }, _parts.AddRange, stop.Token);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { Note = "You stopped it here."; }
         catch (Exception ex)
@@ -93,34 +93,65 @@ public sealed class Transcriber(BrainClient brain, ChatSession chat, LocalStore 
         }
     }
 
-    async Task WriteDownAsync(Blob file, string language, bool agreed, CancellationToken stop)
+    const string NoWords = "No words were found in it. Is the language right?";
+    static readonly string[] Recordings = [".mp3", ".m4a", ".m4b", ".wav", ".flac", ".ogg", ".oga", ".opus", ".aac", ".wma", ".amr", ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi"];
+    static readonly string[] Texts = [".ts", ".mts", ".cts", ".m3u", ".m3u8", ".pls"];
+
+    /// <summary>Something to listen to. To some browsers, a file of TypeScript is a video, and a list of songs is a song.</summary>
+    public static bool IsRecording(string name, string kind)
+    {
+        var end = Path.GetExtension(name).ToLowerInvariant();
+        return !Texts.Contains(end) && (kind.StartsWith("audio/", StringComparison.Ordinal) || kind.StartsWith("video/", StringComparison.Ordinal) || Recordings.Contains(end));
+    }
+
+    /// <summary>What is said in a recording or a video, as a file of a chat. Null when the user does not want the model.</summary>
+    /// <param name="agree">Asks the user for the download of the model.</param>
+    /// <param name="progress">What happens before the first piece, or which piece is being written down, and of how many.</param>
+    /// <exception cref="IOException">There is nothing to read. The message says why, for the user.</exception>
+    public async Task<TextFile?> ReadAsync(SpawnDev.SpawnJS.JSObjects.File file, Func<Task<bool>> agree, Action<string?, int, int> progress, CancellationToken stop)
+    {
+        if (Busy) throw new IOException("The Transcribe page is working on another recording. Try again when it's done.");
+        var (parts, agreed) = (new List<SaidPart>(), true);
+        var note = await HearAsync(file, Language, async () => agreed = await agree(), progress, parts.AddRange, stop);
+        if (!agreed) return null;
+        if (note is not null) throw new IOException(note == NoWords ? $"{note} It's set to {Languages.All[Language]}, and you can change that on the Transcribe page." : note);
+        var text = $"What is said in {file.Name}, written down by a speech recognition model:\n\n{SoundPieces.Text(parts, times: true)}";
+        var cut = text.Length > TextFile.Longest;
+        return new(Guid.NewGuid().ToString("N"), file.Name, [cut ? text[..TextFile.Longest] : text], cut);
+    }
+
+    /// <returns>Why there are no words, if there are none.</returns>
+    async Task<string?> HearAsync(Blob file, string language, Func<Task<bool>> agree, Action<string?, int, int> progress, Action<IEnumerable<SaidPart>> heard, CancellationToken stop)
     {
         using var sound = await DecodeAsync(file);
         using var channel = sound.GetChannelData(0);
         var pieces = SoundPieces.Cut(await LevelsAsync(sound, channel, stop));
-        if (pieces.Count == 0) { Note = "Nothing can be heard in this file."; return; }
+        if (pieces.Count == 0) return "Nothing can be heard in this file.";
 
         // Only now: nobody should download a model for a file that cannot be read.
         await brain.OnDeviceAsync();
+        if (!Possible) throw new IOException(brain.Missing ?? "BrainSpawn needs a graphics chip to listen to recordings.");
         if (brain.StateOf(Model) is not { Complete: true })
         {
-            if (!agreed) { Asking = true; return; }
+            if (!await agree()) return null;
             if (await brain.ShortOfRoomAsync(Model) is { } shortage) throw new IOException(shortage);
             brain.Agree(Model);
-            Activity = $"Downloading {Model.Title}";
+            progress($"Downloading {Model.Title}", 0, 0);
             await brain.BringAsync(Model, stop);
         }
+        var (now, words) = (0, false);
         foreach (var piece in pieces)
         {
-            (Activity, Part) = (null, (Part.Now + 1, pieces.Count));
-            Changed?.Invoke();
+            progress(null, ++now, pieces.Count);
             while (chat.Busy) await Task.Delay(200, stop); // an answer that is being written comes first
             stop.ThrowIfCancellationRequested();
             using var samples = channel.Slice((long)(piece.From * Rate), (long)(piece.To * Rate)); // of its own: it is handed over to the worker
-            _parts.AddRange(SoundPieces.Placed(piece, "", await brain.HearSentencesAsync(samples, language)));
+            List<SaidPart> said = [.. SoundPieces.Placed(piece, "", await brain.HearSentencesAsync(samples, language))];
+            words |= said.Count > 0;
+            heard(said);
         }
         stop.ThrowIfCancellationRequested();
-        if (_parts.Count == 0) Note = "No words were found in it. Is the language right?";
+        return words ? null : NoWords;
     }
 
     static async Task<AudioBuffer> DecodeAsync(Blob file)

@@ -21,4 +21,4 @@ State: written (Worf, 2027-01-01), being tested. It belongs to parity with Unslo
 2. Subtitles (SRT, WebVTT): done with SpawnDev.AI 1.8.2, on the page and for other programs. Each sentence has its time; Whisper tiny often gives whole seconds.
 3. Who speaks. The engine can tell voices apart (`ReDimNet2`).
 4. Very long recordings: the browser unpacks all of the file into memory, about 230 MB for each hour and channel. Not measured above an hour.
-5. A recording in a chat.
+5. A recording in a chat: done on 2027-01-02. It is added like any other file (paper clip, drop, paste), and the chat gets what is said, with times. The language is the one of the Transcribe page, and it is shown while the recording is read. Open: choosing the language in the chat, and playing the recording there.
