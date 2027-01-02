@@ -8,6 +8,20 @@ using Xunit.Abstractions;
 
 namespace BrainSpawn.Server.Tests;
 
+/// <summary>A test that needs links to files. On Windows only administrators and those with the developer mode may make them.</summary>
+public sealed class LinksFactAttribute : FactAttribute
+{
+    static readonly bool Allowed = Try();
+    public LinksFactAttribute() { if (!Allowed) Skip = "This user may not make links to files. GitHub's computers can"; }
+
+    static bool Try()
+    {
+        var link = Path.Combine(Path.GetTempPath(), "brainspawn-link-" + Guid.NewGuid().ToString("N"));
+        try { File.CreateSymbolicLink(link, "nowhere"); File.Delete(link); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+}
+
 /// <summary>Models that other programs have downloaded, with the real 1 MB model in folders laid out like theirs.</summary>
 public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
 {
@@ -84,6 +98,31 @@ public sealed class OtherModelsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.NotEmpty(await AnswerAsync(window, "/brain/ai/api/chat", found.Name));
         Assert.True(File.Exists(file));
         Assert.Equal([settings], Directory.GetFiles(Path.GetDirectoryName(settings)!)); // and nothing is left beside them
+    }
+
+    /// <summary>Hugging Face's own folder where links are allowed: the file lies in "blobs" under its checksum, and its name is a link to it.</summary>
+    [LinksFact]
+    public async Task A_model_that_is_a_link_in_Hugging_Faces_folder_answers()
+    {
+        var repo = Path.Combine(_place, "hub", "models--some-one--Stories-GGUF");
+        var file = Put("270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d", "hub", "models--some-one--Stories-GGUF", "blobs");
+        var link = Path.Combine(Directory.CreateDirectory(Path.Combine(repo, "snapshots", "0123456789abcdef")).FullName, "stories-Q8_0.gguf");
+        File.CreateSymbolicLink(link, Path.Combine("..", "..", "blobs", Path.GetFileName(file)));
+        await using var rig = await ServerRig.StartAsync(Device, () => LocalModels.FindHuggingFace(Path.Combine(_place, "hub")));
+        using var window = await rig.WindowAsync();
+        var found = Assert.Single(await StatesAsync(window), s => s.Other is not null);
+        output.WriteLine(found.ToString());
+        Assert.Equal((Theirs, new FileInfo(file).Length, true), (found.Name, found.Bytes, found.Complete));
+        Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", Theirs)).Length > 20);
+
+        // The same folder, chosen by the user.
+        rig.Brain.UseOthers = false;
+        rig.Models.UseFolder(Path.Combine(_place, "hub"));
+        found = Assert.Single(await StatesAsync(window), s => s.Other is not null);
+        output.WriteLine(found.ToString());
+        Assert.Equal((new FileInfo(file).Length, true), (found.Bytes, found.Complete));
+        Assert.True((await AnswerAsync(window, "/brain/ai/api/chat", found.Name)).Length > 20);
+        Assert.Empty(Directory.GetFiles(rig.Brain.Folder));
     }
 
     [Fact]
