@@ -567,7 +567,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
             { Phase: "download", TotalBytes: > 0 } p => ($"Downloading {p.BytesReceived / 1e6:0} of {p.TotalBytes / 1e6:0} MB{Left(p.SecondsRemaining)}", p.Percent),
             { Phase: "download" } => ("Downloading", -1),
             { Phase: "load", ForTokens: > 0 } => ("Making room for a longer chat", -1),
-            { Stage: OllamaWords.SavingChat } => ("Saving the other chat", -1),
+            { Stage: OllamaWords.SavingChat } => ("Saving a long chat", -1),
             { Stage: OllamaWords.OpeningChat } => ("Opening this chat", -1),
             { Phase: "load" } => ("Loading the model", -1),
             _ => null,
