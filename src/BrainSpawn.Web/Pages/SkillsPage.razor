@@ -55,10 +55,10 @@ else
         }
         @if (Skills.All.Count > 0 && Finder.Possible)
         {
-            <div class="card list" id="skill-finder" data-last="@Finder.Last">
+            <div class="card list" id="skill-finder" data-last="@Finder.Last" data-prepared="@(Finder.Prepared ? "yes" : null)">
                 <div class="switch">
                     <span><strong>Choose a fitting skill for me</strong><span class="note">For every new question, BrainSpawn compares what you ask with what your skills are for, and uses the one that fits. You always see which one it was. It only understands English.</span></span>
-                    <input type="checkbox" role="switch" aria-label="Choose a fitting skill for me" checked="@Finder.On" @onchange="e => Finder.On = e.Value is true" />
+                    <input type="checkbox" role="switch" aria-label="Choose a fitting skill for me" checked="@Finder.On" @onchange="e => { Finder.On = e.Value is true; OnChanged(); }" />
                 </div>
                 @if (Finder.On && Finder.Ready && Finder.Problem is { } trouble) { <p class="note" role="alert" id="skill-finder-problem">No skill was chosen for your last question: @trouble</p> }
                 @if (Finder.On && !Finder.Ready) { <p class="note" id="skill-finder-needs">This needs a small model that isn't on this device yet.</p> <ModelRow Model="SkillFinder.Model" Here /> }
@@ -142,7 +142,12 @@ else
         _added = true;
     });
 
-    void OnChanged() => InvokeAsync(StateHasChanged);
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        await Finder.PrepareAsync();
+        StateHasChanged();
+    });
 
     public void Dispose()
     {

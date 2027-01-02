@@ -30,6 +30,25 @@ public sealed class SkillFinder(BrainClient brain, SkillList skills, LocalStore 
 
     public bool On { get => store.Get(Key) == "on"; set => store.Set(Key, value ? "on" : null); }
 
+    readonly HashSet<string> _tried = [];
+
+    List<string> Unread => [.. skills.All.Where(s => s.On).Select(s => SkillChoice.Words(s.Skill)).Distinct().Where(w => !_known.ContainsKey(w))];
+
+    /// <summary>The next question waits for nothing but itself.</summary>
+    public bool Prepared => On && Ready && Unread.Count == 0;
+
+    /// <summary>Loads the model and reads the skills while the user is still looking at them. On a slow device that alone can take longer than a question waits.</summary>
+    public async Task PrepareAsync()
+    {
+        if (!On || !Possible || !Ready || Unread.FindAll(_tried.Add) is not { Count: > 0 } words) return; // each once: what goes wrong is told with the next question
+        try
+        {
+            var made = await brain.MeaningsAsync(words, default);
+            for (var i = 0; i < words.Count; i++) _known[words[i]] = made[i];
+        }
+        catch (Exception ex) { Console.WriteLine($"[brainspawn] the skills were not read ahead: {ex.Message}"); }
+    }
+
     /// <summary>The one that fits. Null: none does, or it could not be found out. That never stops an answer.</summary>
     /// <param name="who">The assistant that is asked, if it is one alone.</param>
     public async Task<SkillUse?> FindAsync(string question, Assistant? who, CancellationToken stop)
