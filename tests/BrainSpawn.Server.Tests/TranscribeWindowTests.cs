@@ -90,6 +90,30 @@ public sealed class TranscribeWindowTests(Xunit.Abstractions.ITestOutputHelper o
             Assert.Equal("The baker.txt", saved.SuggestedFilename);
             Assert.Equal($"{Said}\n\n{Said}", await File.ReadAllTextAsync(await saved.PathAsync()));
 
+            // What was heard wrong: one line, a name everywhere, and a line that nobody said.
+            await page.Locator("#transcribe-correct").ClickAsync();
+            var lines = page.Locator(".said textarea");
+            await Assertions.Expect(lines).ToHaveCountAsync(2);
+            await lines.First.FillAsync("  Good morning, Ann,\nthe bread is ready. ");
+            await page.Locator("#transcribe-find").FillAsync("BREAD");
+            await page.Locator("#transcribe-with").FillAsync("rye bread");
+            await page.Locator("#transcribe-everywhere").ClickAsync();
+            await Assertions.Expect(page.Locator("#transcribe-replaced")).ToHaveTextAsync("Replaced in 2 places.");
+            await ShotAsync("transcribe-correct");
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+            await page.Locator("#transcribe-correct").ClickAsync();
+            await page.Locator("#transcribe-times").CheckAsync();
+            Assert.Equal(["Good morning, Ann, the rye bread is ready.", "Good morning, the rye bread is ready."], await page.Locator(".said span").AllInnerTextsAsync());
+            var subtitles = await page.RunAndWaitForDownloadAsync(() => page.Locator("#transcribe-srt").ClickAsync());
+            Assert.Contains("the rye bread", await File.ReadAllTextAsync(await subtitles.PathAsync()));
+
+            await page.Locator("#transcribe-translate").ClickAsync();
+            await Assertions.Expect(page.Locator("#translate-file")).ToHaveTextAsync("The baker.srt");
+            await Assertions.Expect(page.Locator("#translate-from")).ToHaveValueAsync("en");
+            await Assertions.Expect(page.Locator("#translate-text")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex(@"^1\n00:00:01,\d{3} --> 00:00:0\d,\d{3}\nGood morning, Ann,"));
+            await ShotAsync("transcribe-translate");
+            await page.EvaluateAsync("location.hash = '#/transcribe'");
+
             await page.Locator("#transcribe-ask").ClickAsync();
             await Assertions.Expect(page.Locator("main")).ToContainTextAsync("The baker.txt"); // a new chat has it as a file
             await Assertions.Expect(page.Locator("#composer")).ToBeVisibleAsync();

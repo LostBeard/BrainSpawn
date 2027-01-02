@@ -88,4 +88,26 @@ public sealed class SoundPiecesTests
         Assert.Equal("[0:00] Good morning.\n[0:20] The bread is ready.\n[1:02:07] Good night.", SoundPieces.Text(parts, times: true));
         Assert.Equal("Good morning. The bread is ready.\n\nGood night.", SoundPieces.Text(parts, times: false));
     }
+
+    [Theory]
+    [InlineData("ann", "Anna", 2, "Anna, this is Joe. I announce it, Anna's here.")]
+    [InlineData("Joe", "José (Joe) $1", 1, "Ann, this is José (Joe) $1. I announce it, Ann's here.")] // no part of a pattern
+    [InlineData("here.", "here!", 1, "Ann, this is Joe. I announce it, Ann's here!")]
+    [InlineData("nounce", "x", 0, "Ann, this is Joe. I announce it, Ann's here.")]
+    [InlineData("  ", "x", 0, "Ann, this is Joe. I announce it, Ann's here.")]
+    public void A_name_is_replaced_everywhere(string find, string with, int count, string expected)
+    {
+        List<SaidPart> parts = [new(1, 2, "Ann, this is Joe. I announce it, Ann's here."), new(3, 4, "Yes.")];
+        Assert.Equal(count, SoundPieces.Replace(parts, find, with));
+        Assert.Equal([new(1, 2, expected), new(3, 4, "Yes.")], parts);
+    }
+
+    [Fact]
+    public void A_line_without_words_goes_and_Japanese_needs_no_spaces()
+    {
+        List<SaidPart> parts = [new(1, 2, "Um"), new(3, 4, "田中さんです")];
+        Assert.Equal(1, SoundPieces.Replace(parts, "um", ""));
+        Assert.Equal(1, SoundPieces.Replace(parts, "田中", "中田"));
+        Assert.Equal([new(3, 4, "中田さんです")], parts);
+    }
 }
