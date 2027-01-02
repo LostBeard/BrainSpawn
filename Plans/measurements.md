@@ -15,6 +15,7 @@ Test branch 4dd67ce with packages that are not final: SpawnDev.AI 1.8.3-local.4,
 |---|---|---|---|---|
 | 33,336 tokens | 64 s | 0.75 s | 0.72 s | 27 to 29 |
 | 112,695 tokens | 281 s | 0.86 s | 0.90 s | 21 to 23 |
+| 239,671 tokens | 963 s | 1.14 s | 1.15 s | 13 to 15 |
 
 All facts asked from the text were right. llama.cpp was not measured with these long texts. Loading the model took 99 s.
 
