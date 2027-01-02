@@ -61,6 +61,73 @@ public sealed class TranscribeTests(Site site) : IClassFixture<Site>
         app.AssertClean();
     }
 
+    /// <summary>The same in a chat, among its other files. Nothing is downloaded before the user agrees.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chat_asks_before_it_listens_to_a_recording(bool phone)
+    {
+        await using var app = await AppRig.OpenAsync(site, "", phone ? ColorScheme.Light : ColorScheme.Dark, phone ? 360 : 1280, phone ? 740 : 860, phone);
+        var page = app.Page;
+        await app.GiveRoomAsync(2_000_000_000);
+        var asked = new List<string>();
+        page.Context.Request += (_, r) => { lock (asked) if (r.Url.Contains("whisper")) asked.Add(r.Url); };
+        await page.Locator("#add-files").SetInputFilesAsync([
+            new() { Name = "broken.mp3", MimeType = "audio/mpeg", Buffer = "No sound at all"u8.ToArray() },
+            new() { Name = "silence.wav", MimeType = "audio/wav", Buffer = Wave(new short[2 * Rate], 1) },
+            new() { Name = "player.ts", MimeType = "video/mp2t", Buffer = "export const volume = 5;"u8.ToArray() }, // a program, whatever the browser thinks
+            Interview()]);
+        await Assertions.Expect(page.Locator("#listen-title")).ToHaveTextAsync("Download Whisper tiny (154 MB)?");
+        await Assertions.Expect(page.Locator("#listen-consent")).ToContainTextAsync("what is said in The baker.wav");
+        await Assertions.Expect(page.Locator("#reading-file")).ToContainTextAsync("The baker.wav");
+        await Assertions.Expect(page.Locator("[data-file='player.ts']")).ToBeVisibleAsync();
+        Assert.Equal(["broken.mp3 couldn't be added. No sound could be read from this file. MP3, M4A, WAV, FLAC and most videos work.", "silence.wav couldn't be added. Nothing can be heard in this file."],
+            (await page.Locator(".unread").AllInnerTextsAsync()).Select(t => t.Trim()));
+        await app.ShotAsync("listen-ask" + (phone ? "-phone" : ""));
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        await page.Locator("#listen-not").ClickAsync();
+        await Assertions.Expect(page.Locator("#listen-consent")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#reading-file")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("[data-file]")).ToHaveCountAsync(1);
+
+        await page.Locator("#add-files").SetInputFilesAsync(Interview()); // once more, and stopped
+        await Assertions.Expect(page.Locator("#listen-consent")).ToBeVisibleAsync();
+        await page.Locator("#stop-listening").ClickAsync();
+        await Assertions.Expect(page.Locator("#reading-file")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".unread")).ToHaveCountAsync(0);
+        await page.Locator("#add-files").SetInputFilesAsync(Interview()); // and the page is left while it asks
+        await Assertions.Expect(page.Locator("#listen-consent")).ToBeVisibleAsync();
+        await page.EvaluateAsync("location.hash = '#/models'");
+        await Assertions.Expect(page.Locator("#listen-consent")).ToHaveCountAsync(0);
+        lock (asked) Assert.Empty(asked);
+        app.AssertClean();
+    }
+
+    [HearsFact]
+    public async Task A_chat_has_what_is_said_in_a_recording_as_a_file()
+    {
+        await using var app = await AppRig.OpenOnDiskAsync(site);
+        var page = app.Page;
+        await page.EvaluateAsync("localStorage.setItem('brainspawn.transcribe.language', 'en')");
+        await page.ReloadAsync();
+        await page.Locator("#add-files").SetInputFilesAsync(Interview());
+        await page.Locator("#listen-agree").ClickAsync();
+        await Assertions.Expect(page.Locator("#reading-file")).ToContainTextAsync("2 of 2, English", new() { Timeout = 400_000 });
+        await app.ShotAsync("listen-works");
+        await Assertions.Expect(page.Locator("[data-file='The baker.wav']")).ToBeVisibleAsync(new() { Timeout = 300_000 });
+        await Assertions.Expect(page.Locator(".unread")).ToHaveCountAsync(0);
+        await app.ShotAsync("listen-done");
+        await FilesTests.ToyAsync(page);
+        await FilesTests.AskAsync(page, "What is ready?"); // with the first question, the chat and its files are saved
+        string[]? kept = null;
+        for (var i = 0; i < 50 && !(await FilesTests.KeptAsync(page)).TryGetValue("The baker.wav", out kept); i++) await Task.Delay(100);
+        var text = Assert.Single(kept!);
+        Assert.StartsWith("What is said in The baker.wav, written down by a speech recognition model:\n\n", text);
+        Assert.Equal(2, text.Split("Good morning, the bread is ready.").Length - 1);
+        Assert.Contains("0:32", text);
+        app.AssertClean();
+    }
+
     [HearsFact]
     public async Task What_is_said_becomes_a_text_with_times()
     {
