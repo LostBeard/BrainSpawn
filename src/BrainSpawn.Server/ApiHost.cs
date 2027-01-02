@@ -16,7 +16,7 @@ namespace BrainSpawn.Server;
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, IReadOnlyList<string> Addresses, IReadOnlyList<ApiKeyState> Keys, bool Hive = false);
 
 /// <summary>A key as the settings page shows it.</summary>
-public sealed record ApiKeyState(string Start, string Name, DateTime Added);
+public sealed record ApiKeyState(string Start, string Name, DateTime Added, long Limit = 0, string? Per = null, long Used = 0);
 
 /// <summary>Keeps the <see cref="ApiServer"/> as the settings want it. While its port is taken, by Ollama for example, it says so and tries again by itself.</summary>
 public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> log, HiveHome? hive = null) : IAsyncDisposable
@@ -40,7 +40,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
     public ApiKeys Keys { get; } = new(data);
 
     public ApiState State => new(data.Settings.Api, data.Settings.ApiPort, _server?.Address, _problem, data.Settings.ApiNetwork,
-        _server is not null && _network ? [.. Addresses().Select(a => $"http://{a}:{_port}")] : [], [.. Keys.All.Select(k => new ApiKeyState(k.Start, k.Name, k.Added))], data.Settings.ApiHive);
+        _server is not null && _network ? [.. Addresses().Select(a => $"http://{a}:{_port}")] : [], [.. Keys.All.Select(k => new ApiKeyState(k.Start, k.Name, k.Added, k.Limit, k.Per, Keys.UsedBy(k)))], data.Settings.ApiHive);
 
     /// <summary>Those of the networks that lead somewhere: a virtual one without a gateway is of no use to a phone.</summary>
     static IEnumerable<IPAddress> Addresses() => !IPAddress.Any.Equals(NetworkAddress) ? [NetworkAddress]
@@ -82,7 +82,7 @@ public sealed class ApiHost(NativeBrain brain, DataFolder data, Action<string> l
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port)) return await WhoseAsync(port);
         try
         {
-            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys.NameOf,
+            _server = await ApiServer.StartAsync(brain, port, network ? NetworkAddress : null, Keys,
                 (from, method, path, body, answer) => _others is not null && data.Settings.ApiHive ? _others.HandleAsync(from, method, path, body, answer) : brain.HandleProgramAsync(from, method, path, body, answer));
             (_port, _network) = (port, network);
             return null;

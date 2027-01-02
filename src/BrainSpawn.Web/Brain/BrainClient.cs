@@ -390,12 +390,13 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
     public async Task<AiReadAhead?> ReadAheadAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool think, CancellationToken stop) =>
         Missing is not null || model.On is not null || model.IsAnywhere || StateOf(model) is not { Complete: true, WhyNot: null } ? null : await engine.ReadAheadAsync(model, messages, options, tools, think, stop);
 
+    /// <param name="think">False: what it thinks is wanted only if it thinks without being asked, as some models of providers do.</param>
     /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false) =>
-        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole);
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false, bool think = true) =>
+        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole, think);
 
-    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false) =>
-        model.ProviderId is { } provider ? BrainSpawn.Brain.Providers.AskAsync(providers, provider, model.NameThere, messages, options, tools, onThought, onText, onUsage, onCall, stop)
+    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false, bool think = true) =>
+        model.ProviderId is { } provider ? BrainSpawn.Brain.Providers.AskAsync(providers, provider, model.NameThere, messages, options, tools, onThought, onText, onUsage, onCall, stop, think && onThought is not null)
         : model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole);
 
     // ------------------------------------------------------------------ how fast they write here

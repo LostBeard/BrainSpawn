@@ -79,7 +79,7 @@ public sealed class ProvidersTests(ITestOutputHelper output)
 
     /// <summary>It asks for a tool, gets what the tool said, and answers with that.</summary>
     [ModelsFact]
-    public async Task A_model_that_runs_elsewhere_uses_a_tool()
+    public async Task A_model_that_runs_elsewhere_uses_a_tool_and_thinks_when_it_is_asked_to()
     {
         const string model = "qwen3:0.6b-q8_0", tool = """{"type":"function","function":{"name":"get_weather","description":"The weather in a city right now","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}""";
         var folder = Directory.CreateTempSubdirectory("brainspawn-far-").FullName;
@@ -107,6 +107,20 @@ public sealed class ProvidersTests(ITestOutputHelper output)
             why = await Providers.AskAsync(providers, "home", model, chat, new() { MaxOutputTokens = 400, Temperature = 0 }, [tool], null, p => text.Append(p), _ => { }, null, default);
             output.WriteLine($"{why}: {text}");
             Assert.Contains("7", text.ToString());
+
+            var thought = new StringBuilder();
+            async Task ThinkAsync(bool think)
+            {
+                thought.Clear();
+                text.Clear();
+                await Providers.AskAsync(providers, "home", model, [new("user", "What is 3 + 4?")], new() { MaxOutputTokens = 600, Temperature = 0 }, null, p => thought.Append(p), p => text.Append(p), _ => { }, null, default, think);
+                output.WriteLine($"{think}: {thought} | {text}");
+                Assert.Contains("7", text.ToString());
+            }
+            await ThinkAsync(true);
+            Assert.True(thought.Length > 20, "It did not think.");
+            await ThinkAsync(false);
+            Assert.Equal(0, thought.Length);
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }

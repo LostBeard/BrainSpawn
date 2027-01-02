@@ -112,9 +112,16 @@
                 }
                 @foreach (var key in state.Api.Keys)
                 {
-                    <div class="switch" @key="key.Start" data-key="@key.Start">
-                        <span><strong>@key.Name</strong><span class="note">@(key.Start)..., made on @key.Added.ToLocalTime().ToString("d")</span></span>
-                        <button type="button" class="button" aria-label="@($"Remove the key {key.Name}")" @onclick="() => RemoveKeyAsync(key)">Remove</button>
+                    <div class="switch column" @key="key.Start" data-key="@key.Start">
+                        <span><strong>@key.Name</strong><span class="note">@(key.Start)..., made on @key.Added.ToLocalTime().ToString("d"). <span data-used>@Used(key)</span></span></span>
+                        <span class="field wide">
+                            <select class="select" aria-label="@($"Token limit for {key.Name}")" @onchange="e => LimitAsync(key, key.Limit > 0 ? key.Limit : FirstLimit, e.Value?.ToString())">
+                                <option value="" selected="@(key.Limit == 0)">No token limit</option>
+                                @foreach (var per in new[] { "day", "week", "month" }) { <option @key="per" value="@per" selected="@(key.Limit > 0 && key.Per == per)">Limit for each @per</option> }
+                            </select>
+                            @if (key.Limit > 0) { <input type="number" min="1" max="1000000000000" aria-label="@($"Tokens for each {key.Per}")" value="@key.Limit" @onchange="e => LimitAsync(key, long.TryParse(e.Value?.ToString(), out var tokens) && tokens is > 0 and <= 1_000_000_000_000 ? tokens : key.Limit, key.Per)" /> }
+                            <button type="button" class="button" aria-label="@($"Remove the key {key.Name}")" @onclick="() => RemoveKeyAsync(key)">Remove</button>
+                        </span>
                     </div>
                 }
                 @if (_newKey is { } made)
@@ -230,6 +237,17 @@
     {
         (_newKey, _copied) = (await Desktop.AddKeyAsync(_keyName), false);
         _keyName = "";
+        _state = await Desktop.GetAsync();
+    });
+
+    /// <summary>What a limit begins with: about ten long answers about a long text. The user changes it.</summary>
+    const long FirstLimit = 100_000;
+
+    static string Used(ApiKeyState key) => key.Limit == 0 ? $"{key.Used:N0} tokens used today" : $"{key.Used:N0} of {key.Limit:N0} tokens used {(key.Per == "day" ? "today" : "this " + key.Per)}";
+
+    Task LimitAsync(ApiKeyState key, long tokens, string? per) => TryAsync(async () =>
+    {
+        await Desktop.LimitKeyAsync(per is { Length: > 0 } ? new(key.Start, tokens, per) : new(key.Start, 0));
         _state = await Desktop.GetAsync();
     });
 

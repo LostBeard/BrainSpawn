@@ -11,7 +11,7 @@
     @if (_all is { } all)
     {
         <strong>Which models do you want to use?</strong>
-        @if (all.Count > 12) { <label>Search<input type="search" id="provider-search" autocomplete="off" value="@_search" @oninput="e => _search = Text(e)" /></label> }
+        @if (all.Count > 12) { <label>Search<input id="provider-search" autocomplete="off" value="@_search" @oninput="e => _search = Text(e)" /></label> }
         <div id="provider-models" role="group" aria-label="Models">
             @foreach (var model in Shown.Take(Most))
             {
@@ -70,6 +70,7 @@
             {
                 _all = await Providers.ModelsAsync(Typed);
                 _chosen.RemoveWhere(name => _all.All(m => m.Name != name)); // no longer there
+                _all = [.. _all.OrderByDescending(m => _chosen.Contains(m.Name))]; // what is ticked already comes first
                 if (_all.Count == 1) _chosen.Add(_all[0].Name);
                 return;
             }

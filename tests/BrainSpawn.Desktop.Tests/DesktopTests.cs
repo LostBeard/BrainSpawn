@@ -449,6 +449,22 @@ public class DesktopTests
         await page.ReloadAsync();
         await Assertions.Expect(page.Locator($"[data-key='{key[..9]}']")).ToContainTextAsync("Phone");
         Assert.DoesNotContain(key[10..], await page.ContentAsync());
+
+        // How much it may use.
+        var used = page.Locator($"[data-key='{key[..9]}'] [data-used]");
+        await Assertions.Expect(used).ToHaveTextAsync("0 tokens used today");
+        await page.GetByLabel("Token limit for Phone").SelectOptionAsync("week");
+        await Assertions.Expect(used).ToHaveTextAsync("0 of 100,000 tokens used this week");
+        await page.GetByLabel("Tokens for each week").FillAsync("25000");
+        await page.GetByLabel("Tokens for each week").PressAsync("Enter");
+        await Assertions.Expect(used).ToHaveTextAsync("0 of 25,000 tokens used this week");
+        await page.ReloadAsync();
+        await Assertions.Expect(used).ToHaveTextAsync("0 of 25,000 tokens used this week");
+        await Assertions.Expect(page.GetByLabel("Token limit for Phone")).ToHaveValueAsync("week");
+        await page.Locator("#make-key").ScrollIntoViewIfNeededAsync();
+        await ShotAsync(page, "desktop-key-limit");
+        await page.GetByLabel("Token limit for Phone").SelectOptionAsync("");
+        await Assertions.Expect(used).ToHaveTextAsync("0 tokens used today");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove the key Phone" }).ClickAsync();
         await Assertions.Expect(page.Locator("[data-key]")).ToHaveCountAsync(0);
         Assert.Equal(HttpStatusCode.Unauthorized, await KnockAsync());

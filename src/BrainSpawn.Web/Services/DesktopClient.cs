@@ -14,7 +14,8 @@ namespace BrainSpawn.Web.Services;
 public sealed record DesktopState(string Version, bool Installed, bool StartWithWindows, bool CloseToTray, bool AutoUpdate, UpdateState Update, ApiState Api, int LongestChat, ModelsState Models, bool OtherModels, ChipState Chip, string? Data = null, bool ClaudeCode = false);
 public sealed record ChipState(string? Chosen, string Now, List<string> All, bool Lost = false);
 public sealed record ApiState(bool On, int Port, string? Address, string? Problem, bool Network, List<string> Addresses, List<ApiKeyState> Keys, bool Hive = false);
-public sealed record ApiKeyState(string Start, string Name, DateTime Added);
+public sealed record ApiKeyState(string Start, string Name, DateTime Added, long Limit = 0, string? Per = null, long Used = 0);
+public sealed record KeyLimit(string Start, long Tokens, string? Per = null);
 public sealed record NewKey(string? Name, string? Key = null);
 public sealed record ModelsState(string Folder, long Bytes, long Free, int? Moving, string? Problem, OwnFolderState? Own = null);
 public sealed record OwnFolderState(string? Folder, int Files, string? Problem);
@@ -27,6 +28,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 [JsonSerializable(typeof(DesktopChange))]
 [JsonSerializable(typeof(DesktopLink))]
 [JsonSerializable(typeof(NewKey))]
+[JsonSerializable(typeof(KeyLimit))]
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
@@ -227,6 +229,12 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
         using var response = await _http.PostAsJsonAsync("brain/desktop/keys", new NewKey(name), DesktopJson.Default.NewKey);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync(DesktopJson.Default.NewKey))?.Key;
+    }
+
+    public async Task LimitKeyAsync(KeyLimit limit)
+    {
+        using var response = await _http.PutAsJsonAsync("brain/desktop/keys", limit, DesktopJson.Default.KeyLimit);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task RemoveKeyAsync(string start)

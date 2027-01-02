@@ -53,7 +53,7 @@ branch `warm` on 2026-12-29, which is more than the released 0.3.11.
 | OpenAI embeddings, audio | embeddings yes (`all-minilm`), `/v1/audio/speech` yes, `/v1/audio/transcriptions` yes, with the times of sentences and as subtitles (SRT, WebVTT) | M1 |
 | **Ollama-compatible server** | chat, generate, embed, tags, show, pull, delete, ps; copy, create and push missing. Unsloth connects *to* Ollama; its docs do not describe serving that API. | M1 |
 | API keys, network access switch | done: off by default, a key for each device | M1 |
-| Limits of tokens for each day, week or month | no | open |
+| Limits of tokens for each day, week or month | yes, for the key of each device in the network (`warm` since 01-02); what a model still has in memory is not counted again. Not counted yet: an answer that the device stops (the engine doesn't report it, Data knows), embeddings, pictures and speech. None for programs on this computer | M1 |
 | A firewall for what chats and tools can reach | no; tools only do what the user has ticked | open |
 | Remote access through a Cloudflare tunnel | yes, by the hive: end-to-end encrypted, no public address | M3, done |
 | One command to start Claude Code, Claude Desktop or Codex on a local model | part, on `warm` since 01-01: a button in the settings of the desktop app starts Claude Code in a folder with a model of this computer. Tried with the real program and Qwen3 0.6B: its first question has about 13,000 tokens, it answered correctly, but on the slow processor of PIGEON that took 47 minutes. So it needs a graphics card, and a chat of 32,000 tokens or more. Codex and Claude Desktop: no; the README says what to enter there | M6 |

@@ -78,6 +78,7 @@ public sealed class ServerRig : IAsyncDisposable
         }
         public string AddKey(string? name) => "bs-key-for-" + name;
         public bool RemoveKey(string start) => start == "bs-known";
+        public bool LimitKey(KeyLimit limit) => limit.Start == "bs-known";
         public void CheckForUpdates() { }
         public void BrowseForModels() { }
         public void BrowseForOwn() { }
@@ -143,6 +144,20 @@ public class AppServerTests
         }
         using var made = await SendAsync(window, HttpMethod.Post, "/brain/desktop/keys", rig.Server.Address);
         Assert.Equal("bs-key-for-Phone", (await made.Content.ReadFromJsonAsync<NewKey>())!.Key);
+        async Task<HttpStatusCode> LimitAsync(HttpClient from, KeyLimit limit, string? origin)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, "/brain/desktop/keys") { Content = JsonContent.Create(limit) };
+            if (origin is not null) request.Headers.Add("Origin", origin);
+            using var answer = await from.SendAsync(request);
+            return answer.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(window, new("bs-known", 1000, "week"), rig.Server.Address));
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(window, new("bs-known", 0), rig.Server.Address));
+        Assert.Equal(HttpStatusCode.NotFound, await LimitAsync(window, new("bs-other", 1000, "week"), rig.Server.Address));
+        foreach (var wrong in new KeyLimit[] { new("bs-known", -1, "day"), new("bs-known", 5), new("bs-known", 5, "year"), new("bs-known", long.MaxValue, "day") })
+            Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(window, wrong, rig.Server.Address));
+        Assert.Equal(HttpStatusCode.Unauthorized, await LimitAsync(other, new("bs-known", 1000, "week"), rig.Server.Address));
+        Assert.Equal(HttpStatusCode.Forbidden, await LimitAsync(window, new("bs-known", 1000, "week"), null));
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(window, HttpMethod.Delete, "/brain/desktop/keys?start=bs-known", rig.Server.Address)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(window, HttpMethod.Delete, "/brain/desktop/keys?start=bs-other", rig.Server.Address)).StatusCode);
     }

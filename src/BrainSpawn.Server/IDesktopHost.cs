@@ -16,6 +16,9 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 /// <summary>A new key for a device, and what the user calls it. The answer has the key itself, this one time.</summary>
 public sealed record NewKey(string? Name, string? Key = null);
 
+/// <summary>How many tokens the device with this key may use in a day, a week or a month. 0: as many as it likes.</summary>
+public sealed record KeyLimit(string Start, long Tokens, string? Per = null);
+
 /// <summary>A website to open in the user's own browser.</summary>
 public sealed record DesktopLink(string Url);
 
@@ -27,6 +30,8 @@ public interface IDesktopHost
     /// <summary>Makes a key for another device and returns it.</summary>
     string AddKey(string? name);
     bool RemoveKey(string start);
+    /// <summary>False when there is no such key.</summary>
+    bool LimitKey(KeyLimit limit);
     void CheckForUpdates();
     /// <summary>Shows the system's window for choosing a folder, and moves the models to the chosen one.</summary>
     void BrowseForModels();

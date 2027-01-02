@@ -12,6 +12,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 
 - **Install it as an app:** BrainSpawn gets its own window and icon. The button is in Settings, and on an iPhone it's Share, then Add to Home Screen.
 - **The screen stays on** while a model is downloaded, or while BrainSpawn answers or makes something. A phone that shares its models with your hive can keep its screen on all the time if you want it to.
+- **Token limits for other devices:** in the desktop app, each key for a device on your network can have a limit for each day, week or month.
 - **Check for updates** works for large models, too, and always says what it found.
 - **Phones without WebGPU:** the Models page says why models can't run there. A download that fails there no longer fails silently.
 

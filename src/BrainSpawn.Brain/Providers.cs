@@ -56,16 +56,19 @@ public sealed class Providers(IProviderStore store, HttpClient http) : IProvider
     }
 
     /// <summary>Asks a model and passes the answer on as it comes. Returns why it ended: "stop", or "length" at the limit.</summary>
-    public static async Task<string> AskAsync(IProviders providers, string id, string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall, CancellationToken stop)
+    /// <param name="onThought">Gets what it thinks, if the provider tells that. Some models think without being asked to.</param>
+    /// <param name="think">It is asked to think first.</param>
+    public static async Task<string> AskAsync(IProviders providers, string id, string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, Action<AiToolCall>? onCall, CancellationToken stop, bool think = false)
     {
         for (var bare = false; ;)
         {
             var answer = new OpenAiWords.Answer(onThought, onText, onUsage, onCall);
-            using var response = await providers.SendAsync(id, OpenAiWords.Question(model, messages, options, tools, bare), stop);
+            using var response = await providers.SendAsync(id, OpenAiWords.Question(model, messages, options, tools, bare, think), stop);
             if (!response.IsSuccessStatusCode)
             {
                 var why = OpenAiWords.Refusal((int)response.StatusCode, await response.Content.ReadAsStringAsync(stop));
                 if (!bare && (int)response.StatusCode is 400 or 422 && ((string[])["max_tokens", "temperature", "top_p"]).Any(w => why.Contains(w, StringComparison.OrdinalIgnoreCase))) { bare = true; continue; } // some of OpenAI's models take less
+                if (think && (int)response.StatusCode is 400 or 422 && why.Contains("reasoning", StringComparison.OrdinalIgnoreCase)) { think = false; continue; } // this one cannot
                 if (tools is { Count: > 0 } && (int)response.StatusCode is 400 or 404 or 422 && why.Contains("tool", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine($"[providers] {model} is asked without tools: {why}");

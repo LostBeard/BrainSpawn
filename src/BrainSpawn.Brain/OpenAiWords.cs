@@ -12,8 +12,9 @@ public static class OpenAiWords
     const string CallBegins = "<tool_call>\n", CallEnds = "\n</tool_call>", ResultBegins = "<tool_response>\n", ResultEnds = "\n</tool_response>"; // as Tools.Told writes them
     static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <param name="think">The model is to think first. Without it the model does as it is used to.</param>
     /// <param name="bare">Only what every model takes: some of OpenAI's refuse a temperature, and want another name for the longest answer.</param>
-    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool bare = false)
+    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, IReadOnlyList<string>? tools, bool bare = false, bool think = false)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer, Plain))
@@ -36,6 +37,7 @@ public static class OpenAiWords
                     json.WriteEndArray();
                 }
             }
+            if (think) json.WriteString("reasoning_effort", "medium");
             if (tools is { Count: > 0 })
             {
                 json.WriteStartArray("tools");
@@ -130,10 +132,11 @@ public static class OpenAiWords
         try
         {
             using var json = JsonDocument.Parse(body);
-            if (json.RootElement is { ValueKind: JsonValueKind.Object } root && (root.TryGetProperty("error", out var error) || root.TryGetProperty("detail", out error)) && Words(error) is { } words) return words;
+            if (json.RootElement is { ValueKind: JsonValueKind.Object } root && (root.TryGetProperty("error", out var error) || root.TryGetProperty("detail", out error)) && Words(error) is { } words)
+                return status is 401 or 403 ? $"The provider doesn't accept the key, or needs one. It says: {words}" : words;
         }
         catch (JsonException) { }
-        return status switch { 401 or 403 => "The provider doesn't accept the key.", 404 => "The provider doesn't know this address or model.", 429 => "The provider takes no more questions for now.", _ => $"The provider answered with error {status}." };
+        return status switch { 401 or 403 => "The provider doesn't accept the key, or needs one.", 404 => "The provider doesn't know this address or model.", 429 => "The provider takes no more questions for now.", _ => $"The provider answered with error {status}." };
     }
 
     static string? Words(JsonElement error) => error.ValueKind switch
