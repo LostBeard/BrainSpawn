@@ -920,10 +920,22 @@ public sealed class NativeBrain : IAsyncDisposable
 
     bool IsLost() => _accelerator is { AcceleratorType: not AcceleratorType.Velocity } chip && _watch.HasLost(Describe(chip.Device), chip.Synchronize);
 
+    /// <summary>
+    /// A mistake in the code, ours or a library's: the log says where it is. The page has only its message ("Object reference not set to an instance of an object"), which tells nobody anything.
+    /// The stack is names of methods, and nothing of what was asked.
+    /// </summary>
+    /// <returns>Always false: it is only looked at on its way.</returns>
+    bool IsNoted(Exception ex)
+    {
+        if (ex is NullReferenceException or IndexOutOfRangeException or InvalidCastException or KeyNotFoundException or DivideByZeroException) _log($"a mistake in the code, {ex.GetType().Name}:\n{ex.StackTrace}");
+        return false;
+    }
+
     /// <summary>The drivers' word for a model that is too large is no help to anyone.</summary>
     async Task<bool> InWordsAsync(Task<bool> answering, JsonElement? body, ModelInfo? known = null)
     {
         try { return await answering; }
+        catch (Exception ex) when (IsNoted(ex)) { throw; }
         catch (Exception ex) when (ex is not (OperationCanceledException or ArgumentException) && IsLost())
         {
             var chip = Describe(_accelerator!.Device);
