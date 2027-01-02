@@ -8,7 +8,8 @@ namespace BrainSpawn.Brain;
 public static class OllamaWords
 {
     /// <param name="goOn">The last message is an answer that broke off, and the model is to go on with it.</param>
-    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools, bool goOn = false, bool whole = false)
+    /// <param name="keepAs">See <see cref="AiChatRequest.KeepAs"/>. Only the desktop app's engine takes it, from its own window.</param>
+    public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools, bool goOn = false, bool whole = false, string? keepAs = null)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
@@ -18,6 +19,7 @@ public static class OllamaWords
             json.WriteBoolean("think", think);
             if (goOn) json.WriteBoolean("resume_final_message", true);
             if (whole) json.WriteBoolean("truncate", false);
+            if (keepAs is not null) json.WriteString("keep_as", keepAs);
             json.WriteStartArray("messages");
             foreach (var m in messages)
             {

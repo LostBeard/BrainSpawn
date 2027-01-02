@@ -24,6 +24,8 @@ public sealed class HostSettings
     public string? Chip { get; set; }
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the graphics chip has room for.</summary>
     public int LongestChat { get; set; }
+    /// <summary>What the chip had read of long chats stays on the disk when BrainSpawn is quit. Otherwise it is there only while it runs.</summary>
+    public bool KeepReadChats { get; set; }
     /// <summary>What was chosen for single models, by name.</summary>
     public Dictionary<string, ModelChoice> Models { get; set; } = [];
     /// <summary>Where downloaded models are kept. Null: in this data folder.</summary>

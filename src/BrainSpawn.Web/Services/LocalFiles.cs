@@ -93,7 +93,13 @@ public sealed partial class LocalFiles(SpawnJSRuntime js, HubModelSource source,
             using var open = await all[file.Path].GetFile();
             using var bytes = await open.ArrayBuffer();
             return bytes.ReadBytes();
-        }, default);
+        }, default, async (file, offset, count, stop) => // Hugging Face's cache on Linux and macOS is made of links, which a page does not see: then the files themselves say what they are
+        {
+            using var open = await all[file.Path].GetFile();
+            using var part = open.Slice(offset, offset + count);
+            using var bytes = await part.ArrayBuffer();
+            return bytes.ReadBytes();
+        });
         var outcome = new Outcome([], [], files.Count);
         foreach (var model in found)
         {

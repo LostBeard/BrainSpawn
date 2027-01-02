@@ -37,7 +37,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
     /// <summary>The first time this starts the graphics drivers, to name the chips. So it is only for the settings page.</summary>
     public DesktopState State => new(
         Version,
-        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip, _data.Path, OperatingSystem.IsWindows() && ClaudeCode.Find() is not null);
+        _updater.Installed, Autostart.Enabled, _data.Settings.CloseToTray, _data.Settings.AutoUpdate, _updater.State, _api!.State, _data.Settings.LongestChat, _models!.State, _data.Settings.OtherModels, _models.Chip, _data.Path, OperatingSystem.IsWindows() && ClaudeCode.Find() is not null, _data.Settings.KeepReadChats);
 
     public void Run(bool openWindow)
     {
@@ -173,6 +173,7 @@ sealed class DesktopApp : IDesktopHost, IDisposable
             s.ApiNetwork = change.ApiNetwork ?? s.ApiNetwork;
             s.ApiHive = change.ApiHive ?? s.ApiHive;
             s.LongestChat = change.LongestChat ?? s.LongestChat;
+            s.KeepReadChats = change.KeepReadChats ?? s.KeepReadChats;
             s.OtherModels = change.OtherModels ?? s.OtherModels;
             s.Chip = change.Chip is { } chip ? (chip.Length > 0 ? chip : null) : s.Chip;
         });

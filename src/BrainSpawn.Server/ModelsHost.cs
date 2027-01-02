@@ -34,10 +34,19 @@ public sealed class ModelsHost : IAsyncDisposable
     {
         (_data, _log) = (data, log);
         Brain = new NativeBrain(Folder(), log, device, others, Path.Combine(data.Path, "models.json"), ollama) { ChosenChip = data.Settings.Chip, LongestChat = data.Settings.LongestChat, UseOthers = data.Settings.OtherModels, OwnFolder = data.Settings.OwnFolder,
-            Choices = data.Settings.Models, Chosen = () => data.Change(s => s.Models = new(Brain!.Choices)) };
+            KeptFolder = Path.Combine(data.Path, "read-chats"), Choices = data.Settings.Models, Chosen = () => data.Change(s => s.Models = new(Brain!.Choices)) };
+        _ = Task.Run(ForgetChatsAsync);
     }
 
     public NativeBrain Brain { get; }
+
+    /// <summary>At the start and at the end: what was kept of long chats goes, when the user does not want to have it next time. At the start, too, because a computer can be switched off at any time.</summary>
+    public async Task ForgetChatsAsync()
+    {
+        if (_data.Settings.KeepReadChats) return;
+        try { await Brain.ForgetChatsAsync(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log($"what was kept of long chats could not be removed: {ex.Message}"); }
+    }
 
     /// <summary>A drive that is not connected must not keep BrainSpawn from starting. The choice stays saved, so the folder is used again when it is back.</summary>
     string Folder()
@@ -96,5 +105,6 @@ public sealed class ModelsHost : IAsyncDisposable
         _stop.Cancel();
         await _move;
         await Brain.DisposeAsync();
+        await ForgetChatsAsync();
     }
 }

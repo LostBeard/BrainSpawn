@@ -398,12 +398,12 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
 
     /// <param name="think">False: what it thinks is wanted only if it thinks without being asked, as some models of providers do.</param>
     /// <param name="onPlace">Gets the model with its device, when that is found only now, and again when another one has to go on.</param>
-    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false, bool think = true) =>
-        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole, think);
+    public Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, Action<ModelInfo>? onPlace = null, bool whole = false, bool think = true, string? keepAs = null) =>
+        model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole, think, keepAs);
 
-    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false, bool think = true) =>
+    Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false, bool think = true, string? keepAs = null) =>
         model.ProviderId is { } provider ? BrainSpawn.Brain.Providers.AskAsync(providers, provider, model.NameThere, messages, options, tools, onThought, onText, onUsage, onCall, stop, think && onThought is not null)
-        : model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole);
+        : model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole, keepAs);
 
     // ------------------------------------------------------------------ how fast they write here
 
@@ -567,10 +567,15 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IP
             { Phase: "download", TotalBytes: > 0 } p => ($"Downloading {p.BytesReceived / 1e6:0} of {p.TotalBytes / 1e6:0} MB{Left(p.SecondsRemaining)}", p.Percent),
             { Phase: "download" } => ("Downloading", -1),
             { Phase: "load", ForTokens: > 0 } => ("Making room for a longer chat", -1),
+            { Stage: NativeBrain.SavingChat } => ("Saving the other chat", -1),
+            { Stage: NativeBrain.OpeningChat } => ("Opening this chat", -1),
             { Phase: "load" } => ("Loading the model", -1),
             _ => null,
         };
     }
+
+    /// <inheritdoc cref="IEngine.ForgetAsync"/>
+    public Task ForgetAsync(string chat) => engine.ForgetAsync(chat);
 
     async Task<AiProgress?> ProgressThereAsync(string device)
     {

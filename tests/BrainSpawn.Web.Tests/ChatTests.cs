@@ -1203,6 +1203,19 @@ public class ChatTests(Site site, Xunit.Abstractions.ITestOutputHelper output) :
         app.AssertClean();
     }
 
+    [Fact]
+    public async Task Without_webgpu_and_webgl_nothing_is_offered_that_cannot_work()
+    {
+        await using var app = await AppRig.OpenAsync(site);
+        await app.Context.AddInitScriptAsync("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }); const real = OffscreenCanvas.prototype.getContext; OffscreenCanvas.prototype.getContext = function (kind, ...more) { return kind.startsWith('webgl') ? null : real.call(this, kind, ...more); };");
+        await app.ReloadAsync();
+        await Assertions.Expect(app.Page.Locator("#cannot-chat")).ToContainTextAsync("WebGPU");
+        await Assertions.Expect(app.Page.Locator("#crawls-here")).ToHaveCountAsync(0);
+        await app.Page.GotoAsync(app.Url + "#/models");
+        await Assertions.Expect(app.Page.Locator("#cannot-run strong")).ToHaveTextAsync("Models can't run here");
+        app.AssertClean();
+    }
+
     /// <summary>The device's own answers are replaced, because one machine cannot be all of these. The choice made from them is the real one.</summary>
     [Theory]
     [InlineData("Windows NT 10.0; Win64; x64", 32, 4e9, "qwen3:1.7b-q8_0")]

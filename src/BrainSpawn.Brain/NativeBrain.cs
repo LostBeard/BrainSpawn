@@ -85,6 +85,21 @@ public sealed class NativeBrain : IAsyncDisposable
     /// <summary>The most a model gets to see of a chat, in tokens. 0: what the chip has room for. A change counts from the next request that comes while no other is answered.</summary>
     public int LongestChat { get; set { if (field != value) _shorter.Clear(); field = value; } }
 
+    /// <summary>Where the window's long chats are kept while another one is on the chip, so that they need not be read again: a folder for nothing else. It holds the text of those chats. Null: nowhere.</summary>
+    public string? KeptFolder { get; init { field = value; _kept = value is null ? null : new(new FileModelStore(value)); } }
+
+    readonly KeptChats? _kept;
+
+    /// <summary>From how many tokens on a chat is kept: when it takes this device more than about five seconds to read them again. A fast chip reads 4,096 in less, but then the disk is no slower.</summary>
+    /// <returns>Null: too little was read to say how fast it goes.</returns>
+    public static int? WorthKeeping(int read, double milliseconds) => read < 200 || milliseconds <= 0 ? null : (int)Math.Clamp(read / milliseconds * 5000, 512, 4096);
+
+    /// <summary>A chat was deleted, so nothing may be left of it here.</summary>
+    public Task ForgetChatAsync(string chat, CancellationToken stop = default) => _kept?.ForgetAsync(chat, stop) ?? Task.CompletedTask;
+
+    /// <summary>The same for all of them.</summary>
+    public Task ForgetChatsAsync(CancellationToken stop = default) => _kept?.ForgetAllAsync(stop) ?? Task.CompletedTask;
+
     readonly ConcurrentDictionary<string, ModelChoice> _choices = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What the user has chosen for single models, by name. Those that are not in it are automatic.</summary>
@@ -977,7 +992,20 @@ public sealed class NativeBrain : IAsyncDisposable
         var registry = new ModelRegistry(new CombinedModelProvider(provider, _others.Provider), accelerator, ModelCatalogue.ShortestChat, residency) { ContextLengthFor = name => Find(name) is { } model ? Room(ChatFor(model, chip, longest)) : 0, SettingsFor = SettingsFor };
         // Programs say how long an answer may get, up to what the chat has room for. Those that do not say get a long one, but not an endless one: small models may never stop.
         var engine = new AiChatEngine(registry) { PerfLog = _log, MaxOutputTokens = ModelCatalogue.ChatLengths[^1], DefaultOutputTokens = 4096,
-            PassObserver = pass => Activity.Add(pass.Timings, pass.PromptTokensRead, pass.ReusedPrefixTokens, pass.GeneratedTokens, pass.Complete) }; // the numbers, and nothing that was said
+            PassObserver = pass =>
+            {
+                Activity.Add(pass.Timings, pass.PromptTokensRead, pass.ReusedPrefixTokens, pass.GeneratedTokens, pass.Complete); // the numbers, and nothing that was said
+                if (_kept is { } kept && WorthKeeping(pass.PromptTokensRead - pass.ReusedPrefixTokens, pass.Timings.PromptEvalMs ?? 0) is { } tokens) kept.FewestTokens = tokens;
+            } };
+        if (_kept is not null)
+        {
+            _kept.Working = work =>
+            {
+                if (work.Done) progress.ReportIdle();
+                else progress.ReportStage(work.KeepAs, work.Saving ? SavingChat : OpeningChat, 0);
+            };
+            engine.KeptChats = _kept;
+        }
         var embeddings = new AiEmbeddingEngine(_source, accelerator, residency, provider.Models);
         var ears = new AiSpeechEngine(_source, _http, accelerator);
         residency.Register("speech", () => ears.IsLoaded, () => ears.NeededBytes, async () => { await ears.EvictAsync(); return !ears.IsLoaded; });
@@ -1004,10 +1032,13 @@ public sealed class NativeBrain : IAsyncDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException) { _log($"what {model.Title} has learned could not be read: {ex.Message}"); }
         _log($"the engine runs on {Describe(chip)}, with {Gigabytes(residency.BudgetBytes ?? 0)} for models and {Gigabytes(residency.ReserveBytes)} of it free beside a second one, started in {clock.ElapsedMilliseconds} ms");
         return new(chip, longest, residency, registry, embeddings, ears, mouth, hand, camera, chisel, teacher, new(accelerator),
-            Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion },
+            Window: new(engine) { Progress = progress, HubModels = provider, Version = OllamaVersion, TakesKeepAs = true }, // only our own window names its chats
             Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings, Offers = name => !(_learned.TryGetValue(name, out var learned) && learned.Model.Private) });
     }
+
+    /// <summary>Stages of the progress: an answer waits for a long chat.</summary>
+    public const string SavingChat = "saving a chat", OpeningChat = "opening a chat";
 
     /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>
     public const string OllamaVersion = "0.40.25";

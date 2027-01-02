@@ -29,9 +29,9 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
         _ => null,
     };
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false, string? keepAs = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn, whole), Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/ai/api/chat") { Content = new StringContent(OllamaWords.Question(model.Name, messages, options, onThought is not null, tools, goOn, whole, keepAs), Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop));
         var answer = new OllamaWords.Answer(onThought, onText, onUsage, onCall);
@@ -39,6 +39,8 @@ public sealed class DesktopEngine(SpawnJSRuntime js) : IEngine, IDisposable
             if (answer.Read(line)) return answer.Reason!;
         throw new HttpRequestException(response.IsSuccessStatusCode ? "The answer was cut off." : $"The desktop app returned an error ({(int)response.StatusCode}).");
     }
+
+    public Task ForgetAsync(string chat) => TellAsync(_http.DeleteAsync("brain/read-chats?chat=" + Uri.EscapeDataString(chat)));
 
     public async Task WarmAsync(ModelInfo model, string? system, IReadOnlyList<string>? tools, bool think)
     {

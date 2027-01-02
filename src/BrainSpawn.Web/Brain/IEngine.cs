@@ -21,8 +21,12 @@ public interface IEngine
     /// <param name="onCall">Gets each tool the model asks for, after its text.</param>
     /// <param name="onThought">Gets what the model reasons before it answers. Null: it is not to.</param>
     /// <param name="goOn">The last message is an answer that broke off on another device: the model goes on with it.</param>
+    /// <param name="keepAs">The chat's id: an engine that can keeps what it has read of a long one, while another chat is on the chip. Null: nothing may be kept of it.</param>
     /// <param name="whole">Rather than leave out the beginning of a chat that is too long, it fails with <see cref="ChatTooLongException"/>.</param>
-    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false);
+    Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false, string? keepAs = null);
+
+    /// <summary>The chat was deleted: what is kept of it for <see cref="AskAsync"/> goes, too.</summary>
+    Task ForgetAsync(string chat) => Task.CompletedTask;
 
     /// <summary>Loads a chat model that is here, and lets it read what the first question will begin with, so that the first answer does not wait for that. A question that comes meanwhile goes first.</summary>
     /// <param name="system">Exactly as the question will have it, like <paramref name="tools"/> and <paramref name="think"/>.</param>
@@ -97,5 +101,5 @@ public enum Shortage { Disk }
 /// <param name="Memory">What a model may take, in bytes. 0 when nobody knows, as in a browser.</param>
 /// <param name="Unknown">Nobody can know how much memory there is, as in a browser.</param>
 /// <param name="Most">Where nobody knows: what the system gives a page at most, as on an iPhone. 0: no such limit is known.</param>
-/// <param name="Crawls">Something is missing, but chat models run all the same, on the processor and very slowly.</param>
+/// <param name="Crawls">Something is missing, but chat models run all the same, and very slowly.</param>
 public sealed record EngineState(string? Missing, bool Large, string? Device = null, long Memory = 0, bool Unknown = false, long Ram = 0, long Free = 0, bool Drafts = false, long Most = 0, bool Crawls = false);

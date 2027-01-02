@@ -115,7 +115,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
     public async Task<EngineState> LookAsync()
     {
         var fit = await device.LookAsync();
-        return new(fit.CanCompute ? null : fit.NoChip ? "This browser supports WebGPU, but can't use it with this device's graphics chip. That's the case on some phones and older computers, and a later version of the browser may change it." : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most, Crawls: !fit.CanCompute);
+        return new(fit.CanCompute ? null : fit.NoChip ? "This browser supports WebGPU, but can't use it with this device's graphics chip. That's the case on some phones and older computers, and a later version of the browser may change it." : "This browser doesn't support WebGPU, which the models need to run on your graphics card. An up-to-date version of Chrome or Edge works on most computers and Android phones. An iPhone or iPad needs iOS 26 or later.", fit.Large, Unknown: true, Most: fit.Most, Crawls: fit.Crawls);
     }
 
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
@@ -144,7 +144,7 @@ public sealed class WorkerEngine(AiWorkerClient worker, HubModelSource source, D
         return here.Complete || await Room.FitsAsync(model.Download - here.SizeBytes + Math.Min(model.Bytes, SpareRoom)) ? null : Shortage.Disk;
     }
 
-    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false)
+    public async Task<string> AskAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools = null, Action<AiToolCall>? onCall = null, bool goOn = false, bool whole = false, string? keepAs = null)
     {
         // The engine would answer without a file as well, straight from the network. With a full disk nothing would be kept then, and nobody would know.
         if (!Here(model, (await source.Store.ListAsync()).ToDictionary(e => e.Key)).Complete) await FetchAsync(model, delegate { }, stop);

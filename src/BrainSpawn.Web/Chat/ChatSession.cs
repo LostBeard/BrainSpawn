@@ -357,6 +357,8 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
         foreach (var file in chat.Files ?? []) await shelf.DeleteAsync(file); // first: without the chat nobody would find them any more
         await pictures.DeleteAsync(chat.Id, chat.Pictures);
         await store.DeleteAsync(chat.Id);
+        try { await brain.ForgetAsync(chat.Id); }
+        catch (Exception ex) { Console.WriteLine($"[brainspawn] what was kept of a chat is still there: {ex.Message}"); } // until the app is quit
         try { await coaching.ForgetChatAsync(chat.Id); }
         catch (Exception ex) { Error = "The chat was deleted, but the answers you marked in it weren't: " + ex.Message; Changed?.Invoke(); }
     }
@@ -797,7 +799,7 @@ public sealed class ChatSession(BrainClient brain, ChatStore store, FileShelf sh
                 try
                 {
                     end = await Turn.RunAsync(messages, given,
-                        (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) || model.ProviderId is not null ? OnThought : null, OnText, u => { speed = u.GeneratedTokens >= DeviceWork.Enough ? u.DecodeTokensPerSecond : null; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }, whole && steps.Count == 0, choices.Thinks(model))),
+                        (offered, onCall) => AskSeeingAsync(messages, told => brain.AskAsync(model, told, options, choices.Thinks(model) || model.ProviderId is not null ? OnThought : null, OnText, u => { speed = u.GeneratedTokens >= DeviceWork.Enough ? u.DecodeTokensPerSecond : null; Weigh(messages, offered, u.PromptTokens); }, one.Token, offered, onCall, place => { at = place; Show(() => Writer = place.Title); }, whole && steps.Count == 0, choices.Thinks(model), group is null && !chat.Temporary ? chat.Id : null)),
                         async call =>
                         {
                             var step = await Turn.UseAsync(box, who, given, who is null ? new HashSet<string>() : AgreedOf(chat, who), call, text.ToString().Trim(), tool => AskUserAsync(chat, new(who!, tool, call.ArgumentsJson), one.Token),
