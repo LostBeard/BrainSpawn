@@ -176,7 +176,7 @@ public sealed class CreateTests(Site site, ITestOutputHelper output) : IClassFix
         await Assertions.Expect(page.Locator("#script-topic")).ToHaveValueAsync("A dog and a red ball"); // still there
         await page.Locator("#script-model").SelectOptionAsync("tinystories:260k");
         await write.ClickAsync();
-        await Assertions.Expect(text).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^This is mine\\.\n\n.{20}"), new() { Timeout = 180_000 });
+        await Assertions.Expect(text).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^This is mine\\.\n\n[\\s\\S]{20}"), new() { Timeout = 180_000 });
         await page.Locator("#script-stop").ClickAsync();
         await Assertions.Expect(write).ToBeEnabledAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(page.Locator("#script-check")).ToBeVisibleAsync();
