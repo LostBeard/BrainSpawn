@@ -7,6 +7,9 @@ namespace BrainSpawn.Brain;
 /// <summary>A chat in the words of Ollama's /api/chat, for engines that are not in this page: the desktop app's, and those of the other devices of the hive.</summary>
 public static class OllamaWords
 {
+    /// <summary>Stages of the progress: an answer waits for a long chat.</summary>
+    public const string SavingChat = "saving a chat", OpeningChat = "opening a chat";
+
     /// <param name="goOn">The last message is an answer that broke off, and the model is to go on with it.</param>
     /// <param name="keepAs">See <see cref="AiChatRequest.KeepAs"/>. Only the desktop app's engine takes it, from its own window.</param>
     public static string Question(string model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, bool think, IReadOnlyList<string>? tools, bool goOn = false, bool whole = false, string? keepAs = null)

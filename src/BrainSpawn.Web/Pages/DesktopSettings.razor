@@ -31,7 +31,7 @@
                 @foreach (var length in ModelCatalogue.ChatLengths) { <option value="@length" selected="@(state.LongestChat == length)">@length.ToString("N0") tokens</option> }
             </select>
         </div>
-        <label class="switch"><span><strong>Keep long chats ready after quitting</strong><span class="note">When you switch between long chats, BrainSpawn saves what the model has read, so it doesn't have to read everything again. That can take up to 8 GB and is deleted when you quit. Turn this on to keep it for next time.</span></span><input type="checkbox" id="keep-read-chats" checked="@state.KeepReadChats" @onchange="e => ChangeAsync(new(KeepReadChats: (bool)e.Value!))" /></label>
+        <label class="switch"><span><strong>Keep long chats ready after quitting</strong><span class="note">When you switch between long chats, BrainSpawn saves what the model has read, so it doesn't have to read everything again. That can take up to 8 GB, or 16 GB on a disk with plenty of room, and is deleted when you quit. Turn this on to keep it for next time.</span></span><input type="checkbox" id="keep-read-chats" checked="@state.KeepReadChats" @onchange="e => ChangeAsync(new(KeepReadChats: (bool)e.Value!))" /></label>
         <label class="switch"><span><strong>Use models from other programs</strong><span class="note">Uses models you downloaded with Ollama, LM Studio, Unsloth or Hugging Face tools, right where they are. BrainSpawn never changes or deletes them.</span></span><input type="checkbox" id="use-other-models" checked="@state.OtherModels" @onchange="e => ChangeAsync(new(OtherModels: (bool)e.Value!))" /></label>
         @if (state.Models.Own is { } own)
         {

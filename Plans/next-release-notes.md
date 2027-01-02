@@ -24,7 +24,7 @@ Goes into RELEASE-NOTES.md when the version is raised. Add a line with each fini
 
 **Long chats**
 
-- **Switch between long chats without waiting:** the desktop app saves what the model has read of a chat while you use another one, so it doesn't have to read everything again when you go back. This takes up to 8 GB on your disk. It's deleted when you delete the chat and when you quit BrainSpawn, unless you choose to keep it in Settings. Temporary chats are never saved. (Still only on the branch try-meanings.)
+- **Switch between long chats without waiting:** the desktop app saves what the model has read of a chat while you use another one, so it doesn't have to read everything again when you go back. This takes up to 8 GB on your disk, or 16 GB if there is plenty of room. It's deleted when you delete the chat and when you quit BrainSpawn, unless you choose to keep it in Settings. Temporary chats are never saved. (Still only on the branch try-meanings.)
 
 ## Open before the release
 

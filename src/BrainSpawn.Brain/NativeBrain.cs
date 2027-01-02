@@ -86,13 +86,25 @@ public sealed class NativeBrain : IAsyncDisposable
     public int LongestChat { get; set { if (field != value) _shorter.Clear(); field = value; } }
 
     /// <summary>Where the window's long chats are kept while another one is on the chip, so that they need not be read again: a folder for nothing else. It holds the text of those chats. Null: nowhere.</summary>
-    public string? KeptFolder { get; init { field = value; _kept = value is null ? null : new(new FileModelStore(value)); } }
+    public string? KeptFolder { get; init { field = value; _kept = value is null ? null : new(new FileModelStore(value)) { MaxBytes = RoomForChats(FreeAt(value)) }; } }
 
     readonly KeptChats? _kept;
 
     /// <summary>From how many tokens on a chat is kept: when it takes this device more than about five seconds to read them again. A fast chip reads 4,096 in less, but then the disk is no slower.</summary>
     /// <returns>Null: too little was read to say how fast it goes.</returns>
     public static int? WorthKeeping(int read, double milliseconds) => read < 200 || milliseconds <= 0 ? null : (int)Math.Clamp(read / milliseconds * 5000, 512, 4096);
+
+    /// <summary>
+    /// What all kept chats together may take. One of Qwen 4 35B with 240,000 tokens is about 6 GB (25 KB a token, Data on NV1080, 2027-01-02), and with room for only one of them two such chats would push each
+    /// other out every time. So a tenth of what is free, and at least the 8 GB that the library takes by itself; it stops before the disk is full in any case.
+    /// </summary>
+    public static long RoomForChats(long free) => Math.Clamp(free / 10, 8_000_000_000, 16_000_000_000);
+
+    static long FreeAt(string folder)
+    {
+        try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return 0; } // a folder on the network has no letter
+    }
 
     /// <summary>A chat was deleted, so nothing may be left of it here.</summary>
     public Task ForgetChatAsync(string chat, CancellationToken stop = default) => _kept?.ForgetAsync(chat, stop) ?? Task.CompletedTask;
@@ -1002,7 +1014,7 @@ public sealed class NativeBrain : IAsyncDisposable
             _kept.Working = work =>
             {
                 if (work.Done) progress.ReportIdle();
-                else progress.ReportStage(work.KeepAs, work.Saving ? SavingChat : OpeningChat, 0);
+                else progress.ReportStage(work.KeepAs, work.Saving ? OllamaWords.SavingChat : OllamaWords.OpeningChat, 0);
             };
             engine.KeptChats = _kept;
         }
@@ -1036,9 +1048,6 @@ public sealed class NativeBrain : IAsyncDisposable
             Devices: new(engine) { InstalledModelsOnly = true, Version = OllamaVersion, Embeddings = embeddings },
             Programs: new(engine) { InstalledModelsOnly = true, AllowModelChanges = true, Version = OllamaVersion, Embeddings = embeddings, Offers = name => !(_learned.TryGetValue(name, out var learned) && learned.Model.Private) });
     }
-
-    /// <summary>Stages of the progress: an answer waits for a long chat.</summary>
-    public const string SavingChat = "saving a chat", OpeningChat = "opening a chat";
 
     /// <summary>What /api/version says. Programs made for Ollama compare it with the version that brought a feature they need, so it is the version our routes were checked against.</summary>
     public const string OllamaVersion = "0.40.25";

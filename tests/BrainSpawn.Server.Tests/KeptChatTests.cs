@@ -21,6 +21,13 @@ public sealed class KeptChatTests(ITestOutputHelper output)
         else Assert.InRange(NativeBrain.WorthKeeping(read, milliseconds)!.Value, expected - 5, expected + 5);
     }
 
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(18, 8)]
+    [InlineData(120, 12)]
+    [InlineData(900, 16)]
+    public void Kept_chats_may_take_more_where_there_is_room(int free, int room) => Assert.Equal(room * 1_000_000_000L, NativeBrain.RoomForChats(free * 1_000_000_000L));
+
     /// <summary>A computer can be switched off at any time, so what was left from last time goes at the start, too. Not when the user wants to have it.</summary>
     [Theory]
     [InlineData(false)]

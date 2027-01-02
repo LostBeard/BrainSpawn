@@ -564,6 +564,10 @@ public class DesktopTests
         await Assertions.Expect(use).ToBeCheckedAsync();
         await use.ScrollIntoViewIfNeededAsync();
         await ShotAsync(page, "desktop-settings-others");
+        var keep = page.Locator("#keep-read-chats"); // whoever wants to have long chats ready next time says so
+        await Assertions.Expect(keep).Not.ToBeCheckedAsync();
+        await page.RunAndWaitForResponseAsync(() => keep.CheckAsync(), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
+        Assert.Contains("\"keepReadChats\": true", await File.ReadAllTextAsync(Path.Combine(rig.Data, "settings.json")));
         await page.RunAndWaitForResponseAsync(() => use.UncheckAsync(), r => r.Request.Method == "POST" && r.Url.EndsWith("/brain/desktop", StringComparison.Ordinal));
         await page.EvaluateAsync("location.hash = '#/models'");
         await Assertions.Expect(page.Locator("[data-model='tinystories:260k']")).ToHaveAttributeAsync("data-here", "yes");
