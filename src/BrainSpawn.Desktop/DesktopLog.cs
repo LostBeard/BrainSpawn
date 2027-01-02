@@ -14,6 +14,26 @@ static class DesktopLog
     {
         _file = Path.Combine(folder, "desktop.log");
         Console.SetOut(new EngineLines(Console.Out));
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => Mistake(e.Exception);
+    }
+
+    static int _mistakes;
+    [ThreadStatic] static bool _writing;
+
+    /// <summary>
+    /// A mistake in the code, ours or a library's, and where it is. The page shows only its message ("Object reference not set to an instance of an object"), which says nothing to anybody.
+    /// The place alone, which is names of methods, and never what was in them. The first twenty, so that one in a loop does not fill the disk.
+    /// </summary>
+    static void Mistake(Exception ex)
+    {
+        if (ex is not (NullReferenceException or IndexOutOfRangeException or InvalidCastException or DivideByZeroException) || _writing || Interlocked.Increment(ref _mistakes) > 20) return;
+        _writing = true;
+        try
+        {
+            var place = new System.Diagnostics.StackTrace(2).ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => !l.StartsWith("at System.", StringComparison.Ordinal)).Take(16);
+            Write($"{ex.GetType().Name} in {string.Join(" < ", place.Select(l => l.StartsWith("at ", StringComparison.Ordinal) ? l[3..] : l))}");
+        }
+        finally { _writing = false; }
     }
 
     /// <summary>The user's own folder, which has their name in it, becomes "~": people attach this file to public reports.</summary>
