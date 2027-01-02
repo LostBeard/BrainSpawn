@@ -70,9 +70,15 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
     {
         var (bytes, said) = (0L, 0);
         await write(new Bytes(Wave.Header(0)));
-        var parts = NaturalVoice.Parts(wish.Prompt, wish.IsInOwnVoice ? NaturalVoice.LongestPart : NaturalVoice.ShortPart);
+        var lines = wish.Lines();
+        var parts = lines.SelectMany(l => NaturalVoice.Parts(l.Text, wish.IsInOwnVoice ? NaturalVoice.LongestPart : NaturalVoice.ShortPart)).ToList();
         var (left, total) = (new Queue<string>(parts), parts.Sum(p => p.Length));
-        if (!wish.IsInOwnVoice) await brain.SpeakAsync(wish.Prompt, NaturalVoice.Find(wish.Voice)!, KeepAsync, stop);
+        if (!wish.IsInOwnVoice)
+            foreach (var line in lines)
+            {
+                if (bytes > 0) await WriteAsync(new byte[(int)(Script.Pause * NaturalVoice.Rate) * 2]);
+                await brain.SpeakAsync(line.Text, NaturalVoice.Find(line.Voice)!, KeepAsync, stop);
+            }
         else
         {
             var (sound, rate) = Wave.Read(((Bytes)sources[0]).Data);
@@ -83,10 +89,14 @@ public sealed class NativeMaker(NativeBrain brain) : IMaker
 
         async Task KeepAsync(float[] sound)
         {
-            var samples = Wave.Short(sound);
+            await WriteAsync(Wave.Short(sound));
+            report(said += left.Dequeue().Length, total);
+        }
+
+        async Task WriteAsync(byte[] samples)
+        {
             await write(new Bytes(samples));
             bytes += samples.Length;
-            report(said += left.Dequeue().Length, total);
         }
     }
 }

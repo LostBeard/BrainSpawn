@@ -54,11 +54,13 @@
             Creation.Object => $"{ModelCatalogue.Known(Of.Model)?.Title}, seed {Of.Seed}",
             Creation.Given => $"Yours, {Of.Width} x {Of.Height}",
             Creation.Recording => $"The voice of {Of.Voice}, {Length}",
-            Creation.Speech => $"{(Of.IsInOwnVoice ? $"The voice of {Of.Voice}" : NaturalVoice.Find(Of.Voice)?.Name)}, {Length}",
+            Creation.Speech => $"{(Of.IsInOwnVoice ? $"The voice of {Of.Voice}" : Of.Cast is { } cast ? $"The voices of {Named(cast)}" : NaturalVoice.Find(Of.Voice)?.Name)}, {Length}",
             _ => $"{ModelCatalogue.Known(Of.Model)?.Title}, {Of.Width} x {Of.Height}, {(Of.Kind == Creation.Video ? $"{Of.Seconds:0} s, " : "")}seed {Of.Seed}",
         }
         + (Brain.NameOf(Of.On) is { } there ? $", made by {there}" : "")
         + $", {Of.At.LocalDateTime:d MMMM yyyy, HH:mm}, {ModelInfo.InWords(Of.Bytes).Replace(' ', '\u00a0')}";
+
+    static string Named(IReadOnlyList<Role> cast) => cast.Count == 1 ? cast[0].Name : $"{string.Join(", ", cast.SkipLast(1).Select(r => r.Name))} and {cast[^1].Name}";
 
     string Length => $"{(int)Of.Seconds / 60}:{(int)Of.Seconds % 60:00}";
 

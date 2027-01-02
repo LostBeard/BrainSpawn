@@ -266,13 +266,14 @@ public sealed partial class HiveTests(ITestOutputHelper output)
     public async Task Another_device_speaks_with_the_voice_of_a_person()
     {
         (Creation Wish, float[] Sound)? got = null;
+        var old = false;
         var lender = new TestLender(async (wish, sources, write, _, _) =>
         {
-            got = (wish, Wave.Read(((Bytes)sources.Single()).Data).Sound);
+            got = (wish, sources.Count == 0 ? [] : Wave.Read(((Bytes)sources.Single()).Data).Sound);
             var sound = Wave.Short(new float[NaturalVoice.Rate]);
             await write(new Bytes(Wave.Header(0)));
             await write(new Bytes(sound));
-            return new(wish with { Seconds = 1 }, Wave.Header(sound.Length));
+            return new((old ? wish with { Cast = null } : wish) with { Seconds = 1 }, Wave.Header(sound.Length));
         });
         await using var hub = await LocalHub.StartAsync();
         await using var pc = new Device("The PC", hub, lender: lender);
@@ -287,6 +288,15 @@ public sealed partial class HiveTests(ITestOutputHelper output)
         Assert.Equal(("Anna", recording.Id, 1.0, wish.On), (made!.Voice, made.From, made.Seconds, made.On));
         Assert.Equal((RecordedVoice.ToRead, "Good evening."), (got!.Value.Wish.Words, got.Value.Wish.Prompt));
         Assert.Equal(Wave.Read(await File.ReadAllBytesAsync((await workshop.FileOfAsync(recording.Id))!.Value.Path)).Sound, got.Value.Sound);
+
+        // A conversation keeps its voices on the way. A device that gives it back without them does not know them, and has said all of it with one.
+        Role[] cast = [new("Ann", "kokoro:af_bella"), new("Ben", "kokoro:am_michael")];
+        var talk = Creation.Say("Ann: Hello.\nBen: Hi.", NaturalVoice.Default, cast) with { On = wish.On };
+        Assert.Equal(cast, (await HaveMadeAsync(workshop, talk)).Made!.Cast);
+        Assert.Equal(cast, got.Value.Wish.Cast);
+        old = true;
+        Assert.Contains("older version", (await HaveMadeAsync(workshop, talk with { Id = Guid.NewGuid().ToString("N") })).Error);
+        old = false;
 
         // A picture has no voice, whatever the wish says.
         var picture = await workshop.KeepAsync(PngEncoder.EncodeRgba(new byte[4 * 16 * 16], 16, 16), "a.png");

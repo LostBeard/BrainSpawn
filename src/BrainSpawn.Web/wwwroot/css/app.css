@@ -419,6 +419,7 @@ img.avatar { object-fit: cover; object-position: top; background: none; }
 @media (max-width: 480px) { .tools:has(.listening) .chip, .tools:has(.listening) .picker, .chip .wide { display: none; } #think, #research { padding: 0 8px; } #think .narrow, #research .narrow { display: flex; } .tools { gap: 0; } .tools > .icon-button { width: 36px; } #research { margin-left: 2px; } .picker select { padding: 0 2px 0 6px; } } /* the model's name needs the room */
 .voice-choice { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 .voice-choice .select { flex: 1 1 200px; width: 100%; min-width: 0; }
+#create-roles .select { flex-basis: 120px; } /* beside its button on a phone, too: there can be many of them */
 .voice-choice audio { flex: 1 1 240px; min-width: 0; height: 44px; }
 #voice-words { margin: 0; padding: 14px 16px; border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--hover); font-size: 17px; line-height: 1.55; }
 #voice-card .card { margin: 0; }
