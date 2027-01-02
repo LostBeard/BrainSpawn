@@ -28,6 +28,6 @@ One library in BrainSpawn has a condition of its own. The license of SIPSorcery,
 
 ## Open before the release
 
-- Safari: a model that is loaded a second time hangs: fixed with SpawnDev.AI 1.8.2 (local.7: 12 of 12 reloads good). One case is left, 2 of 18 loads, and goes into the notes under "Known problems": "On an iPhone, the page can stop responding if you open BrainSpawn again in the same tab and use a model that only just fits. Close the tab and open it again."
+- Safari: a model that is loaded a second time hangs: fixed with SpawnDev.AI 1.8.2 (reloading with local.6 and local.7 never froze). One case is left, 3 of 38 loads with local.7, and goes into the notes under "Known problems": "On an iPhone, the page can freeze if you open BrainSpawn's address again in the same tab and use a model that only just fits. Reloading the page instead avoids this." Whether closing the tab frees a frozen page is not tested: the remote control of the phone freezes with it.
 - Try the import with a real export of each app.
 - Rehearse release.yml on `warm`. web.yml ran there on 01-01 without publishing: passed.
