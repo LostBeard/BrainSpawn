@@ -132,10 +132,11 @@ public static class OpenAiWords
         try
         {
             using var json = JsonDocument.Parse(body);
-            if (json.RootElement is { ValueKind: JsonValueKind.Object } root && (root.TryGetProperty("error", out var error) || root.TryGetProperty("detail", out error)) && Words(error) is { } words) return words;
+            if (json.RootElement is { ValueKind: JsonValueKind.Object } root && (root.TryGetProperty("error", out var error) || root.TryGetProperty("detail", out error)) && Words(error) is { } words)
+                return status is 401 or 403 ? $"The provider doesn't accept the key, or needs one. It says: {words}" : words;
         }
         catch (JsonException) { }
-        return status switch { 401 or 403 => "The provider doesn't accept the key.", 404 => "The provider doesn't know this address or model.", 429 => "The provider takes no more questions for now.", _ => $"The provider answered with error {status}." };
+        return status switch { 401 or 403 => "The provider doesn't accept the key, or needs one.", 404 => "The provider doesn't know this address or model.", 429 => "The provider takes no more questions for now.", _ => $"The provider answered with error {status}." };
     }
 
     static string? Words(JsonElement error) => error.ValueKind switch

@@ -6,7 +6,7 @@ Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 
 
 Tools and thinking were tried with a real Qwen3 0.6B as the provider's model.
 
-**Not tried yet:** a real provider with a real key, pictures with such a model, and the website with a provider that allows it. **Not built yet:** Anthropic's own API, and providers in a backup (without their keys).
+**Not tried yet:** a real provider with a real key, pictures with such a model, and an answer from a provider on the website. There, OpenRouter's public list of models was read and its refusal without a key was shown (01-02). **Not built yet:** Anthropic's own API, and providers in a backup (without their keys).
 
 ## What the user gets
 
