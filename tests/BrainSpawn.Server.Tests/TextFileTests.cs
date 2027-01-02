@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BrainSpawn.Brain;
 using Xunit.Abstractions;
 
@@ -180,6 +181,33 @@ public class TextFileTests(ITestOutputHelper output)
         Assert.False(german.InEnglish);
         german.Learn([40], [[1, 0]]);
         Assert.DoesNotContain(FileRead.For([(named, german)], ["Darf sie ihren Hund behalten?"], 700, [], [1, 0])[0].Places!, p => p == 40);
+    }
+
+    /// <summary>As they are kept on the device: close to the real ones, and only for the same text and the same model.</summary>
+    [Fact]
+    public void What_was_compared_is_kept_and_taken_in_again()
+    {
+        static Passages Of(int pages) => new([.. Enumerable.Range(1, pages).Select(i => $"This is page {i} of the book.")]);
+        var (chance, file) = (new Random(7), Of(50));
+        Assert.Null(file.Meanings());
+        float[] Meaning() { var one = Enumerable.Range(0, 384).Select(_ => (float)(chance.NextDouble() - .5)).ToArray(); var length = MathF.Sqrt(one.Sum(n => n * n)); return [.. one.Select(n => n / length)]; }
+        List<int> places = [3, 40, 7];
+        var (meanings, asked) = (places.ConvertAll(_ => Meaning()), Meaning());
+        file.Learn(places, meanings);
+        var kept = JsonSerializer.Deserialize<KeptMeanings>(JsonSerializer.Serialize(file.Meanings()))!;
+        Assert.Equal([3, 7, 40], kept.Places);
+        var again = Of(50);
+        Assert.True(again.Learn(kept));
+        Assert.Equal(3, again.Compared);
+        Assert.DoesNotContain(again.Promising([], 50), places.Contains);
+        Assert.Equal(file.Find(["Which page?"], 200, meant: asked), again.Find(["Which page?"], 200, meant: asked));
+        var (read, one) = (Convert.FromBase64String(kept.Numbers).Skip(384).Take(384).Select(b => (float)(sbyte)b).ToArray(), meanings[2]); // of place 7
+        var size = MathF.Sqrt(read.Sum(n => n * n));
+        Assert.InRange(SkillChoice.Closeness([.. read.Select(n => n / size)], one), .9999, 1.0001);
+
+        Assert.False(Of(51).Learn(kept));
+        foreach (var bad in new[] { kept with { Model = "another" }, kept with { Places = [3, 7, 50] }, kept with { Places = [3, 7, -1] }, kept with { Places = [] }, kept with { Places = null! }, kept with { Numbers = "?" }, kept with { Numbers = null! }, kept with { Numbers = kept.Numbers[4..] } })
+            Assert.False(Of(50).Learn(bad));
     }
 
     [Theory]

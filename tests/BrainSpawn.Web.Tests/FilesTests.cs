@@ -104,6 +104,13 @@ public class FilesTests(Site site, Xunit.Abstractions.ITestOutputHelper output) 
         output.WriteLine($"Compared {await finder.GetAttributeAsync("data-last")}");
         await Assertions.Expect(page.Locator("#file-finder-problem")).ToHaveCountAsync(0);
         Assert.Contains(Answer, read);
+
+        // It is kept on the device beside the file, and goes with it.
+        Task<int> KeptMeaningsAsync() => page.EvaluateAsync<int>("async () => { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle('meanings', { create: true })).keys()) n++; return n; }");
+        for (var i = 0; await KeptMeaningsAsync() != 1; i++) { Assert.True(i < 50, "Nothing was kept."); await Task.Delay(100); }
+        await page.EvaluateAsync("location.hash = '#/'");
+        await page.Locator("#files button").First.ClickAsync();
+        for (var i = 0; await KeptMeaningsAsync() != 0; i++) { Assert.True(i < 50, "It is still there without its file."); await Task.Delay(100); }
         app.AssertClean();
     }
 

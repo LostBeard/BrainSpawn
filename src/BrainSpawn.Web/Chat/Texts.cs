@@ -143,8 +143,8 @@ public abstract class Texts
     {
         const string Database = "brainspawn";
         /// <summary>A database is made with all its tables. Whoever adds a folder adds it here, and counts the version up.</summary>
-        static readonly string[] Folders = ["chats", "documents", "assistants", "memories", "tools", "made", "pictures", "projects", "recipes", "recipe-files", "recipe-results"];
-        const int Version = 3;
+        static readonly string[] Folders = ["chats", "documents", "assistants", "memories", "tools", "made", "pictures", "projects", "recipes", "recipe-files", "recipe-results", "meanings"];
+        const int Version = 4;
 
         static async Task<T> InTableAsync<T>(string folder, bool writes, Func<IDBObjectStore<string, string>, Task<T>> work)
         {
