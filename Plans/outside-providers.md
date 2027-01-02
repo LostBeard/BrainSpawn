@@ -1,6 +1,12 @@
 # Models from outside providers
 
-Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 2026-12-29: there is nothing Unsloth can do that we cannot do. Written on 2027-01-02. Nothing is built yet.
+Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 2026-12-29: there is nothing Unsloth can do that we cannot do. Written on 2027-01-02, and the first part was built the same night.
+
+**Built (on `warm`):** adding, changing and removing a provider, choosing its models, and chatting with them, in the desktop app and on the website. Tested with a second BrainSpawn and a real small model as the provider (`ProvidersTests`, `ProvidersWindowTests`).
+
+Tools were tried with a real Qwen3 0.6B as the provider's model.
+
+**Not tried yet:** a real provider with a real key, pictures with such a model, and the website with a provider that allows it. **Not built yet:** the thinking of such a model is not shown, Anthropic's own API, and providers in a backup (without their keys).
 
 ## What the user gets
 
@@ -11,7 +17,7 @@ Unsloth can use models that run elsewhere (PARITY.md, "Outside providers"). TJ, 
 ## Rules
 
 1. **Nothing leaves the device unless the user has added the provider and chosen its model.** BrainSpawn never changes to such a model by itself: not when a model is missing, too slow or too large, and not in a group or a recipe.
-2. **Notes, files, memories and results of tools are part of what is sent.** The first time a provider's model is chosen in a chat that has any of these, the page says it and asks once for that provider.
+2. **Notes, files, memories and results of tools are part of what is sent.** The form says so before the provider is saved, and that is the one time the user agrees. While such a model is chosen, the chat always shows where the words go.
 3. **Keys stay where they were entered.** They are not in a backup, not in a report, not in a log, and no other device of the hive gets them. The desktop app keeps them as it keeps the keys of tool servers.
 4. **The hive does not pass a provider's models on** at first. Somebody else's device could spend the user's money with them. Later with a switch of its own, off at first.
 5. **No costs in the dark.** The tokens that the provider counted are shown with each answer, as for our own models. BrainSpawn does not know prices and does not guess them.
@@ -30,5 +36,5 @@ Real servers, no mocks: llama.cpp's server and BrainSpawn's own OpenAI route as 
 
 ## For TJ
 
-- Is the sentence next to the model's name clear enough, or should each new chat with such a model ask?
+- Is the sentence under the message box clear enough, or should each new chat with such a model ask?
 - Rule 4: should lent devices ever be able to use a paid provider?

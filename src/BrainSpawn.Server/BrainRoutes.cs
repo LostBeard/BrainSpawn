@@ -211,6 +211,39 @@ static class BrainRoutes
         }));
     }
 
+    /// <summary>Models that others run. For BrainSpawn's own window only: no other program and no other device may ask them with the user's key.</summary>
+    public static void MapProviders(this WebApplication app, IProviders providers)
+    {
+        app.MapGet("/brain/providers", async () => Results.Json(await providers.ProvidersAsync(), BrainJson.Default.ListProvider));
+        app.MapPut("/brain/providers", (Provider provider) => TryAsync(async () => { await providers.SaveAsync(provider); return Results.NoContent(); }));
+        app.MapDelete("/brain/providers", (string id) => TryAsync(async () => { await providers.RemoveAsync(id); return Results.NoContent(); }));
+        app.MapPost("/brain/providers/models", (Provider provider, HttpContext context) => TryAsync(async () => Results.Json(await providers.ModelsAsync(provider, context.RequestAborted), BrainJson.Default.ListProviderModel)));
+        app.MapPost("/brain/providers/ask", async (string id, HttpContext context) =>
+        {
+            var stop = context.RequestAborted;
+            try
+            {
+                using var reader = new StreamReader(context.Request.Body);
+                using var answer = await providers.SendAsync(id, await reader.ReadToEndAsync(stop), stop);
+                context.Response.StatusCode = (int)answer.StatusCode;
+                context.Response.ContentType = answer.Content.Headers.ContentType?.ToString();
+                await using var from = await answer.Content.ReadAsStreamAsync(stop);
+                var some = new byte[16384];
+                for (int read; (read = await from.ReadAsync(some, stop)) > 0;)
+                {
+                    await context.Response.Body.WriteAsync(some.AsMemory(0, read), stop);
+                    await context.Response.Body.FlushAsync(stop); // each word as it comes
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { } // the user pressed stop
+            catch (IOException ex) when (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                await context.Response.WriteAsync(JsonSerializer.Serialize(new Dictionary<string, string> { ["error"] = ex.Message }, BrainJson.Default.DictionaryStringString), CancellationToken.None);
+            }
+        });
+    }
+
     /// <summary>Other people's tools. For BrainSpawn's own window only: the listener for other programs has nothing of this.</summary>
     public static void MapTools(this WebApplication app, IToolServers tools, IWebPages pages, IWebSearch search)
     {

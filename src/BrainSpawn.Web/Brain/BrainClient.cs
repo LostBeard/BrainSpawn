@@ -7,7 +7,7 @@ using SpawnDev.AI;
 namespace BrainSpawn.Web.Brain;
 
 /// <summary>The app's way to the models: which one is chosen, which downloads the user agreed to, and asking it.</summary>
-public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
+public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive, IProviders providers)
 {
     const string ModelKey = "brainspawn.model", AgreedKey = "brainspawn.models.agreed", SpeedsKey = "brainspawn.models.speeds";
     Task? _looking;
@@ -92,11 +92,42 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>The other device that has a model. Null when it is on this one.</summary>
     public HiveDevice? Place(ModelInfo model) => model.On is { } id ? hive.State.Devices.Find(d => d.Id == id) : null;
 
-    /// <summary>It is on this device, or on one that is connected.</summary>
-    public bool IsHere(ModelInfo model) => model.On is null || (model.IsAnywhere ? IsOurs(model.NameThere) || With(model).Any(d => d.Here) : Place(model) is { Here: true });
+    /// <summary>Who runs models for the user elsewhere, and the models of theirs that the user has chosen. Known after <see cref="LookAsync"/>.</summary>
+    public IReadOnlyList<Provider> Providers { get; private set; } = [];
+    public IReadOnlyList<ModelInfo> Outside { get; private set; } = [];
+    bool _asked;
+
+    /// <summary>The provider that runs a model. Null: no provider does.</summary>
+    public Provider? ProviderOf(ModelInfo model) => model.ProviderId is { } id ? Providers.FirstOrDefault(p => p.Id == id) : null;
+
+    async Task LookAtProvidersAsync()
+    {
+        Providers = await providers.ProvidersAsync();
+        Outside = [.. Providers.SelectMany(p => (p.Models ?? []).Select(m => ModelInfo.Online(p, m)))];
+        _asked = true;
+    }
+
+    public async Task SaveProviderAsync(Provider provider)
+    {
+        await providers.SaveAsync(provider);
+        await LookAtProvidersAsync();
+        FindChosen();
+        Changed?.Invoke();
+    }
+
+    public async Task RemoveProviderAsync(string id)
+    {
+        await providers.RemoveAsync(id);
+        await LookAtProvidersAsync();
+        FindChosen();
+        Changed?.Invoke();
+    }
+
+    /// <summary>It is on this device, or on one that is connected, or at a provider.</summary>
+    public bool IsHere(ModelInfo model) => model.On is null || model.ProviderId is not null || (model.IsAnywhere ? IsOurs(model.NameThere) || With(model).Any(d => d.Here) : Place(model) is { Here: true });
 
     public ModelInfo? Find(string? name) => ModelInfo.AnywhereName(name) is { } wherever ? Anywhere.FirstOrDefault(m => m.Name == name) ?? (Ours(wherever) ?? OnOthers.FirstOrDefault(m => m.NameThere == wherever))?.AtAny() // one of its devices may be gone just now
-        : Ours(name) ?? OnOthers.Concat(_privateThere).FirstOrDefault(m => m.Name == name);
+        : Ours(name) ?? OnOthers.Concat(_privateThere).Concat(Outside).FirstOrDefault(m => m.Name == name);
 
     ModelInfo? Ours(string? name) => ModelCatalogue.Find(name) ?? Added.Concat(FromOthers).Concat(_private).FirstOrDefault(m => m.Name == name);
 
@@ -274,10 +305,11 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
 
     /// <summary>Whether the model can be shown pictures, where it runs.</summary>
     public bool Sees(ModelInfo model) => model.IsAnywhere ? StateOf(model.NameThere) is { Sees: true } || hive.State.Devices.Exists(d => d is { Me: false, Here: true } && SeesOn(d, model))
+        : ProviderOf(model) is { } outside ? outside.Models?.FirstOrDefault(m => m.Name == model.NameThere)?.Sees != false
         : model.On is { } device ? hive.State.Devices.Find(d => d.Id == device) is { } there && SeesOn(there, model) : StateOf(model) is { Sees: true };
 
     /// <summary>The models that can be shown pictures and are ready: here, or on a connected device of the hive.</summary>
-    public IReadOnlyList<ModelInfo> Seeing => [.. ModelCatalogue.All.Concat(Added).Concat(FromOthers).Where(m => StateOf(m) is { Complete: true, WhyNot: null } && (Sees(m) || LacksEyes(m))), .. OnOthers.Where(m => IsHere(m) && Sees(m))];
+    public IReadOnlyList<ModelInfo> Seeing => [.. ModelCatalogue.All.Concat(Added).Concat(FromOthers).Where(m => StateOf(m) is { Complete: true, WhyNot: null } && (Sees(m) || LacksEyes(m))), .. OnOthers.Where(m => IsHere(m) && Sees(m)), .. Outside.Where(m => ProviderOf(m)?.Models?.FirstOrDefault(p => p.Name == m.NameThere)?.Sees == true)];
 
     static bool SeesOn(HiveDevice device, ModelInfo model) => device.Offer?.Seeing?.Contains(model.NameThere) == true;
 
@@ -363,7 +395,8 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
         model.IsAnywhere ? AskAnywhereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, onPlace) : AskThereAsync(model, messages, options, onThought, onText, onUsage, stop, tools, onCall, false, whole);
 
     Task<string> AskThereAsync(ModelInfo model, IReadOnlyList<AiChatMessage> messages, AiGenerationOptions options, Action<string>? onThought, Action<string> onText, Action<AiChatUsage> onUsage, CancellationToken stop, IReadOnlyList<string>? tools, Action<AiToolCall>? onCall, bool goOn, bool whole = false) =>
-        model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole);
+        model.ProviderId is { } provider ? BrainSpawn.Brain.Providers.AskAsync(providers, provider, model.NameThere, messages, options, tools, onThought, onText, onUsage, onCall, stop)
+        : model.On is { } device ? AskOtherAsync(device, model, messages, options, onThought, onText, onUsage, stop, tools, onCall, goOn) : engine.AskAsync(model, messages, options, onThought, onText, usage => { Remember(model, usage); onUsage(usage); }, stop, tools, onCall, goOn, whole);
 
     // ------------------------------------------------------------------ how fast they write here
 
@@ -516,6 +549,7 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
             if (_place is null) return ("Looking for the fastest device", -1);
             model = _place;
         }
+        if (model.ProviderId is not null) return null;
         if (model.On is { } device)
         {
             if (Place(model) is not { Here: true } place) return ($"Looking for {Place(model)?.Name ?? "the other device"}", -1);
@@ -545,6 +579,9 @@ public sealed class BrainClient(IEngine engine, LocalStore store, IHive hive)
     /// <summary>What is on this device, by model name. A download that was broken off is there too: it goes on where it stopped.</summary>
     public async Task<Dictionary<string, ModelState>> OnDeviceAsync()
     {
+        if (!_asked)
+            try { await LookAtProvidersAsync(); }
+            catch (Exception ex) { Console.WriteLine($"[providers] they are unknown: {ex.Message}"); }
         _states = await engine.OnDeviceAsync();
         var added = _states.Values.Where(s => s.Owner is null).Select(s => s.Other).OfType<ModelInfo>().ToLookup(m => m.Private);
         (Added, _private) = ([.. added[false]], [.. added[true]]);

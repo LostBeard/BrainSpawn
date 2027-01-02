@@ -25,7 +25,7 @@
             <div class="welcome">
                 @if (with is { Plays: not null, Picture: { } portrait }) { <img class="portrait" src="@portrait" alt="" /> } else { <Avatar Of="with" Large="@true" /> }
                 <h1>@with.Name</h1>
-                @if (with.Plays is null ? with.Place is null || with.About.Length > 0 : with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on your fastest device." : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, one of your devices." : "Runs on this device. What you write stays here.")</p> }
+                @if (with.Plays is null ? with.Place is null || with.About.Length > 0 : with.About.Length > 0) { <p class="note">@(with.About.Length > 0 ? with.About : Brain.Model.IsAnywhere ? "Runs on your fastest device." : Brain.ProviderOf(Brain.Model) is { } far ? Sent(far) : Brain.Place(Brain.Model) is { } there ? $"Runs on {there.Name}, one of your devices." : "Runs on this device. What you write stays here.")</p> }
                 @if (with.Place is { } home) { <p class="note" id="lives">Lives on @home, one of your devices. It answers from there, using its notes and tools.</p> }
             </div>
         }
@@ -34,7 +34,7 @@
             <div class="welcome">
                 <img src="favicon.svg" alt="" width="56" height="56" />
                 <h1>What's on your mind?</h1>
-                <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from your fastest device that has this model. What you write is only sent there." : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, one of your devices. What you write is only sent there." : "The model runs on this device. What you write stays here.")</p>
+                <p class="note" id="where">@(Brain.Model.IsAnywhere ? "Each answer comes from your fastest device that has this model. What you write is only sent there." : Brain.ProviderOf(Brain.Model) is { } far ? Sent(far) : Brain.Place(Brain.Model) is { } place ? $"The model runs on {place.Name}, one of your devices. What you write is only sent there." : "The model runs on this device. What you write stays here.")</p>
                 @if (!Desktop.Available && Chat.Saved.Count == 0) { <FilmCard /> }
             </div>
         }
@@ -327,11 +327,14 @@
                 @if (!Chat.Busy) { <button type="submit" class="round" id="send" aria-label="Send" disabled="@(WillSend || Blind || Brain.Blocked is not null || string.IsNullOrWhiteSpace(_text))"><Icon Name="send" /></button> }
             </div>
         </form>
-        <p class="note fine">@if (Chat.Filled is { Percent: >= 25 } fill) { <button type="button" class="link" id="fill" aria-expanded="@(_showFill ? "true" : "false")" @onclick="() => _showFill = !_showFill">This chat is @(fill.Percent)% full</button><text>. </text> }Small models make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
+        <p class="note fine">@if (Chat.Filled is { Percent: >= 25 } fill) { <button type="button" class="link" id="fill" aria-expanded="@(_showFill ? "true" : "false")" @onclick="() => _showFill = !_showFill">This chat is @(fill.Percent)% full</button><text>. </text> }@if (Brain.ProviderOf(Brain.Model) is { } outside && Chat.Messages.Count > 0) { <span id="outside">@Sent(outside)</span>@(" ") }@(Brain.Model.ProviderId is null ? "Small models" : "Models") make mistakes. Always check anything important.@if (_offerWindowsApp) { <text> BrainSpawn is also available as a <a id="windows-app" href="@Installer">Windows app</a>. It isn't signed yet, so click More info, then Run anyway.</text> }</p>
     </div>
 </section>
 
 @code {
+    /// <summary>Always in sight while such a model is chosen.</summary>
+    static string Sent(Provider provider) => provider.Outside ? $"This model runs at {provider.Host}. What you write is sent there." : $"This model runs on this computer, in another program ({provider.Host}).";
+
     public const string Installer = "https://github.com/LostBeard/BrainSpawn/releases/latest/download/BrainSpawn-win-Setup.exe";
     SpawnDev.SpawnJS.JSObjects.Document? _document;
     int? _copied, _editing; // places in the chat's list of messages

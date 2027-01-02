@@ -74,6 +74,7 @@ builder.Services.AddSingleton<WayBack>();
 builder.Services.AddSingleton<TabWayBack>();
 builder.Services.AddSingleton<IToolServers>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop
     ? desktop : new McpTools(new BrowserToolServers(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, programs: false, Console.WriteLine, WayBackHere(services)));
+builder.Services.AddSingleton<IProviders>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : new Providers(new BrowserProviders(), new HttpClient { Timeout = Timeout.InfiniteTimeSpan }));
 builder.Services.AddSingleton<IWebSearch>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : services.GetRequiredService<HiveWeb>());
 builder.Services.AddSingleton<IWebPages>(services => services.GetRequiredService<DesktopClient>() is { Available: true } desktop ? desktop : services.GetRequiredService<HiveWeb>());
 builder.Services.AddSingleton(services => new HiveWeb(services.GetRequiredService<IHive>, new WebSearch(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new BrowserSearch(services.GetRequiredService<LocalStore>()))));

@@ -30,7 +30,7 @@ public sealed record DesktopChange(bool? StartWithWindows = null, bool? CloseToT
 sealed partial class DesktopJson : JsonSerializerContext;
 
 /// <summary>The desktop app around this page, when there is one. Its server says so in the page's own HTML (a meta line), so a website visitor's browser asks nothing.</summary>
-public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, IToolServers, IWebPages, IWebSearch, IWorkshop, IDisposable
+public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, IToolServers, IProviders, IWebPages, IWebSearch, IWorkshop, IDisposable
 {
     readonly SpawnJSRuntime _js;
     readonly HttpClient _http;
@@ -158,6 +158,22 @@ public sealed class DesktopClient : IAssistantStore, IMemoryStore, ISkillStore, 
     /// <param name="chosen">The model that answers for an assistant without one of its own.</param>
     public Task LearnMarksAsync(string assistant, string chosen) => DoneAsync(_http.PostAsync($"brain/marks/learn?assistant={assistant}&model={Uri.EscapeDataString(chosen)}", null));
     public Task ForgetDeletedMarksAsync(string assistant) => DoneAsync(_http.PostAsync("brain/marks/forget?assistant=" + assistant, null));
+
+    // The desktop app asks the providers of models: it keeps their keys, and no website's rules are in its way.
+    async Task<List<Provider>> IProviders.ProvidersAsync() => await _http.GetFromJsonAsync("brain/providers", BrainJson.Default.ListProvider) ?? [];
+    async Task<List<ProviderModel>> IProviders.ModelsAsync(Provider provider, CancellationToken stop)
+    {
+        using var response = await _http.PostAsJsonAsync("brain/providers/models", provider, BrainJson.Default.Provider, stop);
+        if (!response.IsSuccessStatusCode) throw new IOException(await response.Content.ReadAsStringAsync(stop));
+        return await response.Content.ReadFromJsonAsync(BrainJson.Default.ListProviderModel, stop) ?? [];
+    }
+    async Task IProviders.SaveAsync(Provider provider) => await DoneAsync(_http.PutAsJsonAsync("brain/providers", provider, BrainJson.Default.Provider));
+    async Task IProviders.RemoveAsync(string id) => await DoneAsync(_http.DeleteAsync("brain/providers?id=" + Uri.EscapeDataString(id)));
+    async Task<HttpResponseMessage> IProviders.SendAsync(string id, string question, CancellationToken stop)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "brain/providers/ask?id=" + Uri.EscapeDataString(id)) { Content = new StringContent(question, System.Text.Encoding.UTF8, "application/json") };
+        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
+    }
 
     // The desktop app connects to servers with tools: it can start programs, and no website's rules are in its way.
     bool IToolServers.CanStartPrograms => true;

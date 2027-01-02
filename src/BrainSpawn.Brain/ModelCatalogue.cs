@@ -48,6 +48,19 @@ public sealed partial record ModelInfo(string Name, string Title, string About, 
 
     [System.Text.Json.Serialization.JsonIgnore] public bool IsAnywhere => On == AnyDevice;
 
+    const string AtProvider = "provider:";
+
+    /// <summary>The provider that runs it (<see cref="Provider"/>), by its id. Null: it runs here or on a device of the hive.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? ProviderId => On?.StartsWith(AtProvider, StringComparison.Ordinal) == true ? On[AtProvider.Length..] : null;
+
+    /// <summary>What nobody has said is taken to be possible. If it is not, the provider says so.</summary>
+    public static ModelInfo Online(Provider provider, ProviderModel model)
+    {
+        var chat = model.Chat > 0 ? model.Chat : 32768;
+        var about = string.Join(". ", new[] { model.Title is null ? null : model.Name, model.Chat > 0 ? $"Reads about {Words(model.Chat)} words at once" : null, model.Sees == true ? "Understands pictures" : null }.Where(s => s is not null));
+        return new ModelInfo($"{model.Name}@{AtProvider}{provider.Id}", $"{model.Title ?? model.Name} at {provider.Name}", about, 0, "", "", 0, chat, Math.Min(8192, chat / 4), KnowsTools: model.Tools ?? true) { On = AtProvider + provider.Id };
+    }
+
     /// <summary>The name of the model itself, when this is the name of one that may be anywhere. Otherwise null.</summary>
     public static string? AnywhereName(string? name) => name?.EndsWith("@" + AnyDevice, StringComparison.Ordinal) == true ? name[..^2] : null;
 

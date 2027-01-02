@@ -79,6 +79,8 @@ public sealed record OllamaFind(ModelInfo Model, Works Works, string? WhyNot);
 [JsonSerializable(typeof(List<AiMemoryEntry>))]
 [JsonSerializable(typeof(MemoryChange))]
 [JsonSerializable(typeof(List<ToolServer>))]
+[JsonSerializable(typeof(List<Provider>))]
+[JsonSerializable(typeof(List<ProviderModel>))]
 [JsonSerializable(typeof(List<ToolInfo>))]
 [JsonSerializable(typeof(ToolServerState))]
 [JsonSerializable(typeof(SignInPage))]
